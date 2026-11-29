@@ -159,6 +159,7 @@ export class AgentCommandHandler implements SlackHandler {
             prRef,
             slackUserId: command.user_id,
             publish: true,
+            configuredRepoRead: true,
           });
           prTitle = outcome.prTitle;
           return outcome;

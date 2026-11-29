@@ -79,6 +79,7 @@ describe('AgentCommandHandler', () => {
       prRef: 'foo/bar#34',
       slackUserId: 'U123',
       publish: true,
+      configuredRepoRead: true,
     });
   });
 

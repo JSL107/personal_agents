@@ -70,6 +70,12 @@ import {
   formatHiddenUnicodeWarning,
 } from '../domain/hidden-unicode';
 import {
+  applyMustFixVerdicts,
+  MUST_FIX_VERIFY_OUTPUT_SCHEMA,
+  mustFixFindingsOf,
+  parseMustFixVerdicts,
+} from '../domain/must-fix-verification';
+import {
   ParsedPrReference,
   parsePrReference,
 } from '../domain/pr-reference.parser';
@@ -82,6 +88,10 @@ import {
   CONVENTION_WINDOW_DAYS,
   renderLearnedConventions,
 } from '../domain/prompt/learned-conventions';
+import {
+  buildMustFixVerifyPrompt,
+  MUST_FIX_VERIFY_SYSTEM_PROMPT,
+} from '../domain/prompt/must-fix-verify.prompt';
 import { parsePullRequestReview } from '../domain/prompt/pr-review.parser';
 import {
   AssembledRelatedCode,
@@ -94,6 +104,7 @@ import {
   RELATED_CODE_MAX_BYTES,
   RelatedCodeSection,
 } from '../domain/related-code';
+import { parseRepoReadRepos } from '../domain/repo-read-repos';
 import { TargetRepoRules } from '../domain/target-repo-rules';
 import { extractRepoSnapshot } from '../infrastructure/repo-snapshot';
 import { classifyRepoReadFailure } from './repo-read-fallback';
@@ -204,10 +215,20 @@ export class ReviewPullRequestUsecase {
     noFallback,
     repoRead,
     repoReadFallback,
+    verifyMustFix,
+    configuredRepoRead,
     targetRepoRules,
   }: ReviewPullRequestInput): Promise<ReviewPullRequestOutcome> {
     // INVALID_PR_REFERENCE 는 파싱 시점에 즉시 예외.
     const ref = parsePrReference(prRef);
+    const configured =
+      configuredRepoRead === true &&
+      parseRepoReadRepos(
+        this.configService?.get<string>('PR_REVIEW_REPO_READ_REPOS'),
+      ).includes(ref.repo);
+    const openSnapshot = repoRead === true || configured;
+    const fallBackWithoutSnapshot = repoReadFallback === true || configured;
+    const verifiesMustFix = verifyMustFix === true || configured;
     const effectiveTriggerType =
       triggerType ?? TriggerType.SLACK_COMMAND_REVIEW_PR;
     let reviewedDetail: PullRequestDetail | undefined;
@@ -259,8 +280,9 @@ export class ReviewPullRequestUsecase {
             }),
           ]);
 
-        const repoSnapshot =
-          repoRead === true ? await this.openRepoSnapshot(detail) : undefined;
+        const repoSnapshot = openSnapshot
+          ? await this.openRepoSnapshot(detail)
+          : undefined;
         const snapshotRoot =
           repoSnapshot?.status === RepoReadStatus.USED
             ? repoSnapshot.snapshot.root
@@ -313,7 +335,7 @@ export class ReviewPullRequestUsecase {
             try {
               return await callModel(snapshotRoot);
             } catch (error: unknown) {
-              if (snapshotRoot === undefined || repoReadFallback !== true) {
+              if (snapshotRoot === undefined || !fallBackWithoutSnapshot) {
                 throw error;
               }
               const reason = classifyRepoReadFailure(error);
@@ -347,11 +369,24 @@ export class ReviewPullRequestUsecase {
           const completion = await completeReview();
 
           // 짝이 틀린 판정(보류·등급)은 파서가 보정한다 — 모델 출력을 코드가 고쳤다는 사실은 남긴다.
-          const review = parsePullRequestReview(completion.text, (message) => {
+          const parsed = parsePullRequestReview(completion.text, (message) => {
             this.logger.warn(
               `PR 리뷰 판정 보정 (${ref.repo}#${ref.number}): ${message}`,
             );
           });
+          // 사본 없이 다시 리뷰한 회차(FELL_BACK)는 검증자도 사본을 믿을 수 없어 건너뛴다.
+          const review =
+            verifiesMustFix &&
+            snapshotRoot !== undefined &&
+            repoReadStatus === RepoReadStatus.USED
+              ? await this.verifyMustFixFindings({
+                  ref,
+                  review: parsed,
+                  detail,
+                  diff,
+                  snapshotRoot,
+                })
+              : parsed;
 
           return {
             result: review,
@@ -487,6 +522,71 @@ export class ReviewPullRequestUsecase {
         `대상 레포 규칙 누락 (${detail.repo}#${detail.number}), 규칙 없이 진행: ${error instanceof Error ? error.message : String(error)}`,
       );
       return { block: '', used: [] };
+    }
+  }
+
+  // 머지 필수 지적을 사본으로 한 번 더 따져 반증된 것을 뺀다. 검증이 실패해도 리뷰는 잃지 않는다 —
+  // 원래 리뷰를 그대로 쓰고 실패 사실만 남긴다.
+  private async verifyMustFixFindings({
+    ref,
+    review,
+    detail,
+    diff,
+    snapshotRoot,
+  }: {
+    ref: ParsedPrReference;
+    review: PullRequestReview;
+    detail: PullRequestDetail;
+    diff: PullRequestDiff;
+    snapshotRoot: string;
+  }): Promise<PullRequestReview> {
+    const targets = mustFixFindingsOf(review);
+    if (targets.length === 0) {
+      return review;
+    }
+    try {
+      const completion = await this.modelRouter.route({
+        agentType: AgentType.CODE_REVIEWER,
+        request: {
+          prompt: buildMustFixVerifyPrompt({
+            prTitle: detail.title,
+            diff: diff.diff,
+            findings: targets,
+            snapshotRoot,
+          }),
+          systemPrompt: MUST_FIX_VERIFY_SYSTEM_PROMPT,
+          readableRoots: [snapshotRoot],
+          outputSchema: MUST_FIX_VERIFY_OUTPUT_SCHEMA,
+        },
+        // claude CLI 는 사본 읽기 범위를 잠그지 못한다 — 리뷰 본 호출과 같은 이유.
+        noFallback: true,
+      });
+      const verified = applyMustFixVerdicts({
+        review,
+        verdicts: parseMustFixVerdicts(completion.text),
+      });
+      if (verified.mustFixVerification?.status === 'APPLIED') {
+        const { refuted } = verified.mustFixVerification;
+        if (refuted.length > 0) {
+          this.logger.log(
+            `머지 필수 지적 반증 (${ref.repo}#${ref.number}) ${refuted.length}/${targets.length}건 제외`,
+          );
+        }
+      }
+      return verified;
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `머지 필수 지적 검증 실패 (${ref.repo}#${ref.number}), 원래 리뷰 유지: ${reason}`,
+      );
+      return {
+        ...review,
+        mustFixVerification: {
+          status: 'FAILED',
+          checked: targets.length,
+          reason,
+        },
+      };
     }
   }
 

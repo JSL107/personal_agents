@@ -61,7 +61,25 @@ export interface PullRequestReview extends PullRequestReviewCore {
   // 지적 낱개 목록 — 카드(PrReviewFinding)의 원본. 파서가 항상 채운다.
   // 구버전 모델 응답(findings 없음)은 mustFix/niceToHave/missingTests 에서 변환된다.
   findings: ReviewFinding[];
+  // 머지 필수 지적 반박 검증을 돌린 회차만 있다. 뺀 지적과 근거는 원장(output)에만 남는다.
+  mustFixVerification?: MustFixVerification;
 }
+
+export enum MustFixVerdict {
+  CONFIRMED = 'CONFIRMED',
+  REFUTED = 'REFUTED',
+  UNCERTAIN = 'UNCERTAIN',
+}
+
+export interface RefutedMustFix {
+  finding: ReviewFinding;
+  evidence: string;
+}
+
+// APPLIED: 판정을 받아 반영했다(뺀 것이 없어도). FAILED: 검증 호출·해석이 실패해 원래 리뷰를 그대로 썼다.
+export type MustFixVerification =
+  | { status: 'APPLIED'; checked: number; refuted: RefutedMustFix[] }
+  | { status: 'FAILED'; checked: number; reason: string };
 
 // 리뷰와 게시가 함께 보는 PR 스냅샷. 상세와 diff 는 같은 커밋 기준이어야 한다.
 export interface PullRequestReviewSnapshot {
@@ -96,12 +114,18 @@ export interface ReviewPullRequestInput {
   isDraft?: boolean;
   // 사용자 온디맨드 진입점만 true로 명시한다. 미지정/false면 리뷰 결과만 반환한다.
   publish?: boolean;
-  // headSha 시점 레포 사본을 모델에 읽기 전용으로 연다. 재생(`pnpm review:replay --repo-read`)과
-  // PR 리뷰 스윕(`PR_REVIEW_REPO_READ_REPOS` 에 든 레포)만 넘긴다. /review-pr·dispatcher 는 넘기지 않는다.
+  // headSha 시점 레포 사본을 모델에 읽기 전용으로 연다. 재생(`pnpm review:replay --repo-read`)만 직접 넘기고,
+  // 운영 경로는 이 값 대신 configuredRepoRead 를 넘긴다.
   repoRead?: boolean;
-  // 사본을 넘긴 호출이 실패하면 사본 없이 한 번 더 리뷰한다(FELL_BACK). 스윕만 켠다 — 재생은 사본 유무가
+  // 사본을 넘긴 호출이 실패하면 사본 없이 한 번 더 리뷰한다(FELL_BACK). 운영 경로만 켠다 — 재생은 사본 유무가
   // 비교 변수라 실패를 그대로 드러내야 하고, 읽기 잠금 실패 때 실행을 멈추는 계약도 지켜야 한다.
   repoReadFallback?: boolean;
+  // 사본으로 리뷰한 회차의 머지 필수 지적을 사본으로 한 번 더 반박 검증한다(`must-fix-verification.ts`).
+  verifyMustFix?: boolean;
+  // 운영 진입점(스윕·/review-pr·멘션·콘솔·webhook·재실행)만 true 로 넘긴다. `PR_REVIEW_REPO_READ_REPOS` 에 든
+  // 레포면 위 세 값을 모두 켠다. 수동 리뷰만 사본 없이 돌아 diff 밖 전처리를 못 보고 오탐을 냈다
+  // (run 14461, spinoff#6935). 재생은 넘기지 않는다 — 위 값을 직접 정해 비교 변수를 고정한다.
+  configuredRepoRead?: boolean;
   // 리뷰 대상 레포의 규칙 문서(AGENTS.md 의 리뷰·컨벤션 절)를 싣는가. 미지정이면 싣는다.
   // 리뷰 재생(`pnpm review:replay --no-target-rules`)이 싣기 전과 후를 비교할 때만 false 를 넘긴다.
   targetRepoRules?: boolean;

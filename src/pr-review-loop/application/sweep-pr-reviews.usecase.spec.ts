@@ -671,7 +671,7 @@ describe('SweepPrReviewsUsecase', () => {
   });
 
   describe('레포 사본 리뷰 (PR_REVIEW_REPO_READ_REPOS)', () => {
-    it('목록에 든 레포의 PR 만 사본 리뷰와 후퇴를 켠다', async () => {
+    it('레포별 사본 판정은 리뷰 usecase 에 맡긴다 — 모든 PR 에 configuredRepoRead 를 넘긴다', async () => {
       github.listOpenPullRequestRefs.mockResolvedValue([
         OPEN_PR,
         { ...OPEN_PR, repo: 'org/other', number: 181 },
@@ -684,19 +684,12 @@ describe('SweepPrReviewsUsecase', () => {
       }).execute();
 
       const inputs = reviewUsecase.execute.mock.calls.map(([input]) => input);
-      const self = inputs.find((input) => input.prRef.endsWith('#180'));
-      const other = inputs.find((input) => input.prRef.endsWith('#181'));
-      expect(self).toMatchObject({ repoRead: true, repoReadFallback: true });
-      expect(other).not.toHaveProperty('repoRead');
-      expect(other).not.toHaveProperty('repoReadFallback');
-    });
-
-    it('미설정이면 어떤 PR 에도 사본 리뷰를 켜지 않는다', async () => {
-      await buildUsecase(ENABLED).execute();
-
-      const [input] = reviewUsecase.execute.mock.calls[0];
-      expect(input).not.toHaveProperty('repoRead');
-      expect(input).not.toHaveProperty('repoReadFallback');
+      expect(inputs).toHaveLength(2);
+      for (const input of inputs) {
+        expect(input).toMatchObject({ configuredRepoRead: true });
+        expect(input).not.toHaveProperty('repoRead');
+        expect(input).not.toHaveProperty('repoReadFallback');
+      }
     });
   });
 
