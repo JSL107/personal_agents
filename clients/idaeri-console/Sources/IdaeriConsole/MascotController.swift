@@ -267,7 +267,8 @@ import SwiftUI
 
     func showWorkday() {
         loadWorkday()
-        guard workdayConfiguration != nil else {
+        // 기본값 파일은 연봉 0원이라 형식상 유효하다 — 그대로 닫아도 다음에 다시 열어 줘야 한다.
+        guard let wage = workdayConfiguration?.dailyWage, wage > 0 else {
             openWorkdaySettings()
             return
         }
@@ -290,15 +291,20 @@ import SwiftUI
                 return
             }
         }
-        if let editor = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") {
-            NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration())
+        let text = if created || workdayConfiguration?.dailyWage == 0 {
+            "퇴근 시계 설정을 열었어! annualSalary 에 연봉(원)을 적고 저장한 뒤 다시 「퇴근 시계 보기」를 눌러 줘."
         } else {
-            NSWorkspace.shared.open(url)
+            "설정 형식이 맞지 않아. 열어 둔 파일에서 시간(09:00 꼴)과 연봉을 확인해 줘."
         }
-        let text = created
-            ? "퇴근 시계 설정을 열었어! annualSalary 에 연봉(원)을 적고 저장한 뒤 다시 「퇴근 시계 보기」를 눌러 줘."
-            : "설정 형식이 맞지 않아. 열어 둔 파일에서 시간(09:00 꼴)과 연봉을 확인해 줘."
-        showTransient(.reaction(text), duration: 12)
+        let failed = "편집기를 못 열었어. 이 파일을 직접 열어 줘: \(url.path)"
+        guard let editor = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+            showTransient(.reaction(NSWorkspace.shared.open(url) ? text : failed), duration: 12)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration()) {
+            [weak self] _, error in
+            Task { @MainActor [weak self] in self?.showTransient(.reaction(error == nil ? text : failed), duration: 12) }
+        }
     }
 
     private func updateWorkday(now: Date) {
