@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { readFile } from 'fs/promises';
 
+import { getKstDateOf } from '../../common/util/kst-date.util';
 import { ApplyResult } from '../../preview-gate/domain/apply-result.type';
 import {
   ApplyProgress,
@@ -18,6 +19,8 @@ import {
 import { InstagramErrorCode } from '../domain/instagram-error-code.enum';
 import {
   assertClaimable,
+  assertNotStale,
+  assertReelOfToday,
   isClosedWithoutPublish,
 } from '../domain/instagram-post.policy';
 import {
@@ -91,6 +94,7 @@ export class InstagramReelPublishApplier implements PreviewApplier {
   // 게시 결과가 불확실한 뒤 같은 컨테이너로 다시 게시하기까지 기다리는 시간. 재조회 60초만으로는
   // Meta 쪽 PUBLISHED 반영·게시물 목록 반영 지연을 덮지 못해, 실제로 올라간 릴스를 한 번 더 올릴 수 있다.
   republishAfterMs = 10 * 60_000;
+  now = (): Date => new Date();
 
   constructor(
     @Inject(INSTAGRAM_POST_REPOSITORY_PORT)
@@ -121,6 +125,7 @@ export class InstagramReelPublishApplier implements PreviewApplier {
       previewActionId: preview.id,
     });
     assertClaimable({ post, previewActionId: preview.id });
+    assertNotStale({ post, today: getKstDateOf(this.now()) });
     try {
       if (post.status === InstagramPostStatus.PUBLISHED) {
         return this.result({ permalink: post.permalink ?? '', issue: null });
@@ -360,6 +365,11 @@ export class InstagramReelPublishApplier implements PreviewApplier {
       return this.finish({ post, payload, progress, issue: null });
     }
     await this.checkQuota();
+    // 네트워크 호출(checkQuota) 뒤, 게시 시도 기록 전. 기록 뒤에 막으면 시도한 행으로 남아 "확인 중" 에 갇힌다.
+    assertReelOfToday({
+      reelKey: post.reelKey,
+      today: getKstDateOf(this.now()),
+    });
     const attemptedPost = await this.repository.update({
       id: post.id,
       patch: {

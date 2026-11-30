@@ -108,6 +108,94 @@ describe('InstagramReelPublishApplier', () => {
     applier = new InstagramReelPublishApplier(repository, graph, videoHost);
     applier.pollIntervalMs = 0;
     applier.settleIntervalMs = 0;
+    applier.now = () => new Date('2026-11-05T03:00:00Z');
+  });
+  it('지난 날짜 릴스는 업로드하지 않고 거절한다', async () => {
+    applier.now = () => new Date('2026-11-06T00:30:00Z');
+    await expect(applier.apply(preview)).rejects.toMatchObject({
+      errorCode: 'INSTAGRAM_REEL_STALE',
+    });
+    expect(videoHost.open).not.toHaveBeenCalled();
+    expect(graph.createReelContainer).not.toHaveBeenCalled();
+    expect(graph.publish).not.toHaveBeenCalled();
+  });
+  it('처리 중 KST 자정을 넘기면 게시 직전에 거절한다', async () => {
+    const times = [
+      new Date('2026-11-05T14:58:00Z'),
+      new Date('2026-11-05T15:02:00Z'),
+    ];
+    applier.now = () => times.shift() ?? new Date('2026-11-05T15:02:00Z');
+    await expect(applier.apply(preview)).rejects.toMatchObject({
+      errorCode: 'INSTAGRAM_REEL_STALE',
+    });
+    expect(graph.createReelContainer).toHaveBeenCalled();
+    expect(graph.publish).not.toHaveBeenCalled();
+  });
+  it('한도 조회 중 KST 자정을 넘기면 게시 시도 기록 없이 거절한다', async () => {
+    // 한도 조회는 업로드 전과 게시 전 두 번 한다. 게시 전 조회 중에 자정을 넘긴다.
+    let quotaCalls = 0;
+    let crossed = false;
+    graph.getPublishingLimit.mockImplementation(async () => {
+      quotaCalls += 1;
+      crossed = quotaCalls >= 2;
+      return { usage: 0, total: 100 };
+    });
+    applier.now = () =>
+      crossed
+        ? new Date('2026-11-05T15:00:30Z')
+        : new Date('2026-11-05T14:59:30Z');
+    await expect(applier.apply(preview)).rejects.toMatchObject({
+      errorCode: 'INSTAGRAM_REEL_STALE',
+    });
+    expect(graph.publish).not.toHaveBeenCalled();
+    expect(row.publishAttemptedAt).toBeNull();
+  });
+  it('전날 시도한 게시가 다음 날 게시됨으로 확인되면 결과를 기록한다', async () => {
+    row = {
+      ...post(),
+      containerId: 'old-container',
+      containerCreatedAt: new Date('2026-11-05T09:59:00Z'),
+      publishAttemptedAt: new Date('2026-11-05T10:00:00Z'),
+      status: InstagramPostStatus.PUBLISHING,
+    };
+    graph.getContainerStatus.mockResolvedValue({
+      statusCode: ContainerStatusCode.PUBLISHED,
+      status: null,
+    });
+    graph.listRecentMedia.mockResolvedValue([
+      {
+        id: 'media',
+        caption: 'caption',
+        timestamp: '2026-11-05T10:00:30Z',
+        permalink: 'link',
+      },
+    ] as never);
+    applier.now = () => new Date('2026-11-06T00:30:00Z');
+    await applier.apply(preview);
+    expect(graph.publish).not.toHaveBeenCalled();
+    expect(row.status).toBe('PUBLISHED');
+  });
+  it('전날 실패한 게시를 다음 날 다시 누르면 새 컨테이너로 게시하지 않는다', async () => {
+    row = {
+      ...post(),
+      containerId: 'old-container',
+      publishAttemptedAt: new Date('2026-11-05T10:00:00Z'),
+      status: InstagramPostStatus.PUBLISHING,
+    };
+    graph.getContainerStatus
+      .mockResolvedValueOnce({
+        statusCode: ContainerStatusCode.EXPIRED,
+        status: null,
+      })
+      .mockResolvedValue({
+        statusCode: ContainerStatusCode.FINISHED,
+        status: null,
+      });
+    applier.now = () => new Date('2026-11-06T00:30:00Z');
+    await expect(applier.apply(preview)).rejects.toMatchObject({
+      errorCode: 'INSTAGRAM_REEL_STALE',
+    });
+    expect(graph.publish).not.toHaveBeenCalled();
   });
   it('검증한 영상을 공개 주소로 열어 video_url 로 넘기고 처리가 끝난 뒤 닫는다', async () => {
     graph.getContainerStatus.mockImplementationOnce(async () => {
