@@ -364,11 +364,12 @@ export class InstagramReelPublishApplier implements PreviewApplier {
     if (polled === ContainerStatusCode.PUBLISHED) {
       return this.finish({ post, payload, progress, issue: null });
     }
+    await this.checkQuota();
+    // 네트워크 호출(checkQuota) 뒤, 게시 시도 기록 전. 기록 뒤에 막으면 시도한 행으로 남아 "확인 중" 에 갇힌다.
     assertReelOfToday({
       reelKey: post.reelKey,
       today: getKstDateOf(this.now()),
     });
-    await this.checkQuota();
     const attemptedPost = await this.repository.update({
       id: post.id,
       patch: {
