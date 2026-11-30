@@ -111,6 +111,19 @@ describe('applyMustFixVerdicts', () => {
     expect(result.riskLevel).toBe('medium');
   });
 
+  it('지적이 하나도 안 남으면 뺀 지적을 주장하는 원래 요약을 버린다', () => {
+    const result = applyMustFixVerdicts({
+      review: { ...review([mustFix('A', 10)]), mustFix: ['A 원문'] },
+      verdicts: [
+        { index: 1, verdict: MustFixVerdict.REFUTED, evidence: '근거' },
+      ],
+    });
+
+    expect(result.findings).toEqual([]);
+    expect(result.summary).not.toContain('요약');
+    expect(result.summary).toContain('1건은 재검증에서');
+  });
+
   it('mustFix 문장과 지적 개수가 어긋나면 문장 원문을 지키고 판정도 내리지 않는다', () => {
     const result = applyMustFixVerdicts({
       review: { ...review(findings), mustFix: ['A 원문', 'B 원문', 'C 원문'] },

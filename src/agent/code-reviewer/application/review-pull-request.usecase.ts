@@ -104,7 +104,7 @@ import {
   RELATED_CODE_MAX_BYTES,
   RelatedCodeSection,
 } from '../domain/related-code';
-import { parseRepoReadRepos } from '../domain/repo-read-repos';
+import { isRepoReadConfigured } from '../domain/repo-read-repos';
 import { TargetRepoRules } from '../domain/target-repo-rules';
 import { extractRepoSnapshot } from '../infrastructure/repo-snapshot';
 import { classifyRepoReadFailure } from './repo-read-fallback';
@@ -223,9 +223,10 @@ export class ReviewPullRequestUsecase {
     const ref = parsePrReference(prRef);
     const configured =
       configuredRepoRead === true &&
-      parseRepoReadRepos(
-        this.configService?.get<string>('PR_REVIEW_REPO_READ_REPOS'),
-      ).includes(ref.repo);
+      isRepoReadConfigured({
+        raw: this.configService?.get<string>('PR_REVIEW_REPO_READ_REPOS'),
+        repo: ref.repo,
+      });
     const openSnapshot = repoRead === true || configured;
     const fallBackWithoutSnapshot = repoReadFallback === true || configured;
     const verifiesMustFix = verifyMustFix === true || configured;
@@ -375,18 +376,17 @@ export class ReviewPullRequestUsecase {
             );
           });
           // 사본 없이 다시 리뷰한 회차(FELL_BACK)는 검증자도 사본을 믿을 수 없어 건너뛴다.
-          const review =
-            verifiesMustFix &&
-            snapshotRoot !== undefined &&
-            repoReadStatus === RepoReadStatus.USED
-              ? await this.verifyMustFixFindings({
-                  ref,
-                  review: parsed,
-                  detail,
-                  diff,
-                  snapshotRoot,
-                })
-              : parsed;
+          const verifierRoot =
+            verifiesMustFix && repoReadStatus === RepoReadStatus.USED
+              ? snapshotRoot
+              : undefined;
+          const review = await this.verifyMustFixFindings({
+            ref,
+            review: parsed,
+            detail,
+            diff,
+            snapshotRoot: verifierRoot,
+          });
 
           return {
             result: review,
@@ -525,8 +525,8 @@ export class ReviewPullRequestUsecase {
     }
   }
 
-  // 머지 필수 지적을 사본으로 한 번 더 따져 반증된 것을 뺀다. 검증이 실패해도 리뷰는 잃지 않는다 —
-  // 원래 리뷰를 그대로 쓰고 실패 사실만 남긴다.
+  // 머지 필수 지적을 사본으로 한 번 더 따져 반증된 것을 뺀다. 사본이 없거나(검증 꺼짐·후퇴) 머지 필수
+  // 지적이 없으면 그대로 돌려준다. 검증이 실패해도 리뷰는 잃지 않는다 — 원래 리뷰를 쓰고 실패만 남긴다.
   private async verifyMustFixFindings({
     ref,
     review,
@@ -538,10 +538,10 @@ export class ReviewPullRequestUsecase {
     review: PullRequestReview;
     detail: PullRequestDetail;
     diff: PullRequestDiff;
-    snapshotRoot: string;
+    snapshotRoot: string | undefined;
   }): Promise<PullRequestReview> {
     const targets = mustFixFindingsOf(review);
-    if (targets.length === 0) {
+    if (snapshotRoot === undefined || targets.length === 0) {
       return review;
     }
     try {

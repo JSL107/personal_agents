@@ -1234,6 +1234,19 @@ describe('ReviewPullRequestUsecase', () => {
         warn.mockRestore();
       });
 
+      it('레포 이름은 대소문자를 가리지 않고 맞춘다', async () => {
+        configGet.mockReturnValue('Foo/Bar');
+        modelRouter.route.mockResolvedValueOnce(okCompletion());
+
+        await usecase.execute({
+          prRef: 'foo/BAR#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(githubClient.downloadTarball).toHaveBeenCalled();
+      });
+
       it('목록 밖 레포는 사본도 검증도 켜지 않는다', async () => {
         configGet.mockReturnValue('org/x');
         modelRouter.route.mockResolvedValueOnce(completion(mustFixReview));

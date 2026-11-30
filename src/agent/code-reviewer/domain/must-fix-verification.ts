@@ -46,6 +46,13 @@ export interface ApplyMustFixVerdictsInput {
 export const mustFixFindingsOf = (review: PullRequestReview): ReviewFinding[] =>
   review.findings.filter(({ severity }) => severity === 'MUST_FIX');
 
+// 줄 번호가 없는 지적·초안은 위치로 맞출 수 없다(undefined).
+const locationOf = ({
+  file,
+  line,
+}: ReviewFinding | ReviewCommentDraft): string | undefined =>
+  line === undefined ? undefined : `${file ?? ''}:${line}`;
+
 const verdictOf = (value: unknown): MustFixVerdict | undefined =>
   Object.values(MustFixVerdict).find((verdict) => verdict === value);
 
@@ -83,7 +90,7 @@ export const parseMustFixVerdicts = (text: string): ParsedMustFixVerdict[] => {
 /**
  * 반증된 머지 필수 지적을 리뷰에서 뺀다. 근거 없는 반증은 믿지 않는다 — 지우는 쪽이 틀리면 실제 버그가
  * 조용히 사라지므로, 같은 번호에 판정이 여럿이면 남기는 쪽이 이긴다.
- * 하나라도 빠지면 mustFix 문장 목록은 남은 지적의 본문으로 다시 만든다(문장과 지적 사이에 짝 정보가 없다).
+ * 하나라도 빠지면 mustFix 문장 목록은 지적 개수와 짝이 맞을 때만 남은 지적의 본문으로 다시 만든다.
  */
 export const applyMustFixVerdicts = ({
   review,
@@ -126,25 +133,31 @@ export const applyMustFixVerdicts = ({
   const isMustFixAligned = review.mustFix.length === targets.length;
   const remainingBodies = remainingMustFix.map(({ body }) => body);
   const mustFix = isMustFixAligned ? remainingBodies : review.mustFix;
-  const pointsAt =
-    (draft: ReviewCommentDraft) =>
-    (finding: ReviewFinding): boolean =>
-      finding.line !== undefined &&
-      finding.file === draft.file &&
-      finding.line === draft.line;
-  // 같은 줄을 가리키는 남은 지적이 있으면 그 초안은 남은 지적의 것일 수 있어 지우지 않는다.
-  const reviewCommentDrafts = review.reviewCommentDrafts.filter(
-    (draft) =>
-      !refuted.some(({ finding }) => pointsAt(draft)(finding)) ||
-      findings.some(pointsAt(draft)),
+  // 초안은 지적과 짝 정보가 없어 위치(파일:줄)로만 맞춘다. 반증된 지적의 위치에 있고, 남은 지적이 그
+  // 위치를 가리키지 않는 초안만 지운다 — 같은 줄에 남은 지적이 있으면 어느 쪽 초안인지 알 수 없어 둔다.
+  const refutedLocations = new Set(
+    refuted.map(({ finding }) => locationOf(finding)),
   );
+  const remainingLocations = new Set(findings.map(locationOf));
+  const reviewCommentDrafts = review.reviewCommentDrafts.filter((draft) => {
+    const location = locationOf(draft);
+    const isRefutedOnly =
+      location !== undefined &&
+      refutedLocations.has(location) &&
+      !remainingLocations.has(location);
+    return !isRefutedOnly;
+  });
   const cleared = remainingMustFix.length === 0 && mustFix.length === 0;
+  const note = `머지 필수 지적 ${refuted.length}건은 재검증에서 일어날 수 없거나 원인을 잘못 짚은 것으로 확인돼 뺐습니다.`;
+  // 지적이 하나도 안 남으면 "지적 없음" 코멘트가 이 요약을 그대로 싣는다(sweep-pr-reviews.usecase.ts) —
+  // 원래 요약은 뺀 지적을 주장하고 있으므로 버린다. 남은 지적이 있으면 원래 요약이 그 지적도 설명하므로 둔다.
+  const summary = findings.length === 0 ? note : `${review.summary}\n${note}`;
   const verified: PullRequestReview = {
     ...review,
     findings,
     mustFix,
     reviewCommentDrafts,
-    summary: `${review.summary}\n머지 필수 지적 ${refuted.length}건은 재검증에서 일어날 수 없거나 원인을 잘못 짚은 것으로 확인돼 뺐습니다.`,
+    summary,
     // mustFix 가 riskLevel high·request_changes 의 근거였다(시스템 프롬프트) — 전부 빠지면 한 단계 내린다.
     ...(cleared && review.approvalRecommendation === 'request_changes'
       ? { approvalRecommendation: 'comment' }
