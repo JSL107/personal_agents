@@ -228,7 +228,8 @@ struct MascotView: View {
         let blinkBase = mascotPose(MascotPoseContext(mood: context.mood))
         let resolved = mascotResolvedFrames(mascotPose(context), blinkBase: blinkBase)
         return Group {
-            if resolved.frames.count > 1 {
+            // 랩·돌 깎기는 그림이 한 장(`rap.png`)이어도 안무와 보석을 그려야 해 같은 분기로 보낸다.
+            if resolved.frames.count > 1 || (!resolved.frames.isEmpty && (resolved.pose == .rap || resolved.pose == .carve)) {
                 // 여러 장이면 그 포즈를 보이는 동안에만 넘긴다. 한 장짜리 포즈에는 타이머가 없다.
                 let interval = 1 / mascotFramesPerSecond(resolved.pose)
                 TimelineView(.periodic(from: .now, by: interval)) { timeline in
