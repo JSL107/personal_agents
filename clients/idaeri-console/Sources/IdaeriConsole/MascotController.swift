@@ -383,7 +383,8 @@ import SwiftUI
         walkTimer?.invalidate()
         walkTimer = nil
         // 발소리 파일이 걸음보다 길 수 있다 — 멈추면 같이 끊는다.
-        if walking { walking = false; sounds.stop(.walking); scheduleWalk() }
+        // 왼쪽으로 걸을 때만 그림을 뒤집는다 — 안 되돌리면 이후 모든 그림이 좌우 반전된 채 남는다(물음표가 왼쪽에).
+        if walking { walking = false; walkingLeft = false; sounds.stop(.walking); scheduleWalk() }
     }
 
     /// 패널이 안 보이면 커서 추적·걷기 예약을 멈춘다(`startPointerTracking`). 앱 숨김(Cmd+H)에서 돌아오면
