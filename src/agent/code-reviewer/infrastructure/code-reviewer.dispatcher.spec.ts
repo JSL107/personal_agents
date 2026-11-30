@@ -105,6 +105,7 @@ describe('CodeReviewerDispatcher', () => {
       prRef: '최근 PR을 리뷰해줘',
       slackUserId: 'U1',
       publish: true,
+      configuredRepoRead: true,
       // source 가 SLACK_MESSAGE 인 경로 — 콘솔과 다른 트리거로 기록돼야 한다.
       triggerType: 'SLACK_MENTION_CODE_REVIEWER',
     });
@@ -140,6 +141,7 @@ describe('CodeReviewerDispatcher', () => {
       prRef: 'owner/repo#42',
       slackUserId: 'U1',
       publish: true,
+      configuredRepoRead: true,
       triggerType: 'REMOTE_CONSOLE_CODE_REVIEWER',
     });
     expect(listAuthorOpenPullRequests).not.toHaveBeenCalled();
@@ -199,6 +201,7 @@ describe('CodeReviewerDispatcher', () => {
       prRef: '최근 PR을 리뷰해줘',
       slackUserId: 'U1',
       publish: true,
+      configuredRepoRead: true,
       triggerType: 'REMOTE_CONSOLE_CODE_REVIEWER',
     });
   });
@@ -251,6 +254,7 @@ describe('CodeReviewerDispatcher', () => {
       prRef: 'JSL107/personal_agents#42',
       slackUserId: 'U1',
       publish: true,
+      configuredRepoRead: true,
       triggerType: 'REMOTE_CONSOLE_CODE_REVIEWER',
     });
     expect(outcome.autoResolvedNotice).toBe(

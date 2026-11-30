@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
 import { CodeReviewerException } from '../../agent/code-reviewer/domain/code-reviewer.exception';
 import { CodeReviewerErrorCode } from '../../agent/code-reviewer/domain/code-reviewer-error-code.enum';
+import { parseRepoReadRepos } from '../../agent/code-reviewer/domain/repo-read-repos';
 import { hasNoReviewFindings } from '../../agent/code-reviewer/domain/review-emptiness';
 import { removeOrphanRepoSnapshots } from '../../agent/code-reviewer/infrastructure/repo-snapshot';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
@@ -514,11 +515,9 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
         triggerType: TriggerType.PR_REVIEW_SWEEP,
         snapshot: { detail, diff },
         dryRun,
-        // 사본을 쓰다 실패하면 같은 회차에 사본 없이 다시 리뷰한다 — 사본 때문에 리뷰가 빠지거나
-        // 재시도 예산을 깎지 않게 한다.
-        ...(this.isRepoReadEnabled(repo)
-          ? { repoRead: true, repoReadFallback: true }
-          : {}),
+        // 사본 대상 레포면 사본으로 리뷰하고, 사본을 쓰다 실패하면 같은 회차에 사본 없이 다시 리뷰한다 —
+        // 사본 때문에 리뷰가 빠지거나 재시도 예산을 깎지 않게 한다.
+        configuredRepoRead: true,
         // 후보 선별에 쓴 검색 결과가 아니라 방금 조회한 상세의 값을 남긴다. 검색 인덱스는
         // 조금 늦어(같은 지연을 위 mergedAt 가드가 이미 전제로 둔다) ready 가 된 PR 이
         // draft 로 조회될 수 있는데, 그 값을 기록하면 완성본을 리뷰하고도 "draft 때 리뷰함"
@@ -717,15 +716,9 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
     return parsed;
   }
 
-  private isRepoReadEnabled(repo: string): boolean {
-    return this.repoReadRepos().includes(repo);
-  }
-
   private repoReadRepos(): string[] {
-    return (this.configService.get<string>('PR_REVIEW_REPO_READ_REPOS') ?? '')
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
+    const raw = this.configService.get<string>('PR_REVIEW_REPO_READ_REPOS');
+    return parseRepoReadRepos(raw);
   }
 
   private allowlistRepos(): string[] {

@@ -42,6 +42,7 @@ export class WebhookCodeReviewerConsumer extends ObservedWorkerHost {
         prRef,
         slackUserId,
         triggerType: TriggerType.WEBHOOK,
+        configuredRepoRead: true,
       });
       // AgentRunOutcome<PullRequestReview>.result 가 review 본체 — formatter 가 받는 type.
       const text = formatPullRequestReview({

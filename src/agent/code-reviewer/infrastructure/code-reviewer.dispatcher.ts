@@ -72,6 +72,7 @@ export class CodeReviewerDispatcher implements AgentDispatcher {
       prRef,
       slackUserId: input.slackUserId,
       publish: input.publish ?? true,
+      configuredRepoRead: true,
       // 이 dispatcher 는 자연어 멘션과 콘솔 지시를 함께 받는다. 한 값으로 뭉뚱그리면
       // 트리거 타입을 나눈 목적(경로별 집계·감사)이 콘솔 실행에서 그대로 무너진다.
       triggerType:

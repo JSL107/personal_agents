@@ -1107,6 +1107,170 @@ describe('ReviewPullRequestUsecase', () => {
       expect(error).toHaveBeenCalledWith(expect.stringContaining('READ_LOCK'));
       error.mockRestore();
     });
+
+    describe('configuredRepoRead · 머지 필수 지적 반박 검증', () => {
+      const mustFixReview: PullRequestReview = {
+        summary: '호스트 대문자가 남는다',
+        riskLevel: 'high',
+        mustFix: ['쿼리만 있는 주소의 호스트를 정규화한다'],
+        niceToHave: [],
+        missingTests: [],
+        reviewCommentDrafts: [{ file: 'src/a.ts', line: 522, body: '정규화' }],
+        approvalRecommendation: 'request_changes',
+        findings: [
+          {
+            category: 'CORRECTNESS',
+            severity: 'MUST_FIX',
+            file: 'src/a.ts',
+            line: 522,
+            body: '쿼리만 있는 주소의 호스트를 정규화한다',
+          },
+        ],
+      };
+      const completion = (value: unknown): CompletionResponse => ({
+        text: JSON.stringify(value),
+        modelUsed: 'codex',
+        provider: ModelProviderName.CHATGPT,
+      });
+
+      beforeEach(() => {
+        configGet.mockImplementation((key: string) =>
+          key === 'PR_REVIEW_REPO_READ_REPOS' ? 'org/x, foo/bar' : undefined,
+        );
+      });
+
+      it('목록에 든 레포면 사본으로 리뷰하고 반증된 지적을 뺀다', async () => {
+        modelRouter.route
+          .mockResolvedValueOnce(completion(mustFixReview))
+          .mockResolvedValueOnce(
+            completion({
+              verdicts: [
+                {
+                  index: 1,
+                  verdict: 'REFUTED',
+                  evidence: 'src/a.ts:336 추출 정규식이 ? 꼬리를 버린다',
+                },
+              ],
+            }),
+          );
+
+        const outcome = await usecase.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(routedRequest().readableRoots).toEqual(['/var/snap']);
+        const verifyCall = modelRouter.route.mock.calls[1][0];
+        expect(verifyCall.request.readableRoots).toEqual(['/var/snap']);
+        expect(verifyCall.request.outputSchema).toBeDefined();
+        expect(verifyCall.request.prompt).toContain('src/a.ts:522');
+        expect(verifyCall.noFallback).toBe(true);
+        expect(outcome.result.findings).toEqual([]);
+        expect(outcome.result.mustFix).toEqual([]);
+        expect(outcome.result.approvalRecommendation).toBe('comment');
+        expect(outcome.result.mustFixVerification).toMatchObject({
+          status: 'APPLIED',
+          checked: 1,
+          refuted: [{ evidence: 'src/a.ts:336 추출 정규식이 ? 꼬리를 버린다' }],
+        });
+        // 사본은 검증까지 끝난 뒤에 지운다.
+        expect(dispose).toHaveBeenCalledTimes(1);
+      });
+
+      it('검증 호출이 실패하면 원래 리뷰를 그대로 쓰고 실패를 남긴다', async () => {
+        const warn = jest
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation(() => undefined);
+        modelRouter.route
+          .mockResolvedValueOnce(completion(mustFixReview))
+          .mockRejectedValueOnce(new Error('quota'));
+
+        const outcome = await usecase.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(outcome.result.findings).toEqual(mustFixReview.findings);
+        expect(outcome.result.mustFixVerification).toEqual({
+          status: 'FAILED',
+          checked: 1,
+          reason: 'quota',
+        });
+        warn.mockRestore();
+      });
+
+      it('머지 필수 지적이 없으면 검증을 부르지 않는다', async () => {
+        modelRouter.route.mockResolvedValueOnce(okCompletion());
+
+        const outcome = await usecase.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(modelRouter.route).toHaveBeenCalledTimes(1);
+        expect(outcome.result).toEqual(validReview);
+      });
+
+      it('사본 없이 후퇴한 회차는 검증하지 않는다', async () => {
+        const warn = jest
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation(() => undefined);
+        modelRouter.route
+          .mockRejectedValueOnce(new Error('codex down'))
+          .mockResolvedValueOnce(completion(mustFixReview));
+
+        const outcome = await usecase.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(outcome.repoRead).toBe(RepoReadStatus.FELL_BACK);
+        expect(modelRouter.route).toHaveBeenCalledTimes(2);
+        expect(outcome.result.mustFixVerification).toBeUndefined();
+        warn.mockRestore();
+      });
+
+      it('레포 이름은 대소문자를 가리지 않고 맞춘다', async () => {
+        configGet.mockReturnValue('Foo/Bar');
+        modelRouter.route.mockResolvedValueOnce(okCompletion());
+
+        await usecase.execute({
+          prRef: 'foo/BAR#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(githubClient.downloadTarball).toHaveBeenCalled();
+      });
+
+      it('목록 밖 레포는 사본도 검증도 켜지 않는다', async () => {
+        configGet.mockReturnValue('org/x');
+        modelRouter.route.mockResolvedValueOnce(completion(mustFixReview));
+
+        const outcome = await usecase.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+
+        expect(githubClient.downloadTarball).not.toHaveBeenCalled();
+        expect(modelRouter.route).toHaveBeenCalledTimes(1);
+        expect(outcome.result.mustFixVerification).toBeUndefined();
+      });
+
+      it('configuredRepoRead 없이는 목록에 든 레포여도 켜지 않는다 — 재생 기준선 보존', async () => {
+        modelRouter.route.mockResolvedValueOnce(completion(mustFixReview));
+
+        await usecase.execute({ prRef: 'foo/bar#34', slackUserId: 'U1' });
+
+        expect(githubClient.downloadTarball).not.toHaveBeenCalled();
+        expect(modelRouter.route).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 });
 

@@ -267,6 +267,7 @@ describe('ReplayFailedRunUsecase', () => {
         prRef: 'o/r#1',
         slackUserId: OWNER,
         publish: false,
+        configuredRepoRead: true,
       });
     });
 
