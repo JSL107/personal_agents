@@ -1,5 +1,6 @@
 import {
   assertClaimable,
+  assertNotStale,
   isClosedWithoutPublish,
 } from './instagram-post.policy';
 import { InstagramPost, InstagramPostStatus } from './instagram-post.type';
@@ -28,6 +29,42 @@ describe('assertClaimable', () => {
       assertClaimable({
         post: { ...post, status: InstagramPostStatus.PUBLISHED },
         previewActionId: 'card-2',
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe('assertNotStale', () => {
+  const pending = {
+    reelKey: '2026-11-29/daily',
+    status: InstagramPostStatus.PENDING,
+    publishAttemptedAt: null,
+    mediaId: null,
+  } as InstagramPost;
+
+  it('지난 날짜 릴스를 새로 올리려 하면 거절한다', () => {
+    expect(() =>
+      assertNotStale({ post: pending, today: '2026-11-30' }),
+    ).toThrow('2026-11-29 릴스는 지난 날짜라 올리지 않습니다');
+  });
+
+  it('오늘 날짜 릴스는 허용한다', () => {
+    expect(() =>
+      assertNotStale({ post: pending, today: '2026-11-29' }),
+    ).not.toThrow();
+  });
+
+  it('이미 게시를 시도한 지난 날짜 릴스는 결과 확인을 위해 허용한다', () => {
+    expect(() =>
+      assertNotStale({
+        post: { ...pending, publishAttemptedAt: new Date() },
+        today: '2026-11-30',
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertNotStale({
+        post: { ...pending, status: InstagramPostStatus.PUBLISHED },
+        today: '2026-11-30',
       }),
     ).not.toThrow();
   });
