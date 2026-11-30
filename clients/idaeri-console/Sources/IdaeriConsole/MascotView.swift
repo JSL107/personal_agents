@@ -40,6 +40,8 @@ struct MascotView: View {
     @ObservedObject var controller: MascotController
     /// 끌기 시작 순간의 패널 원점과 화면 기준 포인터 위치.
     @State private var dragStart: (panel: NSPoint, mouse: NSPoint)?
+    @State private var flourishStartedAt = Date()
+    @State private var dragSamples: [MascotDragSample] = []
     @State private var commandText = ""
     @FocusState private var commandFieldFocused: Bool
     @State private var replyText = ""
@@ -97,11 +99,11 @@ struct MascotView: View {
             // 숨쉬기는 아래(발)를 기준으로 부풀어야 땅에 선 채 숨쉬는 것처럼 보인다.
             // 폭 1~2% 는 화면에서 거의 안 보였다. 눈에 띄되 출렁이지는 않는 3~4% 로 둔다.
             .scaleEffect(
-                x: ((breathing ? 1.03 : 1) + squish) * facing,
+                x: ((breathing ? 1.03 : 1) + squish) * facing * (controller.walkingLeft ? -1 : 1),
                 y: (breathing ? 0.965 : 1) - squish,
                 anchor: .bottom
             )
-            .rotationEffect(.degrees((hovering ? -5 : 0) + shakeAngle), anchor: .bottom)
+            .rotationEffect(.degrees(controller.cursorTilt + shakeAngle), anchor: .bottom)
             .offset(y: hopOffset + bounce)
             .onChange(of: controller.thinking) { _ in updateBounce() }
             .onChange(of: controller.activity) { _ in updateBounce() }
@@ -112,15 +114,23 @@ struct MascotView: View {
                 updateBounce()
             }
             .onHover { inside in
+                controller.hoverChanged(inside)
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.55)) {
                     hovering = inside
                 }
             }
+            .onChange(of: controller.flourish) { _ in flourishStartedAt = Date() }
             .onChange(of: controller.motion) { motion in
                 play(motion.kind)
             }
             // 지금 돌고 있는 일의 개수. 0 이면 숨긴다.
             // 그림 칸 바깥 오른쪽 옆구리에 둔다 — 칸 안 오른쪽 위는 그림의 `?`·반짝이 자리라 배지가 덮는다.
+            .overlay(alignment: .bottom) {
+                if controller.showWorkdayLabel, let text = controller.workdayText {
+                    Text(text).font(.caption).padding(4).background(.regularMaterial, in: Capsule())
+                        .fixedSize().offset(y: 16)
+                }
+            }
             .overlay(alignment: .trailing) {
                 if controller.busyCount > 0 {
                     Text("\(controller.busyCount)")
@@ -134,9 +144,20 @@ struct MascotView: View {
                 }
             }
             .contentShape(Rectangle())
+            .contextMenu {
+                Button("간식 주기") { controller.snack() }
+                Button("외쳐!") { controller.shout() }
+                Button("오늘 브리핑 보기") { controller.showBriefingNow() }
+                Button(controller.walkingEnabled ? "돌아다니기 끄기" : "돌아다니기 켜기") { controller.toggleWalking() }
+                Button(controller.soundEnabled ? "소리 끄기" : "소리 켜기") { controller.toggleSound() }
+                Button("퇴근 시계 보기") { controller.showWorkday() }
+            }
             .accessibilityLabel("\(mascotName), \(moodLabel)")
-            .onTapGesture(count: 2) { controller.openCommandInput() }
-            .onTapGesture(count: 1) { controller.poke() }
+            .onTapGesture(count: 2) {
+                controller.clicked(count: 1)
+                controller.clicked(count: 2)
+            }
+            .onTapGesture(count: 1) { controller.clicked(count: 1) }
             .gesture(dragGesture)
     }
 
@@ -197,7 +218,7 @@ struct MascotView: View {
             hovering: hovering,
             dragging: dragStart != nil,
             flourish: controller.flourish,
-            activity: controller.activity
+            activity: controller.activity, walking: controller.walking, sleeping: controller.sleeping
         )
     }
 
@@ -210,7 +231,9 @@ struct MascotView: View {
                 // 여러 장이면 그 포즈를 보이는 동안에만 넘긴다. 한 장짜리 포즈에는 타이머가 없다.
                 let interval = 1 / mascotFramesPerSecond(resolved.pose)
                 TimelineView(.periodic(from: .now, by: interval)) { timeline in
-                    let index = Int(timeline.date.timeIntervalSinceReferenceDate / interval) % resolved.frames.count
+                    let index = resolved.pose == .landing
+                        ? min(resolved.frames.count - 1, max(0, Int(timeline.date.timeIntervalSince(flourishStartedAt) / interval)))
+                        : Int(timeline.date.timeIntervalSinceReferenceDate / interval) % resolved.frames.count
                     mascotFrameView(resolved.frames[index])
                 }
             } else if let image = resolved.frames.first {
@@ -232,6 +255,9 @@ struct MascotView: View {
             // 창이 따라 움직이는 동안 기준점도 같이 움직여 끌기가 떨린다.
             .onChanged { _ in
                 let mouse = NSEvent.mouseLocation
+                let now = Date()
+                dragSamples = dragSamples.filter { now.timeIntervalSince($0.at) <= 0.15 }
+                dragSamples.append(MascotDragSample(at: now, position: mouse))
                 if dragStart == nil {
                     dragStart = (controller.panel.frame.origin, mouse)
                     controller.panel.setCharacterDragActive(true)
@@ -245,8 +271,11 @@ struct MascotView: View {
                 ))
             }
             .onEnded { _ in
+                let velocity = mascotDragVelocity(samples: dragSamples)
+                dragSamples.removeAll()
                 dragStart = nil
                 controller.panel.setCharacterDragActive(false)
+                if let velocity { controller.throwPanel(velocity: velocity) }
                 controller.panel.saveFrame(usingName: "IdaeriMascotPanel")
             }
     }

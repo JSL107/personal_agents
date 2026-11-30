@@ -74,39 +74,10 @@ public func mascotAppendTurn(_ turns: [MascotTurn], _ turn: MascotTurn, now: Dat
     return Array((live + [turn]).suffix(mascotConversationMaxTurns))
 }
 
-/// REST 공통 봉투의 data 를 디코딩한다.
-struct MascotChatterEnvelope: Decodable {
-    let data: MascotChatterLine
-}
-
-struct MascotChatterRequestBody: Encodable {
-    let trigger: String
-    let since: String?
-    let declinedAgentTypes: [String]
-}
-
 struct MascotSuggestionAcceptBody: Encodable {
     let agentType: String
     let commandId: String?
     let persona: String?
-}
-
-/// 말을 꺼낼 계기와 조회 시작 시각을 서버에 보낸다. loopback guard 와 token header 는 그대로 따른다.
-public func buildMascotChatterRequest(
-    baseURL: URL, trigger: MascotTalkTrigger, since: Date?, declinedAgentTypes: [String], token: String?
-) throws -> URLRequest {
-    let url = baseURL.appendingPathComponent("v1/console/mascot/chatter")
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    if let token {
-        request.setValue(token, forHTTPHeaderField: "x-console-token")
-    }
-    request.httpBody = try JSONEncoder().encode(MascotChatterRequestBody(
-        trigger: trigger.rawValue, since: since.map { ISO8601DateFormatter().string(from: $0) },
-        declinedAgentTypes: declinedAgentTypes
-    ))
-    return request
 }
 
 public func buildMascotSuggestionAcceptRequest(
@@ -122,16 +93,5 @@ public func buildMascotSuggestionAcceptRequest(
     request.httpBody = try JSONEncoder().encode(
         MascotSuggestionAcceptBody(agentType: agentType, commandId: commandId, persona: persona)
     )
-    return request
-}
-
-public func buildMascotChatterShownRequest(baseURL: URL, chatterId: String, token: String?) -> URLRequest {
-    let url = baseURL.appendingPathComponent("v1/console/mascot/chatter")
-        .appendingPathComponent(chatterId).appendingPathComponent("shown")
-    var request = URLRequest(url: url)
-    request.httpMethod = "POST"
-    if let token {
-        request.setValue(token, forHTTPHeaderField: "x-console-token")
-    }
     return request
 }

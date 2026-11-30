@@ -1,0 +1,73 @@
+import AVFoundation
+import ConsoleCore
+import Foundation
+
+@MainActor
+final class MascotSoundPlayer {
+    static let shared = MascotSoundPlayer()
+    static let enabledKey = "mascotSoundEnabled"
+
+    var isEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: Self.enabledKey)
+            if !newValue {
+                stop()
+            }
+        }
+    }
+
+    private var fileCache: [MascotSoundEvent: [URL]] = [:]
+    private var lastPlayedAt: [MascotSoundEvent: Date] = [:]
+    private var player: AVAudioPlayer?
+    private var playingEvent: MascotSoundEvent?
+
+    func play(_ event: MascotSoundEvent, now: Date = Date()) {
+        guard isEnabled else {
+            return
+        }
+        if let previous = lastPlayedAt[event], now.timeIntervalSince(previous) < 3 {
+            return
+        }
+        let files = soundFiles(for: event)
+        guard let file = files.randomElement(), let next = try? AVAudioPlayer(contentsOf: file) else {
+            return
+        }
+        player?.stop()
+        player = next
+        guard next.play() else {
+            player = nil
+            playingEvent = nil
+            return
+        }
+        playingEvent = event
+        lastPlayedAt[event] = now
+    }
+
+    func stop() {
+        player?.stop()
+        player = nil
+        playingEvent = nil
+    }
+
+    /// 그 소리가 아직 나는 중일 때만 끊는다. 걸음을 멈추며 막 시작한 완료·실패 소리까지 끊지 않게.
+    func stop(_ event: MascotSoundEvent) {
+        guard playingEvent == event else {
+            return
+        }
+        stop()
+    }
+
+    private func soundFiles(for event: MascotSoundEvent) -> [URL] {
+        if let cached = fileCache[event] {
+            return cached
+        }
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("IdaeriConsole/mascot/sounds", isDirectory: true)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let files = mascotSoundFileNames(event: event, availableNames: names)
+            .map { folder.appendingPathComponent($0) }
+        fileCache[event] = files
+        return files
+    }
+}

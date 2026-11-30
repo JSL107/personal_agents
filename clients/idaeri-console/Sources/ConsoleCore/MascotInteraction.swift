@@ -1,0 +1,99 @@
+import CoreGraphics
+import Foundation
+
+public struct MascotPetSample: Sendable {
+    public let at: Date
+    public let x: CGFloat
+
+    public init(at: Date, x: CGFloat) {
+        self.at = at
+        self.x = x
+    }
+}
+
+public struct MascotDragSample: Sendable {
+    public let at: Date
+    public let position: CGPoint
+
+    public init(at: Date, position: CGPoint) {
+        self.at = at
+        self.position = position
+    }
+}
+
+public func mascotWasPetted(samples: [MascotPetSample], now: Date) -> Bool {
+    let recent = samples.filter { now.timeIntervalSince($0.at) >= 0 && now.timeIntervalSince($0.at) <= 1.5 }
+        .sorted { $0.at < $1.at }
+    guard recent.count >= 2 else { return false }
+    var previousDirection = 0
+    var reversals = 0
+    for index in 1..<recent.count {
+        let delta = recent[index].x - recent[index - 1].x
+        guard abs(delta) >= 3 else { continue }
+        let direction = delta > 0 ? 1 : -1
+        if previousDirection != 0 && direction != previousDirection {
+            reversals += 1
+        }
+        previousDirection = direction
+    }
+    return reversals >= 4
+}
+
+public func mascotWasRapidClicked(clicks: [Date], now: Date) -> Bool {
+    let count = clicks.filter { now.timeIntervalSince($0) >= 0 && now.timeIntervalSince($0) <= 2 }.count
+    return count >= 5
+}
+
+public func mascotDragVelocity(samples: [MascotDragSample]) -> CGVector? {
+    guard let last = samples.last else { return nil }
+    guard let first = samples.reversed().first(where: { last.at.timeIntervalSince($0.at) >= 0.05 }) else {
+        return nil
+    }
+    let interval = last.at.timeIntervalSince(first.at)
+    guard interval > 0 else { return nil }
+    return CGVector(
+        dx: (last.position.x - first.position.x) / CGFloat(interval),
+        dy: (last.position.y - first.position.y) / CGFloat(interval)
+    )
+}
+
+public func mascotShouldThrow(velocity: CGVector, threshold: CGFloat = 1_200) -> Bool {
+    hypot(velocity.dx, velocity.dy) >= threshold
+}
+
+/// Panel origin is constrained to the screen's visible frame at every sampled instant.
+public func mascotThrowPosition(
+    origin: CGPoint, velocity: CGVector, elapsed: TimeInterval, duration: TimeInterval,
+    visibleFrame: CGRect, panelSize: CGSize
+) -> CGPoint {
+    let safeDuration = max(duration, 0.001)
+    let time = min(max(elapsed, 0), safeDuration)
+    let minX = visibleFrame.minX
+    let maxX = max(minX, visibleFrame.maxX - panelSize.width)
+    let floorY = visibleFrame.minY
+    let maxY = max(floorY, visibleFrame.maxY - panelSize.height)
+    let startX = min(max(origin.x, minX), maxX)
+    let startY = min(max(origin.y, floorY), maxY)
+
+    let width = maxX - minX
+    var x = startX
+    if width > 0 {
+        let distance = startX - minX + velocity.dx * CGFloat(time)
+        let period = width * 2
+        let phase = ((distance.truncatingRemainder(dividingBy: period) + period)
+            .truncatingRemainder(dividingBy: period))
+        x = minX + (phase <= width ? phase : period - phase)
+    }
+
+    let durationValue = CGFloat(safeDuration)
+    let timeValue = CGFloat(time)
+    let fall = (startY + velocity.dy * durationValue - floorY) / (durationValue * durationValue)
+    let rawY = startY + velocity.dy * timeValue - fall * timeValue * timeValue
+    let y = time >= safeDuration ? floorY : min(max(rawY, floorY), maxY)
+    return CGPoint(x: x, y: y)
+}
+
+public func mascotShouldSleep(lastActivity: Date, now: Date, mood: MascotMood, hovering: Bool) -> Bool {
+    guard mood == .idle, !hovering else { return false }
+    return now.timeIntervalSince(lastActivity) >= 600
+}
