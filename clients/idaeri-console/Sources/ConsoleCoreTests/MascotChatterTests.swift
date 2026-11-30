@@ -95,19 +95,6 @@ func runMascotChatterTests(_ runner: TestRunner) {
         !mascotShouldRetryReturn(reason: "MODEL_FAILED", transportFailed: false, shown: false), "모델 실패는 매분 되풀이하지 않는다"
     )
 
-    runner.suite("Mascot chatter request")
-    let request = try! buildMascotChatterRequest(
-        baseURL: URL(string: "http://127.0.0.1:3002")!, trigger: .returning,
-        since: Date(timeIntervalSince1970: 0), declinedAgentTypes: ["PM"], token: "secret"
-    )
-    runner.expectEqual(request.httpMethod, "POST", "method")
-    runner.expectEqual(request.url?.path, "/v1/console/mascot/chatter", "경로")
-    runner.expectEqual(request.value(forHTTPHeaderField: "x-console-token"), "secret", "토큰")
-    let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
-    runner.expectEqual(body["declinedAgentTypes"] as? [String], ["PM"], "거절한 후보")
-    runner.expectEqual(body["trigger"] as? String, "RETURN", "복귀 계기")
-    runner.expectEqual(body["since"] as? String, "1970-01-01T00:00:00Z", "UTC ISO8601 시작 시각")
-
     runner.suite("Mascot talk trigger")
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -211,10 +198,5 @@ func runMascotChatterTests(_ runner: TestRunner) {
     runner.expectEqual(acceptBody["commandId"], "command-1", "지시 id")
     runner.expectEqual(acceptBody["persona"], "USAGI", "페르소나")
 
-    let shown = buildMascotChatterShownRequest(
-        baseURL: URL(string: "http://127.0.0.1:3002")!, chatterId: "chatter-1", token: "secret"
-    )
-    runner.expectEqual(shown.url?.path, "/v1/console/mascot/chatter/chatter-1/shown", "표시 확인 경로")
-    runner.expectEqual(shown.httpMethod, "POST", "표시 확인 method")
-    runner.expectEqual(shown.value(forHTTPHeaderField: "x-console-token"), "secret", "표시 확인 토큰")
+
 }

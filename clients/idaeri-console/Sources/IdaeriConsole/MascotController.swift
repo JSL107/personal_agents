@@ -8,6 +8,30 @@ import SwiftUI
 @MainActor final class MascotController: ObservableObject {
     // 값이 같으면 다시 쓰지 않는다. `@Published` 는 같은 값을 써도 화면을 다시 그리게 하는데,
     // 스토어는 SSE·30초 재동기화마다 바뀌므로 상시 창이 그때마다 다시 그려진다.
+    @Published private(set) var walking = false
+    @Published private(set) var sleeping = false
+    @Published private(set) var walkingLeft = false
+    @Published private(set) var cursorTilt: Double = 0
+    @Published private(set) var workdayText: String?
+    @Published private(set) var showWorkdayLabel = false
+    private var lastCompletionMinute: Int?
+    private var lastDoneSoundAt: Date?
+    private var lastInteractionAt = Date()
+    private var lastWorkdayCheck: Date?
+    private var pendingOffWorkDay: String?
+    private var walkTimer: Timer?
+    private var nextWalkTimer: Timer?
+    private var pointerTimer: Timer?
+    private var hoverTimer: Timer?
+    private var hovered = false
+    private var clickTimes: [Date] = []
+    private var petSamples: [MascotPetSample] = []
+    private var ignoreClicksUntil = Date.distantPast
+    private var clickTimer: Timer?
+    private var throwTimer: Timer?
+    private var workdayConfiguration: WorkdayConfiguration?
+    private var workdayWarningShown = false
+    private let sounds = MascotSoundPlayer.shared
     @Published private(set) var mood: MascotMood = .idle
     @Published private(set) var blinking = false
     @Published private(set) var bubble: MascotBubble?
@@ -35,14 +59,6 @@ import SwiftUI
     @Published private(set) var motion = MascotMotion(kind: .hop, id: 0)
     /// 지시 입력창의 안내 문구. 열 때마다 한 번 고른다.
     @Published private(set) var commandPrompt = mascotSay(mascotQuip(.commandPrompt, random: 0))
-    /// 마지막으로 말풍선을 띄운 시각. 혼잣말은 이때부터 오래 조용할 때만 꺼낸다.
-    private var lastSpokeAt = Date()
-    /// 실제로 띄운 능동 말풍선 이후의 종료 이벤트만 다음 요약에 싣는다.
-    private var lastTalkAt = Date()
-    private var awaySince: Date?
-    private var finishedSinceLastTalk = 0
-    private var lastProgressAt: Date?
-    private var lastIdleAt: Date?
 
     private func setMood(_ value: MascotMood) {
         if mood != value {
@@ -53,9 +69,6 @@ import SwiftUI
     private func setBubble(_ value: MascotBubble?) {
         if bubble != value {
             bubble = value
-            if value != nil {
-                lastSpokeAt = Date()
-            }
         }
     }
 
@@ -114,7 +127,6 @@ import SwiftUI
     private var briefingBubble: MascotBubble?
     private var reactionBubble: MascotBubble?
     private var replyBubble: MascotBubble?
-    private var chatterRequestActive = false
     private var conversationTurns: [MascotTurn] = []
     private var lastMascotCommand: (text: String, sentAt: Date)?
     /// 마스코트가 보낸 지시의 id. 답장(`command.answered`)을 이 id 로만 받는다.
@@ -138,6 +150,7 @@ import SwiftUI
             reactionLedger = MascotReactionLedger()
         }
         panel.contentView = NSHostingView(rootView: MascotView(controller: self))
+        panel.pointerMoved = { [weak self] point in self?.pointerMoved(point) }
         store.objectWillChange.sink { [weak self] _ in
             // willChange 시점에는 값이 아직 이전 상태다. 다음 runloop 에서 한 번만 다시 읽는다.
             DispatchQueue.main.async { self?.queueRefresh() }
@@ -156,8 +169,255 @@ import SwiftUI
         minuteTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in self?.refresh() }
         }
+        loadWorkday()
+        updateWorkday(now: Date())
         scheduleBlink()
         scheduleFidget()
+    }
+
+    private func pointerMoved(_ point: NSPoint) {
+        guard hovered, panel.isVisible else { petSamples.removeAll(); return }
+        let now = Date()
+        petSamples = petSamples.filter { now.timeIntervalSince($0.at) <= 1.5 }
+        petSamples.append(MascotPetSample(at: now, x: point.x))
+        if mascotWasPetted(samples: petSamples, now: now) {
+            petSamples.removeAll()
+            lastInteractionAt = now
+            flourish(.petted, seconds: 1.8)
+            sounds.play(.petted)
+        }
+    }
+
+    func clicked(count: Int) {
+        let now = Date()
+        guard now >= ignoreClicksUntil else { return }
+        lastInteractionAt = now
+        if sleeping { sleeping = false; flourish(.poke, seconds: 0.8) }
+        clickTimes = clickTimes.filter { now.timeIntervalSince($0) <= 2 }
+        clickTimes.append(now)
+        if mascotWasRapidClicked(clicks: clickTimes, now: now) {
+            clickTimes.removeAll()
+            clickTimer?.invalidate()
+            closeStatus()
+            closeCommandInput()
+            ignoreClicksUntil = now.addingTimeInterval(3)
+            flourish(.angry, seconds: 1.8)
+            sounds.play(.angry)
+            return
+        }
+        clickTimer?.invalidate()
+        if count == 2 {
+            openCommandInput()
+        } else if count == 1 {
+            clickTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.poke() }
+            }
+        }
+    }
+
+    func throwPanel(velocity: CGVector) {
+        guard mascotShouldThrow(velocity: velocity), let screen = panel.screen else { return }
+        stopWalk()
+        throwTimer?.invalidate()
+        let origin = panel.frame.origin
+        let size = panel.frame.size
+        let bounds = screen.visibleFrame
+        let start = Date()
+        let duration: TimeInterval = 0.8
+        throwTimer = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard self.panel.isVisible else { self.throwTimer?.invalidate(); self.throwTimer = nil; return }
+                let elapsed = Date().timeIntervalSince(start)
+                let point = mascotThrowPosition(origin: origin, velocity: velocity, elapsed: elapsed,
+                    duration: duration, visibleFrame: bounds, panelSize: size)
+                self.panel.setFrameOrigin(point)
+                if elapsed >= duration {
+                    self.throwTimer?.invalidate(); self.throwTimer = nil
+                    self.panel.saveFrame(usingName: "IdaeriMascotPanel")
+                    self.flourish(.landing, seconds: 0.5)
+                    self.sounds.play(.landing)
+                }
+            }
+        }
+    }
+
+    private func loadWorkday() {
+        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("IdaeriConsole/workday.json")
+        guard let data = try? Data(contentsOf: url) else {
+            workdayConfiguration = nil
+            workdayText = nil
+            return
+        }
+        do {
+            workdayConfiguration = try JSONDecoder().decode(WorkdayConfiguration.self, from: data)
+        } catch {
+            workdayConfiguration = nil
+            workdayText = nil
+            if !workdayWarningShown {
+                workdayWarningShown = true
+                showTransient(.reaction("workday.json 형식을 확인해 줘."), duration: 8)
+            }
+        }
+    }
+
+    func showWorkday() {
+        loadWorkday()
+        guard workdayConfiguration != nil else {
+            showTransient(.reaction("~/Library/Application Support/IdaeriConsole/workday.json: start, end, lunchStart, lunchEnd, dailyWage, weekdays 설정이 필요해."), duration: 10)
+            return
+        }
+        updateWorkday(now: Date())
+        showTransient(.reaction(workdayText ?? "오늘은 쉬는 날!"), duration: 8)
+    }
+
+    private func updateWorkday(now: Date) {
+        guard let config = workdayConfiguration else { return }
+        let status = workdayStatus(now: now, calendar: .current, configuration: config)
+        workdayText = workdayLabel(status)
+        let day = Self.dayString(now: now)
+        let previous = lastWorkdayCheck.map { workdayStatus(now: $0, calendar: .current, configuration: config) }
+        lastWorkdayCheck = now
+        if status.isWorkday && status.isAfterWork && previous?.isWorkday == true && previous?.isAfterWork == false &&
+            UserDefaults.standard.string(forKey: "mascotOffWorkDay") != day {
+            pendingOffWorkDay = day
+        }
+        if pendingOffWorkDay == day && !hasPriorityBubble {
+            pendingOffWorkDay = nil
+            UserDefaults.standard.set(day, forKey: "mascotOffWorkDay")
+            flourish(.cheer, seconds: 1.8)
+            sounds.play(.offWork)
+            showTransient(.reaction("야하~"), duration: 3)
+        }
+    }
+
+    private func updateSleep(now: Date) {
+        let systemIdle = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!
+        )
+        let eligible = systemIdle >= 600 && bubble == nil &&
+            mascotShouldSleep(lastActivity: lastInteractionAt, now: now, mood: mood, hovering: hovered)
+        if sleeping != eligible { sleeping = eligible }
+        if mood == .failed || mood == .awaitingApproval { stopWalk() }
+    }
+
+    func hoverChanged(_ inside: Bool) {
+        hovered = inside
+        hoverTimer?.invalidate()
+        showWorkdayLabel = false
+        if inside {
+            stopWalk()
+            if sleeping { sleeping = false; flourish(.poke, seconds: 0.8) }
+            lastInteractionAt = Date()
+            hoverTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.showWorkdayLabel = true }
+            }
+        }
+    }
+
+    /// 끝난 일마다 응원은 하되(같은 분엔 한 번), 소리는 10분에 한 번만 — 예약 실행까지 매번 울리면 시끄럽다.
+    private func celebrateCompletion() {
+        let now = Date()
+        let minute = Int(now.timeIntervalSince1970 / 60)
+        guard minute != lastCompletionMinute else { return }
+        lastCompletionMinute = minute
+        guard !hasPriorityBubble else { return }
+        flourish(.cheer, seconds: 1.8)
+        if lastDoneSoundAt.map({ now.timeIntervalSince($0) >= 600 }) ?? true {
+            lastDoneSoundAt = now
+            sounds.play(.done)
+        }
+        showTransient(.reaction("야하~"), duration: 3)
+    }
+
+    func snack() { flourish(.eating, seconds: 1.8); sounds.play(.eating) }
+    func shout() { flourish(.shout, seconds: 1.8); sounds.play(.shout) }
+    var walkingEnabled: Bool { UserDefaults.standard.object(forKey: "mascotWalkingEnabled") as? Bool ?? true }
+    func toggleWalking() {
+        UserDefaults.standard.set(!walkingEnabled, forKey: "mascotWalkingEnabled")
+        stopWalk()
+        scheduleWalk()
+    }
+    var soundEnabled: Bool { sounds.isEnabled }
+    func toggleSound() { sounds.isEnabled.toggle() }
+
+    private func scheduleWalk() {
+        nextWalkTimer?.invalidate()
+        nextWalkTimer = nil
+        guard walkingEnabled, panel.isVisible else { return }
+        nextWalkTimer = Timer.scheduledTimer(withTimeInterval: Double.random(in: 180...480), repeats: false) {
+            [weak self] _ in Task { @MainActor [weak self] in self?.beginWalk() }
+        }
+    }
+
+    private func beginWalk() {
+        nextWalkTimer = nil
+        guard panel.isVisible, walkingEnabled, mood == .idle, bubble == nil, !hovered, !sleeping,
+              let screen = panel.screen else { scheduleWalk(); return }
+        let bounds = screen.visibleFrame
+        let start = panel.frame.origin
+        let direction: CGFloat = Bool.random() ? 1 : -1
+        let target = min(max(start.x + direction * CGFloat.random(in: 60...240), bounds.minX), bounds.maxX - panel.frame.width)
+        walkingLeft = target < start.x
+        walking = true
+        sounds.play(.walking)
+        let started = Date()
+        let duration = abs(target - start.x) / 40
+        walkTimer?.invalidate()
+        walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard self.panel.isVisible, self.mood == .idle, !self.hovered, self.bubble == nil else {
+                    self.stopWalk(); return
+                }
+                let fraction = min(1, Date().timeIntervalSince(started) / max(duration, 0.01))
+                self.panel.setFrameOrigin(NSPoint(x: start.x + (target - start.x) * fraction, y: start.y))
+                if fraction >= 1 { self.stopWalk() }
+            }
+        }
+    }
+
+    private func stopWalk() {
+        walkTimer?.invalidate()
+        walkTimer = nil
+        // 발소리 파일이 걸음보다 길 수 있다 — 멈추면 같이 끊는다.
+        if walking { walking = false; sounds.stop(.walking); scheduleWalk() }
+    }
+
+    /// 패널이 안 보이면 커서 추적·걷기 예약을 멈춘다(`startPointerTracking`). 앱 숨김(Cmd+H)에서 돌아오면
+    /// `show()` 를 다시 거치지 않으므로, 갱신 때마다 보이는데 멈춰 있으면 다시 켠다.
+    private func resumeMotionIfVisible() {
+        guard pointerTimer == nil, panel.isVisible else { return }
+        startPointerTracking()
+        scheduleWalk()
+    }
+
+    private func startPointerTracking() {
+        pointerTimer?.invalidate()
+        pointerTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard self.panel.isVisible else {
+                    self.pointerTimer?.invalidate()
+                    self.pointerTimer = nil
+                    self.cursorTilt = 0
+                    self.stopWalk()
+                    self.nextWalkTimer?.invalidate()
+                    self.nextWalkTimer = nil
+                    return
+                }
+                guard self.mood == .idle, !self.walking, !self.sleeping else {
+                    self.cursorTilt = 0; return
+                }
+                let mouse = NSEvent.mouseLocation
+                let center = NSPoint(x: self.panel.frame.midX, y: self.panel.frame.minY + 60)
+                let dx = mouse.x - center.x
+                let dy = mouse.y - center.y
+                let tilt = hypot(dx, dy) <= 300 ? max(-4, min(4, dx / 75)) : 0
+                if self.cursorTilt != tilt { self.cursorTilt = tilt }
+            }
+        }
     }
 
     /// 평소 몸짓. 가만히 눈만 깜빡이면 멈춘 그림처럼 보여, 15~35초마다 한 번 무언가 한다.
@@ -393,6 +653,7 @@ import SwiftUI
         let previousMood = mood
         setMood(mascotMood(approvals: store.approvals, runs: store.runs, todos: todos, now: now))
         if mood == .failed, previousMood != .failed {
+            sounds.play(.failed)
             play(.shake)
             showTransient(
                 .reaction(mascotSay(mascotQuip(.trouble, random: .random(in: 0..<1)), "엎어진 일 있어")),
@@ -416,158 +677,10 @@ import SwiftUI
         }
         scheduleGraceRecheck(now: now)
         refreshCommandResult()
-        maybeShowBriefing(now: now)
-        maybeReactToWorkload(now: now)
-        maybeTalk(now: now)
+        updateWorkday(now: now)
+        updateSleep(now: now)
+        resumeMotionIfVisible()
         refreshBubble()
-    }
-
-    /// 사람이 돌아오거나 볼 만한 일이 생기면 서버가 만든 한 마디를 받아 말한다.
-    private func maybeTalk(now: Date) {
-        let userIdleSeconds = CGEventSource.secondsSinceLastEventType(
-            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!
-        )
-        if userIdleSeconds >= mascotAwaySeconds, awaySince == nil {
-            awaySince = now.addingTimeInterval(-userIdleSeconds)
-        }
-        guard !chatterRequestActive, bubble == nil, !thinking, !commandInputOpen, !hasPriorityBubble else {
-            return
-        }
-        let longestRunningSeconds = store.runs.filter { $0.status == "IN_PROGRESS" && $0.finishedAt == nil }
-            .compactMap { officeParseIsoDate($0.startedAt).map { now.timeIntervalSince($0) } }.max()
-        let dayPrefix = "talk:\(Self.dayString(now: now)):"
-        let talkedToday = reactionLedger.fired.keys.filter { $0.hasPrefix(dayPrefix) }.count
-        let state = MascotTalkState(
-            lastSpokeAt: lastSpokeAt, userIdleSeconds: userIdleSeconds, awaySince: awaySince,
-            finishedSinceLastTalk: finishedSinceLastTalk, longestRunningSeconds: longestRunningSeconds,
-            lastProgressAt: lastProgressAt, mood: mood, talkedToday: talkedToday,
-            idleChanceRoll: .random(in: 0..<1), lastIdleAt: lastIdleAt
-        )
-        guard let trigger = mascotNextTalkTrigger(state: state, now: now, calendar: .current) else {
-            return
-        }
-        guard reactionLedger.fireDaily(
-            prefix: "talk", max: mascotTalkDailyMax, chance: 1,
-            random: 0, now: now, calendar: .current
-        ) else {
-            return
-        }
-        let since: Date? = switch trigger {
-        case .returning: awaySince
-        case .events: lastTalkAt
-        case .idle, .progress: nil
-        }
-        if trigger == .progress {
-            lastProgressAt = now
-        }
-        saveReactionLedger(now: now)
-        chatterRequestActive = true
-        // 서버는 이 요청을 받은 시점까지 끝난 실행을 본다. 응답이 오기까지 끝난 실행은 다음 조회가 맡도록
-        // 조회 기준(`lastTalkAt`)은 응답 시각이 아니라 요청 시각까지만 옮긴다.
-        let requestStartedAt = Date()
-        let finishedCountAtRequest = finishedSinceLastTalk
-        let day = Self.dayString(now: now)
-        let declined = reactionLedger.fired.keys.compactMap { key -> String? in
-            let prefix = "declined:"
-            let suffix = ":\(day)"
-            guard key.hasPrefix(prefix), key.hasSuffix(suffix) else {
-                return nil
-            }
-            return String(key.dropFirst(prefix.count).dropLast(suffix.count))
-        }.sorted()
-        Task { [weak self] in
-            guard let self else { return }
-            let line: MascotChatterLine?
-            var transportFailed = false
-            do {
-                line = try await self.client.postMascotChatter(
-                    trigger: trigger, since: since, declinedAgentTypes: declined
-                )
-            } catch {
-                line = nil
-                transportFailed = true
-            }
-            self.chatterRequestActive = false
-            let shown = self.presentTalk(
-                trigger: trigger, line: line,
-                finishedCountAtRequest: finishedCountAtRequest, requestStartedAt: requestStartedAt
-            )
-            // 복귀 계기는 결과를 본 뒤에 접는다. 요청 전에 지우면 서버에 못 닿거나 조회가 실패했을 때
-            // 복귀 인사를 다시 할 길이 없다.
-            if trigger == .returning,
-               !mascotShouldRetryReturn(reason: line?.reason, transportFailed: transportFailed, shown: shown) {
-                self.awaySince = nil
-            }
-            if shown {
-                if trigger == .idle {
-                    self.lastIdleAt = Date()
-                }
-                self.play(.hop)
-            }
-        }
-    }
-
-    /// 받은 한 마디를 띄우고, 띄웠는지를 돌려준다. 종료 카운터는 요청 전에 센 만큼만 소비한다.
-    private func presentTalk(
-        trigger: MascotTalkTrigger, line: MascotChatterLine?,
-        finishedCountAtRequest: Int, requestStartedAt: Date
-    ) -> Bool {
-        let consumeReported = {
-            self.lastTalkAt = requestStartedAt
-            self.finishedSinceLastTalk = mascotUnreportedFinishedCount(
-                currentCount: self.finishedSinceLastTalk, countAtRequest: finishedCountAtRequest
-            )
-        }
-        if trigger == .events, line?.reason == "NOTHING_TO_SAY" {
-            // 조회는 됐고 볼 일이 없었다 — 그 실행들을 다시 묻지 않는다. 조회 기준은 옮기지 않아도 서버가
-            // 다시 걸러 낸다.
-            self.finishedSinceLastTalk = mascotUnreportedFinishedCount(
-                currentCount: self.finishedSinceLastTalk, countAtRequest: finishedCountAtRequest
-            )
-        }
-        guard self.bubble == nil, !self.hasPriorityBubble, !self.thinking, !self.commandInputOpen else {
-            return false
-        }
-        if let text = line?.line, !text.isEmpty {
-            let sound = mascotQuip(.chatter, random: .random(in: 0..<1)).sound
-            let suggestion = line?.suggestion
-            let asks = line?.asks ?? false
-            let showDashboard = line?.hasEvents ?? false
-            if suggestion != nil || asks || showDashboard {
-                self.showTransient(.chatter(
-                    sound: sound, line: text, suggestion: suggestion, asks: asks, showDashboard: showDashboard
-                ), duration: 30)
-            } else {
-                let duration: TimeInterval = trigger == .events || trigger == .returning ? 12 : 8
-                self.showTransient(.reaction("\(sound) \(text)"), duration: duration)
-            }
-            guard self.bubble == self.reactionBubble else {
-                return false
-            }
-            let now = Date()
-            consumeReported()
-            self.conversationTurns = mascotAppendTurn(
-                self.conversationTurns, MascotTurn(role: .usagi, text: text, at: now), now: now
-            )
-            if let chatterId = line?.chatterId {
-                Task {
-                    try? await self.client.postMascotChatterShown(chatterId: chatterId)
-                }
-            }
-            return true
-        }
-        if trigger == .idle {
-            self.showTransient(
-                .reaction(mascotSay(mascotQuip(.chatter, random: .random(in: 0..<1)))), duration: 8
-            )
-            guard self.bubble == self.reactionBubble else {
-                return false
-            }
-            consumeReported()
-            return true
-        }
-        // NOTHING_TO_SAY 도 이미 사용한 일일 횟수는 되돌리지 않는다. 상한을 넉넉하게 둔 단순 계약이다.
-        return false
     }
 
     func acceptChatter(_ suggestion: MascotChatterSuggestion) {
@@ -694,6 +807,9 @@ import SwiftUI
         // 30초 뒤 사라지면 자리를 비운 사이 온 답을 놓친다.
         play(.hop)
         flourish(.happy, seconds: mascotHappySeconds)
+        // 직접 시킨 일의 답은 10분 제한 없이 소리를 낸다.
+        lastDoneSoundAt = Date()
+        sounds.play(.done)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.play(.hop) }
         replyTimer?.invalidate()
     }
@@ -758,6 +874,7 @@ import SwiftUI
             let now = Date()
             if approvalShown?.id != approval.id {
                 approvalShown = (approval.id, now)
+                sounds.play(.approval)
                 play(.hop)
             }
             let shownAt = approvalShown?.at ?? now
@@ -804,49 +921,14 @@ import SwiftUI
         }
     }
 
-    private func maybeShowBriefing(now: Date) {
-        guard let slot = mascotBriefingSlot(now: now, calendar: .current),
-              UserDefaults.standard.string(forKey: briefingSlotKey) != slot,
-              let briefing = store.briefing else { return }
-        // 더 급한 말풍선이 떠 있으면 브리핑은 가려진다. 그때 칸을 기록하면 한 번도 보이지 않은 채
-        // 그 시각이 지나가므로, 보일 수 있을 때까지 기록을 미룬다(1분 타이머·스토어 갱신이 다시 부른다).
-        guard !hasPriorityBubble else { return }
-        UserDefaults.standard.set(slot, forKey: briefingSlotKey)
-        showTransient(.briefing(voicedBriefingLines(briefing)), duration: 20)
-        play(.hop)
-    }
-
     private func receive(_ event: ConsoleEvent) {
         if case let .commandAnswered(commandId, message) = event {
             showReply(commandId: commandId, message: message)
         }
-        if case let .runFinished(run) = event, run.status == "SUCCEEDED" || run.status == "FAILED" {
-            finishedSinceLastTalk += 1
+        if case let .runFinished(run) = event, run.status == "SUCCEEDED" {
+            celebrateCompletion()
         }
         queueRefresh()
-    }
-
-    private func maybeReactToWorkload(now: Date) {
-        let failedCount = store.briefing?.todos.filter { $0.kind == .failedRun }
-            .reduce(0) { $0 + $1.targets.count } ?? 0
-        if store.approvals.count + failedCount >= 3,
-           reactionLedger.fireOnce(
-                "lots:" + MascotReactionLedger.halfDayKey(now: now, calendar: .current), now: now
-           ) {
-            saveReactionLedger(now: now)
-            showTransient(.reaction(mascotSay(mascotQuip(.lots, random: .random(in: 0..<1)))), duration: 8)
-            play(.shake)
-        }
-        if let streak = store.briefing?.streak,
-           streak.todayOpened > 0, streak.todayRemaining == 0 {
-            let day = mascotBriefingSlot(now: now, calendar: .current).map { String($0.prefix(10)) }
-                ?? Self.dayString(now: now)
-            if reactionLedger.fireOnce("done:" + day, now: now) {
-                saveReactionLedger(now: now)
-                showTransient(.reaction(mascotSay(mascotQuip(.dayDone, random: .random(in: 0..<1)))), duration: 8)
-                play(.hop)
-            }
-        }
     }
 
     private static func dayString(now: Date) -> String {

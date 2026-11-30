@@ -52,10 +52,19 @@ public enum MascotPose: String, CaseIterable, Sendable {
     case counting
     case writing
     case fixing
+    case shout, cheer, eating, sleeping, walking, petted, angry, landing
 
     /// 이 그림이 없을 때 대신 쓸 그림. 새 포즈는 그림이 생기기 전까지 기존 다섯 장으로 버틴다.
     public var fallback: MascotPose? {
         switch self {
+        case .shout, .cheer, .petted:
+            return .happy
+        case .angry:
+            return .poke
+        case .landing:
+            return .dangle
+        case .eating, .sleeping, .walking:
+            return .idle
         case .idle:
             return nil
         case .thinking, .planning, .reviewing, .evaluating, .counting, .writing, .fixing:
@@ -74,6 +83,8 @@ public struct MascotPoseContext: Equatable, Sendable {
     public var reading = false
     public var hovering = false
     public var dragging = false
+    public var walking = false
+    public var sleeping = false
     /// 한 번 재생하는 몸짓 그림(`happy`·`poke`). 짧게 켜졌다 꺼진다.
     public var flourish: MascotPose?
     /// 지금 하는 일의 소품 그림(`mascotActivity`). 없으면 nil.
@@ -81,7 +92,8 @@ public struct MascotPoseContext: Equatable, Sendable {
 
     public init(
         mood: MascotMood, blinking: Bool = false, thinking: Bool = false, reading: Bool = false,
-        hovering: Bool = false, dragging: Bool = false, flourish: MascotPose? = nil, activity: MascotPose? = nil
+        hovering: Bool = false, dragging: Bool = false, flourish: MascotPose? = nil, activity: MascotPose? = nil,
+        walking: Bool = false, sleeping: Bool = false
     ) {
         self.activity = activity
         self.mood = mood
@@ -90,6 +102,8 @@ public struct MascotPoseContext: Equatable, Sendable {
         self.reading = reading
         self.hovering = hovering
         self.dragging = dragging
+        self.walking = walking
+        self.sleeping = sleeping
         self.flourish = flourish
     }
 }
@@ -113,6 +127,9 @@ public func mascotPose(_ context: MascotPoseContext) -> MascotPose {
     case .idle, .working:
         break
     }
+    if context.walking {
+        return .walking
+    }
     if context.thinking {
         return .thinking
     }
@@ -121,6 +138,9 @@ public func mascotPose(_ context: MascotPoseContext) -> MascotPose {
     }
     if context.hovering {
         return .hover
+    }
+    if context.sleeping {
+        return .sleeping
     }
     // 소품 그림에는 깜빡임을 섞지 않는다 — 깜빡임 그림에는 소품이 없어 몇 초마다 소품이 사라진다.
     if let activity = context.activity {

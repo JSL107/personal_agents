@@ -3,6 +3,7 @@ import AppKit
 /// 투명 영역은 아래 창으로 넘기고, 캐릭터와 말풍선만 마우스를 받는다.
 /// 패널 전체가 클릭을 막으면 상시 표시가 다른 앱의 사용을 방해한다.
 final class MascotPanel: NSPanel {
+    var pointerMoved: ((NSPoint) -> Void)?
     private var interactiveRects: [CGRect] = []
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -48,9 +49,12 @@ final class MascotPanel: NSPanel {
         // 포인터가 다른 앱 위에 있어도 진입을 감지해야 하므로 전역 감시도 필요하다.
         globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
             self?.refreshMouseHit()
+            self?.pointerMoved?(NSEvent.mouseLocation)
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
-            self?.refreshMouseHit()
+            guard let self else { return event }
+            self.refreshMouseHit()
+            self.pointerMoved?(NSEvent.mouseLocation)
             return event
         }
     }
@@ -72,7 +76,7 @@ final class MascotPanel: NSPanel {
     /// 캐릭터 그림 한 변. 화면(`MascotView`)과 화면 밖 검사가 같은 값을 쓴다.
     static let characterSide: CGFloat = 96
     /// 패널 가장자리와 내용 사이 여백. 캐릭터는 이만큼 아래 가장자리에서 떨어져 가운데에 선다.
-    static let contentInset: CGFloat = 12
+    static let contentInset: CGFloat = 32
 
     /// 패널 안 캐릭터 칸의 화면 좌표. `MascotView` 가 캐릭터를 아래 가운데에 세우는 배치와 같다.
     private var characterFrameOnScreen: NSRect {
