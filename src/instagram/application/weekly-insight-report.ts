@@ -31,6 +31,8 @@ interface Group {
   label: string;
   size: number;
   skipRates: number[];
+  // Meta 가 reach 를 비워 준 편은 0 이 아니라 모르는 값이라 분모에서 뺀다.
+  reachSamples: number;
   breakouts: number;
 }
 
@@ -456,6 +458,7 @@ const groupBy = ({
       label,
       size: 0,
       skipRates: [],
+      reachSamples: 0,
       breakouts: 0,
     };
     group.size += 1;
@@ -463,8 +466,11 @@ const groupBy = ({
     if (skipRate !== null) {
       group.skipRates.push(skipRate);
     }
-    if (reach !== null && reach >= BREAKOUT_REACH) {
-      group.breakouts += 1;
+    if (reach !== null) {
+      group.reachSamples += 1;
+      if (reach >= BREAKOUT_REACH) {
+        group.breakouts += 1;
+      }
     }
     groups.set(label, group);
   }
@@ -503,7 +509,11 @@ const describeGroups = (groups: Group[]): string => {
       values: group.skipRates,
       format: (value) => `${Math.round(value)}%`,
     });
-    return `${group.label} n=${group.size} 스킵 ${skip} · 도달 ${BREAKOUT_REACH}+ ${group.breakouts}편`;
+    const breakout =
+      group.reachSamples < MIN_GROUP_SIZE
+        ? '(표본 부족)'
+        : `${group.breakouts}/${group.reachSamples}편`;
+    return `${group.label} n=${group.size} 스킵 ${skip} · 도달 ${BREAKOUT_REACH}+ ${breakout}`;
   });
   return cells.join(' | ');
 };

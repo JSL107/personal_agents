@@ -220,7 +220,7 @@ describe('formatWeeklyInsightReport', () => {
     });
     expect(text).toContain('[누적 비교 · 7일 값 기준 · 4편]');
     expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 70% · 도달 200+ 1편 | 숫자형 n=1 (표본 부족)',
+      '첫 줄  질문형 n=3 스킵 70% · 도달 200+ 1/3편 | 숫자형 n=1 (표본 부족)',
     );
     expect(text).toContain('길이  45~55초 n=4 스킵 71%');
     expect(text).toContain('첫 포즈  wave n=4');
@@ -238,7 +238,23 @@ describe('formatWeeklyInsightReport', () => {
       ),
     });
     expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 (표본 부족) · 도달 200+ 0편',
+      '첫 줄  질문형 n=3 스킵 (표본 부족) · 도달 200+ 0/3편',
+    );
+  });
+
+  it('누적 비교에서 도달이 비어 있는 편은 200+ 분모에서 빼고 3편 미만이면 표본 부족', () => {
+    const reels = [post(), post(), post()];
+    const text = formatWeeklyInsightReport({
+      ...week,
+      posts: reels,
+      snapshots: reels.map((target, index) =>
+        snapshot(target, {
+          metrics: metrics({ reach: index === 0 ? 250 : null }),
+        }),
+      ),
+    });
+    expect(text).toContain(
+      '첫 줄  질문형 n=3 스킵 72% · 도달 200+ (표본 부족)',
     );
   });
 
