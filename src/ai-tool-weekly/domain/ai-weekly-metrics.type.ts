@@ -65,7 +65,12 @@ export interface AiWeeklyTokens {
 export interface AiWeeklyInventoryItems {
   total: number;
   added: number;
+  // 이번 주 0회.
   unused: string[];
+  // 최근 30일 0회 (unused 의 부분집합이 정상이지만 기간 경계에 따라 어긋날 수 있다).
+  dormant: string[];
+  // 훅으로 일해 호출 기록이 안 남는 플러그인. 스킬·에이전트는 늘 빈 배열.
+  hookDriven: string[];
 }
 
 export interface AiWeeklyHookInventory {

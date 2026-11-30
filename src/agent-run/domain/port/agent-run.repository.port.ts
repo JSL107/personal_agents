@@ -451,8 +451,10 @@ export interface AgentRunRepositoryPort {
   }): Promise<AgentSucceededCountRow[]>;
   // 콘솔 오피스 — 특정 시각 이후에 끝난 성공 런을 agentType 별로 센다.
   // `aggregateSucceededCounts` 와 조건은 같고 창의 시작점만 호출자가 정한다(자정 등 절대 시각).
+  // until 을 주면 그 시각 전에 끝난 런만 센다(주간 보고처럼 닫힌 기간).
   countSucceededSince(input: {
     since: Date;
+    until?: Date;
   }): Promise<AgentSucceededCountRow[]>;
   // 대표 브리핑 퇴근 정산 — 특정 시각 이후에 실패로 끝난 런 총수.
   //

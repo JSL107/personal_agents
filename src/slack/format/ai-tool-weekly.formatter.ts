@@ -2,6 +2,7 @@ import { match } from 'ts-pattern';
 
 import {
   AiWeeklyHookCount,
+  AiWeeklyInventoryItems,
   AiWeeklyMetrics,
   AiWeeklyScope,
   AiWeeklySource,
@@ -36,10 +37,22 @@ export type AiWeeklyPullRequests =
   | AiWeeklyPullRequestsFailed
   | AiWeeklyPullRequestsSkipped;
 
+// 이대리 HUMANIZER 성공 실행 수. dry-run 은 DB 를 부르지 않아 skipped.
+export type AiWeeklyHumanizerRuns =
+  | { status: 'ok'; count: number }
+  | AiWeeklyPullRequestsFailed
+  | AiWeeklyPullRequestsSkipped;
+
 interface FormatInput {
   period: AiWeeklyPeriod;
   metrics: AiWeeklyMetrics;
   pullRequests: AiWeeklyPullRequests;
+  humanizerRuns: AiWeeklyHumanizerRuns;
+}
+
+interface InventoryInput {
+  metrics: AiWeeklyMetrics;
+  humanizerRuns: AiWeeklyHumanizerRuns;
 }
 
 interface ResultInput {
@@ -73,6 +86,13 @@ interface NamedSumInput {
   name: string;
 }
 
+// 이번 주 0회를 셋으로 가른다 — 30일 내내 안 씀 / 이번 주만 쉼 / 훅으로 일해 셀 수 없음.
+interface UnusedGroups {
+  dormant: string[];
+  resting: string[];
+  hookDriven: string[];
+}
+
 interface PadInput {
   text: string;
   width: number;
@@ -103,13 +123,14 @@ export const formatAiToolWeekly = ({
   period,
   metrics,
   pullRequests,
+  humanizerRuns,
 }: FormatInput): FormattedReport => {
   const summary = [
     formatHeading(period),
     formatResult({ metrics, pullRequests }),
     formatTokens(metrics),
     formatHabits(metrics),
-    formatInventory(metrics),
+    formatInventory({ metrics, humanizerRuns }),
   ].join('\n\n');
   const detail = formatDetail(metrics);
   return { summary, detail };
@@ -248,19 +269,40 @@ const describeClarify = (metrics: AiWeeklyMetrics): string => {
   return `설명을 다시 요청한 비율 ${rate} (추정치)`;
 };
 
-const formatInventory = (metrics: AiWeeklyMetrics): string => {
+const formatInventory = ({
+  metrics,
+  humanizerRuns,
+}: InventoryInput): string => {
+  const humanizer = describeHumanizerRuns(humanizerRuns);
   if (metrics.sources.inventory !== OK) {
-    return section('🧹 정리 후보', ['설치 목록 수집 실패']);
+    return section('🧹 정리 후보', ['설치 목록 수집 실패', humanizer]);
   }
   const { skills, plugins, agents } = metrics.inventory;
-  const unused = `스킬 ${skills.unused.length}개 · 플러그인 ${plugins.unused.length}개 · 에이전트 ${agents.unused.length}개`;
-  const lines = [`한 주 동안 안 쓴 ${unused} (목록은 스레드)`];
+  const [skill, plugin, agent] = [skills, plugins, agents].map(groupUnused);
+  const lines = [
+    `30일 동안 안 쓴 스킬 ${skill.dormant.length}개 · 플러그인 ${plugin.dormant.length}개 · 에이전트 ${agent.dormant.length}개 (목록은 스레드)`,
+  ];
   const added = skills.added + plugins.added + agents.added;
   if (added > 0) {
     lines.push(`이번 주 새로 들인 것 ${added}개`);
   }
+  lines.push(humanizer);
   return section('🧹 정리 후보', lines);
 };
+
+const describeHumanizerRuns = (runs: AiWeeklyHumanizerRuns): string =>
+  match(runs)
+    .with(
+      { status: 'ok' },
+      ({ count }) =>
+        `이대리 자동 윤문 ${formatCount(count)}회 (스킬 호출 집계와 별개)`,
+    )
+    .with({ status: 'error' }, () => '이대리 자동 윤문 집계 실패')
+    .with(
+      { status: 'skipped' },
+      () => '이대리 자동 윤문 (미리보기라 조회 안 함)',
+    )
+    .exhaustive();
 
 const formatDetail = (metrics: AiWeeklyMetrics): string => {
   const parts = [
@@ -303,14 +345,38 @@ const formatScopeTable = (metrics: AiWeeklyMetrics): string => {
 
 const formatUnused = (metrics: AiWeeklyMetrics): string => {
   if (metrics.sources.inventory !== OK) {
-    return '*한 주 동안 안 쓴 것*\n• 설치 목록 수집 실패';
+    return '*30일 동안 안 쓴 것*\n• 설치 목록 수집 실패';
   }
   const { skills, plugins, agents } = metrics.inventory;
-  return section('한 주 동안 안 쓴 것', [
-    `스킬: ${formatNames(skills.unused)}`,
-    `플러그인: ${formatNames(plugins.unused)}`,
-    `에이전트: ${formatNames(agents.unused)}`,
-  ]);
+  const [skill, plugin, agent] = [skills, plugins, agents].map(groupUnused);
+  const parts = [
+    section('30일 동안 안 쓴 것 (정리 후보)', [
+      `스킬: ${formatNames(skill.dormant)}`,
+      `플러그인: ${formatNames(plugin.dormant)}`,
+      `에이전트: ${formatNames(agent.dormant)}`,
+    ]),
+  ];
+  const resting = [...skill.resting, ...plugin.resting, ...agent.resting];
+  if (resting.length > 0) {
+    parts.push(`_이번 주만 안 쓴 것 (30일 안에는 씀): ${resting.join(', ')}_`);
+  }
+  if (plugin.hookDriven.length > 0) {
+    parts.push(
+      `_훅으로 일해 호출 기록이 안 남는 플러그인 (집계 제외): ${plugin.hookDriven.join(', ')}_`,
+    );
+  }
+  return parts.join('\n');
+};
+
+const groupUnused = (items: AiWeeklyInventoryItems): UnusedGroups => {
+  const hooked = new Set(items.hookDriven);
+  const dormant = new Set(items.dormant);
+  const counted = items.unused.filter((name) => !hooked.has(name));
+  return {
+    dormant: counted.filter((name) => dormant.has(name)),
+    resting: counted.filter((name) => !dormant.has(name)),
+    hookDriven: items.unused.filter((name) => hooked.has(name)),
+  };
 };
 
 // 모두 정상이면 아무것도 붙이지 않는다. 실패한 소스만 이름과 상태로 알린다.

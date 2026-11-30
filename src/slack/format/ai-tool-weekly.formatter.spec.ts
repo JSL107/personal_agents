@@ -4,6 +4,7 @@ import {
 } from '../../ai-tool-weekly/domain/ai-weekly-metrics.type';
 import { resolveAiWeeklyPeriod } from '../../ai-tool-weekly/domain/ai-weekly-period';
 import {
+  AiWeeklyHumanizerRuns,
   AiWeeklyPullRequests,
   formatAiToolWeekly,
 } from './ai-tool-weekly.formatter';
@@ -67,9 +68,17 @@ const metrics: AiWeeklyMetrics = {
         'skill-e',
         'skill-f',
       ],
+      dormant: ['skill-a', 'skill-b', 'skill-c', 'skill-d'],
+      hookDriven: [],
     },
-    plugins: { total: 7, added: 3, unused: ['plugin-a', 'plugin-b'] },
-    agents: { total: 13, added: 0, unused: [] },
+    plugins: {
+      total: 7,
+      added: 3,
+      unused: ['plugin-a', 'plugin-b'],
+      dormant: ['plugin-a', 'plugin-b'],
+      hookDriven: ['plugin-b', 'plugin-c'],
+    },
+    agents: { total: 13, added: 0, unused: [], dormant: [], hookDriven: [] },
     hooks: { total: 17 },
   },
   hooks: {
@@ -87,7 +96,14 @@ const pullRequests: AiWeeklyPullRequests = {
 const render = (
   source: AiWeeklyMetrics = metrics,
   prs: AiWeeklyPullRequests = pullRequests,
-) => formatAiToolWeekly({ period, metrics: source, pullRequests: prs });
+  humanizerRuns: AiWeeklyHumanizerRuns = { status: 'ok', count: 1265 },
+) =>
+  formatAiToolWeekly({
+    period,
+    metrics: source,
+    pullRequests: prs,
+    humanizerRuns,
+  });
 
 describe('formatAiToolWeekly', () => {
   it('정상 지표를 구획별 요약으로 표시한다', () => {
@@ -110,8 +126,9 @@ describe('formatAiToolWeekly', () => {
         '• 설명을 다시 요청한 비율 4.1% (추정치)',
         '',
         '*🧹 정리 후보*',
-        '• 한 주 동안 안 쓴 스킬 6개 · 플러그인 2개 · 에이전트 0개 (목록은 스레드)',
+        '• 30일 동안 안 쓴 스킬 4개 · 플러그인 1개 · 에이전트 0개 (목록은 스레드)',
         '• 이번 주 새로 들인 것 3개',
+        '• 이대리 자동 윤문 1,265회 (스킬 호출 집계와 별개)',
       ].join('\n'),
     );
   });
@@ -129,8 +146,16 @@ describe('formatAiToolWeekly', () => {
         '```',
       ].join('\n'),
     );
-    expect(detail).toContain('• 스킬: skill-a, skill-b');
-    expect(detail).toContain('• 에이전트: 없음');
+    expect(detail).toContain(
+      [
+        '*30일 동안 안 쓴 것 (정리 후보)*',
+        '• 스킬: skill-a, skill-b, skill-c, skill-d',
+        '• 플러그인: plugin-a',
+        '• 에이전트: 없음',
+        '_이번 주만 안 쓴 것 (30일 안에는 씀): skill-e, skill-f_',
+        '_훅으로 일해 호출 기록이 안 남는 플러그인 (집계 제외): plugin-b_',
+      ].join('\n'),
+    );
     expect(detail).toContain('_작업 경로로 추정해 분류한 세션 3건_');
     expect(detail).not.toContain('일부 기록을 읽지 못함');
   });
@@ -187,8 +212,31 @@ describe('formatAiToolWeekly', () => {
     const changed = structuredClone(metrics);
     changed.inventory.plugins.added = 0;
     const { summary } = render(changed);
-    expect(summary).toContain('• 한 주 동안 안 쓴 스킬 6개');
+    expect(summary).toContain('• 30일 동안 안 쓴 스킬 4개');
     expect(summary).not.toContain('새로 들인 것');
+  });
+
+  it('이대리 윤문 실행 수 조회가 실패하면 실패로 표시한다', () => {
+    const changed = structuredClone(metrics);
+    changed.sources.inventory = AiWeeklySourceStatus.ERROR;
+    const { summary } = render(changed, pullRequests, { status: 'error' });
+    expect(summary).toContain(
+      '• 설치 목록 수집 실패\n• 이대리 자동 윤문 집계 실패',
+    );
+    const skipped = render(metrics, pullRequests, { status: 'skipped' });
+    expect(skipped.summary).toContain(
+      '• 이대리 자동 윤문 (미리보기라 조회 안 함)',
+    );
+  });
+
+  it('이번 주만 쉰 것과 훅 플러그인이 없으면 그 줄을 생략한다', () => {
+    const changed = structuredClone(metrics);
+    changed.inventory.skills.dormant = [...changed.inventory.skills.unused];
+    changed.inventory.plugins.hookDriven = [];
+    const { detail } = render(changed);
+    expect(detail).toContain('• 플러그인: plugin-a, plugin-b');
+    expect(detail).not.toContain('이번 주만 안 쓴 것');
+    expect(detail).not.toContain('훅으로 일해');
   });
 
   it('압축 파일을 건너뛰면 그 수를 표시한다', () => {
@@ -230,7 +278,7 @@ describe('formatAiToolWeekly', () => {
       'inventory',
       AiWeeklySourceStatus.MISSING,
       '설치 목록 수집 실패',
-      '안 쓴 스킬 6개',
+      '안 쓴 스킬 4개',
       '설치 목록 없음',
     ],
     [

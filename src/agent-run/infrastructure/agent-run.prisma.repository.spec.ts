@@ -194,6 +194,26 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
       string_starts_with: 'swept:',
     });
   });
+
+  it('countSucceededSince: until 이 있으면 그 전에 끝난 성공만, 없으면 since 이후 전부를 센다', async () => {
+    const groupBy = jest
+      .fn()
+      .mockResolvedValue([{ agentType: 'HUMANIZER', _count: { _all: 66 } }]);
+    const prismaMock = { agentRun: { groupBy } } as unknown as PrismaService;
+    const repository = new AgentRunPrismaRepository(prismaMock);
+    const since = new Date('2026-11-23T00:00:00+09:00');
+    const until = new Date('2026-11-30T00:00:00+09:00');
+
+    const bounded = await repository.countSucceededSince({ since, until });
+    await repository.countSucceededSince({ since });
+
+    expect(bounded).toEqual([{ agentType: 'HUMANIZER', succeeded: 66 }]);
+    expect(groupBy.mock.calls[0][0].where.endedAt).toEqual({
+      gte: since,
+      lt: until,
+    });
+    expect(groupBy.mock.calls[1][0].where.endedAt).toEqual({ gte: since });
+  });
 });
 
 // V3 비전 봇 쪼개기 step 8 (commit 2c236d7) 의 updateParentId 단위 검증.

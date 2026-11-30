@@ -190,15 +190,25 @@ const inventoryItems = ({
   dropped,
 }: NamedListInput): AiWeeklyInventoryItems => {
   const raw = record(value);
-  const unused: string[] = [];
-  for (const name of array(raw.unused)) {
+  return {
+    total: count(raw.total),
+    added: count(raw.added),
+    unused: names({ value: raw.unused, dropped }),
+    dormant: names({ value: raw.dormant, dropped }),
+    hookDriven: names({ value: raw.hookDriven, dropped }),
+  };
+};
+
+const names = ({ value, dropped }: NamedListInput): string[] => {
+  const found: string[] = [];
+  for (const name of array(value)) {
     if (typeof name === 'string' && NAME.test(name)) {
-      unused.push(name);
+      found.push(name);
       continue;
     }
     dropped.count += 1;
   }
-  return { total: count(raw.total), added: count(raw.added), unused };
+  return found;
 };
 
 const hooks = ({ value, dropped }: NamedListInput): AiWeeklyHooks => {
