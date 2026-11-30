@@ -31,7 +31,9 @@ interface Group {
   label: string;
   size: number;
   skipRates: number[];
-  shareRatios: number[];
+  // Meta 가 reach 를 비워 준 편은 0 이 아니라 모르는 값이라 분모에서 뺀다.
+  reachSamples: number;
+  breakouts: number;
 }
 
 interface ComparableReel {
@@ -56,6 +58,15 @@ enum StoryStatus {
 // 칸마다 이 수보다 적으면 숫자를 내지 않는다. 한두 편으로 묶은 중앙값은 우연에 가깝다.
 const MIN_GROUP_SIZE = 3;
 const STORY_EXPIRES_MINUTES = 1440;
+// 새 릴스는 먼저 100명 남짓에게 시험 노출된다. 그 두 배를 넘으면 시험을 통과해 더 퍼진 것으로 본다
+// (11월 26편 중 11-08 의 294 한 편).
+const BREAKOUT_REACH = 200;
+// 시험 노출조차 못 받은 편. 같은 날 연달아 올렸거나 노출이 막힌 날이었다(11-12·11-13·11-19·11-23, 4~38).
+const LOW_EXPOSURE_REACH = 50;
+// 12-28 점검 목표: 최근 12편 중 3편 이상이 도달 500 을 넘는다.
+const GOAL_REACH = 500;
+const GOAL_RECENT_REELS = 12;
+const GOAL_REELS = 3;
 const MINUTE_MS = 60_000;
 const REEL_WINDOW_ORDER = [
   SnapshotWindow.AFTER_24_HOURS,
@@ -118,7 +129,12 @@ export const formatWeeklyInsightReport = (
     (post) => post.field === InstagramPostField.STORY,
   );
 
-  const lines = [headerLine(input), '', `[지난주 릴스 ${reels.length}편]`];
+  const lines = [
+    headerLine(input),
+    goalLine({ posts: input.posts, byPost }),
+    '',
+    `[지난주 릴스 ${reels.length}편]`,
+  ];
   for (const reel of reels) {
     lines.push(
       ...reelLines({ post: reel, snapshots: byPost.get(reel.id) ?? [] }),
@@ -226,8 +242,55 @@ const reelLines = ({
     latest.snapshotWindow === SnapshotWindow.AFTER_7_DAYS
       ? ''
       : ' (7일 값 미수집)';
-  const metricsLine = `  ${WINDOW_LABELS[latest.snapshotWindow]} ${describeMetrics(latest.metrics)}${latePhrase(latest)}${missingSevenDay}`;
+  const metricsLine = `  ${WINDOW_LABELS[latest.snapshotWindow]} ${describeMetrics(latest.metrics)}${reachTag(latest.metrics.reach)}${latePhrase(latest)}${missingSevenDay}`;
   return [head, metricsLine];
+};
+
+const reachTag = (reach: number | null): string => {
+  if (reach === null) {
+    return '';
+  }
+  if (reach >= BREAKOUT_REACH) {
+    return ' · 시험 통과';
+  }
+  if (reach < LOW_EXPOSURE_REACH) {
+    return ' · 노출 이상';
+  }
+  return '';
+};
+
+// 게시된 릴스 중 값이 하나라도 찍힌 최근 편들의 가장 늦은 창 도달로 센다.
+const goalLine = ({
+  posts,
+  byPost,
+}: {
+  posts: InstagramPost[];
+  byPost: Map<string, InsightSnapshot[]>;
+}): string => {
+  const reaches: number[] = [];
+  const reels = posts
+    .filter((post) => post.field !== InstagramPostField.STORY)
+    .filter((post) => post.publishedAt !== null)
+    .sort(
+      (left, right) =>
+        (right.publishedAt?.getTime() ?? 0) -
+        (left.publishedAt?.getTime() ?? 0),
+    );
+  for (const reel of reels) {
+    const reach = latestReelSnapshot(byPost.get(reel.id) ?? [])?.metrics.reach;
+    if (reach !== null && reach !== undefined) {
+      reaches.push(reach);
+    }
+    if (reaches.length === GOAL_RECENT_REELS) {
+      break;
+    }
+  }
+  const breakouts = reaches.filter((reach) => reach >= BREAKOUT_REACH).length;
+  const goals = reaches.filter((reach) => reach >= GOAL_REACH).length;
+  const lowExposure = reaches.filter(
+    (reach) => reach < LOW_EXPOSURE_REACH,
+  ).length;
+  return `목표 진척 · 최근 ${reaches.length}편 중 도달 ${GOAL_REACH}+ ${goals}편 (목표 ${GOAL_REELS}편) · ${BREAKOUT_REACH}+ ${breakouts}편 · ${LOW_EXPOSURE_REACH} 미만 ${lowExposure}편`;
 };
 
 const describeFeatures = (features: ReelFeatures): string => {
@@ -395,15 +458,19 @@ const groupBy = ({
       label,
       size: 0,
       skipRates: [],
-      shareRatios: [],
+      reachSamples: 0,
+      breakouts: 0,
     };
     group.size += 1;
-    const { skipRate, shares, reach } = reel.metrics;
+    const { skipRate, reach } = reel.metrics;
     if (skipRate !== null) {
       group.skipRates.push(skipRate);
     }
-    if (shares !== null && reach) {
-      group.shareRatios.push((shares / reach) * 100);
+    if (reach !== null) {
+      group.reachSamples += 1;
+      if (reach >= BREAKOUT_REACH) {
+        group.breakouts += 1;
+      }
     }
     groups.set(label, group);
   }
@@ -442,11 +509,11 @@ const describeGroups = (groups: Group[]): string => {
       values: group.skipRates,
       format: (value) => `${Math.round(value)}%`,
     });
-    const share = describeMedian({
-      values: group.shareRatios,
-      format: (value) => `${value.toFixed(1)}%`,
-    });
-    return `${group.label} n=${group.size} 스킵 ${skip} · 공유/도달 ${share}`;
+    const breakout =
+      group.reachSamples < MIN_GROUP_SIZE
+        ? '(표본 부족)'
+        : `${group.breakouts}/${group.reachSamples}편`;
+    return `${group.label} n=${group.size} 스킵 ${skip} · 도달 ${BREAKOUT_REACH}+ ${breakout}`;
   });
   return cells.join(' | ');
 };
