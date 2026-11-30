@@ -271,7 +271,7 @@ struct MascotView: View {
                 ))
             }
             .onEnded { _ in
-                let velocity = mascotDragVelocity(samples: dragSamples)
+                let velocity = mascotDragVelocity(samples: dragSamples, now: Date())
                 dragSamples.removeAll()
                 dragStart = nil
                 controller.panel.setCharacterDragActive(false)

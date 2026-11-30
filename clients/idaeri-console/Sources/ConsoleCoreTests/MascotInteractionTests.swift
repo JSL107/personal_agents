@@ -24,8 +24,10 @@ func runMascotInteractionTests(_ runner: TestRunner) {
         MascotDragSample(at: now.addingTimeInterval(-0.1), position: CGPoint(x: 0, y: 100)),
         MascotDragSample(at: now, position: CGPoint(x: 130, y: 100)),
     ]
-    let measuredVelocity = mascotDragVelocity(samples: drag)?.dx ?? 0
+    let measuredVelocity = mascotDragVelocity(samples: drag, now: now)?.dx ?? 0
     runner.expect(abs(measuredVelocity - 1_300) < 0.01, "드래그 속도를 시간과 거리로 계산한다")
+    runner.expectEqual(mascotDragVelocity(samples: drag, now: now.addingTimeInterval(0.5)), nil,
+                       "빠르게 끌다 멈춘 채 놓으면 속도가 없다")
     runner.expectEqual(mascotShouldThrow(velocity: CGVector(dx: 1_300, dy: 0)), true,
                        "임계 속도를 넘으면 던진다")
     runner.expectEqual(mascotShouldThrow(velocity: CGVector(dx: 1_100, dy: 0)), false,

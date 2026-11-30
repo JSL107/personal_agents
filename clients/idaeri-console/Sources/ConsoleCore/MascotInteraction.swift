@@ -44,9 +44,12 @@ public func mascotWasRapidClicked(clicks: [Date], now: Date) -> Bool {
     return count >= 5
 }
 
-public func mascotDragVelocity(samples: [MascotDragSample]) -> CGVector? {
-    guard let last = samples.last else { return nil }
-    guard let first = samples.reversed().first(where: { last.at.timeIntervalSince($0.at) >= 0.05 }) else {
+/// 놓는 순간(`now`) 기준 0.15초 안의 움직임만 본다. 끌기 이벤트는 움직일 때만 오므로, 빠르게 끌다
+/// 멈춘 채 놓으면 멈추기 전 샘플만 남아 있다 — 그걸로 재면 놓을 때 정지해 있어도 던져진다.
+public func mascotDragVelocity(samples: [MascotDragSample], now: Date) -> CGVector? {
+    let recent = samples.filter { now.timeIntervalSince($0.at) <= 0.15 }
+    guard let last = recent.last else { return nil }
+    guard let first = recent.reversed().first(where: { last.at.timeIntervalSince($0.at) >= 0.05 }) else {
         return nil
     }
     let interval = last.at.timeIntervalSince(first.at)
