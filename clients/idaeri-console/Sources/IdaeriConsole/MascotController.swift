@@ -171,8 +171,6 @@ import SwiftUI
         }
         loadWorkday()
         updateWorkday(now: Date())
-        scheduleWalk()
-        startPointerTracking()
         scheduleBlink()
         scheduleFidget()
     }
@@ -385,6 +383,14 @@ import SwiftUI
         walkTimer = nil
         // 발소리 파일이 걸음보다 길 수 있다 — 멈추면 같이 끊는다.
         if walking { walking = false; sounds.stop(.walking); scheduleWalk() }
+    }
+
+    /// 패널이 안 보이면 커서 추적·걷기 예약을 멈춘다(`startPointerTracking`). 앱 숨김(Cmd+H)에서 돌아오면
+    /// `show()` 를 다시 거치지 않으므로, 갱신 때마다 보이는데 멈춰 있으면 다시 켠다.
+    private func resumeMotionIfVisible() {
+        guard pointerTimer == nil, panel.isVisible else { return }
+        startPointerTracking()
+        scheduleWalk()
     }
 
     private func startPointerTracking() {
@@ -673,6 +679,7 @@ import SwiftUI
         refreshCommandResult()
         updateWorkday(now: now)
         updateSleep(now: now)
+        resumeMotionIfVisible()
         refreshBubble()
     }
 
@@ -915,7 +922,6 @@ import SwiftUI
     }
 
     private func receive(_ event: ConsoleEvent) {
-        lastInteractionAt = Date()
         if case let .commandAnswered(commandId, message) = event {
             showReply(commandId: commandId, message: message)
         }
