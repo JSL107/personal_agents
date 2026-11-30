@@ -342,11 +342,12 @@ import SwiftUI
     var soundEnabled: Bool { sounds.isEnabled }
     func toggleSound() { sounds.isEnabled.toggle() }
 
-    private func scheduleWalk() {
+    /// 걷는 간격. 3~8분이면 돌아다닌다는 느낌이 거의 없어 1~3분으로 둔다.
+    private func scheduleWalk(after delay: TimeInterval = .random(in: 60...180)) {
         nextWalkTimer?.invalidate()
         nextWalkTimer = nil
         guard walkingEnabled, panel.isVisible else { return }
-        nextWalkTimer = Timer.scheduledTimer(withTimeInterval: Double.random(in: 180...480), repeats: false) {
+        nextWalkTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) {
             [weak self] _ in Task { @MainActor [weak self] in self?.beginWalk() }
         }
     }
@@ -354,7 +355,7 @@ import SwiftUI
     private func beginWalk() {
         nextWalkTimer = nil
         guard panel.isVisible, walkingEnabled, mood == .idle, bubble == nil, !hovered, !sleeping,
-              let screen = panel.screen else { scheduleWalk(); return }
+              let screen = panel.screen else { scheduleWalk(after: 20); return }  // 말풍선·호버로 막혔으면 곧 다시 본다
         let bounds = screen.visibleFrame
         let start = panel.frame.origin
         let direction: CGFloat = Bool.random() ? 1 : -1
@@ -382,7 +383,8 @@ import SwiftUI
         walkTimer?.invalidate()
         walkTimer = nil
         // 발소리 파일이 걸음보다 길 수 있다 — 멈추면 같이 끊는다.
-        if walking { walking = false; sounds.stop(.walking); scheduleWalk() }
+        // 왼쪽으로 걸을 때만 그림을 뒤집는다 — 안 되돌리면 이후 모든 그림이 좌우 반전된 채 남는다(물음표가 왼쪽에).
+        if walking { walking = false; walkingLeft = false; sounds.stop(.walking); scheduleWalk() }
     }
 
     /// 패널이 안 보이면 커서 추적·걷기 예약을 멈춘다(`startPointerTracking`). 앱 숨김(Cmd+H)에서 돌아오면
@@ -390,7 +392,8 @@ import SwiftUI
     private func resumeMotionIfVisible() {
         guard pointerTimer == nil, panel.isVisible else { return }
         startPointerTracking()
-        scheduleWalk()
+        // 켜자마자(또는 숨김에서 돌아오자마자) 한 번 걷는 모습을 보인다.
+        scheduleWalk(after: 30)
     }
 
     private func startPointerTracking() {
