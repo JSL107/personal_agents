@@ -246,13 +246,13 @@ struct MascotView: View {
                     ZStack(alignment: .bottom) {
                         mascotFrameView(resolved.frames[step.frame])
                             .overlay(alignment: .bottom) {
-                                if resolved.pose == .una && step.frame == 0 { unaSwish }
+                                if resolved.pose == .una && step.accent { unaSwish }
                             }
                             .scaleEffect(x: 1 / step.squash.squareRoot(), y: step.squash, anchor: .bottom)
                             .rotationEffect(.degrees(step.angle), anchor: .bottom)
                             .offset(y: step.lift)
                         if resolved.pose == .carve {
-                            carveGem(struck: step.frame == 1)
+                            carveGem(struck: step.accent)
                         }
                     }
                 }
