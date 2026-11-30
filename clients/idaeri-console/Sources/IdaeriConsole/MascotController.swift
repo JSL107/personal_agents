@@ -342,11 +342,12 @@ import SwiftUI
     var soundEnabled: Bool { sounds.isEnabled }
     func toggleSound() { sounds.isEnabled.toggle() }
 
-    private func scheduleWalk() {
+    /// 걷는 간격. 3~8분이면 돌아다닌다는 느낌이 거의 없어 1~3분으로 둔다.
+    private func scheduleWalk(after delay: TimeInterval = .random(in: 60...180)) {
         nextWalkTimer?.invalidate()
         nextWalkTimer = nil
         guard walkingEnabled, panel.isVisible else { return }
-        nextWalkTimer = Timer.scheduledTimer(withTimeInterval: Double.random(in: 180...480), repeats: false) {
+        nextWalkTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) {
             [weak self] _ in Task { @MainActor [weak self] in self?.beginWalk() }
         }
     }
@@ -354,7 +355,7 @@ import SwiftUI
     private func beginWalk() {
         nextWalkTimer = nil
         guard panel.isVisible, walkingEnabled, mood == .idle, bubble == nil, !hovered, !sleeping,
-              let screen = panel.screen else { scheduleWalk(); return }
+              let screen = panel.screen else { scheduleWalk(after: 20); return }  // 말풍선·호버로 막혔으면 곧 다시 본다
         let bounds = screen.visibleFrame
         let start = panel.frame.origin
         let direction: CGFloat = Bool.random() ? 1 : -1
@@ -390,7 +391,8 @@ import SwiftUI
     private func resumeMotionIfVisible() {
         guard pointerTimer == nil, panel.isVisible else { return }
         startPointerTracking()
-        scheduleWalk()
+        // 켜자마자(또는 숨김에서 돌아오자마자) 한 번 걷는 모습을 보인다.
+        scheduleWalk(after: 30)
     }
 
     private func startPointerTracking() {
