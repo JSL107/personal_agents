@@ -15,6 +15,7 @@ const SOURCE_LABELS: Record<HumanizeResearchSource, string> = {
   [HumanizeResearchSource.UPSTREAM]: '상위 규칙 변경',
   [HumanizeResearchSource.ARXIV]: 'arXiv 초록',
   [HumanizeResearchSource.CANON_LOG]: '정본 커밋',
+  [HumanizeResearchSource.REVIEW_CANDIDATE]: '윤문 리뷰 후보',
 };
 
 const TARGET_LABELS: Record<ProposalTarget, string> = {
@@ -44,6 +45,7 @@ const SKIP_LABELS: Record<ProposalSkipReason, string> = {
   [ProposalSkipReason.SEVERITY_SYNC_FAILED]: '심각도 동기화 검사 실패',
   [ProposalSkipReason.GOLDEN_FAILED]: '골든 검사 실패',
   [ProposalSkipReason.CANON_CHECK_ERROR]: '정본 검사 실행 오류',
+  [ProposalSkipReason.WEAK_REVIEW_EVIDENCE]: '리뷰 후보 반복 근거 부족',
 };
 
 const escapeField = (value: string): string =>

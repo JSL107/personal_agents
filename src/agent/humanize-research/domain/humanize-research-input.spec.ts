@@ -23,6 +23,7 @@ describe('humanize research input', () => {
   it('CANON_LOG 항목이 포함되면 canonHead 가 그 해시로 전진한다', () => {
     const previous = {
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       canonHead: null,
@@ -37,11 +38,63 @@ describe('humanize research input', () => {
     expect(result).toHaveProperty('canonHead', 'abc');
   });
 
-  it('우선순위 BLOG → HUMANIZER → CANON_LOG → UPSTREAM → ARXIV', () => {
+  it('REVIEW_CANDIDATE 항목은 처리 목록에 누적되고 이전 id 를 잃지 않는다', () => {
+    const result = advanceProcessed({
+      previous: {
+        humanizerMaxRunId: null,
+        reviewCandidateIds: ['review:old'],
+        blogPostIds: [],
+        upstreamHead: null,
+        canonHead: null,
+        arxivIds: [],
+      },
+      included: [
+        item(HumanizeResearchSource.REVIEW_CANDIDATE, 'review:new', 'text'),
+        item(HumanizeResearchSource.REVIEW_CANDIDATE, 'review:old', 'text'),
+        item(HumanizeResearchSource.BLOG, 'blog:x', 'text'),
+      ],
+    });
+    expect(result.reviewCandidateIds).toEqual(['review:old', 'review:new']);
+  });
+
+  it('예산에서 빠진 리뷰 후보는 처리 목록에 남지 않아 다음 회차가 다시 읽는다', () => {
+    const candidate = (id: string): CollectedItem =>
+      item(HumanizeResearchSource.REVIEW_CANDIDATE, id, 'x'.repeat(4_000));
+    const items = Array.from({ length: 40 }, (_, index) =>
+      candidate(`review:${index}`),
+    );
+    const selection = selectResearchInput({
+      items,
+      quickRules: '',
+      blogSurface: '',
+      systemPrompt: '',
+    });
+    const result = advanceProcessed({
+      previous: {
+        humanizerMaxRunId: null,
+        reviewCandidateIds: [],
+        blogPostIds: [],
+        upstreamHead: null,
+        canonHead: null,
+        arxivIds: [],
+      },
+      included: selection.included,
+    });
+    expect(selection.droppedForBudget.length).toBeGreaterThan(0);
+    expect(result.reviewCandidateIds).toEqual(
+      selection.included.map((entry) => entry.id),
+    );
+    for (const dropped of selection.droppedForBudget) {
+      expect(result.reviewCandidateIds).not.toContain(dropped);
+    }
+  });
+
+  it('우선순위 BLOG → HUMANIZER → REVIEW_CANDIDATE → CANON_LOG → UPSTREAM → ARXIV', () => {
     const sources = [
       'ARXIV',
       'UPSTREAM',
       'CANON_LOG',
+      'REVIEW_CANDIDATE',
       'HUMANIZER',
       'BLOG',
     ] as HumanizeResearchSource[];
@@ -120,6 +173,7 @@ describe('humanize research input', () => {
     const processed = advanceProcessed({
       previous: {
         humanizerMaxRunId: '2',
+        reviewCandidateIds: [],
         blogPostIds: [],
         upstreamHead: null,
         canonHead: null,
@@ -129,6 +183,7 @@ describe('humanize research input', () => {
     });
     expect(processed).toEqual({
       humanizerMaxRunId: '2',
+      reviewCandidateIds: [],
       blogPostIds: ['blog:post'],
       upstreamHead: null,
       canonHead: null,
@@ -139,6 +194,7 @@ describe('humanize research input', () => {
   it('upstream 처리 기록은 실린 항목의 커밋(마지막으로 실은 커밋)으로만 전진한다', () => {
     const previous = {
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: 'a1',
       canonHead: null,

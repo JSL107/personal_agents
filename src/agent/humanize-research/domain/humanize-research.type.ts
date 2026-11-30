@@ -4,6 +4,8 @@ export enum HumanizeResearchSource {
   UPSTREAM = 'UPSTREAM',
   ARXIV = 'ARXIV',
   CANON_LOG = 'CANON_LOG',
+  // 스킬 strict 실행의 naturalness-reviewer 가 낸 미분류 후보(장부 tasks/review-candidates.jsonl).
+  REVIEW_CANDIDATE = 'REVIEW_CANDIDATE',
 }
 
 export enum CollectionStatus {
@@ -28,6 +30,7 @@ export enum ProposalSkipReason {
   SEVERITY_SYNC_FAILED = 'SEVERITY_SYNC_FAILED',
   GOLDEN_FAILED = 'GOLDEN_FAILED',
   CANON_CHECK_ERROR = 'CANON_CHECK_ERROR',
+  WEAK_REVIEW_EVIDENCE = 'WEAK_REVIEW_EVIDENCE',
 }
 
 export enum UpstreamRangeKind {
@@ -35,10 +38,17 @@ export enum UpstreamRangeKind {
   RECENT = 'RECENT',
 }
 
+// 윤문 리뷰 후보의 반복 근거. 게이트가 "실행 2곳 이상 또는 한 문서 3회 이상"을 검사한다.
+export interface ReviewCandidateMeta {
+  run: string;
+  frequency: number | null;
+}
+
 export interface CollectedItem {
   id: string;
   source: HumanizeResearchSource;
   text: string;
+  review?: ReviewCandidateMeta;
 }
 
 export interface CollectionResult {
@@ -54,6 +64,7 @@ export interface Processed {
   upstreamHead: string | null;
   canonHead: string | null;
   arxivIds: string[];
+  reviewCandidateIds: string[];
 }
 
 // 값은 모델 출력 JSON 의 target 문자열과 같다.

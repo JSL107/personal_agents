@@ -54,6 +54,7 @@ import { ArxivAbstractCollector } from '../infrastructure/collectors/arxiv-abstr
 import { BlogRevisionCollector } from '../infrastructure/collectors/blog-revision.collector';
 import { CanonLogCollector } from '../infrastructure/collectors/canon-log.collector';
 import { HumanizerSignalsCollector } from '../infrastructure/collectors/humanizer-signals.collector';
+import { ReviewCandidateCollector } from '../infrastructure/collectors/review-candidate.collector';
 import { UpstreamRuleDiffCollector } from '../infrastructure/collectors/upstream-rule-diff.collector';
 
 // 직전 ARXIV_DEDUP_ROUNDS 회차를 찾는 기간. 회차가 몇 주 끊겨도 처리 기록을 잃지 않게 넉넉히 둔다.
@@ -65,6 +66,7 @@ const EMPTY_PROCESSED: Processed = {
   upstreamHead: null,
   canonHead: null,
   arxivIds: [],
+  reviewCandidateIds: [],
 };
 
 const isStringOrNull = (value: unknown): boolean => {
@@ -91,12 +93,18 @@ const readProcessed = (output: unknown): Processed | null => {
     isStringOrNull(candidate.canonHead ?? null),
     isStringArray(candidate.blogPostIds),
     isStringArray(candidate.arxivIds),
+    isStringArray(candidate.reviewCandidateIds ?? []),
   ];
   const valid = checks.every(Boolean);
   if (!valid) {
     return null;
   }
-  return { ...candidate, canonHead: candidate.canonHead ?? null } as Processed;
+  // 후보 출처를 넣기 전 원장에는 reviewCandidateIds 가 없다 — 빈 목록으로 읽는다.
+  return {
+    ...candidate,
+    canonHead: candidate.canonHead ?? null,
+    reviewCandidateIds: candidate.reviewCandidateIds ?? [],
+  } as Processed;
 };
 
 const toSourceStatus = ({
@@ -124,6 +132,7 @@ export class RunHumanizeResearchUsecase {
     private readonly upstream: UpstreamRuleDiffCollector,
     private readonly arxiv: ArxivAbstractCollector,
     private readonly canon: CanonLogCollector,
+    private readonly reviewCandidate: ReviewCandidateCollector,
     private readonly canonCheckRunner: CanonCheckRunner,
   ) {}
 
@@ -225,6 +234,10 @@ export class RunHumanizeResearchUsecase {
       this.collectSafely({
         source: HumanizeResearchSource.CANON_LOG,
         collect: () => this.canon.collect(previous),
+      }),
+      this.collectSafely({
+        source: HumanizeResearchSource.REVIEW_CANDIDATE,
+        collect: () => this.reviewCandidate.collect(previous),
       }),
     ]);
   }

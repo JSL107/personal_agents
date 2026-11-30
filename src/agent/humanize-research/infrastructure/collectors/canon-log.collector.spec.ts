@@ -14,6 +14,7 @@ const head = 'b'.repeat(40);
 const previousHead = 'a'.repeat(40);
 const processed = {
   humanizerMaxRunId: null,
+  reviewCandidateIds: [],
   blogPostIds: [],
   upstreamHead: null,
   arxivIds: [],

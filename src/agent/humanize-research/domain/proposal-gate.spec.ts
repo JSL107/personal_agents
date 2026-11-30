@@ -19,6 +19,24 @@ const context = {
   included: [
     { id: 'upstream:1', source: HumanizeResearchSource.UPSTREAM, text: '' },
     { id: 'blog:1', source: HumanizeResearchSource.BLOG, text: '' },
+    {
+      id: 'review:1',
+      source: HumanizeResearchSource.REVIEW_CANDIDATE,
+      text: '',
+      review: { run: '2026-11-10-001', frequency: 3 },
+    },
+    {
+      id: 'review:2',
+      source: HumanizeResearchSource.REVIEW_CANDIDATE,
+      text: '',
+      review: { run: '2026-11-04-001', frequency: 1 },
+    },
+    {
+      id: 'review:3',
+      source: HumanizeResearchSource.REVIEW_CANDIDATE,
+      text: '',
+      review: { run: '2026-11-10-001', frequency: null },
+    },
   ],
   quickRules: '| A-1 | 규칙 |\n**근거 등급과 강도:**',
   blogEditableTexts: ['블로그 문구'],
@@ -42,6 +60,31 @@ it('대상과 근거 출처가 다르면 거절한다', () => {
 });
 it('정본 제안에 블로그 근거가 섞여도 허용 출처 근거가 있으면 통과한다', () => {
   expect(judge({ evidence: ['blog:1', 'upstream:1'] })).toBeNull();
+});
+it('윤문 리뷰 후보는 정본 근거로 쓰이고 블로그 근거로는 거절된다', () => {
+  expect(judge({ evidence: ['review:1'] })).toBeNull();
+  expect(
+    judge({
+      target: ProposalTarget.BLOG,
+      file: 'src/humanize/domain/humanize-system.prompt.ts',
+      oldString: '블로그 문구',
+      evidence: ['review:1'],
+    }),
+  ).toBe(ProposalSkipReason.EVIDENCE_SOURCE_MISMATCH);
+});
+it('리뷰 후보만 근거면 실행 2곳 이상이거나 한 문서 3회 이상이어야 통과한다', () => {
+  expect(judge({ evidence: ['review:2'] })).toBe(
+    ProposalSkipReason.WEAK_REVIEW_EVIDENCE,
+  );
+  expect(judge({ evidence: ['review:2', 'review:3'] })).toBeNull();
+  expect(judge({ evidence: ['review:3'] })).toBe(
+    ProposalSkipReason.WEAK_REVIEW_EVIDENCE,
+  );
+  // 블로그 근거는 정본을 받치지 못하므로 약한 리뷰 근거를 대신하지 않는다.
+  expect(judge({ evidence: ['review:2', 'blog:1'] })).toBe(
+    ProposalSkipReason.WEAK_REVIEW_EVIDENCE,
+  );
+  expect(judge({ evidence: ['review:2', 'upstream:1'] })).toBeNull();
 });
 it('허용 파일이 아니면 거절한다', () => {
   expect(judge({ file: 'other' })).toBe(ProposalSkipReason.FILE_NOT_ALLOWED);
