@@ -12,6 +12,10 @@ public enum MascotSoundEvent: String, CaseIterable, Sendable {
     case failed
     case offWork
     case walking
+    /// 심심할 때 짧은 랩. `rapLong` 은 직접 「랩 해줘!」를 눌렀을 때의 전곡, `ideide` 는 노동요.
+    case rap
+    case rapLong
+    case ideide
 }
 
 private let mascotSoundExtensions: Set<String> = ["m4a", "mp3", "wav", "aiff"]

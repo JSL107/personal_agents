@@ -100,3 +100,13 @@ public func mascotShouldSleep(lastActivity: Date, now: Date, mood: MascotMood, h
     guard mood == .idle, !hovering else { return false }
     return now.timeIntervalSince(lastActivity) >= 600
 }
+
+/// 혼자 심심해서 노는가 — 사람은 컴퓨터를 쓰고 있는데(무입력 1분 미만) 우사기는 30분 넘게 아무도
+/// 안 만졌고, 마지막으로 논 지 1시간이 지났을 때. 졸기(10분 무입력)와 겹치지 않는다.
+public func mascotShouldPerform(
+    lastInteraction: Date, lastPerformance: Date?, userIdleSeconds: TimeInterval, mood: MascotMood, now: Date
+) -> Bool {
+    guard mood == .idle, userIdleSeconds < 60 else { return false }
+    guard now.timeIntervalSince(lastInteraction) >= 1_800 else { return false }
+    return lastPerformance.map { now.timeIntervalSince($0) >= 3_600 } ?? true
+}

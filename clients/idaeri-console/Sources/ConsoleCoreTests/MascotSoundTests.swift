@@ -12,5 +12,5 @@ func runMascotSoundTests(_ runner: TestRunner) {
         "기본 파일과 번호 변형만 해석한다"
     )
     runner.expectEqual(mascotSoundFileNames(event: .angry, availableNames: files), [], "파일이 없으면 빈 결과")
-    runner.expectEqual(MascotSoundEvent.allCases.count, 11, "요구된 소리 이벤트 11개(걷기 포함)")
+    runner.expectEqual(MascotSoundEvent.allCases.count, 14, "요구된 소리 이벤트 14개(걷기·랩 포함)")
 }

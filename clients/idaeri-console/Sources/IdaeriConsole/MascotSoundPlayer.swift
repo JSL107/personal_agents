@@ -22,26 +22,29 @@ final class MascotSoundPlayer {
     private var player: AVAudioPlayer?
     private var playingEvent: MascotSoundEvent?
 
-    func play(_ event: MascotSoundEvent, now: Date = Date()) {
+    /// 재생을 시작하면 그 소리의 길이를 돌려준다. 춤처럼 소리 길이만큼 이어지는 동작이 쓴다.
+    @discardableResult
+    func play(_ event: MascotSoundEvent, now: Date = Date()) -> TimeInterval? {
         guard isEnabled else {
-            return
+            return nil
         }
         if let previous = lastPlayedAt[event], now.timeIntervalSince(previous) < 3 {
-            return
+            return nil
         }
         let files = soundFiles(for: event)
         guard let file = files.randomElement(), let next = try? AVAudioPlayer(contentsOf: file) else {
-            return
+            return nil
         }
         player?.stop()
         player = next
         guard next.play() else {
             player = nil
             playingEvent = nil
-            return
+            return nil
         }
         playingEvent = event
         lastPlayedAt[event] = now
+        return next.duration
     }
 
     func stop() {

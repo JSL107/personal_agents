@@ -54,7 +54,7 @@ func runMascotInteractionTests(_ runner: TestRunner) {
                                          mood: .failed, hovering: false), false, "실패 중에는 잠들지 않는다")
     runner.expectEqual(mascotShouldSleep(lastActivity: now.addingTimeInterval(-600), now: now,
                                          mood: .idle, hovering: true), false, "마우스가 올라와 있으면 잠들지 않는다")
-    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .landing] {
+    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .landing, .rap, .carve] {
         var next: MascotPose? = pose
         var steps = 0
         while let current = next, current != .idle, steps < 5 {
@@ -66,4 +66,15 @@ func runMascotInteractionTests(_ runner: TestRunner) {
     runner.expectEqual(mascotPose(MascotPoseContext(mood: .awaitingApproval, walking: true)), .approval,
                        "승인 대기는 걷기보다 우선")
 
+    let quiet = now.addingTimeInterval(-1_900)
+    runner.expectEqual(mascotShouldPerform(lastInteraction: quiet, lastPerformance: nil, userIdleSeconds: 5,
+                                           mood: .idle, now: now), true, "30분 넘게 안 만졌고 사람은 컴퓨터를 쓰면 논다")
+    runner.expectEqual(mascotShouldPerform(lastInteraction: now.addingTimeInterval(-600), lastPerformance: nil,
+                                           userIdleSeconds: 5, mood: .idle, now: now), false, "최근에 만졌으면 놀지 않는다")
+    runner.expectEqual(mascotShouldPerform(lastInteraction: quiet, lastPerformance: nil, userIdleSeconds: 120,
+                                           mood: .idle, now: now), false, "사람이 자리를 비웠으면 놀지 않는다(졸기 몫)")
+    runner.expectEqual(mascotShouldPerform(lastInteraction: quiet, lastPerformance: now.addingTimeInterval(-1_200),
+                                           userIdleSeconds: 5, mood: .idle, now: now), false, "한 시간에 한 번만 논다")
+    runner.expectEqual(mascotShouldPerform(lastInteraction: quiet, lastPerformance: nil, userIdleSeconds: 5,
+                                           mood: .working, now: now), false, "일하는 중엔 놀지 않는다")
 }

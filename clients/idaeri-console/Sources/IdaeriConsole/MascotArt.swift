@@ -30,6 +30,20 @@ func mascotFrames(_ pose: MascotPose) -> [NSImage] {
     return frames
 }
 
+private var mascotPropCache: [String: NSImage?] = [:]
+
+/// 포즈 밖의 소품 그림(돌 깎기 옆 보석 `gem_1`·`gem_2`). 포즈 그림과 같은 폴더·같은 계약(첫 결과를 기억).
+func mascotPropImage(_ name: String) -> NSImage? {
+    if let cached = mascotPropCache[name] {
+        return cached
+    }
+    let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("IdaeriConsole/mascot/\(name).png")
+    let image = NSImage(contentsOf: url)
+    mascotPropCache[name] = image
+    return image
+}
+
 /// 그릴 그림을 대체 사슬(`MascotPose.fallback`)을 따라 찾는다. 깜빡임 그림이 없으면 쉼이 아니라
 /// 깜빡이기 전 자세(`blinkBase`)로 물러선다 — 작업 중에 깜빡이는 순간 쉼 그림이 섞이지 않게.
 func mascotResolvedFrames(_ pose: MascotPose, blinkBase: MascotPose) -> (pose: MascotPose, frames: [NSImage]) {
@@ -55,6 +69,12 @@ func mascotFramesPerSecond(_ pose: MascotPose) -> Double {
         return 5
     case .sleeping:
         return 2
+    case .carve:
+        // 이데이데 한 덩어리(4.64초)에 곡괭이질 여덟 번.
+        return 8 / 4.64
+    case .rap:
+        // 한 박 0.41초 — 148화 춤 장면에서 잰 박자 간격(RESEARCH-usagi-korean.md §18-8).
+        return 1 / 0.41
     case .happy:
         // 춤 4장 — 초당 6장이면 한 바퀴 0.67초, 2초 동안 세 바퀴.
         return 6
@@ -108,4 +128,40 @@ struct MascotPlaceholder: View {
         }
         .frame(width: MascotPanel.characterSide, height: MascotPanel.characterSide)
     }
+}
+
+/// 랩 춤 한 박. 그림 생성기는 뛰거나 기운 자세를 그리면 몸 형태가 흐트러져, 그림은 네 장
+/// (1 입 벌림, 2 입 닫음, 3 팔 벌림, 4 뒷모습)만 두고 앉기·점프·기울기·엉덩이 흔들기는 여기서 준다.
+struct MascotDanceStep: Equatable {
+    var frame: Int
+    var angle: Double = 0
+    var lift: CGFloat = 0
+    var squash: CGFloat = 1
+}
+
+/// 원작 극장판 랩 장면의 순서: 앉았다가 팔 벌려 뛰고, 착지해 좌우로 까딱이며 「야하」, 뒤돌아 엉덩이 흔들기.
+let mascotRapChoreography: [MascotDanceStep] = [
+    MascotDanceStep(frame: 1, squash: 0.86),
+    MascotDanceStep(frame: 2, lift: -26),
+    MascotDanceStep(frame: 0, squash: 0.92),
+    MascotDanceStep(frame: 0, angle: -10, lift: -5),
+    MascotDanceStep(frame: 1, angle: 10),
+    MascotDanceStep(frame: 0, angle: -10, lift: -5),
+    MascotDanceStep(frame: 3, angle: 9),
+    MascotDanceStep(frame: 3, angle: -9),
+]
+
+/// 돌 깎기(293화 이데이데): 1 들어 올림, 2 내리치기. 내리칠 때 오른쪽으로 몸을 싣는다.
+let mascotCarveChoreography: [MascotDanceStep] = [
+    MascotDanceStep(frame: 0, angle: -3, lift: -3),
+    MascotDanceStep(frame: 1, angle: 8, squash: 0.95),
+]
+
+/// `beat` 번째 박의 동작. 랩·돌 깎기가 아니면 그림만 차례로 넘긴다. 그림이 네 장보다 적으면 있는 것으로 돌려 쓴다.
+func mascotDanceStep(_ pose: MascotPose, beat: Int, frameCount: Int) -> MascotDanceStep {
+    let table = pose == .rap ? mascotRapChoreography : pose == .carve ? mascotCarveChoreography : []
+    guard !table.isEmpty, frameCount > 0 else { return MascotDanceStep(frame: beat % max(frameCount, 1)) }
+    var step = table[beat % table.count]
+    step.frame %= frameCount
+    return step
 }

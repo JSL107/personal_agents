@@ -16,6 +16,8 @@ import SwiftUI
     @Published private(set) var showWorkdayLabel = false
     private var lastCompletionMinute: Int?
     private var lastDoneSoundAt: Date?
+    private var lastPerformanceAt: Date?
+    private var performedRap = false
     private var lastInteractionAt = Date()
     private var lastWorkdayCheck: Date?
     private var pendingOffWorkDay: String?
@@ -367,6 +369,38 @@ import SwiftUI
     }
 
     func snack() { flourish(.eating, seconds: 1.8); sounds.play(.eating) }
+    /// 우클릭 「랩 해줘!」 — 전곡. 소리가 없거나 꺼져 있으면 짧게 춤만 춘다.
+    func rap() { perform(.rapLong) }
+
+    /// 혼자 심심할 때 랩과 이데이데를 번갈아 한다. 소리 길이만큼 춤을 이어 간다.
+    private func perform(_ event: MascotSoundEvent) {
+        stopWalk()
+        lastPerformanceAt = Date()
+        let pose: MascotPose = event == .ideide ? .carve : .rap
+        flourish(pose, seconds: sounds.play(event) ?? 4)
+    }
+
+    /// 몸짓은 승인·실패 자세보다 먼저 그려진다(`mascotPose`). 1~2초 몸짓은 괜찮지만 랩 전곡은 45초라,
+    /// 그동안 승인 요청이 가려지고 노래도 계속된다 — 승인·실패·우선 말풍선이 생기면 바로 멈춘다.
+    private func interruptPerformanceIfNeeded() {
+        guard flourish == .rap || flourish == .carve,
+              mood == .awaitingApproval || mood == .failed || hasPriorityBubble else { return }
+        flourishTimer?.invalidate()
+        flourish = nil
+        for event in [MascotSoundEvent.rap, .rapLong, .ideide] { sounds.stop(event) }
+    }
+
+    private func updateBoredom(now: Date) {
+        let userIdle = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!
+        )
+        guard panel.isVisible, bubble == nil, flourish == nil, !walking, !sleeping, !hovered,
+              mascotShouldPerform(lastInteraction: lastInteractionAt, lastPerformance: lastPerformanceAt,
+                                  userIdleSeconds: userIdle, mood: mood, now: now) else { return }
+        performedRap.toggle()
+        perform(performedRap ? .rap : .ideide)
+    }
+
     func shout() { flourish(.shout, seconds: 1.8); sounds.play(.shout) }
     var walkingEnabled: Bool { UserDefaults.standard.object(forKey: "mascotWalkingEnabled") as? Bool ?? true }
     func toggleWalking() {
@@ -690,6 +724,7 @@ import SwiftUI
         let todos = store.briefing?.todos ?? []
         let previousMood = mood
         setMood(mascotMood(approvals: store.approvals, runs: store.runs, todos: todos, now: now))
+        interruptPerformanceIfNeeded()
         if mood == .failed, previousMood != .failed {
             sounds.play(.failed)
             play(.shake)
@@ -717,6 +752,7 @@ import SwiftUI
         refreshCommandResult()
         updateWorkday(now: now)
         updateSleep(now: now)
+        updateBoredom(now: now)
         resumeMotionIfVisible()
         refreshBubble()
     }

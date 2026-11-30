@@ -52,18 +52,18 @@ public enum MascotPose: String, CaseIterable, Sendable {
     case counting
     case writing
     case fixing
-    case shout, cheer, eating, sleeping, walking, petted, angry, landing
+    case shout, cheer, eating, sleeping, walking, petted, angry, landing, rap, carve
 
     /// 이 그림이 없을 때 대신 쓸 그림. 새 포즈는 그림이 생기기 전까지 기존 다섯 장으로 버틴다.
     public var fallback: MascotPose? {
         switch self {
-        case .shout, .cheer, .petted:
+        case .shout, .cheer, .petted, .rap:
             return .happy
         case .angry:
             return .poke
         case .landing:
             return .dangle
-        case .eating, .sleeping, .walking:
+        case .eating, .sleeping, .walking, .carve:
             return .idle
         case .idle:
             return nil
