@@ -14,7 +14,7 @@ public struct WorkdayConfiguration: Decodable, Equatable, Sendable {
     public let weekdays: [Int]
 
     private enum CodingKeys: String, CodingKey {
-        case start, end, lunchStart, lunchEnd, dailyWage, weekdays
+        case start, end, lunchStart, lunchEnd, dailyWage, annualSalary, weekdays
     }
 
     public init(from decoder: Decoder) throws {
@@ -23,7 +23,12 @@ public struct WorkdayConfiguration: Decodable, Equatable, Sendable {
         let end = try values.decode(String.self, forKey: .end)
         let lunchStart = try values.decode(String.self, forKey: .lunchStart)
         let lunchEnd = try values.decode(String.self, forKey: .lunchEnd)
-        let dailyWage = try values.decode(Int.self, forKey: .dailyWage)
+        // 일급을 모르는 사람이 많아 연봉도 받는다. 둘 다 있으면 일급이 우선이다.
+        let annualSalary = try values.decodeIfPresent(Int.self, forKey: .annualSalary)
+        guard let dailyWage = try values.decodeIfPresent(Int.self, forKey: .dailyWage)
+            ?? annualSalary.map(workdayDailyWage(annualSalary:)) else {
+            throw WorkdayConfigurationError.invalidFormat
+        }
         let weekdays = try values.decode([Int].self, forKey: .weekdays)
         guard let startMinutes = Self.parseTime(start),
               let endMinutes = Self.parseTime(end),
@@ -58,6 +63,24 @@ public struct WorkdayConfiguration: Decodable, Equatable, Sendable {
         return hour * 60 + minute
     }
 }
+
+/// 연봉 → 일급. 1년을 52주 × 주 5일 = 260일로 본다(공휴일은 빼지 않는다).
+public func workdayDailyWage(annualSalary: Int) -> Int {
+    Int((Double(annualSalary) / 260).rounded())
+}
+
+/// 설정 파일이 없을 때 만들어 주는 기본값. 연봉만 채우면 바로 쓸 수 있다.
+public let workdayTemplateJSON = """
+{
+  "start": "09:00",
+  "end": "18:00",
+  "lunchStart": "12:00",
+  "lunchEnd": "13:00",
+  "annualSalary": 0,
+  "weekdays": [1, 2, 3, 4, 5]
+}
+
+"""
 
 public struct WorkdayStatus: Equatable, Sendable {
     public let isWorkday: Bool
