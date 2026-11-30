@@ -69,6 +69,9 @@ func mascotFramesPerSecond(_ pose: MascotPose) -> Double {
         return 5
     case .sleeping:
         return 2
+    case .una:
+        // 엉덩이를 빠르게 씰룩인다 — 원본은 잔상이 겹칠 만큼 빠르다.
+        return 4
     case .carve:
         // 이데이데 한 덩어리(4.64초)에 곡괭이질 여덟 번.
         return 8 / 4.64
@@ -157,9 +160,22 @@ let mascotCarveChoreography: [MascotDanceStep] = [
     MascotDanceStep(frame: 1, angle: 8, squash: 0.95),
 ]
 
-/// `beat` 번째 박의 동작. 랩·돌 깎기가 아니면 그림만 차례로 넘긴다. 그림이 네 장보다 적으면 있는 것으로 돌려 쓴다.
+/// 노란 옷 엉덩이춤(148화 파자마 파티 「우나나나 우나」): 1 엉덩이 빼며 꼬리 휙(입 벌림), 2 똑바로.
+let mascotUnaChoreography: [MascotDanceStep] = [
+    MascotDanceStep(frame: 0, angle: -7, lift: -2),
+    MascotDanceStep(frame: 1, angle: 2),
+    MascotDanceStep(frame: 0, angle: -7, lift: -2),
+    MascotDanceStep(frame: 1, angle: 5, squash: 0.95),
+]
+
+/// `beat` 번째 박의 동작. 춤 포즈가 아니면 그림만 차례로 넘긴다. 그림이 네 장보다 적으면 있는 것으로 돌려 쓴다.
 func mascotDanceStep(_ pose: MascotPose, beat: Int, frameCount: Int) -> MascotDanceStep {
-    let table = pose == .rap ? mascotRapChoreography : pose == .carve ? mascotCarveChoreography : []
+    let table = switch pose {
+    case .rap: mascotRapChoreography
+    case .carve: mascotCarveChoreography
+    case .una: mascotUnaChoreography
+    default: [MascotDanceStep]()
+    }
     guard !table.isEmpty, frameCount > 0 else { return MascotDanceStep(frame: beat % max(frameCount, 1)) }
     var step = table[beat % table.count]
     step.frame %= frameCount

@@ -229,7 +229,7 @@ struct MascotView: View {
         let resolved = mascotResolvedFrames(mascotPose(context), blinkBase: blinkBase)
         return Group {
             // 랩·돌 깎기는 그림이 한 장(`rap.png`)이어도 안무와 보석을 그려야 해 같은 분기로 보낸다.
-            if resolved.frames.count > 1 || (!resolved.frames.isEmpty && (resolved.pose == .rap || resolved.pose == .carve)) {
+            if resolved.frames.count > 1 || (!resolved.frames.isEmpty && [.rap, .carve, .una].contains(resolved.pose)) {
                 // 여러 장이면 그 포즈를 보이는 동안에만 넘긴다. 한 장짜리 포즈에는 타이머가 없다.
                 let interval = 1 / mascotFramesPerSecond(resolved.pose)
                 TimelineView(.periodic(from: .now, by: interval)) { timeline in
@@ -238,13 +238,16 @@ struct MascotView: View {
                         ? MascotDanceStep(frame: min(resolved.frames.count - 1, max(0, beat)))
                         : mascotDanceStep(
                             resolved.pose,
-                            beat: resolved.pose == .rap || resolved.pose == .carve
+                            beat: [.rap, .carve, .una].contains(resolved.pose)
                                 ? max(0, beat)
                                 : Int(timeline.date.timeIntervalSinceReferenceDate / interval),
                             frameCount: resolved.frames.count
                         )
                     ZStack(alignment: .bottom) {
                         mascotFrameView(resolved.frames[step.frame])
+                            .overlay(alignment: .bottom) {
+                                if resolved.pose == .una && step.frame == 0 { unaSwish }
+                            }
                             .scaleEffect(x: 1 / step.squash.squareRoot(), y: step.squash, anchor: .bottom)
                             .rotationEffect(.degrees(step.angle), anchor: .bottom)
                             .offset(y: step.lift)
@@ -270,6 +273,18 @@ struct MascotView: View {
                 .frame(width: 52, height: 52)
                 .rotationEffect(.degrees(struck ? 4 : 0), anchor: .bottom)
                 .offset(x: struck ? 68 : 66)
+        }
+    }
+
+    /// 엉덩이를 빼는 박에 오른팔을 휙 뻗은 잔상을 붙인다. 그 박의 그림(`una_1`)은 오른팔이 없다.
+    /// 그림 생성기로 팔을 뻗게 하면 얼굴까지 다시 그려져, 잔상은 소품(`una_swish`)으로 따로 그린다.
+    @ViewBuilder
+    private var unaSwish: some View {
+        if let swish = mascotPropImage("una_swish") {
+            // 원본에서 옆으로 휙 뻗는 것은 꼬리가 아니라 오른팔이다 — 얼굴 바로 아래 높이, 팔 뿌리가 몸 외곽선을 덮게 붙인다.
+            Image(nsImage: swish).resizable().interpolation(.high)
+                .frame(width: 20, height: 7.8)
+                .offset(x: 28.2, y: -22.1)
         }
     }
 

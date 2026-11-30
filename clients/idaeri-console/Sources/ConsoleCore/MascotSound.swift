@@ -16,6 +16,8 @@ public enum MascotSoundEvent: String, CaseIterable, Sendable {
     case rap
     case rapLong
     case ideide
+    /// 노란 옷 엉덩이춤의 「우나나나 우나」.
+    case una
 }
 
 private let mascotSoundExtensions: Set<String> = ["m4a", "mp3", "wav", "aiff"]
