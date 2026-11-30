@@ -30,6 +30,7 @@ export enum ProposalSkipReason {
   SEVERITY_SYNC_FAILED = 'SEVERITY_SYNC_FAILED',
   GOLDEN_FAILED = 'GOLDEN_FAILED',
   CANON_CHECK_ERROR = 'CANON_CHECK_ERROR',
+  WEAK_REVIEW_EVIDENCE = 'WEAK_REVIEW_EVIDENCE',
 }
 
 export enum UpstreamRangeKind {
@@ -37,10 +38,17 @@ export enum UpstreamRangeKind {
   RECENT = 'RECENT',
 }
 
+// 윤문 리뷰 후보의 반복 근거. 게이트가 "실행 2곳 이상 또는 한 문서 3회 이상"을 검사한다.
+export interface ReviewCandidateMeta {
+  run: string;
+  frequency: number | null;
+}
+
 export interface CollectedItem {
   id: string;
   source: HumanizeResearchSource;
   text: string;
+  review?: ReviewCandidateMeta;
 }
 
 export interface CollectionResult {

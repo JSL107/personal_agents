@@ -146,6 +146,7 @@ const toItem = (entry: LedgerEntry): CollectedItem => {
     id: toItemId(entry.id),
     source: HumanizeResearchSource.REVIEW_CANDIDATE,
     text,
+    review: { run: entry.run, frequency: entry.frequency },
   };
   return item;
 };

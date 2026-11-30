@@ -16,6 +16,15 @@ export const PROTECTED_QUICK_RULE_MARKERS = [
   '## 등급 기준',
 ];
 export const QUICK_RULES_LINE_HEADROOM = 20;
+// 리뷰 후보만 근거인 정본 제안의 최소 반복 — 서로 다른 실행 수 또는 한 문서 안 반복 수.
+const REVIEW_MIN_RUNS = 2;
+const REVIEW_MIN_FREQUENCY = 3;
+// 리뷰 후보 말고 정본 제안을 혼자 받칠 수 있는 근거 출처.
+const CANON_PRIMARY_SOURCES = [
+  HumanizeResearchSource.UPSTREAM,
+  HumanizeResearchSource.CANON_LOG,
+  HumanizeResearchSource.ARXIV,
+];
 export const CANON_RULES_FILE = 'references/quick-rules.md';
 const QUICK_RULE_ROW = /^\| [A-Z]-\d+ \|[^\n]*\|$/u;
 export interface GateContext {
@@ -33,12 +42,7 @@ export const gateProposal = ({
 }): ProposalSkipReason | null => {
   const canon = proposal.target === ProposalTarget.CANON;
   const allowedSources = canon
-    ? [
-        HumanizeResearchSource.UPSTREAM,
-        HumanizeResearchSource.CANON_LOG,
-        HumanizeResearchSource.ARXIV,
-        HumanizeResearchSource.REVIEW_CANDIDATE,
-      ]
+    ? [...CANON_PRIMARY_SOURCES, HumanizeResearchSource.REVIEW_CANDIDATE]
     : [HumanizeResearchSource.BLOG, HumanizeResearchSource.HUMANIZER];
   const sourceMatches = context.included.some(
     (item) =>
@@ -47,6 +51,9 @@ export const gateProposal = ({
   );
   if (!sourceMatches) {
     return ProposalSkipReason.EVIDENCE_SOURCE_MISMATCH;
+  }
+  if (canon && !hasRepeatedReviewEvidence({ proposal, context })) {
+    return ProposalSkipReason.WEAK_REVIEW_EVIDENCE;
   }
   const allowedFile = canon ? CANON_RULES_FILE : BLOG_PROMPT_FILE;
   if (proposal.file !== allowedFile) {
@@ -216,4 +223,32 @@ const overlapsProtectedLine = ({
     }
   }
   return false;
+};
+
+// 프롬프트의 반복 기준을 코드로도 강제한다. 상위 규칙·정본 커밋·논문 근거가 함께 있으면 검사하지 않는다.
+const hasRepeatedReviewEvidence = ({
+  proposal,
+  context,
+}: {
+  proposal: HumanizeResearchProposal;
+  context: GateContext;
+}): boolean => {
+  const cited = context.included.filter((item) =>
+    proposal.evidence.includes(item.id),
+  );
+  const primary = cited.some((item) =>
+    CANON_PRIMARY_SOURCES.includes(item.source),
+  );
+  if (primary) {
+    return true;
+  }
+  const reviews = cited.filter(
+    (item) => item.source === HumanizeResearchSource.REVIEW_CANDIDATE,
+  );
+  const runs = new Set(reviews.map((item) => item.review?.run).filter(Boolean));
+  const frequent = reviews.some(
+    (item) => (item.review?.frequency ?? 0) >= REVIEW_MIN_FREQUENCY,
+  );
+  const repeated = runs.size >= REVIEW_MIN_RUNS || frequent;
+  return repeated;
 };

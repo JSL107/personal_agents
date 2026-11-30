@@ -57,6 +57,38 @@ describe('humanize research input', () => {
     expect(result.reviewCandidateIds).toEqual(['review:old', 'review:new']);
   });
 
+  it('예산에서 빠진 리뷰 후보는 처리 목록에 남지 않아 다음 회차가 다시 읽는다', () => {
+    const candidate = (id: string): CollectedItem =>
+      item(HumanizeResearchSource.REVIEW_CANDIDATE, id, 'x'.repeat(4_000));
+    const items = Array.from({ length: 40 }, (_, index) =>
+      candidate(`review:${index}`),
+    );
+    const selection = selectResearchInput({
+      items,
+      quickRules: '',
+      blogSurface: '',
+      systemPrompt: '',
+    });
+    const result = advanceProcessed({
+      previous: {
+        humanizerMaxRunId: null,
+        reviewCandidateIds: [],
+        blogPostIds: [],
+        upstreamHead: null,
+        canonHead: null,
+        arxivIds: [],
+      },
+      included: selection.included,
+    });
+    expect(selection.droppedForBudget.length).toBeGreaterThan(0);
+    expect(result.reviewCandidateIds).toEqual(
+      selection.included.map((entry) => entry.id),
+    );
+    for (const dropped of selection.droppedForBudget) {
+      expect(result.reviewCandidateIds).not.toContain(dropped);
+    }
+  });
+
   it('우선순위 BLOG → HUMANIZER → REVIEW_CANDIDATE → CANON_LOG → UPSTREAM → ARXIV', () => {
     const sources = [
       'ARXIV',
