@@ -17,6 +17,11 @@ func runWorkdayTests(_ t: TestRunner) {
     t.expectEqual(configuration.startMinutes, 540, "09:00 디코드")
     t.expectEqual(configuration.endMinutes, 1080, "18:00 디코드")
     t.expectEqual(configuration.weekdays, [1, 2, 3, 4, 5], "ISO 요일 디코드")
+    let annual = valid.replacingOccurrences(of: "\"dailyWage\":100000", with: "\"annualSalary\":50000000")
+    t.expectEqual((try? decodeWorkdayConfiguration(Data(annual.utf8)))?.dailyWage, 192_308, "연봉은 260일로 나눠 일급으로 쓴다")
+    let both = valid.replacingOccurrences(of: "\"dailyWage\":100000", with: "\"dailyWage\":100000,\"annualSalary\":50000000")
+    t.expectEqual((try? decodeWorkdayConfiguration(Data(both.utf8)))?.dailyWage, 100_000, "둘 다 있으면 일급이 우선")
+    t.expectEqual((try? decodeWorkdayConfiguration(Data(workdayTemplateJSON.utf8)))?.dailyWage, 0, "기본값 파일은 그대로 읽힌다")
 
     do {
         _ = try decodeWorkdayConfiguration(nil)
@@ -32,6 +37,7 @@ func runWorkdayTests(_ t: TestRunner) {
         valid.replacingOccurrences(of: "18:00", with: "08:00"),
         valid.replacingOccurrences(of: "13:00", with: "19:00"),
         valid.replacingOccurrences(of: "100000", with: "-1"),
+        valid.replacingOccurrences(of: "\"dailyWage\":100000,", with: ""),
         valid.replacingOccurrences(of: "[1,2,3,4,5]", with: "[1,1]"),
     ] {
         do {

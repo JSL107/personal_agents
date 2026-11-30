@@ -338,6 +338,8 @@ Slack 없이 회사 전체를 눈으로 보고 조작하는 네이티브 관제 
 
 우사기 그림은 저장소 밖의 `~/Library/Application Support/IdaeriConsole/mascot/`에서 읽는다. 포즈별로 `<포즈>.png` 또는 `<포즈>_1.png`, `_2.png`…를 둘 수 있으며, 파일이 없으면 앱의 기본 그림을 사용한다. 소리는 같은 폴더의 `sounds/` 아래에 `<이벤트>.m4a` 또는 `<이벤트>_1.mp3`, `_2.wav`처럼 둔다. 지원 형식은 `m4a`, `mp3`, `wav`, `aiff`이고 이벤트 이름은 `done`, `shout`, `cheer`, `petted`, `angry`, `landing`, `eating`, `approval`, `failed`, `offWork`, `walking`다. 같은 이벤트 파일이 여러 개면 무작위로 하나를 재생하며, 파일이 없으면 조용히 넘어간다.
 
+퇴근 시계는 `~/Library/Application Support/IdaeriConsole/workday.json` 을 읽는다. 파일이 없으면 우사기 우클릭 → 「퇴근 시계 보기」가 기본값(09:00~18:00, 점심 12:00~13:00, 월~금)으로 파일을 만들어 텍스트 편집기로 연다. `annualSalary`(연봉, 원)를 적으면 260일로 나눠 일급으로 쓰고, 일급을 알면 `dailyWage` 를 대신 적는다(둘 다 있으면 `dailyWage` 우선). 시각은 `09:00` 꼴, 요일은 월=1 … 일=7 이다.
+
 - **읽기** — `GET /v1/console/{snapshot,agents,runs,approvals,briefing,ledger}` + `GET /v1/console/stream`(SSE) 로 실시간 반영. 같은 머신(loopback)은 그대로 통과하고, **원격에서 읽으려면 `CONSOLE_REMOTE_TOKEN` 과 같은 값을 `x-console-token` 헤더로** 보내야 한다(미설정이면 원격은 아예 막힌다). 스냅샷에 세션 경로·pid 가, 스트림에 워커 산출물이 실려 나가기 때문이다.
 - **쓰기** — `POST /v1/console/command`(지시) · `approvals/:id/{apply,cancel}`(승인·거절) · `sessions/:sessionId/inject`(유휴 CLI 세션에 작업 주입). 기존 dispatch·PreviewGate usecase 에 위임하므로 Slack 경로와 판정이 갈리지 않는다. `CONSOLE_OWNER_SLACK_USER_ID` 가 없으면 쓰기는 503 으로 막힌다.
 - 앱 안에는 지능 로직을 두지 않는다. 상태 판정은 전부 백엔드가 하고 앱은 표시·조작만 한다.

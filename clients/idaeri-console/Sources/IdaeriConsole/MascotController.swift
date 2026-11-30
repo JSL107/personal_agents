@@ -242,10 +242,13 @@ import SwiftUI
         }
     }
 
-    private func loadWorkday() {
-        let url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    private var workdayURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("IdaeriConsole/workday.json")
-        guard let data = try? Data(contentsOf: url) else {
+    }
+
+    private func loadWorkday() {
+        guard let data = try? Data(contentsOf: workdayURL) else {
             workdayConfiguration = nil
             workdayText = nil
             return
@@ -257,19 +260,51 @@ import SwiftUI
             workdayText = nil
             if !workdayWarningShown {
                 workdayWarningShown = true
-                showTransient(.reaction("workday.json 형식을 확인해 줘."), duration: 8)
+                showTransient(.reaction("퇴근 시계 설정이 이상해. 우클릭 → 퇴근 시계 보기로 열어서 고쳐 줘."), duration: 8)
             }
         }
     }
 
     func showWorkday() {
         loadWorkday()
-        guard workdayConfiguration != nil else {
-            showTransient(.reaction("~/Library/Application Support/IdaeriConsole/workday.json: start, end, lunchStart, lunchEnd, dailyWage, weekdays 설정이 필요해."), duration: 10)
+        // 기본값 파일은 연봉 0원이라 형식상 유효하다 — 그대로 닫아도 다음에 다시 열어 줘야 한다.
+        guard let wage = workdayConfiguration?.dailyWage, wage > 0 else {
+            openWorkdaySettings()
             return
         }
         updateWorkday(now: Date())
         showTransient(.reaction(workdayText ?? "오늘은 쉬는 날!"), duration: 8)
+    }
+
+    /// 설정이 없으면 기본값 파일을 만들고, 있든 없든 텍스트 편집기로 열어 준다. 형식이 틀린 파일은 덮어쓰지 않는다.
+    private func openWorkdaySettings() {
+        let url = workdayURL
+        let created = !FileManager.default.fileExists(atPath: url.path)
+        if created {
+            do {
+                try FileManager.default.createDirectory(
+                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+                )
+                try Data(workdayTemplateJSON.utf8).write(to: url)
+            } catch {
+                showTransient(.reaction("퇴근 시계 설정 파일을 못 만들었어."), duration: 8)
+                return
+            }
+        }
+        let text = if created || workdayConfiguration?.dailyWage == 0 {
+            "퇴근 시계 설정을 열었어! annualSalary 에 연봉(원)을 적고 저장한 뒤 다시 「퇴근 시계 보기」를 눌러 줘."
+        } else {
+            "설정 형식이 맞지 않아. 열어 둔 파일에서 시간(09:00 꼴)과 연봉을 확인해 줘."
+        }
+        let failed = "편집기를 못 열었어. 이 파일을 직접 열어 줘: \(url.path)"
+        guard let editor = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.TextEdit") else {
+            showTransient(.reaction(NSWorkspace.shared.open(url) ? text : failed), duration: 12)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: editor, configuration: NSWorkspace.OpenConfiguration()) {
+            [weak self] _, error in
+            Task { @MainActor [weak self] in self?.showTransient(.reaction(error == nil ? text : failed), duration: 12) }
+        }
     }
 
     private func updateWorkday(now: Date) {
