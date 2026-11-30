@@ -4,6 +4,8 @@ export enum HumanizeResearchSource {
   UPSTREAM = 'UPSTREAM',
   ARXIV = 'ARXIV',
   CANON_LOG = 'CANON_LOG',
+  // 스킬 strict 실행의 naturalness-reviewer 가 낸 미분류 후보(장부 tasks/review-candidates.jsonl).
+  REVIEW_CANDIDATE = 'REVIEW_CANDIDATE',
 }
 
 export enum CollectionStatus {
@@ -54,6 +56,7 @@ export interface Processed {
   upstreamHead: string | null;
   canonHead: string | null;
   arxivIds: string[];
+  reviewCandidateIds: string[];
 }
 
 // 값은 모델 출력 JSON 의 target 문자열과 같다.

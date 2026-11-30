@@ -37,6 +37,7 @@ export const gateProposal = ({
         HumanizeResearchSource.UPSTREAM,
         HumanizeResearchSource.CANON_LOG,
         HumanizeResearchSource.ARXIV,
+        HumanizeResearchSource.REVIEW_CANDIDATE,
       ]
     : [HumanizeResearchSource.BLOG, HumanizeResearchSource.HUMANIZER];
   const sourceMatches = context.included.some(

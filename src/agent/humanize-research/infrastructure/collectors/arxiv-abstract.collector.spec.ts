@@ -26,6 +26,7 @@ describe('ArxivAbstractCollector', () => {
     const collector = new ArxivAbstractCollector();
     const previous = {
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       canonHead: null,

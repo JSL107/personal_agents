@@ -23,6 +23,7 @@ const baseOutput = (): HumanizeResearchOutput => ({
   injectionNotices: [],
   processed: {
     humanizerMaxRunId: null,
+    reviewCandidateIds: [],
     blogPostIds: [],
     upstreamHead: null,
     canonHead: null,

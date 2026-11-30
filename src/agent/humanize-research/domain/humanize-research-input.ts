@@ -10,9 +10,10 @@ import {
 const PRIORITY: Record<HumanizeResearchSource, number> = {
   [HumanizeResearchSource.BLOG]: 0,
   [HumanizeResearchSource.HUMANIZER]: 1,
-  [HumanizeResearchSource.CANON_LOG]: 2,
-  [HumanizeResearchSource.UPSTREAM]: 3,
-  [HumanizeResearchSource.ARXIV]: 4,
+  [HumanizeResearchSource.REVIEW_CANDIDATE]: 2,
+  [HumanizeResearchSource.CANON_LOG]: 3,
+  [HumanizeResearchSource.UPSTREAM]: 4,
+  [HumanizeResearchSource.ARXIV]: 5,
 };
 
 const renderItem = (item: CollectedItem): string => {
@@ -95,7 +96,24 @@ export const advanceProcessed = ({
   const arxivIds = included
     .filter((item) => item.source === HumanizeResearchSource.ARXIV)
     .map((item) => item.id);
-  return { humanizerMaxRunId, blogPostIds, upstreamHead, canonHead, arxivIds };
+  const reviewCandidateIds = [
+    ...new Set([
+      ...previous.reviewCandidateIds,
+      ...included
+        .filter(
+          (item) => item.source === HumanizeResearchSource.REVIEW_CANDIDATE,
+        )
+        .map((item) => item.id),
+    ]),
+  ];
+  return {
+    humanizerMaxRunId,
+    blogPostIds,
+    upstreamHead,
+    canonHead,
+    arxivIds,
+    reviewCandidateIds,
+  };
 };
 
 const resolveCanonHead = ({

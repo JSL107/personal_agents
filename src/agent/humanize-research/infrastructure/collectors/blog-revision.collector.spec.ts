@@ -23,6 +23,7 @@ describe('BlogRevisionCollector', () => {
 
     const result = await collector.collect({
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [`blog:${path}:${publishedAt.toISOString()}`],
       upstreamHead: null,
       arxivIds: [],
@@ -43,6 +44,7 @@ describe('BlogRevisionCollector', () => {
 
     await collector.collect({
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       arxivIds: [],
@@ -69,6 +71,7 @@ describe('BlogRevisionCollector', () => {
     );
     const prior = {
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       arxivIds: [],
@@ -110,6 +113,7 @@ describe('BlogRevisionCollector', () => {
 
     const result = await collector.collect({
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       arxivIds: [],
@@ -139,6 +143,7 @@ describe('BlogRevisionCollector', () => {
     );
     const prior = {
       humanizerMaxRunId: null,
+      reviewCandidateIds: [],
       blogPostIds: [],
       upstreamHead: null,
       arxivIds: [],

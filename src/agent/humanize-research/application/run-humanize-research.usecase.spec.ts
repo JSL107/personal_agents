@@ -16,6 +16,7 @@ import { ArxivAbstractCollector } from '../infrastructure/collectors/arxiv-abstr
 import { BlogRevisionCollector } from '../infrastructure/collectors/blog-revision.collector';
 import { CanonLogCollector } from '../infrastructure/collectors/canon-log.collector';
 import { HumanizerSignalsCollector } from '../infrastructure/collectors/humanizer-signals.collector';
+import { ReviewCandidateCollector } from '../infrastructure/collectors/review-candidate.collector';
 import { UpstreamRuleDiffCollector } from '../infrastructure/collectors/upstream-rule-diff.collector';
 import { RunHumanizeResearchUsecase } from './run-humanize-research.usecase';
 
@@ -55,6 +56,7 @@ describe('RunHumanizeResearchUsecase', () => {
   const upstream = { collect: jest.fn() };
   const arxiv = { collect: jest.fn() };
   const canon = { collect: jest.fn() };
+  const reviewCandidate = { collect: jest.fn() };
   const canonCheck = {
     check: jest
       .fn()
@@ -69,6 +71,7 @@ describe('RunHumanizeResearchUsecase', () => {
     upstream as unknown as UpstreamRuleDiffCollector,
     arxiv as unknown as ArxivAbstractCollector,
     canon as unknown as CanonLogCollector,
+    reviewCandidate as unknown as ReviewCandidateCollector,
     canonCheck as unknown as CanonCheckRunner,
   );
 
@@ -82,6 +85,9 @@ describe('RunHumanizeResearchUsecase', () => {
     upstream.collect.mockResolvedValue(empty(HumanizeResearchSource.UPSTREAM));
     arxiv.collect.mockResolvedValue(empty(HumanizeResearchSource.ARXIV));
     canon.collect.mockResolvedValue(empty(HumanizeResearchSource.CANON_LOG));
+    reviewCandidate.collect.mockResolvedValue(
+      empty(HumanizeResearchSource.REVIEW_CANDIDATE),
+    );
     config.get.mockReturnValue(rulesRepository);
     canonCheck.check.mockResolvedValue({
       reason: null,
@@ -111,13 +117,14 @@ describe('RunHumanizeResearchUsecase', () => {
     expect(result.output.processed).toMatchObject({
       blogPostIds: ['blog:a'],
       canonHead: null,
+      reviewCandidateIds: [],
     });
   });
 
   it('모든 출처가 비면 모델을 호출하지 않고 출처 상태를 기록한다', async () => {
     const result = await usecase.execute();
     expect(result.skippedForNoSources).toBe(true);
-    expect(result.output.sources).toHaveLength(5);
+    expect(result.output.sources).toHaveLength(6);
     expect(modelRouter.route).not.toHaveBeenCalled();
   });
 

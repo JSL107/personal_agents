@@ -15,6 +15,7 @@ const SOURCE_LABELS: Record<HumanizeResearchSource, string> = {
   [HumanizeResearchSource.UPSTREAM]: '상위 규칙 변경',
   [HumanizeResearchSource.ARXIV]: 'arXiv 초록',
   [HumanizeResearchSource.CANON_LOG]: '정본 커밋',
+  [HumanizeResearchSource.REVIEW_CANDIDATE]: '윤문 리뷰 후보',
 };
 
 const TARGET_LABELS: Record<ProposalTarget, string> = {

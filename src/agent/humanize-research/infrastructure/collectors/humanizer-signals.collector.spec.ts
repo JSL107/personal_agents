@@ -4,6 +4,7 @@ import { HumanizerSignalsCollector } from './humanizer-signals.collector';
 
 const processed = {
   humanizerMaxRunId: '10',
+  reviewCandidateIds: [],
   blogPostIds: [],
   upstreamHead: null,
   canonHead: null,
