@@ -35,9 +35,9 @@ const fixture = () => ({
   verify: { total: 0, piped: 0 },
   clarify: { humanTurns: 0, matched: 0 },
   inventory: {
-    skills: { total: 0, added: 0, unused: [] },
-    plugins: { total: 0, added: 0, unused: [] },
-    agents: { total: 0, added: 0, unused: [] },
+    skills: { total: 0, added: 0, unused: [], dormant: [], hookDriven: [] },
+    plugins: { total: 0, added: 0, unused: [], dormant: [], hookDriven: [] },
+    agents: { total: 0, added: 0, unused: [], dormant: [], hookDriven: [] },
     hooks: { total: 0 },
   },
   hooks: { hooks: [{ name: 'test', fired: 1, delivered: 1, blocked: 0 }] },

@@ -23,6 +23,7 @@ const main = async (): Promise<void> => {
     period,
     metrics,
     pullRequests: { status: 'skipped' },
+    humanizerRuns: { status: 'skipped' },
   });
   console.log(`${report.summary}\n\n--- 스레드 ---\n${report.detail}`);
 };

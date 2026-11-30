@@ -21,6 +21,7 @@ const context = { ownerSlackUserId: 'U1', firedAtKst: '2026-11-10' };
 describe('AiToolWeeklyAutopilotTask', () => {
   const runner = { run: jest.fn() };
   const github = { listAuthorMergedPullRequestsSince: jest.fn() };
+  const agentRunService = { countSucceededSince: jest.fn() };
   let values: Record<string, string>;
   let task: InstanceType<typeof AiToolWeeklyAutopilotTask>;
 
@@ -36,11 +37,39 @@ describe('AiToolWeeklyAutopilotTask', () => {
       { get: (key: string) => values[key] } as never,
       runner as never,
       github as never,
+      agentRunService as never,
     );
+    agentRunService.countSucceededSince.mockResolvedValue([]);
     runner.run.mockResolvedValue({});
     github.listAuthorMergedPullRequestsSince.mockResolvedValue([]);
     parse.mockReturnValue({ metrics: {} as never, droppedNameCount: 0 });
     format.mockReturnValue({ summary: '헤더 (휴리스틱)', detail: '상세' });
+  });
+
+  it('HUMANIZER 성공 수는 기간 시작 이후에서 기간 끝 이후를 뺀 값이다', async () => {
+    agentRunService.countSucceededSince.mockImplementation(
+      ({ since }: { since: Date }) =>
+        Promise.resolve(
+          since.toISOString() === '2026-11-01T15:00:00.000Z'
+            ? [
+                { agentType: 'HUMANIZER', succeeded: 70 },
+                { agentType: 'PM', succeeded: 9 },
+              ]
+            : [{ agentType: 'HUMANIZER', succeeded: 4 }],
+        ),
+    );
+    await task.run(context);
+    expect(format).toHaveBeenCalledWith(
+      expect.objectContaining({ humanizerRuns: { status: 'ok', count: 66 } }),
+    );
+  });
+
+  it('HUMANIZER 성공 수 조회가 실패해도 보고서는 null 로 이어간다', async () => {
+    agentRunService.countSucceededSince.mockRejectedValue(new Error('db'));
+    await expect(task.run(context)).resolves.toMatchObject({ skip: false });
+    expect(format).toHaveBeenCalledWith(
+      expect.objectContaining({ humanizerRuns: { status: 'error' } }),
+    );
   });
 
   it('채널 설정이 비면 보충 작업도 수집하지 않는다', async () => {

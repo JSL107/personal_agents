@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { AgentSucceededCountRow } from '../../../agent-run/domain/port/agent-run.repository.port';
 import {
   AiWeeklyCompanyScope,
   isCompanyRepo,
@@ -16,7 +18,9 @@ import {
   GITHUB_CLIENT_PORT,
   GithubClientPort,
 } from '../../../github/domain/port/github-client.port';
+import { AgentType } from '../../../model-router/domain/model-router.type';
 import {
+  AiWeeklyHumanizerRuns,
   AiWeeklyPullRequests,
   formatAiToolWeekly,
 } from '../../../slack/format/ai-tool-weekly.formatter';
@@ -25,6 +29,11 @@ import {
   AutopilotTaskContext,
   AutopilotTaskResult,
 } from '../../domain/autopilot-task.port';
+
+interface SucceededOfInput {
+  rows: AgentSucceededCountRow[];
+  agentType: AgentType;
+}
 
 @Injectable()
 export class AiToolWeeklyAutopilotTask implements AutopilotTask {
@@ -35,6 +44,7 @@ export class AiToolWeeklyAutopilotTask implements AutopilotTask {
     private readonly configService: ConfigService,
     private readonly runner: AiWeeklyMetricsRunner,
     @Inject(GITHUB_CLIENT_PORT) private readonly github: GithubClientPort,
+    private readonly agentRunService: AgentRunService,
   ) {}
 
   async run(context: AutopilotTaskContext): Promise<AutopilotTaskResult> {
@@ -56,12 +66,38 @@ export class AiToolWeeklyAutopilotTask implements AutopilotTask {
     if (droppedNameCount > 0) {
       this.logger.warn(`이름 검증 탈락 ${droppedNameCount}건`);
     }
-    const formatted = formatAiToolWeekly({ period, metrics, pullRequests });
+    const humanizerRuns = await this.countHumanizerRuns(period);
+    const formatted = formatAiToolWeekly({
+      period,
+      metrics,
+      pullRequests,
+      humanizerRuns,
+    });
     return {
       skip: false,
       summaryText: formatted.summary,
       detailText: formatted.detail,
     };
+  }
+
+  // 윤문은 대부분 이대리 HUMANIZER 가 돌린다. 스킬 호출만 세면 윤문을 안 쓰는 것처럼 보인다.
+  // 끝 시각을 받는 집계가 없어 since 이후 건수에서 until 이후 건수를 뺀다.
+  private async countHumanizerRuns(
+    period: AiWeeklyPeriod,
+  ): Promise<AiWeeklyHumanizerRuns> {
+    try {
+      const [fromSince, fromUntil] = await Promise.all([
+        this.agentRunService.countSucceededSince({ since: period.since }),
+        this.agentRunService.countSucceededSince({ since: period.until }),
+      ]);
+      const count =
+        succeededOf({ rows: fromSince, agentType: AgentType.HUMANIZER }) -
+        succeededOf({ rows: fromUntil, agentType: AgentType.HUMANIZER });
+      return { status: 'ok', count };
+    } catch {
+      this.logger.warn('HUMANIZER 실행 수 조회 실패');
+      return { status: 'error' };
+    }
   }
 
   private async readPullRequests(
@@ -101,6 +137,9 @@ export class AiToolWeeklyAutopilotTask implements AutopilotTask {
     }
   }
 }
+
+const succeededOf = ({ rows, agentType }: SucceededOfInput): number =>
+  rows.find((row) => row.agentType === agentType)?.succeeded ?? 0;
 
 // GitHub 검색어에 넣는 시각. Octokit 은 검색어의 '+' 를 인코딩하지 않아 '+09:00' 이 공백으로 읽히고
 // 결과가 0건이 된다(2026-11-10 첫 발송). 그래서 오프셋 없이 UTC Z 형식으로 넘긴다.

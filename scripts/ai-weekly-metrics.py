@@ -22,6 +22,8 @@ ORG = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$')
 NAME = re.compile(r'^[A-Za-z0-9:_.-]{1,80}$')
 MODEL = re.compile(r'^[A-Za-z0-9:_.\[\]-]{1,80}$')
 SCOPES = ('company', 'personal', 'unknown')
+# 주간 0회는 한 주 쉰 것과 안 쓰는 것을 못 가른다. 이 기간 동안 0회여야 '안 쓴다'로 본다.
+DORMANT_DAYS = 30
 GIT_LOCATION_ENV = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_PREFIX')
 
 class BadArgs(Exception):
@@ -108,18 +110,36 @@ def content_text(content):
         return '\n'.join(block.get('text', '') for block in content if isinstance(block, dict) and block.get('type') == 'text' and isinstance(block.get('text'), str))
     return ''
 
+def used_names(content):
+    names = set()
+    if isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict) or block.get('type') != 'tool_use':
+                continue
+            name = block.get('name', '')
+            data = block.get('input') if isinstance(block.get('input'), dict) else {}
+            for key in ('skill', 'subagent_type'):
+                if isinstance(data.get(key), str):
+                    names.add(data[key])
+            if isinstance(name, str) and name.startswith('mcp__'):
+                names.add(name)
+    names.update(re.findall(r'<command-name>/?([^<]+)</command-name>', content_text(content)))
+    return names
+
 def collect_claude(root, since, until, output, git):
     projects = root / 'projects'
     if not root.exists():
-        return 'missing', set(), set()
+        return 'missing', set(), set(), set()
     used = set()
+    recent = set()
     cwd_set = set()
+    dormant_since = min(since - dt.timedelta(days=7), until - dt.timedelta(days=DORMANT_DAYS))
     try:
         if not projects.exists():
-            return 'missing', used, cwd_set
+            return 'missing', used, recent, cwd_set
         paths = list(projects.rglob('*.jsonl'))
         for path in paths:
-            if path.stat().st_mtime < (since - dt.timedelta(days=7)).timestamp():
+            if path.stat().st_mtime < dormant_since.timestamp():
                 continue
             records = []
             with path.open(encoding='utf-8', errors='replace') as stream:
@@ -148,11 +168,16 @@ def collect_claude(root, since, until, output, git):
                 except BadArgs:
                     continue
                 week = 'thisWeek' if since <= timestamp < until else 'prevWeek' if since - dt.timedelta(days=7) <= timestamp < since else None
+                message = record.get('message') if isinstance(record.get('message'), dict) else {}
+                content = message.get('content', record.get('content'))
+                if until - dt.timedelta(days=DORMANT_DAYS) <= timestamp < until:
+                    names = used_names(content)
+                    recent.update(names)
+                    if week == 'thisWeek':
+                        used.update(names)
                 if week is None:
                     continue
                 weeks.add(week)
-                message = record.get('message') if isinstance(record.get('message'), dict) else {}
-                content = message.get('content', record.get('content'))
                 if record.get('type') == 'assistant' and message.get('model') != '<synthetic>' and record.get('error') != 'rate_limit' and not record.get('isApiErrorMessage'):
                     usage = message.get('usage')
                     key = message.get('id') or record.get('requestId') or record.get('uuid')
@@ -188,22 +213,15 @@ def collect_claude(root, since, until, output, git):
                                 for target in (output, output['scopes'][scope]):
                                     target['verify']['total'] += 1
                                     target['verify']['piped'] += int(bool(PIPED.search(command)))
-                        for key in ('skill', 'subagent_type'):
-                            if isinstance(data.get(key), str):
-                                used.add(data[key])
-                        if isinstance(name, str) and name.startswith('mcp__'):
-                            used.add(name)
-                for match in re.findall(r'<command-name>/?([^<]+)</command-name>', content_text(content)):
-                    used.add(match)
             if inferred and weeks:
                 output['inferredSessions'] += 1
-        return 'ok', used, cwd_set
+        return 'ok', used, recent, cwd_set
     except (OSError, UnicodeError):
-        return 'error', used, cwd_set
+        return 'error', used, recent, cwd_set
 
 def make_output(since, until):
     previous = since - dt.timedelta(days=7)
-    return {'version': 1, 'period': {'since': since.isoformat(), 'until': until.isoformat(), 'prevSince': previous.isoformat()}, 'scope_rule': 'origin remote and path inference', 'sources': dict.fromkeys(('claude', 'codex', 'git', 'inventory', 'hooks'), 'missing'), 'scopes': {scope: empty_scope() for scope in SCOPES}, 'inferredSessions': 0, 'tokens': {'claude': {'thisWeek': {}, 'prevWeek': {}}, 'codex': {'thisWeek': 0, 'prevWeek': 0, 'zstSkipped': 0}}, 'reverts': 0, 'verify': {'total': 0, 'piped': 0}, 'clarify': {'humanTurns': 0, 'matched': 0}, 'inventory': {name: {'total': 0, 'added': 0, 'unused': []} for name in ('skills', 'plugins', 'agents')} | {'hooks': {'total': 0}}, 'hooks': {'hooks': []}, 'corrupt': 0}
+    return {'version': 1, 'period': {'since': since.isoformat(), 'until': until.isoformat(), 'prevSince': previous.isoformat()}, 'scope_rule': 'origin remote and path inference', 'sources': dict.fromkeys(('claude', 'codex', 'git', 'inventory', 'hooks'), 'missing'), 'scopes': {scope: empty_scope() for scope in SCOPES}, 'inferredSessions': 0, 'tokens': {'claude': {'thisWeek': {}, 'prevWeek': {}}, 'codex': {'thisWeek': 0, 'prevWeek': 0, 'zstSkipped': 0}}, 'reverts': 0, 'verify': {'total': 0, 'piped': 0}, 'clarify': {'humanTurns': 0, 'matched': 0}, 'inventory': {name: {'total': 0, 'added': 0, 'unused': [], 'dormant': [], 'hookDriven': []} for name in ('skills', 'plugins', 'agents')} | {'hooks': {'total': 0}}, 'hooks': {'hooks': []}, 'corrupt': 0}
 
 def collect_codex(root, since, until, output, no_zstd, git):
     if not root.exists():
@@ -266,7 +284,30 @@ def collect_codex(root, since, until, output, no_zstd, git):
     except (OSError, UnicodeError):
         return 'error'
 
-def collect_inventory(root, since, until, used, output):
+def plugin_used(name, used):
+    return any(tool.startswith(name + ':') or tool.startswith('mcp__plugin_' + name + '_') for tool in used)
+
+def has_hooks(installations):
+    # 훅으로만 일하는 플러그인(세션 시작 주입 등)은 호출 기록이 안 남아 0회로 보인다.
+    for installation in installations if isinstance(installations, list) else []:
+        install_path = installation.get('installPath') if isinstance(installation, dict) else None
+        if not isinstance(install_path, str):
+            continue
+        base = Path(install_path)
+        if (base / 'hooks' / 'hooks.json').is_file():
+            return True
+        manifest = base / '.claude-plugin' / 'plugin.json'
+        if manifest.is_file():
+            # 플러그인 하나의 깨진 매니페스트로 설치 목록 전체를 실패시키지 않는다.
+            try:
+                data = json.loads(manifest.read_text(encoding='utf-8'))
+            except (OSError, UnicodeError, ValueError):
+                continue
+            if isinstance(data, dict) and 'hooks' in data:
+                return True
+    return False
+
+def collect_inventory(root, since, until, used, recent, output):
     if not root.exists():
         return 'missing'
     try:
@@ -286,6 +327,7 @@ def collect_inventory(root, since, until, used, output):
             names.update(valid)
             inventory[category]['total'] = len(entries)
             inventory[category]['unused'] = sorted(valid - used)
+            inventory[category]['dormant'] = sorted(valid - recent)
             inventory[category]['added'] = sum(1 for entry in entries if since.timestamp() <= getattr(entry.stat(), 'st_birthtime', entry.stat().st_ctime) < until.timestamp())
         settings_path = root / 'settings.json'
         settings = json.loads(settings_path.read_text(encoding='utf-8'))
@@ -303,7 +345,9 @@ def collect_inventory(root, since, until, used, output):
             valid = {key.split('@', 1)[0] for key in plugin_keys}
             valid = {name for name in valid if NAME.fullmatch(name)}
             names.update(valid)
-            inventory['plugins']['unused'] = sorted(name for name in valid if not any(tool.startswith(name + ':') or tool.startswith('mcp__plugin_' + name + '_') for tool in used))
+            inventory['plugins']['unused'] = sorted(name for name in valid if not plugin_used(name, used))
+            inventory['plugins']['dormant'] = sorted(name for name in valid if not plugin_used(name, recent))
+            inventory['plugins']['hookDriven'] = sorted(key.split('@', 1)[0] for key in plugin_keys if key.split('@', 1)[0] in valid and has_hooks(plugins.get(key)))
             for key in plugin_keys:
                 installations = plugins.get(key, [])
                 for installation in installations if isinstance(installations, list) else []:
@@ -379,9 +423,9 @@ def collect(args):
         raise BadArgs()
     output = make_output(since, until)
     git = Git(args.company_org, args.company_path_keyword)
-    output['sources']['claude'], used, cwd_set = collect_claude(Path(args.claude_dir), since, until, output, git)
+    output['sources']['claude'], used, recent, cwd_set = collect_claude(Path(args.claude_dir), since, until, output, git)
     output['sources']['codex'] = collect_codex(Path(args.codex_dir), since, until, output, args.no_zstd, git)
-    output['sources']['inventory'] = collect_inventory(Path(args.claude_dir), since, until, used, output)
+    output['sources']['inventory'] = collect_inventory(Path(args.claude_dir), since, until, used, recent, output)
     output['sources']['hooks'] = collect_hooks(Path(args.hook_audit), since, until, output)
     if output['sources']['claude'] == 'ok':
         output['sources']['git'] = collect_reverts(cwd_set, git, since, until, output)
@@ -485,13 +529,21 @@ def self_check():
             (skills / name / 'SKILL.md').write_text('fixture', encoding='utf-8')
         plugins = root / 'claude' / 'plugins'
         plugins.mkdir()
-        (plugins / 'installed_plugins.json').write_text(json.dumps({'plugins': {'plugin-a@m': [{'installedAt': '2026-11-03T00:00:00+09:00'}], 'plugin-b@m': [{'installedAt': '2026-10-03T00:00:00+09:00'}], 'plugin-c@m': []}}), encoding='utf-8')
+        hooked = root / 'plugin-b-install'
+        (hooked / 'hooks').mkdir(parents=True)
+        (hooked / 'hooks' / 'hooks.json').write_text('{}', encoding='utf-8')
+        broken = root / 'plugin-a-install' / '.claude-plugin'
+        broken.mkdir(parents=True)
+        (broken / 'plugin.json').write_text('{broken', encoding='utf-8')
+        (plugins / 'installed_plugins.json').write_text(json.dumps({'plugins': {'plugin-a@m': [{'installedAt': '2026-11-03T00:00:00+09:00', 'installPath': str(root / 'plugin-a-install')}], 'plugin-b@m': [{'installedAt': '2026-10-03T00:00:00+09:00', 'installPath': str(hooked)}], 'plugin-c@m': []}}), encoding='utf-8')
         agents = root / 'claude' / 'agents'
         agents.mkdir()
         (agents / 'c.md').write_text('fixture', encoding='utf-8')
         (root / 'claude' / 'settings.json').write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{}, {}, {}]}]}, 'enabledPlugins': {'plugin-a@m': True, 'plugin-b@m': True, 'plugin-c@m': False}}), encoding='utf-8')
         with (projects / 'test.jsonl').open('a', encoding='utf-8') as stream:
             stream.write('\n' + json.dumps({'type': 'assistant', 'timestamp': '2026-11-03T02:00:00+09:00', 'cwd': str(company), 'message': {'content': [{'type': 'tool_use', 'name': 'Skill', 'input': {'skill': 'plugin-a:x'}}]}}))
+            # 지난주보다 앞이지만 30일 안: 이번 주 미사용이어도 '안 쓴다'에서는 빠진다.
+            stream.write('\n' + json.dumps({'type': 'assistant', 'timestamp': '2026-10-20T02:00:00+09:00', 'cwd': str(company), 'message': {'content': [{'type': 'tool_use', 'name': 'Skill', 'input': {'skill': 'b'}}]}}))
         audit = root / 'audit.py'
         audit.write_text('import json; print(json.dumps({"hooks":[{"name":"test","runs":2,"fired":2,"delivered":1,"blocked":1}],"by_scope":{"company":[],"personal":[],"unknown":[]}}))', encoding='utf-8')
         args.codex_dir = str(root / 'codex')
@@ -508,6 +560,9 @@ def self_check():
         assert result['inventory']['plugins']['added'] == 1
         assert result['inventory']['plugins']['total'] == 2
         assert result['inventory']['plugins']['unused'] == ['plugin-b']
+        assert result['inventory']['plugins']['dormant'] == ['plugin-b']
+        assert result['inventory']['plugins']['hookDriven'] == ['plugin-b']
+        assert result['inventory']['agents']['dormant'] == ['c']
         assert result['inventory']['agents']['total'] == 1
         assert result['sources']['hooks'] == 'error'
         audit.write_text('import json; print(json.dumps({"since":"2026-11-02","until":"2026-11-08","scope_rule":"fixture","hooks":[{"name":"test","runs":2,"fired":2,"delivered":1,"blocked":1}],"by_scope":{"company":[],"personal":[],"unknown":[]}}))', encoding='utf-8')
@@ -516,6 +571,7 @@ def self_check():
         assert collect(args)['sources']['hooks'] == 'ok'
         assert result['inventory']['skills']['total'] == 2
         assert result['inventory']['skills']['unused'] == ['b']
+        assert result['inventory']['skills']['dormant'] == []
         audit.write_text('print("invalid")', encoding='utf-8')
         assert collect(args)['sources']['hooks'] == 'error'
         args.hook_audit = str(root / 'missing-audit')
