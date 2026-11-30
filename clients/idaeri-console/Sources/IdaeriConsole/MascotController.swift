@@ -16,6 +16,11 @@ import SwiftUI
     @Published private(set) var showWorkdayLabel = false
     private var lastCompletionMinute: Int?
     private var lastDoneSoundAt: Date?
+    private var lastPerformanceAt: Date?
+    private var performedRap = false
+    /// 랩·돌 깎기를 하는 중인가. 현재 몸짓(`flourish`)과 따로 둔다 — 클릭 등으로 몸짓이 바뀌어도
+    /// 노래는 계속 나오므로, 몸짓만 보고서는 공연이 끝났는지 알 수 없다.
+    private var performing = false
     private var lastInteractionAt = Date()
     private var lastWorkdayCheck: Date?
     private var pendingOffWorkDay: String?
@@ -90,10 +95,13 @@ import SwiftUI
 
     /// 한 번 몸짓 그림을 잠깐 띄운다.
     func flourish(_ pose: MascotPose, seconds: TimeInterval) {
+        // 다른 몸짓이 공연을 덮으면 노래도 같이 끝낸다.
+        if performing { stopPerformance() }
         flourish = pose
         flourishTimer?.invalidate()
         flourishTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.flourish = nil }
+            // 몸짓이 끝나면 공연도 끝난 것이다 — 남겨 두면 걷기가 계속 막힌다.
+            Task { @MainActor [weak self] in self?.flourish = nil; self?.performing = false }
         }
     }
 
@@ -367,6 +375,53 @@ import SwiftUI
     }
 
     func snack() { flourish(.eating, seconds: 1.8); sounds.play(.eating) }
+    /// 우클릭 「랩 해줘!」 — 전곡. 소리가 없거나 꺼져 있으면 짧게 춤만 춘다.
+    func rap() { perform(.rapLong) }
+
+    /// 승인·실패 자세나 우선 말풍선을 가리면 안 되는 때.
+    private var mustNotPerform: Bool {
+        mood == .awaitingApproval || mood == .failed || hasPriorityBubble
+    }
+
+    private func stopPerformance() {
+        performing = false
+        for event in [MascotSoundEvent.rap, .rapLong, .ideide] { sounds.stop(event) }
+    }
+
+    /// 혼자 심심할 때 랩과 이데이데를 번갈아 한다. 소리 길이만큼 춤을 이어 간다.
+    private func perform(_ event: MascotSoundEvent) {
+        guard !mustNotPerform else { return }
+        stopWalk()
+        lastPerformanceAt = Date()
+        let pose: MascotPose = event == .ideide ? .carve : .rap
+        // 몸짓을 먼저 바꾼다 — `flourish` 가 이전 공연 소리를 끄므로, 새 소리는 그 뒤에 튼다.
+        flourish(pose, seconds: 4)
+        if let duration = sounds.play(event) { flourish(pose, seconds: duration) }
+        performing = true
+    }
+
+    /// 몸짓은 승인·실패 자세보다 먼저 그려진다(`mascotPose`). 1~2초 몸짓은 괜찮지만 랩 전곡은 45초라,
+    /// 그동안 승인 요청이 가려지고 노래도 계속된다 — 승인·실패·우선 말풍선이 생기면 바로 멈춘다.
+    private func interruptPerformanceIfNeeded() {
+        guard performing, mustNotPerform else { return }
+        stopPerformance()
+        if flourish == .rap || flourish == .carve {
+            flourishTimer?.invalidate()
+            flourish = nil
+        }
+    }
+
+    private func updateBoredom(now: Date) {
+        let userIdle = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!
+        )
+        guard panel.isVisible, bubble == nil, flourish == nil, !walking, !sleeping, !hovered,
+              mascotShouldPerform(lastInteraction: lastInteractionAt, lastPerformance: lastPerformanceAt,
+                                  userIdleSeconds: userIdle, mood: mood, now: now) else { return }
+        performedRap.toggle()
+        perform(performedRap ? .rap : .ideide)
+    }
+
     func shout() { flourish(.shout, seconds: 1.8); sounds.play(.shout) }
     var walkingEnabled: Bool { UserDefaults.standard.object(forKey: "mascotWalkingEnabled") as? Bool ?? true }
     func toggleWalking() {
@@ -389,7 +444,7 @@ import SwiftUI
 
     private func beginWalk() {
         nextWalkTimer = nil
-        guard panel.isVisible, walkingEnabled, mood == .idle, bubble == nil, !hovered, !sleeping,
+        guard panel.isVisible, walkingEnabled, mood == .idle, bubble == nil, !hovered, !sleeping, flourish == nil, !performing,
               let screen = panel.screen else { scheduleWalk(after: 20); return }  // 말풍선·호버로 막혔으면 곧 다시 본다
         let bounds = screen.visibleFrame
         let start = panel.frame.origin
@@ -717,6 +772,7 @@ import SwiftUI
         refreshCommandResult()
         updateWorkday(now: now)
         updateSleep(now: now)
+        updateBoredom(now: now)
         resumeMotionIfVisible()
         refreshBubble()
     }
@@ -865,6 +921,8 @@ import SwiftUI
     }
 
     private func refreshBubble() {
+        // 승인·입력창·진행 목록 등 우선 말풍선은 모두 여기를 지난다 — 공연 중단도 여기서 한 번에.
+        interruptPerformanceIfNeeded()
         // 승인 말풍선이 아닌 것을 그리는 동안에는 등장 시각을 지운다. 안내의 [확인]을 누르면 같은
         // 자리에 승인 말풍선이 다시 뜨는데, 옛 시각이 남아 있으면 지연 없이 바로 눌린다.
         if store.approvalNotice != nil || failedNoticeCommandId != nil || commandInputOpen

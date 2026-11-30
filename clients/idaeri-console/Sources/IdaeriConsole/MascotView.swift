@@ -147,6 +147,7 @@ struct MascotView: View {
             .contextMenu {
                 Button("간식 주기") { controller.snack() }
                 Button("외쳐!") { controller.shout() }
+                Button("랩 해줘!") { controller.rap() }
                 Button("오늘 브리핑 보기") { controller.showBriefingNow() }
                 Button(controller.walkingEnabled ? "돌아다니기 끄기" : "돌아다니기 켜기") { controller.toggleWalking() }
                 Button(controller.soundEnabled ? "소리 끄기" : "소리 켜기") { controller.toggleSound() }
@@ -227,20 +228,48 @@ struct MascotView: View {
         let blinkBase = mascotPose(MascotPoseContext(mood: context.mood))
         let resolved = mascotResolvedFrames(mascotPose(context), blinkBase: blinkBase)
         return Group {
-            if resolved.frames.count > 1 {
+            // 랩·돌 깎기는 그림이 한 장(`rap.png`)이어도 안무와 보석을 그려야 해 같은 분기로 보낸다.
+            if resolved.frames.count > 1 || (!resolved.frames.isEmpty && (resolved.pose == .rap || resolved.pose == .carve)) {
                 // 여러 장이면 그 포즈를 보이는 동안에만 넘긴다. 한 장짜리 포즈에는 타이머가 없다.
                 let interval = 1 / mascotFramesPerSecond(resolved.pose)
                 TimelineView(.periodic(from: .now, by: interval)) { timeline in
-                    let index = resolved.pose == .landing
-                        ? min(resolved.frames.count - 1, max(0, Int(timeline.date.timeIntervalSince(flourishStartedAt) / interval)))
-                        : Int(timeline.date.timeIntervalSinceReferenceDate / interval) % resolved.frames.count
-                    mascotFrameView(resolved.frames[index])
+                    let beat = Int(timeline.date.timeIntervalSince(flourishStartedAt) / interval)
+                    let step = resolved.pose == .landing
+                        ? MascotDanceStep(frame: min(resolved.frames.count - 1, max(0, beat)))
+                        : mascotDanceStep(
+                            resolved.pose,
+                            beat: resolved.pose == .rap || resolved.pose == .carve
+                                ? max(0, beat)
+                                : Int(timeline.date.timeIntervalSinceReferenceDate / interval),
+                            frameCount: resolved.frames.count
+                        )
+                    ZStack(alignment: .bottom) {
+                        mascotFrameView(resolved.frames[step.frame])
+                            .scaleEffect(x: 1 / step.squash.squareRoot(), y: step.squash, anchor: .bottom)
+                            .rotationEffect(.degrees(step.angle), anchor: .bottom)
+                            .offset(y: step.lift)
+                        if resolved.pose == .carve {
+                            carveGem(struck: step.frame == 1)
+                        }
+                    }
                 }
             } else if let image = resolved.frames.first {
                 mascotFrameView(image)
             } else {
                 MascotPlaceholder(mood: controller.displayMood, blinking: controller.blinking)
             }
+        }
+    }
+
+    /// 무엇을 캐는지 보이게 오른쪽 발치에 보석을 둔다. 캐릭터 그림에 함께 그리면 캔버스 안에서 우사기가
+    /// 작아져 다른 동작과 크기가 어긋나 따로 그린다. 내리칠 때 흔들리고, 파편 그림(`gem_2`)이 있으면 바꾼다.
+    @ViewBuilder
+    private func carveGem(struck: Bool) -> some View {
+        if let gem = (struck ? mascotPropImage("gem_2") : nil) ?? mascotPropImage("gem_1") {
+            Image(nsImage: gem).resizable().interpolation(.high).scaledToFit()
+                .frame(width: 52, height: 52)
+                .rotationEffect(.degrees(struck ? 4 : 0), anchor: .bottom)
+                .offset(x: struck ? 68 : 66)
         }
     }
 
