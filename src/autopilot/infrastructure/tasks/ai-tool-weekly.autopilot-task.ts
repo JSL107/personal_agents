@@ -81,18 +81,15 @@ export class AiToolWeeklyAutopilotTask implements AutopilotTask {
   }
 
   // 윤문은 대부분 이대리 HUMANIZER 가 돌린다. 스킬 호출만 세면 윤문을 안 쓰는 것처럼 보인다.
-  // 끝 시각을 받는 집계가 없어 since 이후 건수에서 until 이후 건수를 뺀다.
   private async countHumanizerRuns(
     period: AiWeeklyPeriod,
   ): Promise<AiWeeklyHumanizerRuns> {
     try {
-      const [fromSince, fromUntil] = await Promise.all([
-        this.agentRunService.countSucceededSince({ since: period.since }),
-        this.agentRunService.countSucceededSince({ since: period.until }),
-      ]);
-      const count =
-        succeededOf({ rows: fromSince, agentType: AgentType.HUMANIZER }) -
-        succeededOf({ rows: fromUntil, agentType: AgentType.HUMANIZER });
+      const rows = await this.agentRunService.countSucceededSince({
+        since: period.since,
+        until: period.until,
+      });
+      const count = succeededOf({ rows, agentType: AgentType.HUMANIZER });
       return { status: 'ok', count };
     } catch {
       this.logger.warn('HUMANIZER 실행 수 조회 실패');

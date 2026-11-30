@@ -741,6 +741,7 @@ export class AgentRunService implements OnApplicationBootstrap {
   // 롤링 창(sinceDays)으로는 하루가 바뀌어도 어제 새벽 실행이 계속 남아 책상이 안 비워진다.
   async countSucceededSince(input: {
     since: Date;
+    until?: Date;
   }): Promise<AgentSucceededCountRow[]> {
     return await this.repository.countSucceededSince(input);
   }
