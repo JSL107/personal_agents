@@ -207,7 +207,7 @@ describe('formatWeeklyInsightReport', () => {
             metrics: metrics({
               skipRate: skips[index],
               shares: index,
-              reach: 100,
+              reach: index === 2 ? 250 : 100,
             }),
           }),
         ),
@@ -220,7 +220,7 @@ describe('formatWeeklyInsightReport', () => {
     });
     expect(text).toContain('[누적 비교 · 7일 값 기준 · 4편]');
     expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 70% · 공유/도달 1.0% | 숫자형 n=1 (표본 부족)',
+      '첫 줄  질문형 n=3 스킵 70% · 도달 200+ 1편 | 숫자형 n=1 (표본 부족)',
     );
     expect(text).toContain('길이  45~55초 n=4 스킵 71%');
     expect(text).toContain('첫 포즈  wave n=4');
@@ -238,7 +238,44 @@ describe('formatWeeklyInsightReport', () => {
       ),
     });
     expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 (표본 부족) · 공유/도달 0.6%',
+      '첫 줄  질문형 n=3 스킵 (표본 부족) · 도달 200+ 0편',
+    );
+  });
+
+  it('머리줄 아래에 최근 12편 기준 목표 진척을 적는다', () => {
+    const reels = Array.from({ length: 14 }, (_, index) =>
+      post({ publishedAt: new Date(Date.UTC(2026, 10, 1 + index, 1)) }),
+    );
+    // 가장 오래된 두 편(12편 밖)은 세지 않는다.
+    const reaches = [900, 900, 600, 250, 40, 4, ...Array(8).fill(100)];
+    const text = formatWeeklyInsightReport({
+      ...week,
+      posts: reels,
+      snapshots: reels.map((target, index) =>
+        snapshot(target, { metrics: metrics({ reach: reaches[index] }) }),
+      ),
+    });
+    expect(text?.split('\n')[1]).toBe(
+      '목표 진척 · 최근 12편 중 도달 500+ 1편 (목표 3편) · 200+ 2편 · 50 미만 2편',
+    );
+  });
+
+  it('영상 줄에 시험 통과·노출 이상을 표시한다', () => {
+    const passed = post();
+    const blocked = post();
+    const text = formatWeeklyInsightReport({
+      ...week,
+      posts: [passed, blocked],
+      snapshots: [
+        snapshot(passed, { metrics: metrics({ reach: 200 }) }),
+        snapshot(blocked, { metrics: metrics({ reach: 49 }) }),
+      ],
+    });
+    expect(text).toContain(
+      '도달 200 · 스킵 72% · 평균 4.4초 · 공유 1 · 저장 0 · 시험 통과',
+    );
+    expect(text).toContain(
+      '도달 49 · 스킵 72% · 평균 4.4초 · 공유 1 · 저장 0 · 노출 이상',
     );
   });
 
