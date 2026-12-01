@@ -202,6 +202,7 @@ export class NotionApiClient implements NotionClientPort {
     }
     return {
       properties: toNotionProperties(page.properties),
+      propertyNames: Object.keys(page.properties),
       archived: page.archived,
       inTrash: page.in_trash,
       lastEditedTime: page.last_edited_time,
@@ -966,6 +967,7 @@ export class NotionApiClient implements NotionClientPort {
       url: page.url,
       title,
       properties: toNotionProperties(page.properties),
+      propertiesById: toNotionPropertiesById(page.properties),
     };
   }
 }
@@ -1105,6 +1107,19 @@ const toNotionProperties = (
     Object.entries(properties)
       .filter(([, raw]) => raw.type !== 'title')
       .map(([name, raw]) => [name, propertyToString(raw)] as const)
+      .filter(
+        (entry): entry is readonly [string, string] =>
+          entry[1] !== null && entry[1].length > 0,
+      ),
+  );
+
+const toNotionPropertiesById = (
+  properties: Record<string, NotionProperty>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.values(properties)
+      .filter((raw) => raw.type !== 'title' && typeof raw.id === 'string')
+      .map((raw) => [raw.id as string, propertyToString(raw)] as const)
       .filter(
         (entry): entry is readonly [string, string] =>
           entry[1] !== null && entry[1].length > 0,

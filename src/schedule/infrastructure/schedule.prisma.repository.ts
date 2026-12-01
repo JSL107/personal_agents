@@ -46,11 +46,13 @@ import {
   DatedScheduleItemRecord,
   FollowUpTrigger,
   ScheduleCategory,
+  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
   ScheduleStatus,
 } from '../domain/schedule.type';
+import { shouldClearSourceDateKind } from '../domain/schedule-date-kind.policy';
 import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import { TransitionInTransactionInput } from './schedule.prisma.repository.type';
 
@@ -100,6 +102,7 @@ interface ScheduleItemRow {
   sourceUrl?: string | null;
   sourceWorkspace?: string | null;
   sourceStatus?: string | null;
+  sourceDateKind?: string | null;
   candidateExpiresAt?: Date | null;
   deliveryClaimedAt?: Date | null;
 }
@@ -125,6 +128,10 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     row.category === ScheduleCategory.WORK
       ? row.category
       : null;
+  const sourceDateKind =
+    row.sourceDateKind === ScheduleDateKind.PLAN_PERIOD
+      ? ScheduleDateKind.PLAN_PERIOD
+      : null;
   return {
     id: row.id,
     createdAt: row.createdAt,
@@ -149,6 +156,7 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     sourceUrl: row.sourceUrl ?? null,
     sourceWorkspace: toNotionWorkspace(row.sourceWorkspace),
     sourceStatus: row.sourceStatus ?? null,
+    sourceDateKind,
     candidateExpiresAt: row.candidateExpiresAt ?? null,
     deliveryClaimedAt: row.deliveryClaimedAt ?? null,
   };
@@ -214,32 +222,29 @@ const toCreateData = (
 export class SchedulePrismaRepository implements ScheduleRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async upsertClaudeSchedule({
-    slackUserId,
-    source,
-    sourceKey,
-    category,
-    title,
-    dueDate,
-    dueTime,
-    memo,
-  }: UpsertClaudeScheduleInput): Promise<ScheduleItemRecord> {
+  async upsertClaudeSchedule(
+    input: UpsertClaudeScheduleInput,
+  ): Promise<ScheduleItemRecord> {
     const fields = {
-      title,
-      dueDate,
-      dueTime: dueTime ?? null,
-      memo: memo ?? null,
+      title: input.title,
+      dueDate: input.dueDate,
+      dueTime: input.dueTime ?? null,
+      memo: input.memo ?? null,
     };
     const saved = await this.prisma.scheduleItem.upsert({
       where: {
-        slackUserId_source_sourceKey: { slackUserId, source, sourceKey },
+        slackUserId_source_sourceKey: {
+          slackUserId: input.slackUserId,
+          source: input.source,
+          sourceKey: input.sourceKey,
+        },
       },
       create: {
         ...fields,
-        slackUserId,
-        source,
-        sourceKey,
-        category,
+        slackUserId: input.slackUserId,
+        source: input.source,
+        sourceKey: input.sourceKey,
+        category: input.category,
         status: ScheduleStatus.OPEN,
       },
       update: fields,
@@ -247,26 +252,25 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
     return toRecord(saved);
   }
 
-  async deleteClaudeSchedule({
-    slackUserId,
-    source,
-    sourceKey,
-  }: DeleteClaudeScheduleInput): Promise<number> {
+  async deleteClaudeSchedule(
+    input: DeleteClaudeScheduleInput,
+  ): Promise<number> {
     const deleted = await this.prisma.scheduleItem.deleteMany({
-      where: { slackUserId, source, sourceKey },
+      where: {
+        slackUserId: input.slackUserId,
+        source: input.source,
+        sourceKey: input.sourceKey,
+      },
     });
     return deleted.count;
   }
 
-  async deleteClaudeSession({
-    slackUserId,
-    sourceKeyPrefix,
-  }: DeleteClaudeSessionInput): Promise<number> {
+  async deleteClaudeSession(input: DeleteClaudeSessionInput): Promise<number> {
     // Prisma startsWith는 PostgreSQL LIKE 패턴을 사용한다.
-    const literalPrefix = sourceKeyPrefix.replace(/[\\%_]/g, '\\$&');
+    const literalPrefix = input.sourceKeyPrefix.replace(/[\\%_]/g, '\\$&');
     const deleted = await this.prisma.scheduleItem.deleteMany({
       where: {
-        slackUserId,
+        slackUserId: input.slackUserId,
         source: ScheduleSource.CLAUDE_SESSION,
         sourceKey: { startsWith: literalPrefix },
       },
@@ -334,6 +338,20 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
             ScheduleStatus.CANDIDATE,
           ],
         },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map(toRecord);
+  }
+
+  async findOpenPlanPeriods(
+    slackUserId: string,
+  ): Promise<ScheduleItemRecord[]> {
+    const rows = await this.prisma.scheduleItem.findMany({
+      where: {
+        slackUserId,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        status: { in: [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS] },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
@@ -457,6 +475,15 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       ...input.patch,
     };
     if (
+      input.patch &&
+      shouldClearSourceDateKind({
+        patch: input.patch,
+        currentDueDate: before.dueDate,
+      })
+    ) {
+      data.sourceDateKind = null;
+    }
+    if (
       input.patch?.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== before.remindAt?.getTime()
     ) {
@@ -539,6 +566,7 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
           sourceUrl: input.sourceUrl,
           sourceWorkspace: input.sourceWorkspace ?? null,
           sourceStatus: input.sourceStatus ?? null,
+          sourceDateKind: input.sourceDateKind ?? null,
           status: input.status,
           startedAt:
             input.startedAt ??
@@ -572,6 +600,14 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       return null;
     }
     const data: Prisma.ScheduleItemUpdateManyMutationInput = { ...input.patch };
+    if (
+      shouldClearSourceDateKind({
+        patch: input.patch,
+        currentDueDate: found.dueDate,
+      })
+    ) {
+      data.sourceDateKind = null;
+    }
     if (
       input.patch.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== found.remindAt?.getTime()

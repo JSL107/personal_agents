@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -13,9 +12,15 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { LoopbackOnlyGuard } from '../../common/guard/loopback-only.guard';
-import { SyncClaudeScheduleUsecase } from '../application/sync-claude-schedule.usecase';
+import {
+  SyncClaudeScheduleInput,
+  SyncClaudeScheduleUsecase,
+} from '../application/sync-claude-schedule.usecase';
+import { ScheduleException } from '../domain/schedule.exception';
 import { ScheduleItemRecord } from '../domain/schedule.type';
+import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import {
   ClaudeScheduleIdentityDto,
   ClaudeScheduleSessionParamsDto,
@@ -37,22 +42,24 @@ export class ClaudeScheduleController {
   ): Promise<ScheduleItemRecord> {
     const title = dto.title.trim();
     if (!title || !dto.taskId.trim()) {
-      throw new BadRequestException('예약 제목과 작업 ID 가 필요합니다.');
+      throw new ScheduleException({
+        code: ScheduleErrorCode.INPUT_REQUIRED,
+        status: DomainStatus.BAD_REQUEST,
+        message: '예약 제목과 작업 ID 가 필요합니다.',
+      });
     }
-    const dueDate = parsePlainDateParam(dto.dueDate, 'dueDate');
-    const memo = dto.memo?.trim();
-    const slackUserId = this.requireOwner();
-    return this.syncClaudeSchedule.upsert({
+    const input: SyncClaudeScheduleInput = {
       kind: dto.kind,
       taskId: dto.taskId,
       sessionId: dto.sessionId,
       repoRemote: dto.repoRemote,
       title,
-      dueDate,
+      dueDate: parsePlainDateParam(dto.dueDate, 'dueDate'),
       dueTime: dto.dueTime,
-      memo,
-      slackUserId,
-    });
+      memo: dto.memo?.trim(),
+      slackUserId: this.requireOwner(),
+    };
+    return this.syncClaudeSchedule.upsert(input);
   }
 
   @Delete('claude-schedules')
@@ -69,10 +76,10 @@ export class ClaudeScheduleController {
   @Delete('claude-sessions/:sessionId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteSession(
-    @Param() { sessionId }: ClaudeScheduleSessionParamsDto,
+    @Param() params: ClaudeScheduleSessionParamsDto,
   ): Promise<void> {
     await this.syncClaudeSchedule.deleteSession({
-      sessionId,
+      sessionId: params.sessionId,
       slackUserId: this.requireOwner(),
     });
   }

@@ -21,7 +21,9 @@ import {
   ScheduleEventRecord,
 } from '../../../schedule/domain/schedule.repository.type';
 import {
+  ScheduleDateKind,
   ScheduleEventKind,
+  ScheduleItemRecord,
   ScheduleSource,
   ScheduleStatus,
 } from '../../../schedule/domain/schedule.type';
@@ -118,28 +120,35 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
           sourceKey: notionTask.pageId,
         });
         if (found) {
+          const item = await this.backfillNotionDates({
+            found,
+            ownerId,
+            dueDate,
+            startDate,
+            sourceDateKind: filtered.sourceDateKind,
+          });
           // 이 값이 생기기 전에 수집된 행을 채운다 — 상태 확인이 엉뚱한 통합부터 찔러 보지 않게.
-          if (found.sourceWorkspace !== notionTask.workspace) {
+          if (item.sourceWorkspace !== notionTask.workspace) {
             await this.repository.updateSourceWorkspace({
-              id: found.id,
+              id: item.id,
               sourceWorkspace: notionTask.workspace,
             });
           }
           // 매 회차 전수 조회하므로 여기서 갱신하면 노션에서 시작 전 ↔ 진행 중이 오가도 아침 목록이 따라간다.
-          if ((found.sourceStatus ?? null) !== filtered.status) {
+          if ((item.sourceStatus ?? null) !== filtered.status) {
             await this.repository.updateSourceStatus({
-              id: found.id,
+              id: item.id,
               sourceStatus: filtered.status,
             });
           }
           await this.reopenIfCollectorClosed({
-            found,
+            found: item,
             notionTask,
             ownerId,
             now,
           });
           await this.noteSourceEdit({
-            found,
+            found: item,
             notionTask,
             title: filtered.title,
             dueDate,
@@ -152,6 +161,7 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
           title: filtered.title,
           dueDate,
           startDate,
+          sourceDateKind: filtered.sourceDateKind,
           source: ScheduleSource.NOTION_TASK,
           sourceKey: notionTask.pageId,
           sourceUrl: notionTask.url,
@@ -177,6 +187,43 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
       );
     }
     return { skip: true };
+  }
+
+  private async backfillNotionDates({
+    found,
+    ownerId,
+    dueDate,
+    startDate,
+    sourceDateKind,
+  }: {
+    found: ScheduleItemRecord;
+    ownerId: string;
+    dueDate: Date | null;
+    startDate: Date | null;
+    sourceDateKind: ScheduleDateKind | undefined;
+  }): Promise<ScheduleItemRecord> {
+    if (
+      found.dueDate !== null ||
+      found.startDate !== null ||
+      dueDate === null
+    ) {
+      return found;
+    }
+    const updated = await this.repository.updateFields({
+      id: found.id,
+      slackUserId: ownerId,
+      patch: {
+        dueDate,
+        startDate,
+        ...(sourceDateKind !== undefined && { sourceDateKind }),
+      },
+      expected: {
+        dueDate: null,
+        startDate: null,
+        dueTime: found.dueTime,
+      },
+    });
+    return updated ?? found;
   }
 
   // Notion 에서 완료·아카이브됐다가 다시 진행 중이 된 업무를 되살린다.

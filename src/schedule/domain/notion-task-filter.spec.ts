@@ -2,6 +2,7 @@ import { NotionWorkspace } from '../../notion/domain/notion.type';
 import { NotionTask } from '../../notion/domain/notion.type';
 import { filterMyNotionTask, readNotionStatus } from './notion-task-filter';
 import { NotionTaskFilterConfig } from './notion-task-filter.type';
+import { ScheduleDateKind } from './schedule.type';
 
 describe('filterMyNotionTask', () => {
   const config: NotionTaskFilterConfig = {
@@ -27,6 +28,55 @@ describe('filterMyNotionTask', () => {
 
   it('담당자 토큰이 완전 일치하면 날짜 범위를 시작일·마감일로 분해한다', () => {
     expect(filterMyNotionTask(task, config)).toEqual({
+      title: '업무',
+      startDate: { year: 2026, month: 11, day: 5 },
+      dueDate: { year: 2026, month: 11, day: 10 },
+      status: '진행중',
+    });
+  });
+
+  it('DB와 속성 ID를 지정하면 이름 없는 날짜를 읽고 다른 DB에는 적용하지 않는다', () => {
+    const scoped = {
+      ...config,
+      dueProperty:
+        '8ee77484-adc9-4d42-ab14-a35fa92825f3=notion%3A%2F%2Ftasks%2Fdue_date_property',
+    };
+    const unnamed: NotionTask = {
+      ...task,
+      databaseId: '8ee77484adc94d42ab14a35fa92825f3',
+      properties: { 담당자: '김준석', 상태: '진행중' },
+      propertiesById: {
+        'notion%3A%2F%2Ftasks%2Fdue_date_property': '2026-11-05 → 2026-11-10',
+      },
+    };
+    expect(filterMyNotionTask(unnamed, scoped)).toMatchObject({
+      startDate: { year: 2026, month: 11, day: 5 },
+      dueDate: { year: 2026, month: 11, day: 10 },
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+    });
+    expect(
+      filterMyNotionTask({ ...unnamed, databaseId: 'other' }, scoped),
+    ).toMatchObject({
+      startDate: null,
+      dueDate: null,
+    });
+  });
+
+  it('기존 마감 속성과 DB별 계획 기간을 함께 지정하면 다른 DB 마감은 유지한다', () => {
+    const combined = {
+      ...config,
+      dueProperty: '마감일; 8ee77484-adc9-4d42-ab14-a35fa92825f3=plan-date',
+    };
+    const planTask: NotionTask = {
+      ...task,
+      databaseId: '8ee77484adc94d42ab14a35fa92825f3',
+      propertiesById: { 'plan-date': '2026-11-05 → 2026-11-10' },
+    };
+    expect(filterMyNotionTask(planTask, combined)).toMatchObject({
+      dueDate: { year: 2026, month: 11, day: 10 },
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+    });
+    expect(filterMyNotionTask(task, combined)).toEqual({
       title: '업무',
       startDate: { year: 2026, month: 11, day: 5 },
       dueDate: { year: 2026, month: 11, day: 10 },

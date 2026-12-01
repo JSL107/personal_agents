@@ -212,11 +212,18 @@ export class BuildEveningTodoSummaryUsecase {
         });
       }
 
-      const undated = (await this.repository.findUndated(ownerId)).filter(
-        (item) =>
-          item.status === ScheduleStatus.IN_PROGRESS && item.dueDate === null,
-      );
-      const ranked = await this.rank({ items: undated, now });
+      const [undated, planned] = await Promise.all([
+        this.repository.findUndated(ownerId),
+        this.repository.findOpenPlanPeriods(ownerId),
+      ]);
+      const plannedIds = new Set(planned.map((item) => item.id));
+      const active = [
+        ...undated.filter(
+          (item) => item.dueDate === null && !plannedIds.has(item.id),
+        ),
+        ...planned,
+      ].filter((item) => item.status === ScheduleStatus.IN_PROGRESS);
+      const ranked = await this.rank({ items: active, now });
       const counts = this.countRemaining(ranked);
       return {
         loadFailed: false,

@@ -22,4 +22,6 @@ export interface NotionTask {
   // 사람이 읽기 좋은 라벨 → 사람이 읽기 좋은 값. 빈 속성은 미포함.
   // 예: { "상태": "진행중", "우선순위": "높음", "담당자": "김준석" }
   properties: Record<string, string>;
+  // Notion property ID → 표시 값. 이름이 비어 있거나 바뀌는 속성도 안정적으로 읽는다.
+  propertiesById?: Record<string, string>;
 }

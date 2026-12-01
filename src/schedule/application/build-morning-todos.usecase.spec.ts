@@ -8,7 +8,10 @@ const input = { ownerId: 'U1', kstDate: '2026-11-09', now };
 const createDeps = () => {
   const reconcile = { execute: jest.fn().mockResolvedValue({ ok: true }) };
   const resolve = { execute: jest.fn().mockResolvedValue(new Map()) };
-  const repository = { findUndated: jest.fn().mockResolvedValue([]) };
+  const repository = {
+    findUndated: jest.fn().mockResolvedValue([]),
+    findOpenPlanPeriods: jest.fn().mockResolvedValue([]),
+  };
   const dailyTodoRepository = {
     replaceForDate: jest.fn().mockResolvedValue(undefined),
     findForDate: jest.fn().mockResolvedValue(null),
@@ -32,6 +35,24 @@ const createDeps = () => {
 };
 
 describe('BuildMorningTodosUsecase', () => {
+  it('날짜 범위와 무관하게 열린 노션 계획 업무를 마감 표현 없이 오늘 할 일에 싣는다', async () => {
+    const { usecase, repository } = createDeps();
+    const planned = buildScheduleItemRecord({
+      id: 8,
+      title: '노션 계획 업무',
+      source: ScheduleSource.NOTION_TASK,
+      sourceStatus: '진행중',
+      status: ScheduleStatus.OPEN,
+      dueDate: new Date('2026-10-12T00:00:00Z'),
+    });
+    repository.findOpenPlanPeriods.mockResolvedValue([planned]);
+    repository.findUndated.mockResolvedValue([{ ...planned, dueDate: null }]);
+    const result = await usecase.execute(input);
+    expect(repository.findOpenPlanPeriods).toHaveBeenCalledWith('U1');
+    expect(result.unstarted.map((line) => line.title)).toEqual([
+      '노션 계획 업무',
+    ]);
+  });
   it('이미 발송한 날의 목록이 있으면 재실행이 목록을 덮어쓰지 않는다', async () => {
     const { usecase, dailyTodoRepository } = createDeps();
     dailyTodoRepository.findForDate.mockResolvedValue({

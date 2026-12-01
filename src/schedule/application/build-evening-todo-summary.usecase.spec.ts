@@ -23,6 +23,7 @@ const createDeps = () => {
     findCompletedBetween: jest.fn().mockResolvedValue([]),
     findById: jest.fn().mockResolvedValue(null),
     findUndated: jest.fn().mockResolvedValue([]),
+    findOpenPlanPeriods: jest.fn().mockResolvedValue([]),
     findMergedPullRequestUrls: jest.fn().mockResolvedValue(new Set()),
   };
   const dailyTodoRepository = {
@@ -38,6 +39,20 @@ const createDeps = () => {
 };
 
 describe('BuildEveningTodoSummaryUsecase', () => {
+  it('아침 목록이 없을 때 날짜 범위 밖 계획 업무도 저녁 잔여에 센다', async () => {
+    const { usecase, repository } = createDeps();
+    repository.findOpenPlanPeriods.mockResolvedValue([
+      item(8, '노션 계획 업무', ScheduleStatus.IN_PROGRESS, {
+        dueDate: new Date('2026-10-05T00:00:00Z'),
+      }),
+    ]);
+    repository.findUndated.mockResolvedValue([
+      item(8, '노션 계획 업무', ScheduleStatus.IN_PROGRESS),
+    ]);
+    const result = await usecase.execute({ ...input, morningDelivered: false });
+    expect(repository.findOpenPlanPeriods).toHaveBeenCalledWith('U1');
+    expect(result.backlog?.unknown).toBe(1);
+  });
   it('spec 예시: 3개 중 2개 끝냄 (67%), 남을 기다린 일 2개, 밀린 일 3개 내 차례 1 남 기다림 2 확인 못 함 0', async () => {
     const { usecase, repository, dailyTodoRepository, resolve } = createDeps();
     const records = [

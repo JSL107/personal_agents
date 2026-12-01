@@ -24,11 +24,6 @@ export class ClaudeScheduleIdentityDto {
   sessionId?: string;
 }
 
-export class ClaudeScheduleSessionParamsDto {
-  @IsUUID()
-  sessionId!: string;
-}
-
 export class SyncClaudeScheduleDto extends ClaudeScheduleIdentityDto {
   @IsOptional()
   @IsString()
@@ -51,4 +46,9 @@ export class SyncClaudeScheduleDto extends ClaudeScheduleIdentityDto {
   @IsString()
   @MaxLength(2000)
   memo?: string;
+}
+
+export class ClaudeScheduleSessionParamsDto {
+  @IsUUID()
+  sessionId!: string;
 }

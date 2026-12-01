@@ -15,61 +15,21 @@ import urllib.request
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-BASE_URL = "http://127.0.0.1:3099"
-CONFIG_NAME = "config.json"
+DEFAULT_BASE_URL = "http://127.0.0.1:3099"
 STATE_DIR = Path.home() / ".claude" / "idaeri-calendar-hook"
 DB_PATH = STATE_DIR / "events.sqlite3"
-SESSION_SOURCE = "session"
-CLOUD_SOURCE = "cloud"
-
-
+CONFIG_PATH = STATE_DIR / "config.json"
 class NoCalendarRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, next_url):
         return None
 
 
-# Local calendar writes may carry the console token. Keep the request on loopback.
-CALENDAR_HTTP = urllib.request.build_opener(
+# A calendar request may contain the console token; keep it on loopback.
+HTTP_OPEN = urllib.request.build_opener(
     urllib.request.ProxyHandler({}), NoCalendarRedirect()
-)
-
-
-def validated_base_url(url):
-    if not isinstance(url, str):
-        raise ValueError("Calendar server URL must be a string")
-    try:
-        parsed = urllib.parse.urlsplit(url)
-        port = parsed.port
-    except ValueError as error:
-        raise ValueError("Calendar server URL needs a valid port") from error
-    host = parsed.hostname
-    if parsed.scheme != "http" or host not in ("127.0.0.1", "localhost", "::1") or not port:
-        raise ValueError("Calendar server URL must be an HTTP loopback host and port")
-    authority = f"[{host}]:{port}" if host == "::1" else f"{host}:{port}"
-    if url != f"http://{authority}":
-        raise ValueError("Calendar server URL must contain only the host and port")
-    return url
-
-
-def validated_console_token(token):
-    if token is None or token == "":
-        return None
-    if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
-        raise ValueError("Invalid calendar console token format")
-    return token
-
-
-def configured_destination():
-    try:
-        config = json.loads((STATE_DIR / CONFIG_NAME).read_text())
-        return (
-            validated_base_url(config["baseUrl"]),
-            validated_console_token(config.get("consoleToken")),
-        )
-    except FileNotFoundError:
-        return BASE_URL, None
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+).open
+SESSION_SOURCE = "session"
+CLOUD_SOURCE = "cloud"
 
 
 def connect():
@@ -89,7 +49,38 @@ def queue(connection, method, path, body=None):
     connection.commit()
 
 
+def validate_base_url(value):
+    if not isinstance(value, str):
+        raise ValueError("Calendar server URL must be a string")
+    parsed = urllib.parse.urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("Calendar server URL needs a valid port") from error
+    if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username is not None or parsed.password is not None or parsed.path
+            or parsed.query or parsed.fragment or not port or parsed.netloc != parsed.netloc.lower()):
+        raise ValueError("Calendar server URL must be an HTTP loopback origin with a port")
+    return value
+
+
+def load_config():
+    if not CONFIG_PATH.exists():
+        return DEFAULT_BASE_URL, None
+    if CONFIG_PATH.stat().st_mode & 0o077:
+        raise PermissionError("Calendar hook config must be private")
+    config = json.loads(CONFIG_PATH.read_text())
+    if not isinstance(config, dict):
+        raise ValueError("Calendar hook config must be an object")
+    base_url = validate_base_url(config.get("baseUrl", DEFAULT_BASE_URL))
+    token = config.get("consoleToken")
+    if token is not None and (not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token)):
+        raise ValueError("Calendar hook token is invalid")
+    return base_url, token
+
+
 def drain(connection):
+    base_url, token = load_config()
     lock_path = STATE_DIR / "drain.lock"
     lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
@@ -98,18 +89,14 @@ def drain(connection):
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        destination = configured_destination()
-        if destination is None:
-            return
-        base_url, console_token = destination
         for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3"):
             request = urllib.request.Request(base_url + path, data=body.encode() if body else None, method=method)
+            if token:
+                request.add_unredirected_header("X-Console-Token", token)
             if body:
                 request.add_header("Content-Type", "application/json")
-            if console_token:
-                request.add_unredirected_header("X-Console-Token", console_token)
             try:
-                with CALENDAR_HTTP.open(request, timeout=0.6) as response:
+                with HTTP_OPEN(request, timeout=0.6) as response:
                     if response.status < 200 or response.status >= 300:
                         break
             except (urllib.error.URLError, TimeoutError, OSError):
@@ -124,8 +111,9 @@ def cron_values(field, minimum, maximum):
     values = set()
     for part in field.split(","):
         step = 1
-        part, separator, step_text = part.partition("/")
-        if separator:
+        has_step = "/" in part
+        if has_step:
+            part, step_text = part.split("/", 1)
             step = int(step_text)
         if step < 1:
             raise ValueError("invalid cron step")
@@ -135,34 +123,56 @@ def cron_values(field, minimum, maximum):
             start, end = (int(value) for value in part.split("-", 1))
         else:
             start = int(part)
-            end = maximum if separator else start
+            end = maximum if has_step else start
         if start < minimum or end > maximum or end < start:
             raise ValueError("invalid cron range")
         values.update(range(start, end + 1, step))
     return values
 
 
-def next_run(cron, now):
+def parse_cron(cron):
     fields = cron.split()
+    timezone = None
     if fields and fields[0].startswith("CRON_TZ="):
         timezone_name = fields[0].partition("=")[2]
         try:
-            now = now.astimezone(ZoneInfo(timezone_name))
+            timezone = ZoneInfo(timezone_name)
         except ZoneInfoNotFoundError:
             return None
         fields = fields[1:]
     if len(fields) != 5:
         return None
     try:
-        minute, hour, day, month, weekday = [cron_values(value, *bounds) for value, bounds in zip(fields, ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7)))]
+        values = [cron_values(value, *bounds) for value, bounds in zip(fields, ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7)))]
     except ValueError:
         return None
+    return fields, values, timezone
+
+
+def has_multiple_daily_runs(cron):
+    parsed = parse_cron(cron)
+    if parsed is None:
+        return False
+    _, values, _ = parsed
+    multiple_daily_runs = len(values[0]) != 1 or len(values[1]) != 1
+    return multiple_daily_runs
+
+
+def next_run(cron, now):
+    parsed = parse_cron(cron)
+    if parsed is None:
+        return None
+    fields, values, timezone = parsed
+    if timezone is not None:
+        now = now.astimezone(timezone)
+    minute, hour, day, month, weekday = values
     # Multiple daily executions are intentionally excluded, even on weekly schedules.
     if len(minute) != 1 or len(hour) != 1:
         return None
     scheduled_time = dt.time(next(iter(hour)), next(iter(minute)))
     start_date = now.date()
-    for offset in range(367):
+    # A skipped century leap day can put the next February 29 almost eight years away.
+    for offset in range(8 * 366):
         date = start_date + dt.timedelta(days=offset)
         cron_weekday = (date.weekday() + 1) % 7
         day_matches = date.day in day
@@ -211,9 +221,12 @@ def parse_run_at(value):
     try:
         if isinstance(value, (int, float)):
             seconds = value / 1000 if value > 10_000_000_000 else value
-            return dt.datetime.fromtimestamp(seconds, tz=dt.timezone.utc).astimezone()
+            instant = dt.datetime.fromtimestamp(seconds, tz=dt.timezone.utc)
+            return instant.astimezone()
         if isinstance(value, str):
-            return dt.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+            normalized_value = value.replace("Z", "+00:00")
+            instant = dt.datetime.fromisoformat(normalized_value)
+            return instant.astimezone()
     except (ValueError, OverflowError):
         pass
     return None
@@ -413,7 +426,7 @@ def handle(payload, connection):
                 queue(connection, "PUT", "/v1/console/claude-schedules", body)
             elif action == "update" and isinstance(trigger, dict) and isinstance(trigger.get("id"), str) and isinstance(trigger.get("cron_expression"), str) and trigger["cron_expression"].strip():
                 cron = trigger["cron_expression"]
-                if next_run(cron, dt.datetime.now().astimezone()) is None:
+                if has_multiple_daily_runs(cron):
                     delete_task(connection, CLOUD_SOURCE, trigger["id"])
 
 

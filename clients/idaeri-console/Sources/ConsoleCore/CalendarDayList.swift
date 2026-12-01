@@ -10,6 +10,46 @@ public func calendarDayKey(year: Int, month: Int, day: Int) -> String {
     String(format: "%04d-%02d-%02d", year, month, day)
 }
 
+/// 노션에서 수집한 업무 태스크만 달력의 업무 기간 표시 규칙을 따른다.
+public func isNotionWorkTask(_ item: ScheduleItem) -> Bool {
+    item.source == "NOTION_TASK" && item.scheduleCategory == .work
+}
+
+public func isNotionPlanPeriod(_ item: ScheduleItem) -> Bool {
+    item.source == "NOTION_TASK" && item.sourceDateKind == "PLAN_PERIOD"
+}
+
+/// 완료한 노션 업무는 기본 화면에서 접되, 사용자가 켜면 다시 볼 수 있다.
+public func filterCalendarSchedules(_ items: [ScheduleItem], showFinishedNotion: Bool) -> [ScheduleItem] {
+    items.filter { item in
+        showFinishedNotion || !isNotionWorkTask(item) || !item.status.isClosed
+    }
+}
+
+/// 기간의 양끝만 이름을 붙인다. 단일 날짜에는 시작·종료라는 추측을 덧붙이지 않는다.
+public func notionTaskDayLabel(_ item: ScheduleItem, dayKey: String) -> String {
+    guard isNotionPlanPeriod(item), let start = item.startDay, let end = item.dueDay,
+          start != end else {
+        return item.title
+    }
+    if dayKey == start {
+        return "시작 · \(item.title)"
+    }
+    if dayKey == end {
+        return "종료 예정 · \(item.title)"
+    }
+    return item.title
+}
+
+public func notionTaskPeriodLabel(_ item: ScheduleItem) -> String {
+    let sourceLabel = item.scheduleCategory == .work ? "노션 업무" : "노션 일정"
+    if isNotionPlanPeriod(item), let start = item.startDay, let end = item.dueDay, start != end {
+        return "\(sourceLabel) · \(start) ~ \(end)"
+    }
+    let day = item.dueDay ?? item.startDay ?? "날짜 없음"
+    return "\(sourceLabel) · \(day)"
+}
+
 // 월 격자의 점을 찍을지 판정하던 `hasOpenSchedule` 은 2026-09-22 제거했다 — 칸이 점 대신
 // 일정 제목을 칩으로 세우게 되면서 호출부가 0개가 됐고, "미완만 센다" 는 그 규칙은 미완을
 // 위로 올리는 `daySchedules` 의 정렬이 대신 지탱한다(칸에 칩 하나만 들어가도 남은 일정이
