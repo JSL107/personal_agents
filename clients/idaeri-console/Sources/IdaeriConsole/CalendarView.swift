@@ -824,22 +824,42 @@ struct CalendarView: View {
     /// 치웠다는 신호는 제목의 흐림 + 취소선과 아래 상태 글자가 이미 충분히 낸다.
     private static let closedTitleOpacity: Double = 0.5
 
-    /// 한 줄. 제목·메모 위, 버튼 아래의 **세로 배치**다 — 상세가 340pt 기둥으로 들어갈 수
-    /// 있으므로 제목과 버튼 둘을 한 줄에 세우면 제목이 먼저 잘린다. 넓은 창에서도 같은 배치를
-    /// 쓰는 건 두 조판을 따로 관리하면 한쪽만 손보게 되기 때문이다.
+    /// 목록에서는 핵심 정보만 보이고, 상태 변경과 상세는 선택한 일정에만 펼친다.
     private func scheduleRow(_ item: ScheduleItem) -> some View {
         let isClosed = item.status.isClosed
         return VStack(alignment: .leading, spacing: Spacing.sm) {
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                HStack(spacing: Spacing.xs) {
+            Button {
+                expandedId = expandedId == item.id ? nil : item.id
+            } label: {
+                HStack(alignment: .top, spacing: Spacing.sm) {
+                    if let time = item.dueTime, !time.isEmpty {
+                        Text(item.startDay != nil && item.startDay != item.dueDay
+                            ? "마감 \(item.dueDay?.suffix(5) ?? "") \(time)" : "마감 \(time)")
+                            .font(Typography.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                     statusDot(item.status)
                     Text(item.title)
-                    .font(Typography.bodyEmphasis)
-                    .foregroundStyle(CozyPalette.ink)
-                    .strikethrough(isClosed)
-                    .opacity(isClosed ? Self.closedTitleOpacity : 1)
-                    .fixedSize(horizontal: false, vertical: true)
+                        .font(Typography.bodyEmphasis)
+                        .foregroundStyle(CozyPalette.ink)
+                        .strikethrough(isClosed)
+                        .opacity(isClosed ? Self.closedTitleOpacity : 1)
+                        .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Text(item.isHolidayDay ? "쉬는 날" : item.status == .open ? "예정"
+                        : item.status == .candidate ? "후보" : actionLabel(item.status))
+                        .font(Typography.caption)
+                        .foregroundStyle(item.isHolidayDay ? CozyPalette.holidayRed : CozyPalette.ink.opacity(0.65))
+                    Image(systemName: expandedId == item.id ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(.secondary)
                 }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(expandedId == item.id ? "상세 접기" : "상세 펼치기")
+            if expandedId == item.id {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 if let memo = item.memo, !memo.isEmpty {
                     Text(memo)
                         .font(Typography.caption)
@@ -905,12 +925,6 @@ struct CalendarView: View {
                     Spacer()
                 }
             }
-            Button(expandedId == item.id ? "접기" : "자세히") {
-                expandedId = expandedId == item.id ? nil : item.id
-            }
-            .buttonStyle(.plain)
-            .font(Typography.caption)
-            if expandedId == item.id {
                 ScheduleDetailView(item: item, client: client, onChanged: {
                     await reload()
                     await reloadUndated()
