@@ -399,11 +399,22 @@ struct CalendarView: View {
         }
     }
 
+    private static func categoryColor(_ category: ScheduleCategory) -> Color {
+        category == .personal ? CozyPalette.lavender : CozyPalette.sky
+    }
+
     private func categoryFilter(_ category: ScheduleCategory, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(category.displayName)
-                .font(Typography.captionEmphasis)
-                .foregroundStyle(isSelected ? CozyPalette.ink : Color.secondary)
+            // 칩 띠와 같은 색 점 — 이 버튼이 범례를 겸한다. 없으면 보라가 개인인지 알 길이 없다.
+            HStack(spacing: Spacing.xs) {
+                Circle()
+                    .fill(Self.categoryColor(category))
+                    .frame(width: 7, height: 7)
+                    .opacity(isSelected ? 1 : 0.35)
+                Text(category.displayName)
+                    .font(Typography.captionEmphasis)
+                    .foregroundStyle(isSelected ? CozyPalette.ink : Color.secondary)
+            }
                 .padding(.horizontal, Spacing.md)
                 .padding(.vertical, Spacing.xs)
                 .background(isSelected ? CozyPalette.surface : Color.clear, in: Capsule())
@@ -647,7 +658,7 @@ struct CalendarView: View {
         return HStack(spacing: Spacing.xs) {
             if !isHoliday, let category = item.scheduleCategory {
                 RoundedRectangle(cornerRadius: 1)
-                    .fill(category == .personal ? CozyPalette.lavender : CozyPalette.sky)
+                    .fill(Self.categoryColor(category))
                     .frame(width: 3)
                     .opacity(isClosed ? 0.35 : 1)
             }
