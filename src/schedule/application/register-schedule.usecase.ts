@@ -6,9 +6,14 @@ import {
   SCHEDULE_REPOSITORY_PORT,
   ScheduleRepositoryPort,
 } from '../domain/port/schedule.repository.port';
-import { PlainDate, ScheduleItemRecord } from '../domain/schedule.type';
+import {
+  PlainDate,
+  ScheduleCategory,
+  ScheduleItemRecord,
+} from '../domain/schedule.type';
 
 export interface RegisterScheduleInput {
+  category?: ScheduleCategory;
   slackUserId: string;
   title: string;
   dueDate: PlainDate;
@@ -20,6 +25,7 @@ export interface RegisterScheduleInput {
 }
 
 const toSaveInput = (input: RegisterScheduleInput): SaveScheduleInput => ({
+  category: input.category,
   slackUserId: input.slackUserId,
   title: input.title,
   dueDate: plainDateToUtcDate(input.dueDate),

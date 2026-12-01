@@ -11,7 +11,7 @@ struct ScheduleComposeSheet: View {
     /// 폼을 열 때 채워 둘 날짜. 날짜 칸에서 열면 그 날, 머리글의 + 로 열면 선택한 날(없으면 오늘).
     let initialDate: Date
     /// 등록을 수행하고 **실패 사유를 돌려준다**(성공은 nil). 시트는 그 값만 보고 닫을지 정한다.
-    let onSubmit: (String, String, String?, String?, String?, String?) async -> String?
+    let onSubmit: (String, String, String?, String?, String?, String?, ScheduleCategory) async -> String?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -25,6 +25,7 @@ struct ScheduleComposeSheet: View {
     @State private var remindAt = Date()
     @State private var isSubmitting: Bool = false
     @State private var failure: String?
+    @AppStorage("scheduleLastCategory") private var lastCategoryRaw = ScheduleCategory.personal.rawValue
 
     /// 라벨 열 폭. 세 라벨("제목"·"날짜"·"메모")을 같은 자리에서 시작시켜 입력칸의 왼쪽
     /// 모서리가 한 줄로 선다 — 제각각이면 폼이 계단처럼 보인다.
@@ -43,7 +44,7 @@ struct ScheduleComposeSheet: View {
         initialTitle: String = "",
         initialMemo: String = "",
         initialFailure: String? = nil,
-        onSubmit: @escaping (String, String, String?, String?, String?, String?) async -> String?
+        onSubmit: @escaping (String, String, String?, String?, String?, String?, ScheduleCategory) async -> String?
     ) {
         self.initialDate = initialDate
         self.onSubmit = onSubmit
@@ -73,6 +74,15 @@ struct ScheduleComposeSheet: View {
                     DatePicker("", selection: $dueDate, displayedComponents: .date)
                         .labelsHidden()
                         .datePickerStyle(.stepperField)
+                }
+                field("분류") {
+                    Picker("분류", selection: $lastCategoryRaw) {
+                        ForEach(ScheduleCategory.allCases, id: \.self) { category in
+                            Text(category.displayName).tag(category.rawValue)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
                 }
                 field("시작") {
                     VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -190,7 +200,8 @@ struct ScheduleComposeSheet: View {
                 trimmedScheduleField(memo),
                 hasStartDate ? scheduleDateKey(startDate) : nil,
                 trimmedScheduleField(dueTime),
-                hasReminder ? Self.offsetDate(remindAt) : nil
+                hasReminder ? Self.offsetDate(remindAt) : nil,
+                ScheduleCategory(rawValue: lastCategoryRaw) ?? .personal
             )
             await MainActor.run {
                 isSubmitting = false

@@ -1,8 +1,11 @@
+import { ConfigService } from '@nestjs/config';
+
 import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { formatNeedsDate } from '../../slack/format/schedule.formatter';
 import { AnswerScheduleQuestionUsecase } from '../application/answer-schedule-question.usecase';
 import { RegisterScheduleUsecase } from '../application/register-schedule.usecase';
+import { ScheduleCategoryResolver } from '../application/schedule-category.resolver';
 import { ScheduleStatus } from '../domain/schedule.type';
 import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import { ScheduleDispatcher as ProductionScheduleDispatcher } from './schedule.dispatcher';
@@ -35,6 +38,9 @@ class ScheduleDispatcher extends ProductionScheduleDispatcher {
       extractSchedule,
       manageSchedule,
       repository,
+      new ScheduleCategoryResolver({
+        get: () => undefined,
+      } as unknown as ConfigService),
     );
   }
 }
@@ -95,12 +101,16 @@ describe('ScheduleDispatcher', () => {
       manage,
       repository,
     ]) as ScheduleDispatcher;
-    await dispatcher.dispatch({
+    const outcome = await dispatcher.dispatch({
       source: 'SLACK_MESSAGE',
       slackUserId: 'U1',
       text,
     });
     expect(registerSchedule.execute).toHaveBeenCalledTimes(1);
+    expect(
+      (registerSchedule.execute as jest.Mock).mock.calls[0][0],
+    ).not.toHaveProperty('category');
+    expect(outcome.formattedText).toContain('(개인)');
     expect(manage.execute).not.toHaveBeenCalled();
   });
 

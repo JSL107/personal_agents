@@ -1,6 +1,10 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScheduleActor } from '../domain/schedule.repository.type';
-import { ScheduleEventKind, ScheduleStatus } from '../domain/schedule.type';
+import {
+  ScheduleCategory,
+  ScheduleEventKind,
+  ScheduleStatus,
+} from '../domain/schedule.type';
 import { SchedulePrismaRepository } from './schedule.prisma.repository';
 
 // 조회 범위를 만드는 자리. 아침 브리핑이 하한 없이 부르는 것을 태스크 쪽 테스트가 고정하지만,
@@ -517,6 +521,32 @@ describe('알림 선점 시점 재검증', () => {
 });
 
 describe('수동 일정 생성 타임라인', () => {
+  it('선택한 분류를 저장 데이터에 싣는다', async () => {
+    const create = jest.fn().mockResolvedValue({
+      id: 1,
+      slackUserId: 'U1',
+      title: '회의',
+      dueDate: new Date('2026-11-05'),
+      dueTime: null,
+      linkUrl: null,
+      memo: null,
+      status: 'OPEN',
+      completedAt: null,
+      isHoliday: false,
+      category: 'WORK',
+    });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { create },
+    } as unknown as PrismaService);
+    const result = await repository.save({
+      slackUserId: 'U1',
+      title: '회의',
+      dueDate: new Date('2026-11-05'),
+      category: ScheduleCategory.WORK,
+    });
+    expect(create.mock.calls[0][0].data.category).toBe('WORK');
+    expect(result.category).toBe(ScheduleCategory.WORK);
+  });
   it('일정과 CREATED 사건을 함께 생성한다', async () => {
     const create = jest.fn().mockResolvedValue({
       id: 1,

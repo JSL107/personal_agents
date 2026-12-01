@@ -8,6 +8,7 @@ import { ConsoleReadGuard } from '../src/console/interface/console-read.guard';
 import { DeleteScheduleUsecase } from '../src/schedule/application/delete-schedule.usecase';
 import { ListSchedulesUsecase } from '../src/schedule/application/list-schedules.usecase';
 import { RegisterConsoleScheduleUsecase } from '../src/schedule/application/register-console-schedule.usecase';
+import { ScheduleCategoryResolver } from '../src/schedule/application/schedule-category.resolver';
 import { ScheduleFollowUpUsecase } from '../src/schedule/application/schedule-follow-up.usecase';
 import { UpdateScheduleUsecase } from '../src/schedule/application/update-schedule.usecase';
 import { ScheduleConsoleController } from '../src/schedule/interface/schedule-console.controller';
@@ -45,6 +46,7 @@ describe('ScheduleConsoleController HTTP', () => {
         },
         { provide: ScheduleFollowUpUsecase, useValue: followUp },
         { provide: ConfigService, useValue: { get: () => 'U_OWNER' } },
+        ScheduleCategoryResolver,
         ConsoleReadGuard,
         LoopbackOnlyGuard,
       ],
@@ -83,6 +85,17 @@ describe('ScheduleConsoleController HTTP', () => {
     await request(app.getHttpServer())
       .patch('/v1/console/schedules/1')
       .send({ unknown: true })
+      .expect(400);
+  });
+
+  it('PATCH category 는 열거값만 받고 null 은 400이다', async () => {
+    await request(app.getHttpServer())
+      .patch('/v1/console/schedules/1')
+      .send({ category: null })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch('/v1/console/schedules/1')
+      .send({ category: 'HOBBY' })
       .expect(400);
   });
 });

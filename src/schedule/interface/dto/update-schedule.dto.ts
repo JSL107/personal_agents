@@ -8,7 +8,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import { ScheduleStatus } from '../../domain/schedule.type';
+import { ScheduleCategory, ScheduleStatus } from '../../domain/schedule.type';
 
 export class UpdateScheduleDto {
   @ValidateIf(
@@ -20,10 +20,16 @@ export class UpdateScheduleDto {
         input.dueTime,
         input.startDate,
         input.remindAt,
+        input.category,
       ].every((value) => value === undefined),
   )
   @IsEnum(ScheduleStatus)
   status?: ScheduleStatus;
+
+  // `@IsOptional` 은 null 도 건너뛰어 저장된 분류를 지우는 값이 통과한다 — undefined 만 생략으로 본다.
+  @ValidateIf((input: UpdateScheduleDto) => input.category !== undefined)
+  @IsEnum(ScheduleCategory)
+  category?: ScheduleCategory;
 
   @ValidateIf((input: UpdateScheduleDto) => input.title !== undefined)
   @IsString()

@@ -42,6 +42,7 @@ import {
 import {
   DatedScheduleItemRecord,
   FollowUpTrigger,
+  ScheduleCategory,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -83,6 +84,7 @@ interface ScheduleItemRow {
   dueTime: string | null;
   linkUrl: string | null;
   memo: string | null;
+  category?: string | null;
   status: string;
   completedAt: Date | null;
   isHoliday: boolean;
@@ -115,6 +117,11 @@ const buildDueDateFilter = (input: FindByDateRangeInput): DueDateFilter => {
 };
 
 const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
+  const category =
+    row.category === ScheduleCategory.PERSONAL ||
+    row.category === ScheduleCategory.WORK
+      ? row.category
+      : null;
   return {
     id: row.id,
     createdAt: row.createdAt,
@@ -126,6 +133,7 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     dueTime: row.dueTime,
     linkUrl: row.linkUrl,
     memo: row.memo,
+    category,
     status: row.status as ScheduleStatus,
     completedAt: row.completedAt,
     isHoliday: row.isHoliday,
@@ -187,6 +195,7 @@ const toCreateData = (
   startDate: input.startDate ?? null,
   remindAt: input.remindAt ?? null,
   memo: input.memo ?? null,
+  category: input.category ?? null,
   status: ScheduleStatus.OPEN,
   isHoliday: input.isHoliday ?? false,
   events: {

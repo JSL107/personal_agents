@@ -26,6 +26,7 @@ import {
 } from '../application/extract-schedule-from-conversation.usecase';
 import { ManageScheduleFromConversationUsecase } from '../application/manage-schedule-from-conversation.usecase';
 import { RegisterScheduleUsecase } from '../application/register-schedule.usecase';
+import { ScheduleCategoryResolver } from '../application/schedule-category.resolver';
 import { findByTitle } from '../domain/find-by-title';
 import { hasManagementMarker } from '../domain/management-intent';
 import { parseDueDate, todayInKst } from '../domain/parse-due-date';
@@ -86,6 +87,7 @@ export class ScheduleDispatcher implements AgentDispatcher {
     private readonly manageSchedule: ManageScheduleFromConversationUsecase,
     @Inject(SCHEDULE_REPOSITORY_PORT)
     private readonly repository: ScheduleRepositoryPort,
+    private readonly categoryResolver: ScheduleCategoryResolver,
   ) {}
 
   async dispatch(input: DispatchInput): Promise<DispatchOutcome> {
@@ -226,7 +228,9 @@ export class ScheduleDispatcher implements AgentDispatcher {
       agentRunId: outcome.agentRunId,
       output: outcome.result,
       modelUsed: outcome.modelUsed,
-      formattedText: formatScheduleRegistered(outcome.result),
+      formattedText: formatScheduleRegistered(
+        this.categoryResolver.withCategory(outcome.result),
+      ),
     };
   }
 
@@ -267,10 +271,13 @@ export class ScheduleDispatcher implements AgentDispatcher {
     });
     // 대화에서 날짜를 못 찾아 오늘로 채웠으면 그 사실을 답에 밝힌다.
     const dateDefaulted = extracted.dueDate === null;
-    const formattedText = formatScheduleRegistered(outcome.result, {
-      dateDefaulted,
-      memo: extracted.memo,
-    });
+    const formattedText = formatScheduleRegistered(
+      this.categoryResolver.withCategory(outcome.result),
+      {
+        dateDefaulted,
+        memo: extracted.memo,
+      },
+    );
     return {
       agentRunId: outcome.agentRunId,
       output: outcome.result,
@@ -366,7 +373,9 @@ export class ScheduleDispatcher implements AgentDispatcher {
       agentRunId: outcome.agentRunId,
       output: outcome.result,
       modelUsed: outcome.modelUsed,
-      formattedText: formatSchedulesRegistered(outcome.result),
+      formattedText: formatSchedulesRegistered(
+        this.categoryResolver.withCategories(outcome.result),
+      ),
     };
   }
 

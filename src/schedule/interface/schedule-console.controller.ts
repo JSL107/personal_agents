@@ -19,6 +19,7 @@ import { ConsoleReadGuard } from '../../console/interface/console-read.guard';
 import { DeleteScheduleUsecase } from '../application/delete-schedule.usecase';
 import { ListSchedulesUsecase } from '../application/list-schedules.usecase';
 import { RegisterConsoleScheduleUsecase } from '../application/register-console-schedule.usecase';
+import { ScheduleCategoryResolver } from '../application/schedule-category.resolver';
 import { ScheduleFollowUpUsecase } from '../application/schedule-follow-up.usecase';
 import { UpdateScheduleUsecase } from '../application/update-schedule.usecase';
 import { plainDateToUtcDate } from '../domain/parse-due-date';
@@ -53,6 +54,7 @@ export class ScheduleConsoleController {
     private readonly configService: ConfigService,
     private readonly updateSchedule: UpdateScheduleUsecase,
     private readonly followUp: ScheduleFollowUpUsecase,
+    private readonly categoryResolver: ScheduleCategoryResolver,
   ) {}
 
   // 이 env 는 `app.config.ts` 에서 optional 이라 미설정 상태로 요청이 들어올 수 있다.
@@ -87,14 +89,16 @@ export class ScheduleConsoleController {
         ? await this.listSchedules.tracking(query)
         : await this.listSchedules.execute(query);
     const visible = view === 'tracking' ? items : projectForLegacy(items);
-    return await this.followUp.withPendingCounts(visible);
+    const counted = await this.followUp.withPendingCounts(visible);
+    return this.categoryResolver.withCategories(counted);
   }
 
   @Get('schedules/undated')
   @UseGuards(ConsoleReadGuard)
   async undated(): Promise<ScheduleItemRecord[]> {
     const items = await this.listSchedules.undated(this.requireOwner());
-    return await this.followUp.withPendingCounts(items);
+    const counted = await this.followUp.withPendingCounts(items);
+    return this.categoryResolver.withCategories(counted);
   }
 
   @Get('schedules/:id')
@@ -106,7 +110,7 @@ export class ScheduleConsoleController {
       id,
       slackUserId: this.requireOwner(),
     });
-    return detail;
+    return { ...detail, item: this.categoryResolver.withCategory(detail.item) };
   }
 
   @Post('schedules')
@@ -121,7 +125,8 @@ export class ScheduleConsoleController {
     const memo = dto.memo?.trim();
     // 저장과 알림의 조율은 `RegisterConsoleScheduleUsecase` 가 한다 — 컨트롤러는 HTTP
     // 입력을 usecase 입력으로 옮기는 데까지만 관여한다(`CODE_RULES.md` §7, 의존 방향).
-    return await this.registerSchedule.execute({
+    const item = await this.registerSchedule.execute({
+      ...(dto.category !== undefined && { category: dto.category }),
       slackUserId: this.requireOwner(),
       title,
       dueDate: parsePlainDateParam(dto.dueDate, 'dueDate'),
@@ -136,6 +141,7 @@ export class ScheduleConsoleController {
       // 메모 줄을 그리고 거기에 아무것도 없다.
       memo: memo ? memo : undefined,
     });
+    return this.categoryResolver.withCategory(item);
   }
 
   @Patch('schedules/:id')
@@ -153,6 +159,7 @@ export class ScheduleConsoleController {
       slackUserId: this.requireOwner(),
       status: dto.status,
       patch: {
+        ...(dto.category !== undefined && { category: dto.category }),
         ...(dto.title !== undefined && { title: dto.title }),
         ...(dto.dueDate !== undefined && {
           dueDate: plainDateToUtcDate(
@@ -173,7 +180,11 @@ export class ScheduleConsoleController {
         }),
       },
     });
-    return view === 'tracking' ? item : projectItemForLegacy(item);
+    if (view === 'tracking') {
+      return this.categoryResolver.withCategory(item);
+    }
+    const visible = projectItemForLegacy(item);
+    return this.categoryResolver.withCategory(visible);
   }
 
   @Post('schedules/:id/follow-ups')

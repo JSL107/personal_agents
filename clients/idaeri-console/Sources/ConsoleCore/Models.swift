@@ -447,6 +447,26 @@ public enum ScheduleStatus: String, Codable, Sendable {
     }
 }
 
+/// 일정의 개인/업무 분류. 서버가 출처 규칙으로 해석한 값을 내려준다(`schedule-category.ts`).
+public enum ScheduleCategory: String, Codable, CaseIterable, Sendable {
+    case personal = "PERSONAL"
+    case work = "WORK"
+
+    public var displayName: String {
+        switch self {
+        case .personal: return "개인"
+        case .work: return "업무"
+        }
+    }
+}
+
+public func filterSchedulesByCategory(_ items: [ScheduleItem], visible: Set<ScheduleCategory>) -> [ScheduleItem] {
+    items.filter { item in
+        guard let category = item.scheduleCategory else { return true }
+        return visible.contains(category)
+    }
+}
+
 /// 일정("마감·신청·예약") 항목 한 건. 화면에 필요한 필드만 받는다 — Codable 은 없는 키를 무시한다.
 public struct ScheduleItem: Codable, Identifiable, Sendable {
     public let id: Int
@@ -474,6 +494,11 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
     /// 없음을 오류로 보고 **디코딩 전체가 실패해 달력이 통째로 빈다.** 비어 있음을 "공휴일
     /// 아님" 으로 읽는 쪽이(`isHolidayDay`) 화면을 살린다.
     public let isHoliday: Bool?
+    public let category: String?
+
+    public var scheduleCategory: ScheduleCategory? {
+        category.flatMap(ScheduleCategory.init(rawValue:))
+    }
 
     public var dueDay: String? {
         dueDate.map { String($0.prefix(10)) }
@@ -507,7 +532,8 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
         sourceUrl: String? = nil,
         candidateExpiresAt: String? = nil,
         deliveryClaimedAt: String? = nil,
-        pendingFollowUpCount: Int? = nil
+        pendingFollowUpCount: Int? = nil,
+        category: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -527,6 +553,7 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
         self.candidateExpiresAt = candidateExpiresAt
         self.deliveryClaimedAt = deliveryClaimedAt
         self.pendingFollowUpCount = pendingFollowUpCount
+        self.category = category
     }
 }
 

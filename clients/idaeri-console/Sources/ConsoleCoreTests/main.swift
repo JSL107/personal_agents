@@ -31,5 +31,6 @@ runDeliveriesTests(runner)
 runCalendarDayToneTests(runner)
 runScheduleComposeTests(runner)
 runScheduleLinkTests(runner)
+runScheduleCategoryTests(runner)
 
 runner.finish()

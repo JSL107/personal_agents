@@ -28,11 +28,11 @@ private let calendarPreviewSchedules: [ScheduleItem] = [
     // 칩은 취소선·회색이어야 하고, 살구색(남은 일정)으로 보이면 안 된다.
     ScheduleItem(
         id: 1, title: "지난달 정산", dueDate: "2026-09-05T00:00:00.000Z",
-        linkUrl: nil, memo: nil, status: .done
+        linkUrl: nil, memo: nil, status: .done, category: "WORK"
     ),
     ScheduleItem(
         id: 2, title: "헬스장 재등록", dueDate: "2026-09-12T00:00:00.000Z",
-        linkUrl: nil, memo: nil, status: .open
+        linkUrl: nil, memo: nil, status: .open, category: "PERSONAL"
     ),
     // 공휴일 한 건. **이게 없으면 빨간 날짜·빨간 칩이 그림에 안 나와** 색이 실제로 먹는지
     // 확인할 길이 없다. 2026년 추석은 9월 25일(금)이라 주말과 겹치지 않는 자리에 선다 —
@@ -46,20 +46,20 @@ private let calendarPreviewSchedules: [ScheduleItem] = [
     // 근거가 없다. 미완 두 줄과 나란히 서므로 둘이 한눈에 갈리는지도 같은 장에서 보인다.
     ScheduleItem(
         id: 3, title: "여권 재발급 신청", dueDate: "2026-09-30T00:00:00.000Z",
-        linkUrl: nil, memo: "구청 방문 완료", status: .done
+        linkUrl: nil, memo: "구청 방문 완료", status: .done, category: "PERSONAL"
     ),
     ScheduleItem(
         id: 4, title: "자동차세 납부", dueDate: "2026-09-30T00:00:00.000Z",
-        linkUrl: nil, memo: "9월분, 10월 16일까지 연납 시 할인", status: .open
+        linkUrl: nil, memo: "9월분, 10월 16일까지 연납 시 할인", status: .open, category: "PERSONAL"
     ),
     ScheduleItem(
         id: 5, title: "국민연금 신고", dueDate: "2026-09-30T00:00:00.000Z",
         linkUrl: nil, memo: nil, status: .inProgress,
-        startDate: "2026-09-22T00:00:00.000Z"
+        startDate: "2026-09-22T00:00:00.000Z", category: "WORK"
     ),
     ScheduleItem(
         id: 7, title: "회의 후 공유", dueDate: "2026-09-30T00:00:00.000Z",
-        linkUrl: nil, memo: nil, status: .candidate
+        linkUrl: nil, memo: nil, status: .candidate, category: "WORK"
     ),
 ]
 

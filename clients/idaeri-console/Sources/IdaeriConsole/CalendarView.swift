@@ -29,6 +29,8 @@ struct CalendarView: View {
     /// 열려 있는 등록 폼과 그 폼이 채워 둘 날짜. 등록 **실패** 사유는 여기 두지 않는다 —
     /// 시트가 자기 안에 들고 있어야 폼을 닫지 않고 그 자리에서 다시 누를 수 있다.
     @State private var compose: ScheduleComposeRequest?
+    @AppStorage("calendarShowPersonal") private var showPersonal = true
+    @AppStorage("calendarShowWork") private var showWork = true
     @State private var undated: [ScheduleItem] = []
     @State private var showingUndated = false
     @State private var undatedFailure: String?
@@ -152,7 +154,7 @@ struct CalendarView: View {
     /// 격자 위쪽이 가져가는 세로(머리글 + 요일 줄 + 바깥 여백). 격자가 남는 세로를 채우게
     /// 하려면 얼마를 빼야 하는지 알아야 하는데, **넉넉히(과대) 잡는 쪽이 안전하다** —
     /// 모자라게 잡으면 격자가 화면 밖으로 밀려 마지막 주가 잘린다.
-    private static let gridChromeHeight: CGFloat = 160
+    private static let gridChromeHeight: CGFloat = 190
     /// 칩 한 줄이 차지하는 세로(글자 + 위아래 여백 + 줄 간격). 칸 높이에서 몇 줄이 들어가는지
     /// 거꾸로 셀 때 쓴다 — 칩 수를 2개로 박아 두면 칸이 커져도 "+3" 만 늘어, 넓은 창에서
     /// 빈 면을 남기면서 정작 일정은 접혀 있는 상태가 된다.
@@ -212,10 +214,23 @@ struct CalendarView: View {
         guard loadFailure == nil else {
             return []
         }
-        return store.schedules.filter { item in
+        let monthItems = store.schedules.filter { item in
             guard let dueDay = item.dueDay else { return false }
             return dueDay.hasPrefix(currentMonthKey) || item.startDay?.hasPrefix(currentMonthKey) == true
         }
+        return filterSchedulesByCategory(monthItems, visible: visibleCategories)
+    }
+
+    private var visibleCategories: Set<ScheduleCategory> {
+        var visible = Set<ScheduleCategory>()
+        if showPersonal { visible.insert(.personal) }
+        if showWork { visible.insert(.work) }
+        return visible
+    }
+
+    /// 기한 없는 목록도 같은 필터를 지난다 — 달력에서 숨긴 분류가 이 목록에만 남으면 필터가 반쯤만 먹는다.
+    private var visibleUndated: [ScheduleItem] {
+        filterSchedulesByCategory(undated, visible: visibleCategories)
     }
 
     private func itemsOn(day: Int) -> [ScheduleItem] {
@@ -303,9 +318,9 @@ struct CalendarView: View {
                 // 키가 깨져 날짜를 못 읽으면 오늘로 연다. 폼을 안 여는 것보다 낫다 —
                 // 누른 사람은 자기가 누른 칸을 이미 알고 있고, 날짜는 폼에서 고칠 수 있다.
                 initialDate: scheduleDate(fromKey: request.dayKey) ?? Date(),
-                onSubmit: { title, dayKey, memo, startDay, dueTime, remindAt in
+                onSubmit: { title, dayKey, memo, startDay, dueTime, remindAt, category in
                     await create(title: title, dayKey: dayKey, memo: memo,
-                                 startDay: startDay, dueTime: dueTime, remindAt: remindAt)
+                                 startDay: startDay, dueTime: dueTime, remindAt: remindAt, category: category)
                 }
             )
         }
@@ -316,6 +331,7 @@ struct CalendarView: View {
     private func calendarColumn(availableHeight: CGFloat?) -> some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             header
+            categoryFilters
             VStack(spacing: Spacing.xs) {
                 weekdayHeader
                 grid(rowHeight: rowHeight(availableHeight: availableHeight))
@@ -354,7 +370,7 @@ struct CalendarView: View {
                     .foregroundStyle(CozyPalette.ink)
             }
             monthSummary
-            Button("기한 없음 \(undated.count)") {
+            Button("기한 없음 \(visibleUndated.count)") {
                 showingUndated.toggle()
                 if showingUndated { Task { await reloadUndated() } }
             }
@@ -368,6 +384,44 @@ struct CalendarView: View {
             monthStepper
             addButton
         }
+    }
+
+    private var categoryFilters: some View {
+        HStack(spacing: Spacing.sm) {
+            categoryFilter(.personal, isSelected: showPersonal) {
+                if showPersonal && !showWork { return }
+                showPersonal.toggle()
+            }
+            categoryFilter(.work, isSelected: showWork) {
+                if showWork && !showPersonal { return }
+                showWork.toggle()
+            }
+        }
+    }
+
+    private static func categoryColor(_ category: ScheduleCategory) -> Color {
+        category == .personal ? CozyPalette.lavender : CozyPalette.sky
+    }
+
+    private func categoryFilter(_ category: ScheduleCategory, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            // 칩 띠와 같은 색 점 — 이 버튼이 범례를 겸한다. 없으면 보라가 개인인지 알 길이 없다.
+            HStack(spacing: Spacing.xs) {
+                Circle()
+                    .fill(Self.categoryColor(category))
+                    .frame(width: 7, height: 7)
+                    .opacity(isSelected ? 1 : 0.35)
+                Text(category.displayName)
+                    .font(Typography.captionEmphasis)
+                    .foregroundStyle(isSelected ? CozyPalette.ink : Color.secondary)
+            }
+                .padding(.horizontal, Spacing.md)
+                .padding(.vertical, Spacing.xs)
+                .background(isSelected ? CozyPalette.surface : Color.clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(CozyPalette.outline.opacity(isSelected ? 0.4 : 0.2), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(category.displayName) 일정 \(isSelected ? "표시" : "숨김")")
     }
 
     /// 등록 입구. 날짜 칸 우클릭과 같은 폼을 열지만 **항상 보이는 쪽**이 하나는 있어야 한다 —
@@ -602,6 +656,12 @@ struct CalendarView: View {
         // 빨갛고 글자는 검정이다 — 구별은 바탕이 맡고 가독은 글자가 맡는다.
         let isHoliday = item.isHolidayDay
         return HStack(spacing: Spacing.xs) {
+            if !isHoliday, let category = item.scheduleCategory {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Self.categoryColor(category))
+                    .frame(width: 3)
+                    .opacity(isClosed ? 0.35 : 1)
+            }
             statusDot(item.status)
             Text(startsToday ? "▶ \(item.title)" : item.title)
             .font(Typography.captionSmall)
@@ -710,11 +770,11 @@ struct CalendarView: View {
                 loadFailureState(undatedFailure)
                 Button("다시 불러오기") { Task { await reloadUndated() } }
             }
-            else if undated.isEmpty {
+            else if visibleUndated.isEmpty {
                 Text("기한 없는 업무가 없습니다").font(Typography.body).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    ForEach(undated) { item in scheduleRow(item) }
+                    ForEach(visibleUndated) { item in scheduleRow(item) }
                 }
             }
         } else if let loadFailure {
@@ -1065,10 +1125,13 @@ struct CalendarView: View {
     /// 넣으면 그 문구는 시트 뒤 상세 패널에 뜨는데, 시트가 그것을 가려 등록을 눌러도 아무
     /// 일이 없는 것처럼 보인다. 시트가 받아 자기 안에 띄운다.
     private func create(title: String, dayKey: String, memo: String?, startDay: String?,
-                        dueTime: String?, remindAt: String?) async -> String? {
+                        dueTime: String?, remindAt: String?, category: ScheduleCategory) async -> String? {
         do {
+            // 개인은 서버 기본값이라 보내지 않는다. 서버는 모르는 필드를 400 으로 거부하므로
+            // (`forbidNonWhitelisted`), 앱만 새로 빌드하고 서버가 그대로면 개인 등록까지 막힌다.
             try await client.createSchedule(title: title, dueDate: dayKey, memo: memo,
-                                            startDate: startDay, dueTime: dueTime, remindAt: remindAt)
+                                            startDate: startDay, dueTime: dueTime, remindAt: remindAt,
+                                            category: category == .work ? .work : nil)
         } catch {
             return "등록 실패 — \(createFailureReason(error))"
         }
@@ -1077,6 +1140,9 @@ struct CalendarView: View {
             // 11월로 넣고 9월 격자를 그대로 두면 방금 넣은 일정이 화면 어디에도 없어
             // 등록이 실패한 줄 안다.
             moveTo(dayKey: dayKey)
+            // 같은 이유로, 꺼 둔 분류로 등록했으면 그 분류를 켠다 — 날짜로 옮겨도 필터에 가려
+            // "일정 없음" 이 뜨면 등록이 실패한 것과 구별되지 않는다.
+            if category == .work { showWork = true } else { showPersonal = true }
             // 이전 조작에서 남은 실패 문구를 지운다. 등록에 성공한 화면에 "완료 실패" 가
             // 그대로 걸려 있으면 방금 등록이 실패한 것으로 읽힌다.
             updateFailure = nil

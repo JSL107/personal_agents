@@ -522,6 +522,10 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
+  SCHEDULE_WORK_GITHUB_OWNERS?: string;
+
+  @IsOptional()
+  @IsString()
   AUTOPILOT_SECRETARIAT_SCHEDULE?: string;
 
   @IsOptional()
