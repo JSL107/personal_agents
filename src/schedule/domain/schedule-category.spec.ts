@@ -15,6 +15,22 @@ describe('resolveScheduleCategory', () => {
       {
         source: ScheduleSource.NOTION_TASK,
         sourceWorkspace: NotionWorkspace.WORK,
+        category: ScheduleCategory.PERSONAL,
+      },
+      ScheduleCategory.PERSONAL,
+    ],
+    [
+      {
+        source: ScheduleSource.GITHUB_PR,
+        sourceUrl: 'https://github.com/schoolbell-e/repo/pull/1',
+        category: ScheduleCategory.PERSONAL,
+      },
+      ScheduleCategory.PERSONAL,
+    ],
+    [
+      {
+        source: ScheduleSource.NOTION_TASK,
+        sourceWorkspace: NotionWorkspace.WORK,
       },
       ScheduleCategory.WORK,
     ],

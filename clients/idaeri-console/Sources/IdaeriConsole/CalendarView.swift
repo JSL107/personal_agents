@@ -1140,6 +1140,9 @@ struct CalendarView: View {
             // 11월로 넣고 9월 격자를 그대로 두면 방금 넣은 일정이 화면 어디에도 없어
             // 등록이 실패한 줄 안다.
             moveTo(dayKey: dayKey)
+            // 같은 이유로, 꺼 둔 분류로 등록했으면 그 분류를 켠다 — 날짜로 옮겨도 필터에 가려
+            // "일정 없음" 이 뜨면 등록이 실패한 것과 구별되지 않는다.
+            if category == .work { showWork = true } else { showPersonal = true }
             // 이전 조작에서 남은 실패 문구를 지운다. 등록에 성공한 화면에 "완료 실패" 가
             // 그대로 걸려 있으면 방금 등록이 실패한 것으로 읽힌다.
             updateFailure = nil
