@@ -52,10 +52,6 @@ describe('filterMyNotionTask', () => {
       startDate: { year: 2026, month: 11, day: 5 },
       dueDate: { year: 2026, month: 11, day: 10 },
     });
-    // 지정한 DB 의 날짜도 마감일이다 — 계획 기간으로 분류하면 기한 지남 브리핑에서 빠진다.
-    expect(filterMyNotionTask(unnamed, scoped)).not.toHaveProperty(
-      'sourceDateKind',
-    );
     expect(
       filterMyNotionTask({ ...unnamed, databaseId: 'other' }, scoped),
     ).toMatchObject({
@@ -77,9 +73,6 @@ describe('filterMyNotionTask', () => {
     expect(filterMyNotionTask(planTask, combined)).toMatchObject({
       dueDate: { year: 2026, month: 11, day: 10 },
     });
-    expect(filterMyNotionTask(planTask, combined)).not.toHaveProperty(
-      'sourceDateKind',
-    );
     expect(filterMyNotionTask(task, combined)).toEqual({
       title: '업무',
       startDate: { year: 2026, month: 11, day: 5 },

@@ -107,7 +107,6 @@ export interface ScheduleRepositoryPort {
     input: Required<FindByDateRangeInput>,
   ): Promise<ScheduleItemRecord[]>;
   findUndated(slackUserId: string): Promise<ScheduleItemRecord[]>;
-  findOpenPlanPeriods(slackUserId: string): Promise<ScheduleItemRecord[]>;
   findOpenLinkedPullRequestUrls(
     itemIds: number[],
   ): Promise<Map<number, string[]>>;

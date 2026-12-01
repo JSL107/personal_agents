@@ -57,11 +57,10 @@ struct ScheduleEditSheet: View {
                 .pickerStyle(.segmented)
             }
             if item.dueDay == nil {
-                Toggle(isNotionPlanPeriod(item) ? "종료 예정일 지정" : "마감일 지정", isOn: $hasDueDate)
+                Toggle("마감일 지정", isOn: $hasDueDate)
             }
             if hasDueDate {
-                DatePicker(isNotionPlanPeriod(item) ? "종료 예정일" : "마감일",
-                           selection: $dueDate, displayedComponents: .date)
+                DatePicker("마감일", selection: $dueDate, displayedComponents: .date)
                     .datePickerStyle(.stepperField)
             }
             Toggle("시작일 지정", isOn: $hasStartDate)
@@ -70,13 +69,10 @@ struct ScheduleEditSheet: View {
                     .datePickerStyle(.stepperField)
             }
             if invalidDateOrder {
-                Text(isNotionPlanPeriod(item)
-                     ? "시작일은 종료 예정일보다 늦을 수 없습니다."
-                     : "시작일은 마감일보다 늦을 수 없습니다.")
+                Text("시작일은 마감일보다 늦을 수 없습니다.")
                     .font(Typography.caption).foregroundStyle(.red)
             }
-            TextField(isNotionPlanPeriod(item) ? "종료 예정 시각 · 선택 (HH:mm)" : "마감 시각 · 선택 (HH:mm)",
-                      text: $dueTime)
+            TextField("마감 시각 · 선택 (HH:mm)", text: $dueTime)
                 .textFieldStyle(.roundedBorder)
             Toggle("알림 시각 지정", isOn: $hasReminder)
             if hasReminder {
@@ -129,8 +125,7 @@ struct ScheduleEditSheet: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            let changed = try await client.patchSchedule(id: item.id, fields: fields,
-                preservePlanPeriod: shouldPreservePlanPeriod(original: item, edited: edited))
+            let changed = try await client.patchSchedule(id: item.id, fields: fields)
             await onSaved(changed)
         } catch {
             failure = failureReason(error)

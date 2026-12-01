@@ -1,5 +1,4 @@
 import {
-  IsBoolean,
   IsEnum,
   IsISO8601,
   IsOptional,
@@ -55,10 +54,4 @@ export class UpdateScheduleDto {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/,
   )
   remindAt?: string | null;
-
-  @ValidateIf(
-    (input: UpdateScheduleDto) => input.preservePlanPeriod !== undefined,
-  )
-  @IsBoolean()
-  preservePlanPeriod?: boolean;
 }

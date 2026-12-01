@@ -27,8 +27,3 @@ public func scheduleEditPatch(original: ScheduleItem, edited: ScheduleEditValues
     if reminderChanged { fields.updateValue(edited.remindAt, forKey: "remindAt") }
     return fields
 }
-
-/// 계획 기간의 종료일을 고쳐도 서버가 마감일로 재분류하지 않도록 명시한다.
-public func shouldPreservePlanPeriod(original: ScheduleItem, edited: ScheduleEditValues) -> Bool {
-    isNotionPlanPeriod(original) && edited.dueDay != original.dueDay
-}

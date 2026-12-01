@@ -46,10 +46,7 @@ import {
   TODAY_TODO_BODY_MAX,
   WAITING_BODY_MAX,
 } from '../../../schedule/domain/daily-todo.constant';
-import {
-  ScheduleDateKind,
-  ScheduleStatus,
-} from '../../../schedule/domain/schedule.type';
+import { ScheduleStatus } from '../../../schedule/domain/schedule.type';
 import {
   SLACK_DELIVERY_REPOSITORY,
   SlackDeliveryRepositoryPort,
@@ -730,7 +727,6 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
             (item.status === ScheduleStatus.OPEN ||
               item.status === ScheduleStatus.IN_PROGRESS) &&
             !item.isHoliday &&
-            item.sourceDateKind !== ScheduleDateKind.PLAN_PERIOD &&
             item.dueDate > today &&
             item.dueDate <= windowEnd,
         )

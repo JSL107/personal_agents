@@ -158,9 +158,6 @@ export class ScheduleConsoleController {
       id,
       slackUserId: this.requireOwner(),
       status: dto.status,
-      ...(dto.preservePlanPeriod !== undefined && {
-        preservePlanPeriod: dto.preservePlanPeriod,
-      }),
       patch: {
         ...(dto.category !== undefined && { category: dto.category }),
         ...(dto.title !== undefined && { title: dto.title }),

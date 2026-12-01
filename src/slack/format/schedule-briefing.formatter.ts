@@ -1,7 +1,6 @@
 import {
   DatedScheduleItemRecord,
   isUnfinished,
-  ScheduleDateKind,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
@@ -54,7 +53,6 @@ export const formatUpcomingLine = (
       (item.status === ScheduleStatus.OPEN ||
         item.status === ScheduleStatus.IN_PROGRESS) &&
       !item.isHoliday &&
-      item.sourceDateKind !== ScheduleDateKind.PLAN_PERIOD &&
       item.dueDate !== null,
   );
   if (open.length === 0) {
@@ -117,11 +115,7 @@ const isOpenAndDueBy = ({
   const unfinished =
     isUnfinished(item.status) && item.status !== ScheduleStatus.CANDIDATE;
   const due = item.dueDate !== null && item.dueDate <= today;
-  const openAndDue =
-    unfinished &&
-    !item.isHoliday &&
-    item.sourceDateKind !== ScheduleDateKind.PLAN_PERIOD &&
-    due;
+  const openAndDue = unfinished && !item.isHoliday && due;
   return openAndDue;
 };
 
