@@ -17,7 +17,7 @@ import SwiftUI
     private var lastCompletionMinute: Int?
     private var lastDoneSoundAt: Date?
     private var lastPerformanceAt: Date?
-    private var performedRap = false
+    private var performanceIndex = 0
     /// 랩·돌 깎기를 하는 중인가. 현재 몸짓(`flourish`)과 따로 둔다 — 클릭 등으로 몸짓이 바뀌어도
     /// 노래는 계속 나오므로, 몸짓만 보고서는 공연이 끝났는지 알 수 없다.
     private var performing = false
@@ -385,7 +385,7 @@ import SwiftUI
 
     private func stopPerformance() {
         performing = false
-        for event in [MascotSoundEvent.rap, .rapLong, .ideide] { sounds.stop(event) }
+        for event in [MascotSoundEvent.rap, .rapLong, .ideide, .una] { sounds.stop(event) }
     }
 
     /// 혼자 심심할 때 랩과 이데이데를 번갈아 한다. 소리 길이만큼 춤을 이어 간다.
@@ -393,7 +393,11 @@ import SwiftUI
         guard !mustNotPerform else { return }
         stopWalk()
         lastPerformanceAt = Date()
-        let pose: MascotPose = event == .ideide ? .carve : .rap
+        let pose: MascotPose = switch event {
+        case .ideide: .carve
+        case .una: .una
+        default: .rap
+        }
         // 몸짓을 먼저 바꾼다 — `flourish` 가 이전 공연 소리를 끄므로, 새 소리는 그 뒤에 튼다.
         flourish(pose, seconds: 4)
         if let duration = sounds.play(event) { flourish(pose, seconds: duration) }
@@ -405,7 +409,7 @@ import SwiftUI
     private func interruptPerformanceIfNeeded() {
         guard performing, mustNotPerform else { return }
         stopPerformance()
-        if flourish == .rap || flourish == .carve {
+        if [.rap, .carve, .una].contains(flourish) {
             flourishTimer?.invalidate()
             flourish = nil
         }
@@ -418,8 +422,10 @@ import SwiftUI
         guard panel.isVisible, bubble == nil, flourish == nil, !walking, !sleeping, !hovered,
               mascotShouldPerform(lastInteraction: lastInteractionAt, lastPerformance: lastPerformanceAt,
                                   userIdleSeconds: userIdle, mood: mood, now: now) else { return }
-        performedRap.toggle()
-        perform(performedRap ? .rap : .ideide)
+        // 랩 → 돌 깎기 → 우나나나 춤을 돌아가며 한다.
+        let repertoire: [MascotSoundEvent] = [.rap, .ideide, .una]
+        perform(repertoire[performanceIndex % repertoire.count])
+        performanceIndex += 1
     }
 
     func shout() { flourish(.shout, seconds: 1.8); sounds.play(.shout) }

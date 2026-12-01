@@ -54,7 +54,7 @@ func runMascotInteractionTests(_ runner: TestRunner) {
                                          mood: .failed, hovering: false), false, "실패 중에는 잠들지 않는다")
     runner.expectEqual(mascotShouldSleep(lastActivity: now.addingTimeInterval(-600), now: now,
                                          mood: .idle, hovering: true), false, "마우스가 올라와 있으면 잠들지 않는다")
-    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .landing, .rap, .carve] {
+    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .landing, .rap, .carve, .una] {
         var next: MascotPose? = pose
         var steps = 0
         while let current = next, current != .idle, steps < 5 {
@@ -77,4 +77,18 @@ func runMascotInteractionTests(_ runner: TestRunner) {
                                            userIdleSeconds: 5, mood: .idle, now: now), false, "한 시간에 한 번만 논다")
     runner.expectEqual(mascotShouldPerform(lastInteraction: quiet, lastPerformance: nil, userIdleSeconds: 5,
                                            mood: .working, now: now), false, "일하는 중엔 놀지 않는다")
+
+    // 춤 안무: 그림 장수와 무관하게 소품이 반응하는 박이 같아야 한다.
+    let unaTwo = (0..<4).map { mascotDanceStep(.una, beat: $0, frameCount: 2) }
+    runner.expectEqual(unaTwo.map(\.frame), [0, 1, 0, 1], "우나나나 춤은 두 그림을 번갈아 쓴다")
+    runner.expectEqual(unaTwo.map(\.accent), [true, false, true, false], "팔 잔상은 「우나」 박에만")
+    let unaOne = (0..<4).map { mascotDanceStep(.una, beat: $0, frameCount: 1) }
+    runner.expectEqual(unaOne.map(\.frame), [0, 0, 0, 0], "그림이 한 장이면 그 장만 쓴다")
+    runner.expectEqual(unaOne.map(\.accent), [true, false, true, false], "그림이 한 장이어도 팔 잔상은 박 순서대로")
+    runner.expectEqual((0..<2).map { mascotDanceStep(.carve, beat: $0, frameCount: 1).accent }, [false, true],
+                       "돌 깎기 파편은 내리치는 박에만(그림 한 장이어도)")
+    runner.expectEqual(mascotDanceStep(.rap, beat: 8, frameCount: 4), mascotDanceStep(.rap, beat: 0, frameCount: 4),
+                       "랩 안무는 8박마다 되풀이")
+    runner.expectEqual(mascotDanceStep(.happy, beat: 5, frameCount: 4), MascotDanceStep(frame: 1),
+                       "춤이 아닌 포즈는 그림만 차례로")
 }
