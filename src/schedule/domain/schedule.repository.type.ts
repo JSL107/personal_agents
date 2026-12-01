@@ -1,6 +1,7 @@
 import { NotionWorkspace } from '../../notion/domain/notion.type';
 import {
   FollowUpTrigger,
+  ScheduleCategory,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -37,6 +38,7 @@ export interface PreparedScheduleFields {
 }
 
 export interface ScheduleFieldsPatch {
+  category?: ScheduleCategory;
   title?: string;
   dueDate?: Date;
   dueTime?: string | null;

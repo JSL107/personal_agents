@@ -1,4 +1,7 @@
-import { ScheduleStatus } from '../../schedule/domain/schedule.type';
+import {
+  ScheduleCategory,
+  ScheduleStatus,
+} from '../../schedule/domain/schedule.type';
 import { ScheduleItemRecord } from '../../schedule/domain/schedule.type';
 import { buildScheduleItemRecord } from '../../schedule/domain/schedule-item.fixture';
 import {
@@ -22,6 +25,14 @@ const recordWithTitle = (title: string): ScheduleItemRecord => ({
 });
 
 describe('schedule.formatter', () => {
+  it('해석된 분류를 등록 답장의 단건과 목록에 표시한다', () => {
+    const record = {
+      ...recordWithTitle('회의'),
+      category: ScheduleCategory.WORK,
+    };
+    expect(formatScheduleRegistered(record)).toContain('(업무)');
+    expect(formatSchedulesRegistered([record])).toContain('(업무)');
+  });
   it('제목의 제어문자를 이스케이프한다: 안 하면 Slack 이 <...> 를 링크 태그로 읽어 텍스트가 사라진다', () => {
     const text = formatScheduleRegistered(recordWithTitle('<b> & 정리'));
     expect(text).toContain('&lt;b&gt; &amp; 정리');

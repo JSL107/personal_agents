@@ -1,4 +1,7 @@
-import { ScheduleItemRecord } from '../../schedule/domain/schedule.type';
+import {
+  ScheduleCategory,
+  ScheduleItemRecord,
+} from '../../schedule/domain/schedule.type';
 import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 // dateDefaulted: 대화에서 날짜를 못 찾아 오늘로 채웠다는 사실을 답에 밝힌다(설계 §3-6).
@@ -29,7 +32,8 @@ export const formatScheduleRegistered = (
     ? `\n메모: ${escapeSlackMrkdwn(options.memo.slice(0, 200))}${options.memo.length > 200 ? '…' : ''}`
     : '';
   const dueLabel = record.dueDate ? toKoreanDate(record.dueDate) : '기한 없음';
-  return `*등록했습니다*: ${title} · ${dueLabel}${dateNotice}${memo}`;
+  const category = formatCategory(record.category);
+  return `*등록했습니다*: ${title} · ${dueLabel}${category}${dateNotice}${memo}`;
 };
 
 export const formatSchedulesRegistered = (
@@ -39,7 +43,8 @@ export const formatSchedulesRegistered = (
     const dueLabel = record.dueDate
       ? toKoreanDate(record.dueDate)
       : '기한 없음';
-    return `• ${escapeSlackMrkdwn(record.title)} · ${dueLabel}`;
+    const category = formatCategory(record.category);
+    return `• ${escapeSlackMrkdwn(record.title)} · ${dueLabel}${category}`;
   });
   const header = `*${records.length}건 등록했습니다*`;
   return [header, ...lines].join('\n');
@@ -60,4 +65,16 @@ export const formatScheduleRegisteredFromConsole = (
   record: ScheduleItemRecord,
 ): string => {
   return `${formatScheduleRegistered(record)} _(콘솔 캘린더)_`;
+};
+
+const formatCategory = (
+  category: ScheduleCategory | null | undefined,
+): string => {
+  if (category === ScheduleCategory.WORK) {
+    return ' (업무)';
+  }
+  if (category === ScheduleCategory.PERSONAL) {
+    return ' (개인)';
+  }
+  return '';
 };

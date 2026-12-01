@@ -7,10 +7,12 @@ import { ConfigService } from '@nestjs/config';
 import { DeleteScheduleUsecase } from '../application/delete-schedule.usecase';
 import { ListSchedulesUsecase } from '../application/list-schedules.usecase';
 import { RegisterConsoleScheduleUsecase } from '../application/register-console-schedule.usecase';
+import { ScheduleCategoryResolver } from '../application/schedule-category.resolver';
 import { ScheduleFollowUpUsecase } from '../application/schedule-follow-up.usecase';
 import { UpdateScheduleUsecase } from '../application/update-schedule.usecase';
 import {
   DatedScheduleItemRecord,
+  ScheduleCategory,
   ScheduleStatus,
 } from '../domain/schedule.type';
 import { buildScheduleItemRecord } from '../domain/schedule-item.fixture';
@@ -70,6 +72,10 @@ describe('ScheduleConsoleController', () => {
       update: jest.fn(),
       note: jest.fn(),
     };
+    const categoryResolver = {
+      withCategory: jest.fn().mockImplementation((item) => item),
+      withCategories: jest.fn().mockImplementation((items) => items),
+    };
     const controller = new ScheduleConsoleController(
       listSchedules as unknown as ListSchedulesUsecase,
       registerSchedule as unknown as RegisterConsoleScheduleUsecase,
@@ -77,6 +83,7 @@ describe('ScheduleConsoleController', () => {
       configService as unknown as ConfigService,
       updateSchedule as unknown as UpdateScheduleUsecase,
       followUp as unknown as ScheduleFollowUpUsecase,
+      categoryResolver as unknown as ScheduleCategoryResolver,
     );
     return {
       controller,
@@ -86,10 +93,24 @@ describe('ScheduleConsoleController', () => {
       deleteSchedule,
       configService,
       followUp,
+      categoryResolver,
     };
   };
 
   describe('list', () => {
+    it('목록의 각 일정에 해석된 분류를 붙인다', async () => {
+      const { controller, categoryResolver } = buildController('U123');
+      categoryResolver.withCategories.mockImplementation((items) =>
+        items.map((item: DatedScheduleItemRecord) => ({
+          ...item,
+          category: ScheduleCategory.WORK,
+        })),
+      );
+      const result = await controller.list('2026-09-01', '2026-09-30');
+      expect(categoryResolver.withCategories).toHaveBeenCalledWith([record]);
+      expect(result[0].category).toBe(ScheduleCategory.WORK);
+    });
+
     it('옛 앱 목록에서는 진행 중을 OPEN으로 투영하고 후보를 제외한다', async () => {
       const { controller, listSchedules } = buildController('U123');
       listSchedules.execute.mockResolvedValueOnce([
@@ -147,7 +168,37 @@ describe('ScheduleConsoleController', () => {
     });
   });
 
+  it('상세 응답은 item 분류만 해석하고 사건 목록 구조를 유지한다', async () => {
+    const { controller, categoryResolver } = buildController('U123');
+    categoryResolver.withCategory.mockImplementation((item) => ({
+      ...item,
+      category: ScheduleCategory.PERSONAL,
+    }));
+    const result = await controller.detail(1);
+    expect(result.item.category).toBe(ScheduleCategory.PERSONAL);
+    expect(result.followUps).toEqual([]);
+    expect(result.linkedPullRequests).toEqual([]);
+  });
+
   describe('create', () => {
+    it('선택한 업무 분류를 저장에 넘기고 응답에도 해석된 분류를 싣는다', async () => {
+      const { controller, registerSchedule, categoryResolver } =
+        buildController('U123');
+      categoryResolver.withCategory.mockImplementation((item) => ({
+        ...item,
+        category: ScheduleCategory.WORK,
+      }));
+      const result = await controller.create({
+        title: '일정',
+        dueDate: '2026-09-30',
+        category: ScheduleCategory.WORK,
+      });
+      expect(registerSchedule.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ category: ScheduleCategory.WORK }),
+      );
+      expect(result.category).toBe(ScheduleCategory.WORK);
+    });
+
     it('제목·날짜·메모를 다듬어 소유자 이름으로 등록한다', async () => {
       const { controller, registerSchedule } = buildController('U123');
 
@@ -222,6 +273,16 @@ describe('ScheduleConsoleController', () => {
   });
 
   describe('update', () => {
+    it('분류만 바꾸는 PATCH를 필드 갱신에 전달한다', async () => {
+      const { controller, updateSchedule } = buildController('U123');
+      await controller.update(1, { category: ScheduleCategory.PERSONAL });
+      expect(updateSchedule.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          patch: { category: ScheduleCategory.PERSONAL },
+        }),
+      );
+    });
+
     it('옛 앱의 PATCH 응답도 진행 중을 OPEN으로 투영한다', async () => {
       const { controller, updateSchedule } = buildController('U123');
       updateSchedule.execute.mockResolvedValueOnce({
@@ -335,9 +396,14 @@ describe('ScheduleConsoleController 추적 API 계약', () => {
       plainToInstance(UpdateScheduleDto, { status: ScheduleStatus.DONE }),
       options,
     );
+    const categoryOnly = await validate(
+      plainToInstance(UpdateScheduleDto, { category: ScheduleCategory.WORK }),
+      options,
+    );
     expect(empty.length).toBeGreaterThan(0);
     expect(unknown.length).toBeGreaterThan(0);
     expect(old).toEqual([]);
+    expect(categoryOnly).toEqual([]);
   });
 
   it('PATCH DTO는 잘못된 시간과 제목 null을 거부하며 알림 null은 허용한다', async () => {

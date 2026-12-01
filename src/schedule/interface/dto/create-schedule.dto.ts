@@ -1,10 +1,13 @@
 import {
+  IsEnum,
   IsISO8601,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from 'class-validator';
+
+import { ScheduleCategory } from '../../domain/schedule.type';
 
 // 콘솔 캘린더의 등록 폼이 보내는 몸통.
 //
@@ -20,6 +23,10 @@ import {
 // 여기서 400 이 되는데, 콘솔은 400 응답 본문을 버려서 무엇이 길어 막혔는지 화면에 뜨지 않는다.
 // `@MaxLength` 가 세는 것은 JS 문자열 길이(UTF-16)라 앱도 `utf16.count` 로 잰다.
 export class CreateScheduleDto {
+  @IsOptional()
+  @IsEnum(ScheduleCategory)
+  category?: ScheduleCategory;
+
   @IsString()
   @MaxLength(200)
   title!: string;

@@ -27,11 +27,13 @@ import {
 } from '../schedule.repository.type';
 import {
   DatedScheduleItemRecord,
+  ScheduleCategory,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../schedule.type';
 
 export interface SaveScheduleInput {
+  category?: ScheduleCategory;
   slackUserId: string;
   title: string;
   dueDate: Date;

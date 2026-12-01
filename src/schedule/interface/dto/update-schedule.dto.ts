@@ -8,7 +8,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import { ScheduleStatus } from '../../domain/schedule.type';
+import { ScheduleCategory, ScheduleStatus } from '../../domain/schedule.type';
 
 export class UpdateScheduleDto {
   @ValidateIf(
@@ -20,10 +20,15 @@ export class UpdateScheduleDto {
         input.dueTime,
         input.startDate,
         input.remindAt,
+        input.category,
       ].every((value) => value === undefined),
   )
   @IsEnum(ScheduleStatus)
   status?: ScheduleStatus;
+
+  @IsOptional()
+  @IsEnum(ScheduleCategory)
+  category?: ScheduleCategory;
 
   @ValidateIf((input: UpdateScheduleDto) => input.title !== undefined)
   @IsString()

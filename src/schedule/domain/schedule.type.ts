@@ -1,4 +1,9 @@
 import { NotionWorkspace } from '../../notion/domain/notion.type';
+export enum ScheduleCategory {
+  PERSONAL = 'PERSONAL',
+  WORK = 'WORK',
+}
+
 export enum ScheduleStatus {
   OPEN = 'OPEN',
   DONE = 'DONE',
@@ -81,6 +86,7 @@ export interface ScheduleItemRecord {
   startedAt?: Date | null;
   remindAt?: Date | null;
   remindedAt?: Date | null;
+  category?: ScheduleCategory | null;
   source?: ScheduleSource;
   sourceKey?: string | null;
   sourceUrl?: string | null;
