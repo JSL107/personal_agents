@@ -63,6 +63,8 @@ func mascotFramesPerSecond(_ pose: MascotPose) -> Double {
     switch pose {
     case .shout, .cheer, .angry, .landing, .poke:
         return 8
+    case .stick:
+        return 4
     case .walking:
         return 6
     case .eating, .petted:

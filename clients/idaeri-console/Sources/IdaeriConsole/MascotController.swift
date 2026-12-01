@@ -213,7 +213,7 @@ import SwiftUI
             closeStatus()
             closeCommandInput()
             ignoreClicksUntil = now.addingTimeInterval(3)
-            flourish(.angry, seconds: 1.8)
+            flourish(Bool.random() ? .stick : .angry, seconds: 1.8)
             sounds.play(.angry)
             return
         }
