@@ -458,7 +458,8 @@ import SwiftUI
         let target = min(max(start.x + direction * CGFloat.random(in: 60...240), bounds.minX), bounds.maxX - panel.frame.width)
         walkingLeft = target < start.x
         walking = true
-        sounds.play(.walking)
+        // 걷기(1.5~6초)가 발소리(약 3초)보다 길면 조용히 걷게 된다 — 멈출 때까지 반복한다.
+        sounds.play(.walking, loops: true)
         let started = Date()
         let duration = abs(target - start.x) / 40
         walkTimer?.invalidate()
