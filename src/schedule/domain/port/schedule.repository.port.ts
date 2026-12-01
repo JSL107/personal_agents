@@ -29,6 +29,7 @@ import {
   DatedScheduleItemRecord,
   ScheduleCategory,
   ScheduleItemRecord,
+  ScheduleSource,
   ScheduleStatus,
 } from '../schedule.type';
 
@@ -44,6 +45,28 @@ export interface SaveScheduleInput {
   // 생략하면 false — 사람이 등록한 일정이 기본이고, 공휴일은 `SyncKoreanHolidaysUsecase`
   // 하나만 true 로 넣는다.
   isHoliday?: boolean;
+}
+
+export interface UpsertClaudeScheduleInput {
+  slackUserId: string;
+  source: ScheduleSource.CLAUDE_SESSION | ScheduleSource.CLAUDE_CLOUD;
+  sourceKey: string;
+  category: ScheduleCategory;
+  title: string;
+  dueDate: Date;
+  dueTime?: string;
+  memo?: string;
+}
+
+export interface DeleteClaudeScheduleInput {
+  slackUserId: string;
+  source: ScheduleSource.CLAUDE_SESSION | ScheduleSource.CLAUDE_CLOUD;
+  sourceKey: string;
+}
+
+export interface DeleteClaudeSessionInput {
+  slackUserId: string;
+  sourceKeyPrefix: string;
 }
 
 export interface FindByDateRangeInput {
@@ -69,6 +92,11 @@ export interface UpdateShortTitleInput {
 }
 
 export interface ScheduleRepositoryPort {
+  upsertClaudeSchedule(
+    input: UpsertClaudeScheduleInput,
+  ): Promise<ScheduleItemRecord>;
+  deleteClaudeSchedule(input: DeleteClaudeScheduleInput): Promise<number>;
+  deleteClaudeSession(input: DeleteClaudeSessionInput): Promise<number>;
   save(input: SaveScheduleInput): Promise<ScheduleItemRecord>;
   // 전부 저장하거나 하나도 저장하지 않는다.
   saveMany(inputs: SaveScheduleInput[]): Promise<ScheduleItemRecord[]>;
@@ -79,6 +107,7 @@ export interface ScheduleRepositoryPort {
     input: Required<FindByDateRangeInput>,
   ): Promise<ScheduleItemRecord[]>;
   findUndated(slackUserId: string): Promise<ScheduleItemRecord[]>;
+  findOpenPlanPeriods(slackUserId: string): Promise<ScheduleItemRecord[]>;
   findOpenLinkedPullRequestUrls(
     itemIds: number[],
   ): Promise<Map<number, string[]>>;

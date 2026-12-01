@@ -2,6 +2,7 @@ import { NotionWorkspace } from '../../notion/domain/notion.type';
 import {
   FollowUpTrigger,
   ScheduleCategory,
+  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -44,6 +45,7 @@ export interface ScheduleFieldsPatch {
   dueTime?: string | null;
   startDate?: Date | null;
   remindAt?: Date | null;
+  sourceDateKind?: ScheduleDateKind | null;
 }
 
 export interface UpdateScheduleFieldsInput {
@@ -67,6 +69,7 @@ export interface CollectedScheduleInput {
   sourceUrl: string | null;
   sourceWorkspace?: NotionWorkspace | null;
   sourceStatus?: string | null;
+  sourceDateKind?: ScheduleDateKind | null;
   status: ScheduleStatus;
   startedAt?: Date | null;
   candidateExpiresAt?: Date | null;

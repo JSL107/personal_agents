@@ -18,6 +18,11 @@ export enum ScheduleSource {
   NOTION_TASK = 'NOTION_TASK',
   GITHUB_ISSUE = 'GITHUB_ISSUE',
   GITHUB_PR = 'GITHUB_PR',
+  CLAUDE_SESSION = 'CLAUDE_SESSION',
+  CLAUDE_CLOUD = 'CLAUDE_CLOUD',
+}
+export enum ScheduleDateKind {
+  PLAN_PERIOD = 'PLAN_PERIOD',
 }
 export enum FollowUpTrigger {
   ON_DONE = 'ON_DONE',
@@ -92,6 +97,7 @@ export interface ScheduleItemRecord {
   sourceUrl?: string | null;
   sourceWorkspace?: NotionWorkspace | null;
   sourceStatus?: string | null;
+  sourceDateKind?: ScheduleDateKind | null;
   candidateExpiresAt?: Date | null;
   deliveryClaimedAt?: Date | null;
   dueTime: string | null;

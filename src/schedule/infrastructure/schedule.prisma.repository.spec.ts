@@ -2,6 +2,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ScheduleActor } from '../domain/schedule.repository.type';
 import {
   ScheduleCategory,
+  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleStatus,
 } from '../domain/schedule.type';
@@ -114,6 +115,56 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
         shortTitleBasis: '업무',
       }),
     );
+  });
+
+  it('원천 계획 기간을 조회에 보존하고 사용자가 날짜를 고치면 계획 표시를 지운다', async () => {
+    const findFirst = jest.fn().mockResolvedValue({
+      ...row,
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+    });
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { findFirst, updateMany, findUnique: findFirst },
+    } as unknown as PrismaService);
+
+    await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      patch: { dueDate: new Date('2026-11-10T00:00:00Z') },
+      expected: { dueDate: date, startDate: null, dueTime: null },
+    });
+    expect(updateMany.mock.calls[0][0].data).toEqual({
+      dueDate: new Date('2026-11-10T00:00:00Z'),
+      sourceDateKind: null,
+    });
+  });
+
+  it('시작일만 고치거나 같은 종료일을 다시 보내면 계획 기간 표시를 유지한다', async () => {
+    const findFirst = jest.fn().mockResolvedValue({
+      ...row,
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+    });
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { findFirst, updateMany, findUnique: findFirst },
+    } as unknown as PrismaService);
+
+    await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      patch: { startDate: new Date('2026-11-01T00:00:00Z') },
+      expected: { dueDate: date, startDate: null, dueTime: null },
+    });
+    await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      patch: { dueDate: date },
+      expected: { dueDate: date, startDate: null, dueTime: null },
+    });
+    expect(updateMany.mock.calls.map(([call]) => call.data)).toEqual([
+      { startDate: new Date('2026-11-01T00:00:00Z') },
+      { dueDate: date },
+    ]);
   });
 
   it('현재 제목이 기준 제목일 때만 짧은 이름을 저장한다', async () => {
@@ -344,6 +395,56 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
       dueDate: null,
       status: { in: ['OPEN', 'IN_PROGRESS', 'CANDIDATE'] },
     });
+  });
+
+  it('열린 계획 기간은 날짜 제한 없이 조회한다', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { findMany },
+    } as unknown as PrismaService);
+    await repository.findOpenPlanPeriods('U1');
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      slackUserId: 'U1',
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      status: { in: [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS] },
+    });
+  });
+
+  it('상태와 종료일을 함께 바꿀 때 계획 기간 표시를 지우고 같은 날짜면 유지한다', async () => {
+    const before = { ...row, sourceDateKind: ScheduleDateKind.PLAN_PERIOD };
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const client = {
+      scheduleItem: {
+        findUnique: jest.fn().mockResolvedValue(before),
+        updateMany,
+      },
+      scheduleEvent: { create: jest.fn() },
+    };
+    const repository = new SchedulePrismaRepository({
+      $transaction: (callback: (value: unknown) => Promise<unknown>) =>
+        callback(client),
+    } as unknown as PrismaService);
+    const base = {
+      id: 1,
+      slackUserId: 'U1',
+      from: ScheduleStatus.OPEN,
+      to: ScheduleStatus.IN_PROGRESS,
+      now: date,
+      actor: ScheduleActor.USER,
+    };
+
+    await repository.transition({
+      ...base,
+      patch: { dueDate: new Date('2026-11-10T00:00:00Z') },
+    });
+    await repository.transition({ ...base, patch: { dueDate: date } });
+
+    expect(updateMany.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({ sourceDateKind: null }),
+    );
+    expect(updateMany.mock.calls[1][0].data).not.toHaveProperty(
+      'sourceDateKind',
+    );
   });
 
   it('전이 선점이 0건이면 이벤트를 쓰지 않는다', async () => {

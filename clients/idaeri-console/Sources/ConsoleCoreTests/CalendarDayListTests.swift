@@ -98,4 +98,45 @@ func runCalendarDayListTests(_ t: TestRunner) {
         let items = [sample(id: 1, title: "치움", day: "2026-09-05", status: .done)]
         t.expectEqual(daySchedules(items: items, dayKey: "2026-09-05").count, 1, "치운 날도 목록엔 남아 되돌릴 수 있다")
     }
+
+    do {
+        let notionRange = ScheduleItem(
+            id: 10, title: "문자서비스 점검", dueDate: "2026-12-04", linkUrl: nil,
+            memo: nil, status: .open, startDate: "2026-11-25",
+            source: "NOTION_TASK", sourceDateKind: "PLAN_PERIOD", category: "WORK"
+        )
+        t.expectEqual(notionTaskDayLabel(notionRange, dayKey: "2026-11-25"), "시작 · 문자서비스 점검", "기간 시작일에만 시작을 붙인다")
+        t.expectEqual(notionTaskDayLabel(notionRange, dayKey: "2026-12-04"), "종료 예정 · 문자서비스 점검", "기간 종료일을 마감으로 단정하지 않는다")
+        t.expectEqual(daySchedules(items: [notionRange], dayKey: "2026-11-30").count, 0, "기간 중간 날은 칩을 반복하지 않는다")
+        t.expectEqual(notionTaskPeriodLabel(notionRange), "노션 업무 · 2026-11-25 ~ 2026-12-04", "상세에서 전체 기간을 보여 준다")
+
+        let single = ScheduleItem(
+            id: 11, title: "제출", dueDate: "2026-12-05", linkUrl: nil,
+            memo: nil, status: .open, source: "NOTION_TASK",
+            sourceDateKind: "PLAN_PERIOD", category: "WORK"
+        )
+        t.expectEqual(notionTaskDayLabel(single, dayKey: "2026-12-05"), "제출", "단일 날짜에는 기간 단계를 붙이지 않는다")
+        t.expectEqual(notionTaskPeriodLabel(single), "노션 업무 · 2026-12-05", "단일 날짜를 상세에 표시한다")
+
+        let otherNotion = ScheduleItem(
+            id: 14, title: "실제 마감", dueDate: "2026-12-04", linkUrl: nil,
+            memo: nil, status: .open, startDate: "2026-11-25",
+            source: "NOTION_TASK", category: "WORK"
+        )
+        t.expectEqual(notionTaskDayLabel(otherNotion, dayKey: "2026-12-04"), "실제 마감", "계획 기간 표시가 없는 노션 업무에는 종료 예정 라벨을 붙이지 않는다")
+        t.expectEqual(notionTaskPeriodLabel(otherNotion), "노션 업무 · 2026-12-04", "원본 날짜 의미가 없으면 상세에도 기간을 추측하지 않는다")
+
+        let oldPayload = Data(#"{"id":15,"title":"기존 서버 일정","status":"OPEN","source":"NOTION_TASK","category":"WORK","dueDate":"2026-12-05"}"#.utf8)
+        let decoded = try? JSONDecoder().decode(ScheduleItem.self, from: oldPayload)
+        t.expectEqual(decoded?.sourceDateKind, nil, "구버전 서버가 날짜 의미를 내려주지 않아도 디코딩한다")
+
+        let finished = ScheduleItem(
+            id: 12, title: "완료된 노션 업무", dueDate: "2026-12-05", linkUrl: nil,
+            memo: nil, status: .done, source: "NOTION_TASK", category: "WORK"
+        )
+        let manual = sample(id: 13, title: "완료한 개인 일정", day: "2026-12-05", status: .done)
+        let items = [finished, manual]
+        t.expectEqual(filterCalendarSchedules(items, showFinishedNotion: false).map { $0.id }, [13], "완료 노션 업무만 기본 화면에서 숨긴다")
+        t.expectEqual(filterCalendarSchedules(items, showFinishedNotion: true).map { $0.id }, [12, 13], "보기 설정으로 완료 노션 업무의 되돌리기 경로를 연다")
+    }
 }

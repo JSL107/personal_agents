@@ -255,6 +255,7 @@ describe('NotionApiClient', () => {
             },
             완료: { type: 'checkbox', checkbox: false },
             일정: {
+              id: 'date-property-id',
               type: 'date',
               date: { start: '2026-04-24', end: '2026-04-25' },
             },
@@ -286,6 +287,9 @@ describe('NotionApiClient', () => {
       일정: '2026-04-24 → 2026-04-25',
       번호: 'TSK-7',
     });
+    expect(tasks[0].propertiesById).toEqual({
+      'date-property-id': '2026-04-24 → 2026-04-25',
+    });
   });
 
   it('페이지의 상태·보관·휴지통·수정 시각을 기존 목록과 같은 속성 값으로 읽는다', async () => {
@@ -309,6 +313,7 @@ describe('NotionApiClient', () => {
 
     await expect(adapter.getPageStatus({ pageId: 'page-1' })).resolves.toEqual({
       properties: { 상태: '완료', 담당자: '김준석' },
+      propertyNames: ['이름', '상태', '담당자'],
       archived: false,
       inTrash: true,
       lastEditedTime: '2026-11-04T05:00:00.000Z',

@@ -4,11 +4,14 @@ import { Prisma } from '@prisma/client';
 import { toNotionWorkspace } from '../../notion/domain/notion.type';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  DeleteClaudeScheduleInput,
+  DeleteClaudeSessionInput,
   FindByDateRangeInput,
   SaveScheduleInput,
   ScheduleRepositoryPort,
   UpdateShortTitleInput,
   UpdateStatusInput,
+  UpsertClaudeScheduleInput,
 } from '../domain/port/schedule.repository.port';
 import { ScheduleException } from '../domain/schedule.exception';
 import {
@@ -33,6 +36,7 @@ import {
   ScheduleActor,
   ScheduleDetail,
   ScheduleEventRecord,
+  ScheduleFieldsPatch,
   ScheduleFollowUpRecord,
   TransitionInput,
   UpdateFollowUpInput,
@@ -43,6 +47,7 @@ import {
   DatedScheduleItemRecord,
   FollowUpTrigger,
   ScheduleCategory,
+  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -73,6 +78,17 @@ const validateCompletedAt = ({
   }
 };
 
+const shouldClearSourceDateKind = ({
+  patch,
+  currentDueDate,
+}: {
+  patch: ScheduleFieldsPatch;
+  currentDueDate: Date | null;
+}): boolean =>
+  patch.dueDate !== undefined &&
+  patch.dueDate.getTime() !== currentDueDate?.getTime() &&
+  patch.sourceDateKind === undefined;
+
 interface ScheduleItemRow {
   id: number;
   createdAt: Date;
@@ -97,6 +113,7 @@ interface ScheduleItemRow {
   sourceUrl?: string | null;
   sourceWorkspace?: string | null;
   sourceStatus?: string | null;
+  sourceDateKind?: string | null;
   candidateExpiresAt?: Date | null;
   deliveryClaimedAt?: Date | null;
 }
@@ -122,6 +139,10 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     row.category === ScheduleCategory.WORK
       ? row.category
       : null;
+  const sourceDateKind =
+    row.sourceDateKind === ScheduleDateKind.PLAN_PERIOD
+      ? ScheduleDateKind.PLAN_PERIOD
+      : null;
   return {
     id: row.id,
     createdAt: row.createdAt,
@@ -146,6 +167,7 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     sourceUrl: row.sourceUrl ?? null,
     sourceWorkspace: toNotionWorkspace(row.sourceWorkspace),
     sourceStatus: row.sourceStatus ?? null,
+    sourceDateKind,
     candidateExpiresAt: row.candidateExpiresAt ?? null,
     deliveryClaimedAt: row.deliveryClaimedAt ?? null,
   };
@@ -211,6 +233,60 @@ const toCreateData = (
 export class SchedulePrismaRepository implements ScheduleRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
+  async upsertClaudeSchedule(
+    input: UpsertClaudeScheduleInput,
+  ): Promise<ScheduleItemRecord> {
+    const fields = {
+      category: input.category,
+      title: input.title,
+      dueDate: input.dueDate,
+      dueTime: input.dueTime ?? null,
+      memo: input.memo ?? null,
+    };
+    const saved = await this.prisma.scheduleItem.upsert({
+      where: {
+        slackUserId_source_sourceKey: {
+          slackUserId: input.slackUserId,
+          source: input.source,
+          sourceKey: input.sourceKey,
+        },
+      },
+      create: {
+        ...fields,
+        slackUserId: input.slackUserId,
+        source: input.source,
+        sourceKey: input.sourceKey,
+        status: ScheduleStatus.OPEN,
+      },
+      update: fields,
+    });
+    return toRecord(saved);
+  }
+
+  async deleteClaudeSchedule(
+    input: DeleteClaudeScheduleInput,
+  ): Promise<number> {
+    const deleted = await this.prisma.scheduleItem.deleteMany({
+      where: {
+        slackUserId: input.slackUserId,
+        source: input.source,
+        sourceKey: input.sourceKey,
+      },
+    });
+    return deleted.count;
+  }
+
+  async deleteClaudeSession(input: DeleteClaudeSessionInput): Promise<number> {
+    const deleted = await this.prisma.scheduleItem.deleteMany({
+      where: {
+        slackUserId: input.slackUserId,
+        source: ScheduleSource.CLAUDE_SESSION,
+        sourceKey: { startsWith: input.sourceKeyPrefix },
+      },
+    });
+    return deleted.count;
+  }
+
   async save(input: SaveScheduleInput): Promise<ScheduleItemRecord> {
     const created = await this.prisma.scheduleItem.create({
       data: toCreateData(input),
@@ -271,6 +347,20 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
             ScheduleStatus.CANDIDATE,
           ],
         },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map(toRecord);
+  }
+
+  async findOpenPlanPeriods(
+    slackUserId: string,
+  ): Promise<ScheduleItemRecord[]> {
+    const rows = await this.prisma.scheduleItem.findMany({
+      where: {
+        slackUserId,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        status: { in: [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS] },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
@@ -394,6 +484,15 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       ...input.patch,
     };
     if (
+      input.patch &&
+      shouldClearSourceDateKind({
+        patch: input.patch,
+        currentDueDate: before.dueDate,
+      })
+    ) {
+      data.sourceDateKind = null;
+    }
+    if (
       input.patch?.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== before.remindAt?.getTime()
     ) {
@@ -476,6 +575,7 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
           sourceUrl: input.sourceUrl,
           sourceWorkspace: input.sourceWorkspace ?? null,
           sourceStatus: input.sourceStatus ?? null,
+          sourceDateKind: input.sourceDateKind ?? null,
           status: input.status,
           startedAt:
             input.startedAt ??
@@ -509,6 +609,14 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       return null;
     }
     const data: Prisma.ScheduleItemUpdateManyMutationInput = { ...input.patch };
+    if (
+      shouldClearSourceDateKind({
+        patch: input.patch,
+        currentDueDate: found.dueDate,
+      })
+    ) {
+      data.sourceDateKind = null;
+    }
     if (
       input.patch.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== found.remindAt?.getTime()

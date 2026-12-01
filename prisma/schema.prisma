@@ -1384,6 +1384,7 @@ model ScheduleItem {
   sourceWorkspace    String?            @map("source_workspace")
   // 원본의 현재 상태값(Notion 은 판정에 쓴 상태 칸의 값). 아침 「시작 안 한 일」이 진행 중 카드와 백로그를 가른다.
   sourceStatus       String?            @map("source_status")
+  sourceDateKind     String?            @map("source_date_kind")
   candidateExpiresAt DateTime?          @map("candidate_expires_at")
   deliveryClaimedAt  DateTime?          @map("delivery_claimed_at")
   followUps          ScheduleFollowUp[]

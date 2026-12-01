@@ -10,6 +10,7 @@ import { ScheduleRepositoryPort } from '../../../schedule/domain/port/schedule.r
 import { ScheduleFollowUpRecord } from '../../../schedule/domain/schedule.repository.type';
 import {
   FollowUpTrigger,
+  ScheduleDateKind,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../../../schedule/domain/schedule.type';
@@ -118,6 +119,31 @@ describe('ScheduleReminderAutopilotTask', () => {
         '  > 확인 부탁드려요.',
       ].join('\n'),
     );
+  });
+
+  it('계획 기간에 수동 알림을 걸면 마감 대신 계획 기간 종료로 안내한다', async () => {
+    const today = plainDateToUtcDate(todayInKst(new Date()));
+    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+    repository.claimDueReminders.mockResolvedValue([
+      buildItem({
+        title: '장기 계획',
+        dueDate: today,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      }),
+      buildItem({
+        id: 8,
+        title: '지난 계획',
+        dueDate: yesterday,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      }),
+    ]);
+    const result = await makeTask().run();
+    expect(result.summaryText).toContain(
+      '장기 계획 · 오늘 계획 기간 종료 예정',
+    );
+    expect(result.summaryText).toContain('지난 계획 ·');
+    expect(result.summaryText).toContain('계획 기간 종료');
+    expect(result.summaryText).not.toContain('마감');
   });
 
   it('선점 0건이어도 후보를 만료하고 발송을 건너뛴다', async () => {

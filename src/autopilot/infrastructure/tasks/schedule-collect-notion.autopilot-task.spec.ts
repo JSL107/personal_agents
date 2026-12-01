@@ -8,6 +8,7 @@ import { ScheduleRepositoryPort } from '../../../schedule/domain/port/schedule.r
 import { ScheduleCollectionStateRepositoryPort } from '../../../schedule/domain/port/schedule-collection-state.repository.port';
 import { ScheduleActor } from '../../../schedule/domain/schedule.repository.type';
 import {
+  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleSource,
   ScheduleStatus,
@@ -20,6 +21,7 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     createCollected: jest.fn(),
     updateSourceWorkspace: jest.fn(),
     updateSourceStatus: jest.fn(),
+    updateFields: jest.fn(),
     addEvent: jest.fn(),
     findDetail: jest.fn(),
     recordEventAndTransition: jest.fn(),
@@ -66,6 +68,7 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     repository.findBySourceKey.mockResolvedValue(null);
     repository.createCollected.mockResolvedValue('DUPLICATE');
     repository.addEvent.mockResolvedValue('DUPLICATE');
+    repository.updateFields.mockResolvedValue(null);
     listActiveTasks.execute.mockResolvedValue([notionTask]);
   });
   afterEach(() => jest.useRealTimers());
@@ -128,6 +131,88 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
         dedupeKey: expect.stringMatching(/^notion-edit:/),
       }),
     );
+  });
+
+  it('기존 날짜가 비어 있으면 Notion 날짜만 조건부로 채운다', async () => {
+    repository.findBySourceKey.mockResolvedValue({
+      id: 17,
+      title: '결제 업무',
+      dueDate: null,
+      startDate: null,
+      dueTime: null,
+      sourceWorkspace: NotionWorkspace.PERSONAL,
+      sourceStatus: '진행중',
+      status: ScheduleStatus.OPEN,
+    });
+    await task.run();
+    expect(repository.updateFields).toHaveBeenCalledWith({
+      id: 17,
+      slackUserId: 'UOWNER',
+      patch: {
+        startDate: new Date('2026-11-05T00:00:00Z'),
+        dueDate: new Date('2026-11-10T00:00:00Z'),
+      },
+      expected: { dueDate: null, startDate: null, dueTime: null },
+    });
+  });
+
+  it('DB별 날짜 속성으로 수집하면 계획 기간으로 저장하고 기존 빈 날짜에도 같은 표시를 붙인다', async () => {
+    configService.get.mockImplementation(
+      (key: string) =>
+        ({
+          CONSOLE_OWNER_SLACK_USER_ID: 'UOWNER',
+          SCHEDULE_NOTION_ASSIGNEE_PROPERTY: '담당자',
+          SCHEDULE_NOTION_ASSIGNEE_VALUE: '김준석',
+          SCHEDULE_NOTION_DUE_PROPERTY: 'db=date-id',
+          SCHEDULE_NOTION_DONE_VALUES: '완료',
+          SCHEDULE_NOTION_DROPPED_VALUES: '중단',
+        })[key],
+    );
+    listActiveTasks.execute.mockResolvedValue([
+      {
+        ...notionTask,
+        propertiesById: { 'date-id': '2026-11-05 → 2026-11-10' },
+      },
+    ]);
+    await task.run();
+    expect(repository.createCollected).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceDateKind: ScheduleDateKind.PLAN_PERIOD }),
+    );
+
+    repository.findBySourceKey.mockResolvedValue({
+      id: 17,
+      title: '결제 업무',
+      dueDate: null,
+      startDate: null,
+      dueTime: null,
+      sourceWorkspace: NotionWorkspace.PERSONAL,
+      sourceStatus: '진행중',
+      status: ScheduleStatus.OPEN,
+    });
+    await task.run();
+    expect(repository.updateFields).toHaveBeenCalledWith(
+      expect.objectContaining({
+        patch: expect.objectContaining({
+          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        }),
+      }),
+    );
+  });
+
+  it('이미 날짜가 있으면 Notion 변경으로 덮어쓰지 않는다', async () => {
+    repository.findBySourceKey.mockResolvedValue({
+      id: 17,
+      title: '결제 업무',
+      dueDate: new Date('2026-11-12T00:00:00Z'),
+      startDate: null,
+      dueTime: null,
+      sourceWorkspace: NotionWorkspace.PERSONAL,
+      sourceStatus: '진행중',
+      status: ScheduleStatus.OPEN,
+    });
+    await task.run();
+    expect(repository.updateFields).not.toHaveBeenCalled();
+    expect(repository.addEvent).toHaveBeenCalled();
   });
 
   it('워크스페이스가 비어 있는 기존 업무는 수집한 워크스페이스로 채우고, 같으면 건드리지 않는다', async () => {
@@ -256,6 +341,23 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
       }),
     );
     expect(repository.createCollected).not.toHaveBeenCalled();
+  });
+
+  it('담당자가 다시 돌아오면 이대리가 내린 업무를 되살린다', async () => {
+    repository.findBySourceKey.mockResolvedValue({
+      ...closedItem,
+      status: ScheduleStatus.SKIPPED,
+    });
+    repository.findDetail.mockResolvedValue(
+      statusChangedBy(ScheduleActor.COLLECTOR),
+    );
+    await task.run();
+    expect(repository.recordEventAndTransition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transitionTo: ScheduleStatus.OPEN,
+        actor: ScheduleActor.COLLECTOR,
+      }),
+    );
   });
 
   it('사용자가 직접 끝낸 업무는 Notion 이 진행 중이어도 되살리지 않는다', async () => {
