@@ -4,11 +4,14 @@ import { Prisma } from '@prisma/client';
 import { toNotionWorkspace } from '../../notion/domain/notion.type';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  DeleteClaudeScheduleInput,
+  DeleteClaudeSessionInput,
   FindByDateRangeInput,
   SaveScheduleInput,
   ScheduleRepositoryPort,
   UpdateShortTitleInput,
   UpdateStatusInput,
+  UpsertClaudeScheduleInput,
 } from '../domain/port/schedule.repository.port';
 import { ScheduleException } from '../domain/schedule.exception';
 import {
@@ -210,6 +213,66 @@ const toCreateData = (
 @Injectable()
 export class SchedulePrismaRepository implements ScheduleRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
+
+  async upsertClaudeSchedule({
+    slackUserId,
+    source,
+    sourceKey,
+    category,
+    title,
+    dueDate,
+    dueTime,
+    memo,
+  }: UpsertClaudeScheduleInput): Promise<ScheduleItemRecord> {
+    const fields = {
+      title,
+      dueDate,
+      dueTime: dueTime ?? null,
+      memo: memo ?? null,
+    };
+    const saved = await this.prisma.scheduleItem.upsert({
+      where: {
+        slackUserId_source_sourceKey: { slackUserId, source, sourceKey },
+      },
+      create: {
+        ...fields,
+        slackUserId,
+        source,
+        sourceKey,
+        category,
+        status: ScheduleStatus.OPEN,
+      },
+      update: fields,
+    });
+    return toRecord(saved);
+  }
+
+  async deleteClaudeSchedule({
+    slackUserId,
+    source,
+    sourceKey,
+  }: DeleteClaudeScheduleInput): Promise<number> {
+    const deleted = await this.prisma.scheduleItem.deleteMany({
+      where: { slackUserId, source, sourceKey },
+    });
+    return deleted.count;
+  }
+
+  async deleteClaudeSession({
+    slackUserId,
+    sourceKeyPrefix,
+  }: DeleteClaudeSessionInput): Promise<number> {
+    // Prisma startsWith는 PostgreSQL LIKE 패턴을 사용한다.
+    const literalPrefix = sourceKeyPrefix.replace(/[\\%_]/g, '\\$&');
+    const deleted = await this.prisma.scheduleItem.deleteMany({
+      where: {
+        slackUserId,
+        source: ScheduleSource.CLAUDE_SESSION,
+        sourceKey: { startsWith: literalPrefix },
+      },
+    });
+    return deleted.count;
+  }
 
   async save(input: SaveScheduleInput): Promise<ScheduleItemRecord> {
     const created = await this.prisma.scheduleItem.create({

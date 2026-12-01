@@ -18,6 +18,8 @@ export enum ScheduleSource {
   NOTION_TASK = 'NOTION_TASK',
   GITHUB_ISSUE = 'GITHUB_ISSUE',
   GITHUB_PR = 'GITHUB_PR',
+  CLAUDE_SESSION = 'CLAUDE_SESSION',
+  CLAUDE_CLOUD = 'CLAUDE_CLOUD',
 }
 export enum FollowUpTrigger {
   ON_DONE = 'ON_DONE',
