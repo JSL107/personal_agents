@@ -12,5 +12,9 @@ func runMascotSoundTests(_ runner: TestRunner) {
         "기본 파일과 번호 변형만 해석한다"
     )
     runner.expectEqual(mascotSoundFileNames(event: .angry, availableNames: files), [], "파일이 없으면 빈 결과")
-    runner.expectEqual(MascotSoundEvent.allCases.count, 15, "요구된 소리 이벤트 15개(걷기·랩·우나 포함)")
+    runner.expectEqual(MascotSoundEvent.allCases.count, 27, "소리 이벤트 27개(손길·상태 전환·하는 일 12개 포함)")
+    runner.expectEqual(mascotActivitySound(.counting), .counting, "주판 그림에는 주판 소리")
+    runner.expectEqual(mascotActivitySound(.reviewing), .reviewing, "돋보기 그림에는 띠링")
+    runner.expectEqual(mascotActivitySound(.idle), nil, "소품 그림이 아니면 소리 없음")
+    runner.expectEqual(mascotActivitySound(.working), nil, "부서를 모르는 작업 자세는 소리 없음")
 }
