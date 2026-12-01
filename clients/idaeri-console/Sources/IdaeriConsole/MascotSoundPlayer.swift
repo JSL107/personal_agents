@@ -49,6 +49,16 @@ final class MascotSoundPlayer {
         return next.duration
     }
 
+    /// 다른 소리가 나는 중이면 건너뛴다. 재생기는 한 번에 한 소리라, 손길·하는 일 같은 곁소리가
+    /// 실패음·완료음·공연 노래·걷는 발소리를 끊지 않게 한다.
+    @discardableResult
+    func playIfQuiet(_ event: MascotSoundEvent, now: Date = Date()) -> TimeInterval? {
+        guard player?.isPlaying != true else {
+            return nil
+        }
+        return play(event, now: now)
+    }
+
     func stop() {
         player?.stop()
         player = nil

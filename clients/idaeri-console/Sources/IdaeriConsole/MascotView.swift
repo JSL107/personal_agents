@@ -307,6 +307,7 @@ struct MascotView: View {
                 if dragStart == nil {
                     dragStart = (controller.panel.frame.origin, mouse)
                     controller.panel.setCharacterDragActive(true)
+                    controller.dragStarted()
                 }
                 guard let dragStart else {
                     return
