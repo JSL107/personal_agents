@@ -54,7 +54,7 @@ func runMascotInteractionTests(_ runner: TestRunner) {
                                          mood: .failed, hovering: false), false, "실패 중에는 잠들지 않는다")
     runner.expectEqual(mascotShouldSleep(lastActivity: now.addingTimeInterval(-600), now: now,
                                          mood: .idle, hovering: true), false, "마우스가 올라와 있으면 잠들지 않는다")
-    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .landing, .rap, .carve, .una] {
+    for pose in [MascotPose.shout, .cheer, .eating, .sleeping, .walking, .petted, .angry, .stick, .landing, .rap, .carve, .una] {
         var next: MascotPose? = pose
         var steps = 0
         while let current = next, current != .idle, steps < 5 {

@@ -231,7 +231,19 @@ struct MascotView: View {
         let resolved = mascotResolvedFrames(mascotPose(context), blinkBase: blinkBase)
         return Group {
             // 랩·돌 깎기는 그림이 한 장(`rap.png`)이어도 안무와 보석을 그려야 해 같은 분기로 보낸다.
-            if resolved.frames.count > 1 || (!resolved.frames.isEmpty && [.rap, .carve, .una].contains(resolved.pose)) {
+            if mascotPose(context) == .stick, let idle = mascotFrames(.idle).first,
+               let baton = mascotPropImage("stick_baton") {
+                TimelineView(.periodic(from: .now, by: 1 / 60)) { timeline in
+                    let elapsed = max(0, timeline.date.timeIntervalSince(flourishStartedAt))
+                    ZStack {
+                        Image(nsImage: baton).resizable().interpolation(.high).scaledToFit()
+                            .frame(width: 55, height: 55)
+                            .rotationEffect(.degrees(elapsed * 1080))
+                            .offset(x: -19, y: 26)
+                        mascotFrameView(idle)
+                    }
+                }
+            } else if resolved.frames.count > 1 || (!resolved.frames.isEmpty && [.rap, .carve, .una].contains(resolved.pose)) {
                 // 여러 장이면 그 포즈를 보이는 동안에만 넘긴다. 한 장짜리 포즈에는 타이머가 없다.
                 let interval = 1 / mascotFramesPerSecond(resolved.pose)
                 TimelineView(.periodic(from: .now, by: interval)) { timeline in
