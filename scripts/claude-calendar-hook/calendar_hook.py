@@ -19,7 +19,15 @@ DEFAULT_BASE_URL = "http://127.0.0.1:3099"
 STATE_DIR = Path.home() / ".claude" / "idaeri-calendar-hook"
 DB_PATH = STATE_DIR / "events.sqlite3"
 CONFIG_PATH = STATE_DIR / "config.json"
-HTTP_OPEN = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+class NoCalendarRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, next_url):
+        return None
+
+
+# A calendar request may contain the console token; keep it on loopback.
+HTTP_OPEN = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), NoCalendarRedirect()
+).open
 SESSION_SOURCE = "session"
 CLOUD_SOURCE = "cloud"
 
@@ -66,7 +74,7 @@ def load_config():
         raise ValueError("Calendar hook config must be an object")
     base_url = validate_base_url(config.get("baseUrl", DEFAULT_BASE_URL))
     token = config.get("consoleToken")
-    if token is not None and (not isinstance(token, str) or not token or "\n" in token or "\r" in token):
+    if token is not None and (not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token)):
         raise ValueError("Calendar hook token is invalid")
     return base_url, token
 
@@ -84,7 +92,7 @@ def drain(connection):
         for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3"):
             request = urllib.request.Request(base_url + path, data=body.encode() if body else None, method=method)
             if token:
-                request.add_header("x-console-token", token)
+                request.add_unredirected_header("X-Console-Token", token)
             if body:
                 request.add_header("Content-Type", "application/json")
             try:

@@ -226,7 +226,6 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
     input: UpsertClaudeScheduleInput,
   ): Promise<ScheduleItemRecord> {
     const fields = {
-      category: input.category,
       title: input.title,
       dueDate: input.dueDate,
       dueTime: input.dueTime ?? null,
@@ -245,6 +244,7 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
         slackUserId: input.slackUserId,
         source: input.source,
         sourceKey: input.sourceKey,
+        category: input.category,
         status: ScheduleStatus.OPEN,
       },
       update: fields,
@@ -266,11 +266,13 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
   }
 
   async deleteClaudeSession(input: DeleteClaudeSessionInput): Promise<number> {
+    // Prisma startsWith는 PostgreSQL LIKE 패턴을 사용한다.
+    const literalPrefix = input.sourceKeyPrefix.replace(/[\\%_]/g, '\\$&');
     const deleted = await this.prisma.scheduleItem.deleteMany({
       where: {
         slackUserId: input.slackUserId,
         source: ScheduleSource.CLAUDE_SESSION,
-        sourceKey: { startsWith: input.sourceKeyPrefix },
+        sourceKey: { startsWith: literalPrefix },
       },
     });
     return deleted.count;

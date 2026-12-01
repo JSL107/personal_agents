@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Delete,
+  HttpCode,
+  HttpStatus,
   Param,
   Put,
   Query,
@@ -21,7 +23,7 @@ import { ScheduleItemRecord } from '../domain/schedule.type';
 import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import {
   ClaudeScheduleIdentityDto,
-  ClaudeSessionParamDto,
+  ClaudeScheduleSessionParamsDto,
   SyncClaudeScheduleDto,
 } from './dto/claude-schedule.dto';
 import { parsePlainDateParam } from './parse-date-param';
@@ -61,6 +63,7 @@ export class ClaudeScheduleController {
   }
 
   @Delete('claude-schedules')
+  @HttpCode(HttpStatus.NO_CONTENT)
   async delete(@Query() dto: ClaudeScheduleIdentityDto): Promise<void> {
     await this.syncClaudeSchedule.delete({
       kind: dto.kind,
@@ -71,7 +74,10 @@ export class ClaudeScheduleController {
   }
 
   @Delete('claude-sessions/:sessionId')
-  async deleteSession(@Param() params: ClaudeSessionParamDto): Promise<void> {
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteSession(
+    @Param() params: ClaudeScheduleSessionParamsDto,
+  ): Promise<void> {
     await this.syncClaudeSchedule.deleteSession({
       sessionId: params.sessionId,
       slackUserId: this.requireOwner(),

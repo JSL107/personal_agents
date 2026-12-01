@@ -217,6 +217,27 @@ class CalendarHookTests(unittest.TestCase):
         self.assertEqual(len(self.events()), 1)
         self.assertEqual(requests[0].full_url, "http://127.0.0.1:3105/v1/console/claude-schedules")
         self.assertEqual(requests[0].get_header("X-console-token"), "private-token")
+        self.assertIn("X-console-token", requests[0].unredirected_hdrs)
+
+    def test_console_token_cannot_follow_http_redirect(self):
+        self.assertTrue(any(
+            isinstance(handler, hook.NoCalendarRedirect)
+            for handler in hook.HTTP_OPEN.__self__.handlers
+        ))
+        redirect_handler = hook.NoCalendarRedirect()
+        self.assertIsNone(redirect_handler.redirect_request(
+            object(), None, 302, "redirect", {}, "http://example.com/"
+        ))
+
+    def test_invalid_token_format_retains_queue(self):
+        hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
+        for token in ("bad token", "bad\nheader", "한글"):
+            hook.CONFIG_PATH.write_text(json.dumps({"baseUrl": hook.DEFAULT_BASE_URL, "consoleToken": token}))
+            hook.CONFIG_PATH.chmod(0o600)
+            with self.subTest(token=repr(token)), patch.object(hook, "HTTP_OPEN") as send, self.assertRaises(ValueError):
+                hook.drain(self.connection)
+            send.assert_not_called()
+        self.assertEqual(len(self.events()), 1)
 
     def test_non_loopback_or_public_config_does_not_send_queue(self):
         hook.queue(self.connection, "PUT", "/v1/console/claude-schedules", {"taskId": "one"})

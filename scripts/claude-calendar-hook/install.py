@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import plistlib
+import re
 import shlex
 import subprocess
 import sys
@@ -13,6 +14,14 @@ import tempfile
 from pathlib import Path
 
 from calendar_hook import DEFAULT_BASE_URL, validate_base_url
+
+
+def validate_console_token(token):
+    if token is None or token == "":
+        return None
+    if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
+        raise ValueError("Calendar hook token is invalid")
+    return token
 
 LABEL = "com.idaeri.claude-calendar-hook"
 HOOK_NAME = "idaeri-calendar-hook.py"
@@ -88,7 +97,7 @@ def launch(plist_path):
         raise RuntimeError("Unable to load the calendar retry job")
 
 
-def install(home, python_bin, run_launchctl=True):
+def install(home, python_bin, run_launchctl=True, base_url=None, console_token=None):
     claude_dir = home / ".claude"
     hooks_dir = claude_dir / "hooks"
     settings_path = claude_dir / "settings.json"
@@ -110,24 +119,42 @@ def install(home, python_bin, run_launchctl=True):
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         if not isinstance(settings, dict):
             raise ValueError("Claude settings must be an object")
-        config = json.loads(config_path.read_text()) if config_path.exists() else {}
-        if not isinstance(config, dict):
-            raise ValueError("Calendar hook config must be an object")
         if config_path.exists() and config_path.stat().st_mode & 0o077:
             raise PermissionError("Calendar hook config must be private")
-        base_url = os.environ.get("IDAERI_CALENDAR_BASE_URL", config.get("baseUrl", DEFAULT_BASE_URL))
-        config["baseUrl"] = validate_base_url(base_url)
-        if "IDAERI_CALENDAR_CONSOLE_TOKEN" in os.environ:
-            token = os.environ["IDAERI_CALENDAR_CONSOLE_TOKEN"]
-            if token and ("\n" in token or "\r" in token):
-                raise ValueError("Calendar hook token is invalid")
-            if token:
-                config["consoleToken"] = token
-            else:
-                config.pop("consoleToken", None)
-        stored_token = config.get("consoleToken")
-        if stored_token is not None and (not isinstance(stored_token, str) or not stored_token):
-            raise ValueError("Calendar hook token is invalid")
+        replacing_config = (
+            (base_url is not None or "IDAERI_CALENDAR_BASE_URL" in os.environ)
+            and (
+                console_token is not None
+                or "IDAERI_CONSOLE_TOKEN" in os.environ
+                or "IDAERI_CALENDAR_CONSOLE_TOKEN" in os.environ
+            )
+        )
+        try:
+            config = json.loads(config_path.read_text()) if config_path.exists() else {}
+        except json.JSONDecodeError:
+            if not replacing_config:
+                raise
+            config = {}
+        if not isinstance(config, dict) and replacing_config:
+            config = {}
+        if not isinstance(config, dict):
+            raise ValueError("Calendar hook config must be an object")
+        selected_url = base_url if base_url is not None else os.environ.get(
+            "IDAERI_CALENDAR_BASE_URL", config.get("baseUrl", DEFAULT_BASE_URL)
+        )
+        config["baseUrl"] = validate_base_url(selected_url)
+        selected_token = console_token
+        if selected_token is None and "IDAERI_CONSOLE_TOKEN" in os.environ:
+            selected_token = os.environ["IDAERI_CONSOLE_TOKEN"]
+        if selected_token is None and "IDAERI_CALENDAR_CONSOLE_TOKEN" in os.environ:
+            selected_token = os.environ["IDAERI_CALENDAR_CONSOLE_TOKEN"]
+        if selected_token is None:
+            selected_token = config.get("consoleToken")
+        selected_token = validate_console_token(selected_token)
+        if selected_token is None:
+            config.pop("consoleToken", None)
+        else:
+            config["consoleToken"] = selected_token
         command = f"{shlex.quote(python_bin)} {shlex.quote(str(hook_path))}"
         merged = merge_settings(settings, command, str(hook_path))
         encoded = (json.dumps(merged, ensure_ascii=False, indent=2) + "\n").encode()
@@ -157,9 +184,10 @@ def main():
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--no-launchctl", action="store_true")
+    parser.add_argument("--url", help="HTTP loopback URL of the Idaeri server")
     args = parser.parse_args()
     try:
-        paths = install(args.home, args.python, not args.no_launchctl)
+        paths = install(args.home, args.python, not args.no_launchctl, base_url=args.url)
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"Calendar hook install failed: {type(error).__name__}", file=sys.stderr)
         raise SystemExit(1)

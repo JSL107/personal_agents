@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
@@ -19,9 +20,7 @@ export class ClaudeScheduleIdentityDto {
   taskId!: string;
 
   @IsOptional()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(256)
+  @IsUUID()
   sessionId?: string;
 }
 
@@ -49,10 +48,7 @@ export class SyncClaudeScheduleDto extends ClaudeScheduleIdentityDto {
   memo?: string;
 }
 
-export class ClaudeSessionParamDto {
-  @IsString()
-  @IsNotEmpty()
-  @Matches(/\S/)
-  @MaxLength(256)
+export class ClaudeScheduleSessionParamsDto {
+  @IsUUID()
   sessionId!: string;
 }
