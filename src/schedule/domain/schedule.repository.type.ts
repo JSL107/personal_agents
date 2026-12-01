@@ -30,6 +30,7 @@ export interface ScheduleDateSnapshot {
   dueDate: Date | null;
   startDate: Date | null;
   dueTime: string | null;
+  remindAt?: Date | null;
 }
 
 export interface PreparedScheduleFields {
