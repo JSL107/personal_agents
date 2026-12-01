@@ -362,10 +362,9 @@ import SwiftUI
                 sleeping = false
                 flourish(.poke, seconds: 0.8)
                 sounds.play(.poke)
-            } else if !performing, lastHoverSoundAt.map({ Date().timeIntervalSince($0) >= 30 }) ?? true {
-                // 공연 중엔 건너뛴다 — 재생기는 한 번에 한 소리라 노래가 끊긴다.
+            } else if lastHoverSoundAt.map({ Date().timeIntervalSince($0) >= 30 }) ?? true,
+                      sounds.playIfQuiet(.hover) != nil {
                 lastHoverSoundAt = Date()
-                sounds.play(.hover)
             }
             lastInteractionAt = Date()
             hoverTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in
@@ -574,15 +573,14 @@ import SwiftUI
     /// 끌어 올리는 순간 한 번 놀란다. 착지 소리(`landing`)와 짝이다.
     func dragStarted() {
         lastInteractionAt = Date()
-        if !performing { sounds.play(.dangle) }
+        sounds.playIfQuiet(.dangle)
     }
 
     private func playActivitySound(_ pose: MascotPose?, now: Date) {
-        // 공연 노래·걷는 발소리를 끊지 않는다.
-        guard let event = pose.flatMap(mascotActivitySound), !performing, !walking,
-              lastActivitySoundAt.map({ now.timeIntervalSince($0) >= 600 }) ?? true else { return }
+        guard let event = pose.flatMap(mascotActivitySound),
+              lastActivitySoundAt.map({ now.timeIntervalSince($0) >= 600 }) ?? true,
+              sounds.playIfQuiet(event, now: now) != nil else { return }
         lastActivitySoundAt = now
-        sounds.play(event)
     }
 
     func openStatus() {
@@ -951,12 +949,12 @@ import SwiftUI
         flourish(.happy, seconds: mascotHappySeconds)
         // 직접 시킨 일의 답은 10분 제한 없이 소리를 낸다.
         lastDoneSoundAt = Date()
-        // 쪽지 펴는 소리는 완료 소리가 끝난 뒤에 — 먼저 울리면 완료 소리를 끊는다.
+        // 쪽지 펴는 소리는 완료 소리가 끝난 뒤에. 앞 답장이 남긴 예약이 다음 완료음 중에 돌아도 끊지 않게 조용할 때만.
         let doneDuration = sounds.play(.done) ?? 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.play(.hop) }
         DispatchQueue.main.asyncAfter(deadline: .now() + doneDuration + 0.2) { [weak self] in
             guard let self, self.isReading else { return }
-            self.sounds.play(.reading)
+            self.sounds.playIfQuiet(.reading)
         }
         replyTimer?.invalidate()
     }

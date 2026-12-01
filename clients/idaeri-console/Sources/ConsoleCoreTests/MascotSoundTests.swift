@@ -13,8 +13,13 @@ func runMascotSoundTests(_ runner: TestRunner) {
     )
     runner.expectEqual(mascotSoundFileNames(event: .angry, availableNames: files), [], "파일이 없으면 빈 결과")
     runner.expectEqual(MascotSoundEvent.allCases.count, 27, "소리 이벤트 27개(손길·상태 전환·하는 일 12개 포함)")
-    runner.expectEqual(mascotActivitySound(.counting), .counting, "주판 그림에는 주판 소리")
-    runner.expectEqual(mascotActivitySound(.reviewing), .reviewing, "돋보기 그림에는 띠링")
+    let activityPairs: [(MascotPose, MascotSoundEvent)] = [
+        (.planning, .planning), (.reviewing, .reviewing), (.evaluating, .evaluating),
+        (.counting, .counting), (.writing, .writing), (.fixing, .fixing),
+    ]
+    for (pose, event) in activityPairs {
+        runner.expectEqual(mascotActivitySound(pose), event, "\(pose) 그림에는 \(event) 소리")
+    }
     runner.expectEqual(mascotActivitySound(.idle), nil, "소품 그림이 아니면 소리 없음")
     runner.expectEqual(mascotActivitySound(.working), nil, "부서를 모르는 작업 자세는 소리 없음")
 }
