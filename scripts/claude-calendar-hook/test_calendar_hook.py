@@ -33,11 +33,12 @@ class CalendarHookTests(unittest.TestCase):
         return list(self.connection.execute("SELECT method, path, body FROM events ORDER BY id"))
 
     def test_cron_create_and_delete_preserve_requested_time_and_identifiers(self):
-        start = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.timezone(dt.timedelta(hours=9)))
+        start = dt.datetime(2026, 12, 1, 8, 0).astimezone()
+        shifted_fire_time = start.replace(hour=9, minute=17).isoformat()
         with patch.object(hook.dt, "datetime", wraps=dt.datetime) as datetime_mock, patch.object(hook, "github_remote", return_value="https://github.com/schoolbell-e/repo"):
             datetime_mock.now.return_value = start
             with patch.dict(os.environ, {"CLAUDE_HOOK_EVENT": "PostToolUse"}):
-                hook.handle({"session_id": "session-1", "cwd": "/repo", "tool_name": "CronCreate", "tool_input": {"cron": "0 9 * * *", "prompt": "배포 확인", "recurring": True}, "tool_response": {"id": "abc12345", "durable": False, "recurring": True, "nextFireAt": "2026-12-01T00:17:00Z"}}, self.connection)
+                hook.handle({"session_id": "session-1", "cwd": "/repo", "tool_name": "CronCreate", "tool_input": {"cron": "0 9 * * *", "prompt": "배포 확인", "recurring": True}, "tool_response": {"id": "abc12345", "durable": False, "recurring": True, "nextFireAt": shifted_fire_time}}, self.connection)
                 hook.handle({"session_id": "session-1", "tool_name": "CronDelete", "tool_input": {"id": "abc12345"}, "tool_response": {"id": "abc12345"}}, self.connection)
         events = self.events()
         self.assertEqual([event[0] for event in events], ["PUT", "DELETE"])
@@ -51,6 +52,9 @@ class CalendarHookTests(unittest.TestCase):
     def test_multiple_times_per_day_are_excluded(self):
         now = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.timezone.utc)
         self.assertIsNone(hook.next_run("*/5 * * * *", now))
+        self.assertIsNone(hook.next_run("0/1 9 * * *", now))
+        self.assertIsNone(hook.next_run("0 9/1 * * *", now))
+        self.assertIsNotNone(hook.next_run("59/1 9 * * *", now))
         self.assertIsNone(hook.next_run("0 9,18 * * *", now))
         self.assertIsNotNone(hook.next_run("0 9 * * *", now))
         self.assertIsNotNone(hook.next_run("CRON_TZ=Asia/Seoul 0 9 * * *", now))
@@ -153,25 +157,47 @@ class CalendarHookTests(unittest.TestCase):
             def __exit__(self, *_):
                 return False
 
-        with patch.object(hook.urllib.request, "urlopen", return_value=Response()) as send:
+        with patch.object(hook.CALENDAR_HTTP, "open", return_value=Response()) as send:
             hook.drain(self.connection)
         self.assertEqual(send.call_args.args[0].full_url, "http://127.0.0.1:4012/v1/console/claude-schedules?taskId=one")
 
-    def test_invalid_runtime_config_retains_queue_without_sending(self):
-        (self.path / hook.CONFIG_NAME).write_text(json.dumps({"baseUrl": "http://example.com:3099"}))
+    def test_console_token_authenticates_put_and_delete(self):
+        token = "test-console-token"
+        config = {"baseUrl": hook.BASE_URL, "consoleToken": token}
+        (self.path / hook.CONFIG_NAME).write_text(json.dumps(config))
+        hook.queue(self.connection, "PUT", "/v1/console/claude-schedules", {"taskId": "one"})
         hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
-        with patch.object(hook.urllib.request, "urlopen") as send:
+
+        with patch.object(hook.CALENDAR_HTTP, "open") as send:
+            send.return_value.__enter__.return_value.status = 204
             hook.drain(self.connection)
-        send.assert_not_called()
-        self.assertEqual(len(self.events()), 1)
+
+        requests = [call.args[0] for call in send.call_args_list]
+        self.assertEqual([request.get_method() for request in requests], ["PUT", "DELETE"])
+        self.assertEqual([request.get_header("X-console-token") for request in requests], [token, token])
+        self.assertEqual(self.events(), [])
+
+    def test_invalid_runtime_config_retains_queue_without_sending(self):
+        config_path = self.path / hook.CONFIG_NAME
+        hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
+        for config in (
+            {"baseUrl": "http://example.com:3099"},
+            {"baseUrl": hook.BASE_URL, "consoleToken": "bad\nheader"},
+        ):
+            with self.subTest(config=config):
+                config_path.write_text(json.dumps(config))
+                with patch.object(hook.CALENDAR_HTTP, "open") as send:
+                    hook.drain(self.connection)
+                send.assert_not_called()
+                self.assertEqual(len(self.events()), 1)
 
     def test_missing_config_uses_default(self):
-        self.assertEqual(hook.configured_base_url(), hook.BASE_URL)
+        self.assertEqual(hook.configured_destination(), (hook.BASE_URL, None))
 
     def test_failed_send_stays_in_queue_then_retries_in_order(self):
         hook.queue(self.connection, "PUT", "/v1/console/claude-schedules", {"taskId": "one"})
         hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
-        with patch.object(hook.urllib.request, "urlopen", side_effect=urllib.error.HTTPError("http://127.0.0.1:3099", 404, "missing API", {}, None)):
+        with patch.object(hook.CALENDAR_HTTP, "open", side_effect=urllib.error.HTTPError("http://127.0.0.1:3099", 404, "missing API", {}, None)):
             hook.drain(self.connection)
         self.assertEqual(len(self.events()), 2)
 
@@ -190,7 +216,7 @@ class CalendarHookTests(unittest.TestCase):
             requests.append((request.get_method(), request.full_url))
             return Response()
 
-        with patch.object(hook.urllib.request, "urlopen", side_effect=send):
+        with patch.object(hook.CALENDAR_HTTP, "open", side_effect=send):
             hook.drain(self.connection)
         self.assertEqual([method for method, _ in requests], ["PUT", "DELETE"])
         self.assertEqual(self.events(), [])

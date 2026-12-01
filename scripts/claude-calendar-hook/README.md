@@ -9,9 +9,12 @@ python3 -B -m unittest -v test_calendar_hook.py test_install.py
 # 이대리 서버가 다른 로컬 포트에서 실행 중이면:
 IDAERI_CALENDAR_BASE_URL=http://127.0.0.1:4012 /usr/bin/python3 -B install.py
 # 또는 /usr/bin/python3 -B install.py --url http://127.0.0.1:4012
+# 콘솔 API 토큰을 쓰는 서버라면 기존 비밀 관리 환경에서
+# IDAERI_CONSOLE_TOKEN을 설정한 뒤 설치:
+/usr/bin/python3 -B install.py
 ```
 
-설치기는 기존 `~/.claude/settings.json`의 다른 설정을 유지하고 훅을 추가한다. 훅은 `~/.claude/hooks/idaeri-calendar-hook.py`에 복사된다. `com.idaeri.claude-calendar-hook` 사용자 LaunchAgent가 60초마다 큐 전송을 재시도한다. 큐는 `~/.claude/idaeri-calendar-hook/`에 저장하며 서버가 꺼져 있거나 API가 아직 없으면 요청을 보존한다. 선택한 주소는 `~/.claude/idaeri-calendar-hook/config.json`에 저장되어 훅과 LaunchAgent 재시도가 함께 읽는다. 주소를 새로 지정하지 않고 다시 설치하면 기존 주소가 유지된다. 주소를 바꾸려면 설치 시 `IDAERI_CALENDAR_BASE_URL`을 설정하거나 `--url`을 지정한다. 둘 다 있으면 `--url`이 우선한다. HTTP 루프백 주소(`127.0.0.1`, `localhost`, `::1`)와 포트만 허용한다. 저장된 설정이 손상되면 전송을 멈추고 큐를 보존한다. 동일 설치 명령을 다시 실행해 갱신할 수 있다.
+설치기는 기존 `~/.claude/settings.json`의 다른 설정을 유지하고 훅을 추가한다. 훅은 `~/.claude/hooks/idaeri-calendar-hook.py`에 복사된다. `com.idaeri.claude-calendar-hook` 사용자 LaunchAgent가 60초마다 큐 전송을 재시도한다. 큐는 `~/.claude/idaeri-calendar-hook/`에 저장하며 서버가 꺼져 있거나 API가 아직 없으면 요청을 보존한다. 선택한 주소와 선택적 콘솔 토큰은 `~/.claude/idaeri-calendar-hook/config.json`에 저장되어 훅과 LaunchAgent 재시도가 함께 읽는다. 이 디렉터리는 소유자만 접근할 수 있으며 설정 파일은 소유자만 읽을 수 있다. 주소나 토큰을 새로 지정하지 않고 다시 설치하면 기존 값이 유지된다. 토큰을 지우려면 `IDAERI_CONSOLE_TOKEN=''`로 다시 설치한다. 토큰은 명령행 인자로 넘기지 않는다. 주소를 바꾸려면 설치 시 `IDAERI_CALENDAR_BASE_URL`을 설정하거나 `--url`을 지정한다. 둘 다 있으면 `--url`이 우선한다. HTTP 루프백 주소(`127.0.0.1`, `localhost`, `::1`)와 포트만 허용한다. 저장된 설정이 손상되면 전송을 멈추고 큐를 보존한다. 주소와 토큰을 모두 다시 지정해 설치하면 설정을 복구할 수 있다.
 
 하루에 여러 번 실행되는 cron은 제외하며 반복 일정은 첫 회차만 표시한다. Claude Code 2.1.330 이후 생성된 세션 반복 예약은 30일 뒤 만료된다. 세션 종료 및 `CronDelete`는 해당 일정만 삭제하고, 클라우드 일정은 세션 종료와 무관하게 유지한다. 비정상 종료된 세션은 다음 세션 시작 시 PID와 프로세스 시작 시각을 확인할 수 있는 경우에만 정리한다.
 

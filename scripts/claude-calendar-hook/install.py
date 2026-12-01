@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from calendar_hook import BASE_URL, CONFIG_NAME, validated_base_url
+from calendar_hook import BASE_URL, CONFIG_NAME, validated_base_url, validated_console_token
 
 LABEL = "com.idaeri.claude-calendar-hook"
 HOOK_NAME = "idaeri-calendar-hook.py"
@@ -88,7 +88,7 @@ def launch(plist_path):
         raise RuntimeError("Unable to load the calendar retry job")
 
 
-def install(home, python_bin, run_launchctl=True, base_url=None):
+def install(home, python_bin, run_launchctl=True, base_url=None, console_token=None):
     claude_dir = home / ".claude"
     hooks_dir = claude_dir / "hooks"
     settings_path = claude_dir / "settings.json"
@@ -104,12 +104,19 @@ def install(home, python_bin, run_launchctl=True, base_url=None):
     lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
-        if base_url is None:
+        replacing_config = base_url is not None and console_token is not None
+        try:
             configured = json.loads(config_path.read_text()) if config_path.exists() else {"baseUrl": BASE_URL}
-            if not isinstance(configured, dict) or "baseUrl" not in configured:
-                raise ValueError("Calendar hook config must contain baseUrl")
-            base_url = configured["baseUrl"]
-        base_url = validated_base_url(base_url)
+        except json.JSONDecodeError:
+            if not replacing_config:
+                raise
+            configured = {}
+        if not isinstance(configured, dict) and replacing_config:
+            configured = {}
+        if not isinstance(configured, dict) or ("baseUrl" not in configured and base_url is None):
+            raise ValueError("Calendar hook config must contain baseUrl")
+        base_url = validated_base_url(configured["baseUrl"] if base_url is None else base_url)
+        token = validated_console_token(configured.get("consoleToken") if console_token is None else console_token)
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         if not isinstance(settings, dict):
             raise ValueError("Claude settings must be an object")
@@ -119,9 +126,16 @@ def install(home, python_bin, run_launchctl=True, base_url=None):
         existing = settings_path.read_bytes() if settings_path.exists() else None
         hook_bytes = HOOK_SOURCE.read_bytes()
         plist_bytes = plist_data(python_bin, hook_path)
-        config_bytes = (json.dumps({"baseUrl": base_url}, indent=2) + "\n").encode()
+        config = {"baseUrl": base_url}
+        if token is not None:
+            config["consoleToken"] = token
+        config_bytes = (json.dumps(config, indent=2) + "\n").encode()
+        config_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(config_path.parent, 0o700)
         if not config_path.exists() or config_path.read_bytes() != config_bytes:
             atomic_write(config_path, config_bytes, 0o600)
+        else:
+            os.chmod(config_path, 0o600)
         settings_mode = settings_path.stat().st_mode & 0o777 if settings_path.exists() else 0o600
         if not hook_path.exists() or hook_path.read_bytes() != hook_bytes:
             atomic_write(hook_path, hook_bytes, 0o700)
@@ -146,7 +160,8 @@ def main():
     args = parser.parse_args()
     try:
         base_url = args.url if args.url is not None else os.environ.get("IDAERI_CALENDAR_BASE_URL")
-        paths = install(args.home, args.python, not args.no_launchctl, base_url)
+        console_token = os.environ.get("IDAERI_CONSOLE_TOKEN")
+        paths = install(args.home, args.python, not args.no_launchctl, base_url, console_token)
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"Calendar hook install failed: {error}", file=sys.stderr)
         raise SystemExit(1)

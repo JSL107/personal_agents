@@ -23,6 +23,17 @@ SESSION_SOURCE = "session"
 CLOUD_SOURCE = "cloud"
 
 
+class NoCalendarRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, next_url):
+        return None
+
+
+# Local calendar writes may carry the console token. Keep the request on loopback.
+CALENDAR_HTTP = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}), NoCalendarRedirect()
+)
+
+
 def validated_base_url(url):
     if not isinstance(url, str):
         raise ValueError("Calendar server URL must be a string")
@@ -40,12 +51,23 @@ def validated_base_url(url):
     return url
 
 
-def configured_base_url():
+def validated_console_token(token):
+    if token is None or token == "":
+        return None
+    if not isinstance(token, str) or not re.fullmatch(r"[!-~]+", token):
+        raise ValueError("Invalid calendar console token format")
+    return token
+
+
+def configured_destination():
     try:
         config = json.loads((STATE_DIR / CONFIG_NAME).read_text())
-        return validated_base_url(config["baseUrl"])
+        return (
+            validated_base_url(config["baseUrl"]),
+            validated_console_token(config.get("consoleToken")),
+        )
     except FileNotFoundError:
-        return BASE_URL
+        return BASE_URL, None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -76,15 +98,18 @@ def drain(connection):
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        base_url = configured_base_url()
-        if base_url is None:
+        destination = configured_destination()
+        if destination is None:
             return
+        base_url, console_token = destination
         for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3"):
             request = urllib.request.Request(base_url + path, data=body.encode() if body else None, method=method)
             if body:
                 request.add_header("Content-Type", "application/json")
+            if console_token:
+                request.add_unredirected_header("X-Console-Token", console_token)
             try:
-                with urllib.request.urlopen(request, timeout=0.6) as response:
+                with CALENDAR_HTTP.open(request, timeout=0.6) as response:
                     if response.status < 200 or response.status >= 300:
                         break
             except (urllib.error.URLError, TimeoutError, OSError):
@@ -99,8 +124,8 @@ def cron_values(field, minimum, maximum):
     values = set()
     for part in field.split(","):
         step = 1
-        if "/" in part:
-            part, step_text = part.split("/", 1)
+        part, separator, step_text = part.partition("/")
+        if separator:
             step = int(step_text)
         if step < 1:
             raise ValueError("invalid cron step")
@@ -110,7 +135,7 @@ def cron_values(field, minimum, maximum):
             start, end = (int(value) for value in part.split("-", 1))
         else:
             start = int(part)
-            end = maximum if "/" in field and step != 1 else start
+            end = maximum if separator else start
         if start < minimum or end > maximum or end < start:
             raise ValueError("invalid cron range")
         values.update(range(start, end + 1, step))
