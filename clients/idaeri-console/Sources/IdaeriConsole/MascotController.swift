@@ -548,8 +548,8 @@ import SwiftUI
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 // 쉴 때 가끔은 몸짓 대신 돌 깎기·우나나나 공연을 한다. 걷기·졸기·공연·몸짓 중이면 넘긴다.
-                if self.bubble == nil, self.mood == .idle, !self.walking, !self.sleeping, !self.hovered,
-                   self.flourish == nil, !self.performing,
+                if self.panel.isVisible, !NSApp.isHidden, self.bubble == nil, self.mood == .idle,
+                   !self.walking, !self.sleeping, !self.hovered, self.flourish == nil, !self.performing,
                    let dance = mascotFidgetDance(random: .random(in: 0..<1)) {
                     self.perform(dance)
                 } else if self.bubble == nil, self.mood == .idle || self.mood == .working {
