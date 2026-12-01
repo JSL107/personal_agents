@@ -1,40 +1,14 @@
 import { NotionWorkspace } from '../../notion/domain/notion.type';
 import { ScheduleCategory, ScheduleSource } from './schedule.type';
 
-const WORK_KEYWORDS = [
-  '회사',
-  '업무',
-  '회의',
-  '미팅',
-  '출장',
-  '보고',
-  '스크럼',
-  '배포',
-];
-
 export interface ScheduleCategoryInput {
   category?: ScheduleCategory | null;
   source?: ScheduleSource;
   sourceWorkspace?: NotionWorkspace | null;
   sourceUrl?: string | null;
-  title: string;
-  memo: string | null;
   isHoliday: boolean;
   workGithubOwners: readonly string[];
 }
-
-export const classifyScheduleText = (text: string): ScheduleCategory => {
-  if (text.includes('개인')) {
-    return ScheduleCategory.PERSONAL;
-  }
-  const hasWorkKeyword = WORK_KEYWORDS.some((keyword) =>
-    text.includes(keyword),
-  );
-  if (hasWorkKeyword) {
-    return ScheduleCategory.WORK;
-  }
-  return ScheduleCategory.PERSONAL;
-};
 
 export const resolveScheduleCategory = (
   input: ScheduleCategoryInput,
@@ -67,6 +41,7 @@ export const resolveScheduleCategory = (
     }
     return ScheduleCategory.PERSONAL;
   }
-  const category = classifyScheduleText(`${input.title} ${input.memo ?? ''}`);
-  return category;
+  // 직접 입력·Slack 일정은 개인이 기본이다. 제목 키워드로 업무를 추정해 봤더니 실데이터에서
+  // 업무로 분류한 2건이 모두 개인 일정이었다("각회사에서", "그로잇 회의") — 회사 일은 Notion·GitHub 로 들어온다.
+  return ScheduleCategory.PERSONAL;
 };

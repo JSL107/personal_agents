@@ -5,8 +5,6 @@ import { resolveScheduleCategory } from './schedule-category';
 describe('resolveScheduleCategory', () => {
   const base = {
     source: ScheduleSource.MANUAL,
-    title: '산책',
-    memo: null,
     isHoliday: false,
     workGithubOwners: ['schoolbell-e'],
   };
@@ -42,11 +40,10 @@ describe('resolveScheduleCategory', () => {
       ScheduleCategory.PERSONAL,
     ],
     [{ source: ScheduleSource.GITHUB_PR }, ScheduleCategory.PERSONAL],
-    [{ title: '회사 회의' }, ScheduleCategory.WORK],
-    [{ title: '개인 업무' }, ScheduleCategory.PERSONAL],
     [{}, ScheduleCategory.PERSONAL],
+    [{ source: ScheduleSource.SLACK_MENTION }, ScheduleCategory.PERSONAL],
     [
-      { source: ScheduleSource.SLACK_MENTION, memo: '배포' },
+      { source: ScheduleSource.SLACK_MENTION, category: ScheduleCategory.WORK },
       ScheduleCategory.WORK,
     ],
   ])('입력 %o 에 대해 분류 %s 를 반환한다', (overrides, expected) => {
