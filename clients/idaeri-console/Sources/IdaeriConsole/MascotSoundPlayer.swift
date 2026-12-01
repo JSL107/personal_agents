@@ -23,8 +23,9 @@ final class MascotSoundPlayer {
     private var playingEvent: MascotSoundEvent?
 
     /// 재생을 시작하면 그 소리의 길이를 돌려준다. 춤처럼 소리 길이만큼 이어지는 동작이 쓴다.
+    /// `loops` 면 `stop` 할 때까지 반복한다 — 소리보다 길게 이어지는 걷기가 쓴다.
     @discardableResult
-    func play(_ event: MascotSoundEvent, now: Date = Date()) -> TimeInterval? {
+    func play(_ event: MascotSoundEvent, loops: Bool = false, now: Date = Date()) -> TimeInterval? {
         guard isEnabled else {
             return nil
         }
@@ -37,6 +38,7 @@ final class MascotSoundPlayer {
         }
         player?.stop()
         player = next
+        next.numberOfLoops = loops ? -1 : 0
         guard next.play() else {
             player = nil
             playingEvent = nil
