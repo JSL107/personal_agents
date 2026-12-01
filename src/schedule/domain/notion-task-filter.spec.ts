@@ -2,7 +2,6 @@ import { NotionWorkspace } from '../../notion/domain/notion.type';
 import { NotionTask } from '../../notion/domain/notion.type';
 import { filterMyNotionTask, readNotionStatus } from './notion-task-filter';
 import { NotionTaskFilterConfig } from './notion-task-filter.type';
-import { ScheduleDateKind } from './schedule.type';
 
 describe('filterMyNotionTask', () => {
   const config: NotionTaskFilterConfig = {
@@ -52,8 +51,11 @@ describe('filterMyNotionTask', () => {
     expect(filterMyNotionTask(unnamed, scoped)).toMatchObject({
       startDate: { year: 2026, month: 11, day: 5 },
       dueDate: { year: 2026, month: 11, day: 10 },
-      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
     });
+    // 지정한 DB 의 날짜도 마감일이다 — 계획 기간으로 분류하면 기한 지남 브리핑에서 빠진다.
+    expect(filterMyNotionTask(unnamed, scoped)).not.toHaveProperty(
+      'sourceDateKind',
+    );
     expect(
       filterMyNotionTask({ ...unnamed, databaseId: 'other' }, scoped),
     ).toMatchObject({
@@ -62,7 +64,7 @@ describe('filterMyNotionTask', () => {
     });
   });
 
-  it('기존 마감 속성과 DB별 계획 기간을 함께 지정하면 다른 DB 마감은 유지한다', () => {
+  it('기존 마감 속성과 DB별 날짜 속성을 함께 지정하면 둘 다 마감일로 읽는다', () => {
     const combined = {
       ...config,
       dueProperty: '마감일; 8ee77484-adc9-4d42-ab14-a35fa92825f3=plan-date',
@@ -74,8 +76,10 @@ describe('filterMyNotionTask', () => {
     };
     expect(filterMyNotionTask(planTask, combined)).toMatchObject({
       dueDate: { year: 2026, month: 11, day: 10 },
-      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
     });
+    expect(filterMyNotionTask(planTask, combined)).not.toHaveProperty(
+      'sourceDateKind',
+    );
     expect(filterMyNotionTask(task, combined)).toEqual({
       title: '업무',
       startDate: { year: 2026, month: 11, day: 5 },

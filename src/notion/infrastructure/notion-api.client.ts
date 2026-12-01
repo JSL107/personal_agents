@@ -202,7 +202,6 @@ export class NotionApiClient implements NotionClientPort {
     }
     return {
       properties: toNotionProperties(page.properties),
-      propertyNames: Object.keys(page.properties),
       archived: page.archived,
       inTrash: page.in_trash,
       lastEditedTime: page.last_edited_time,

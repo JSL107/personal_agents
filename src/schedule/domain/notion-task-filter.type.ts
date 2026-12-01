@@ -1,4 +1,4 @@
-import { PlainDate, ScheduleDateKind } from './schedule.type';
+import { PlainDate } from './schedule.type';
 
 export interface NotionTaskFilterConfig {
   assigneeProperty: string;
@@ -19,5 +19,4 @@ export interface FilteredNotionTask {
   dueDate: PlainDate | null;
   startDate: PlainDate | null;
   status: string | null;
-  sourceDateKind?: ScheduleDateKind;
 }

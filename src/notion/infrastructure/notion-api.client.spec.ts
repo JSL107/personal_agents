@@ -313,7 +313,6 @@ describe('NotionApiClient', () => {
 
     await expect(adapter.getPageStatus({ pageId: 'page-1' })).resolves.toEqual({
       properties: { 상태: '완료', 담당자: '김준석' },
-      propertyNames: ['이름', '상태', '담당자'],
       archived: false,
       inTrash: true,
       lastEditedTime: '2026-11-04T05:00:00.000Z',

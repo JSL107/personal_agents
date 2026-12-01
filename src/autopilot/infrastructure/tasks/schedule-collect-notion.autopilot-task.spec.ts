@@ -8,7 +8,6 @@ import { ScheduleRepositoryPort } from '../../../schedule/domain/port/schedule.r
 import { ScheduleCollectionStateRepositoryPort } from '../../../schedule/domain/port/schedule-collection-state.repository.port';
 import { ScheduleActor } from '../../../schedule/domain/schedule.repository.type';
 import {
-  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleSource,
   ScheduleStatus,
@@ -156,7 +155,7 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     });
   });
 
-  it('DB별 날짜 속성으로 수집하면 계획 기간으로 저장하고 기존 빈 날짜에도 같은 표시를 붙인다', async () => {
+  it('DB별 날짜 속성으로 수집하면 마감일로 저장하고 기존 빈 날짜도 마감일로 채운다', async () => {
     configService.get.mockImplementation(
       (key: string) =>
         ({
@@ -176,7 +175,10 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     ]);
     await task.run();
     expect(repository.createCollected).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceDateKind: ScheduleDateKind.PLAN_PERIOD }),
+      expect.objectContaining({ dueDate: new Date('2026-11-10T00:00:00Z') }),
+    );
+    expect(repository.createCollected.mock.calls[0][0]).not.toHaveProperty(
+      'sourceDateKind',
     );
 
     repository.findBySourceKey.mockResolvedValue({
@@ -193,9 +195,12 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     expect(repository.updateFields).toHaveBeenCalledWith(
       expect.objectContaining({
         patch: expect.objectContaining({
-          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+          dueDate: new Date('2026-11-10T00:00:00Z'),
         }),
       }),
+    );
+    expect(repository.updateFields.mock.calls[0][0].patch).not.toHaveProperty(
+      'sourceDateKind',
     );
   });
 

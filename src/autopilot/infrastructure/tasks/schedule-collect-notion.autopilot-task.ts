@@ -21,7 +21,6 @@ import {
   ScheduleEventRecord,
 } from '../../../schedule/domain/schedule.repository.type';
 import {
-  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -125,7 +124,6 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
             ownerId,
             dueDate,
             startDate,
-            sourceDateKind: filtered.sourceDateKind,
           });
           // 이 값이 생기기 전에 수집된 행을 채운다 — 상태 확인이 엉뚱한 통합부터 찔러 보지 않게.
           if (item.sourceWorkspace !== notionTask.workspace) {
@@ -161,7 +159,6 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
           title: filtered.title,
           dueDate,
           startDate,
-          sourceDateKind: filtered.sourceDateKind,
           source: ScheduleSource.NOTION_TASK,
           sourceKey: notionTask.pageId,
           sourceUrl: notionTask.url,
@@ -194,13 +191,11 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
     ownerId,
     dueDate,
     startDate,
-    sourceDateKind,
   }: {
     found: ScheduleItemRecord;
     ownerId: string;
     dueDate: Date | null;
     startDate: Date | null;
-    sourceDateKind: ScheduleDateKind | undefined;
   }): Promise<ScheduleItemRecord> {
     if (
       found.dueDate !== null ||
@@ -212,11 +207,7 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
     const updated = await this.repository.updateFields({
       id: found.id,
       slackUserId: ownerId,
-      patch: {
-        dueDate,
-        startDate,
-        ...(sourceDateKind !== undefined && { sourceDateKind }),
-      },
+      patch: { dueDate, startDate },
       expected: {
         dueDate: null,
         startDate: null,
