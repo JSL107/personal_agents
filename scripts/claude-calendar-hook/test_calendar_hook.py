@@ -31,6 +31,7 @@ class CalendarHookTests(unittest.TestCase):
         self.addCleanup(self.connection.close)
         self.connection.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, method TEXT NOT NULL, path TEXT NOT NULL, body TEXT)")
         self.connection.execute("CREATE TABLE sessions (session_id TEXT PRIMARY KEY, pid INTEGER, started_at TEXT)")
+        self.connection.execute("CREATE TABLE dropped_events (id INTEGER PRIMARY KEY, method TEXT NOT NULL, path TEXT NOT NULL, body TEXT, status INTEGER NOT NULL)")
 
     def events(self):
         return list(self.connection.execute("SELECT method, path, body FROM events ORDER BY id"))
@@ -49,7 +50,7 @@ class CalendarHookTests(unittest.TestCase):
         self.assertEqual(body["dueDate"], "2026-12-01")
         self.assertEqual(body["dueTime"], "09:00")
         self.assertEqual(body["repoRemote"], "https://github.com/schoolbell-e/repo")
-        self.assertIn("30일", body["memo"])
+        self.assertIn("7일", body["memo"])
 
     def test_multiple_times_per_day_are_excluded(self):
         now = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.timezone.utc)
@@ -253,6 +254,26 @@ class CalendarHookTests(unittest.TestCase):
             hook.drain(self.connection)
         send.assert_not_called()
         self.assertEqual(len(self.events()), 1)
+
+
+    def test_rejected_request_is_set_aside_so_later_events_still_send(self):
+        hook.queue(self.connection, "PUT", "/v1/console/claude-schedules", {"taskId": "bad"})
+        hook.queue(self.connection, "DELETE", "/v1/console/claude-sessions/one")
+        sent = []
+
+        def send(request, timeout):
+            sent.append(request.get_method())
+            if request.get_method() == "PUT":
+                raise urllib.error.HTTPError(request.full_url, 400, "bad request", {}, None)
+            response = unittest.mock.MagicMock()
+            response.__enter__.return_value.status = 204
+            return response
+
+        with patch.object(hook, "HTTP_OPEN", side_effect=send):
+            hook.drain(self.connection)
+        self.assertEqual(sent, ["PUT", "DELETE"])
+        self.assertEqual(self.events(), [])
+        self.assertEqual(list(self.connection.execute("SELECT method, status FROM dropped_events")), [("PUT", 400)])
 
 
 if __name__ == "__main__":

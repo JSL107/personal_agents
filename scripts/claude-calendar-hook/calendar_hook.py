@@ -30,6 +30,8 @@ HTTP_OPEN = urllib.request.build_opener(
 ).open
 SESSION_SOURCE = "session"
 CLOUD_SOURCE = "cloud"
+# The server rejected the request itself. Retrying cannot succeed and would block every later event.
+PERMANENT_STATUSES = {400, 409, 410, 413, 414, 422}
 
 
 def connect():
@@ -40,6 +42,7 @@ def connect():
     connection.execute("PRAGMA busy_timeout=2000")
     connection.execute("CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, method TEXT NOT NULL, path TEXT NOT NULL, body TEXT)")
     connection.execute("CREATE TABLE IF NOT EXISTS sessions (session_id TEXT PRIMARY KEY, pid INTEGER, started_at TEXT)")
+    connection.execute("CREATE TABLE IF NOT EXISTS dropped_events (id INTEGER PRIMARY KEY, method TEXT NOT NULL, path TEXT NOT NULL, body TEXT, status INTEGER NOT NULL)")
     connection.commit()
     return connection
 
@@ -89,7 +92,7 @@ def drain(connection):
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3"):
+        for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3").fetchall():
             request = urllib.request.Request(base_url + path, data=body.encode() if body else None, method=method)
             if token:
                 request.add_unredirected_header("X-Console-Token", token)
@@ -99,6 +102,10 @@ def drain(connection):
                 with HTTP_OPEN(request, timeout=0.6) as response:
                     if response.status < 200 or response.status >= 300:
                         break
+            except urllib.error.HTTPError as error:
+                if error.code not in PERMANENT_STATUSES:
+                    break
+                connection.execute("INSERT INTO dropped_events (method, path, body, status) VALUES (?, ?, ?, ?)", (method, path, body, error.code))
             except (urllib.error.URLError, TimeoutError, OSError):
                 break
             connection.execute("DELETE FROM events WHERE id=?", (event_id,))
@@ -244,7 +251,7 @@ def create_body(kind, task_id, session_id, cron, prompt, recurring, cwd):
     recurrence = f"{cadence} {run_at:%H:%M} 반복" if recurring else "1회 예약"
     memo = f"Claude Code {recurrence}"
     if recurring and kind == SESSION_SOURCE:
-        memo += "; 생성 후 30일에 자동 만료"
+        memo += "; 생성 후 7일에 자동 만료"
     body = {"kind": kind, "taskId": task_id, "title": title(prompt), "dueDate": run_at.date().isoformat(), "dueTime": run_at.strftime("%H:%M"), "memo": memo}
     remote = github_remote(cwd)
     if remote:
