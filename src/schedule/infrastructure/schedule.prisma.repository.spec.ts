@@ -3,6 +3,7 @@ import { ScheduleActor } from '../domain/schedule.repository.type';
 import {
   ScheduleCategory,
   ScheduleEventKind,
+  ScheduleSource,
   ScheduleStatus,
 } from '../domain/schedule.type';
 import { SchedulePrismaRepository } from './schedule.prisma.repository';
@@ -69,6 +70,53 @@ describe('SchedulePrismaRepository.findByDateRange', () => {
       { dueDate: 'asc' },
       { id: 'asc' },
     ]);
+  });
+});
+
+describe('SchedulePrismaRepository Claude 예약', () => {
+  it('루틴을 수정할 때 최초 저장된 분류를 덮어쓰지 않는다', async () => {
+    const upsert = jest.fn().mockResolvedValue({
+      id: 1,
+      category: ScheduleCategory.WORK,
+      source: ScheduleSource.CLAUDE_CLOUD,
+    });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { upsert },
+    } as unknown as PrismaService);
+
+    await repository.upsertClaudeSchedule({
+      slackUserId: 'U1',
+      source: ScheduleSource.CLAUDE_CLOUD,
+      sourceKey: 'routine-1',
+      category: ScheduleCategory.PERSONAL,
+      title: '수정한 업무 예약',
+      dueDate: new Date('2026-12-02T00:00:00Z'),
+    });
+
+    const { create, update } = upsert.mock.lastCall[0];
+    expect(create).toMatchObject({ category: ScheduleCategory.PERSONAL });
+    expect(update).toMatchObject({ title: '수정한 업무 예약' });
+    expect(update).not.toHaveProperty('category');
+  });
+
+  it('세션 접두사의 패턴 문자를 리터럴로 처리해 삭제 범위를 제한한다', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { deleteMany },
+    } as unknown as PrismaService);
+
+    await repository.deleteClaudeSession({
+      slackUserId: 'U1',
+      sourceKeyPrefix: String.raw`["a_b%c\\d",`,
+    });
+
+    expect(deleteMany).toHaveBeenCalledWith({
+      where: {
+        slackUserId: 'U1',
+        source: ScheduleSource.CLAUDE_SESSION,
+        sourceKey: { startsWith: String.raw`["a\_b\%c\\\\d",` },
+      },
+    });
   });
 });
 

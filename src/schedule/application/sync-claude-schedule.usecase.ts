@@ -90,13 +90,14 @@ export class SyncClaudeScheduleUsecase {
     if (!category) {
       throw new BadRequestException('일정 분류를 결정할 수 없습니다.');
     }
-    return await this.repository.upsertClaudeSchedule({
+    const dueDate = plainDateToUtcDate(input.dueDate);
+    return this.repository.upsertClaudeSchedule({
       slackUserId: input.slackUserId,
       source,
       sourceKey,
       category,
       title: input.title,
-      dueDate: plainDateToUtcDate(input.dueDate),
+      dueDate,
       dueTime: input.dueTime,
       memo: input.memo,
     });
@@ -104,16 +105,17 @@ export class SyncClaudeScheduleUsecase {
 
   async delete(input: DeleteClaudeScheduleRequest): Promise<number> {
     const sourceKey = keyFor(input);
-    return await this.repository.deleteClaudeSchedule({
+    const source = sourceFor(input.kind);
+    return this.repository.deleteClaudeSchedule({
       slackUserId: input.slackUserId,
-      source: sourceFor(input.kind),
+      source,
       sourceKey,
     });
   }
 
   async deleteSession(input: DeleteClaudeSessionRequest): Promise<number> {
     const sourceKeyPrefix = `${JSON.stringify([input.sessionId]).slice(0, -1)},`;
-    return await this.repository.deleteClaudeSession({
+    return this.repository.deleteClaudeSession({
       slackUserId: input.slackUserId,
       sourceKeyPrefix,
     });

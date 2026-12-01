@@ -12,6 +12,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from calendar_hook import BASE_URL, CONFIG_NAME, validated_base_url
+
 LABEL = "com.idaeri.claude-calendar-hook"
 HOOK_NAME = "idaeri-calendar-hook.py"
 HOOK_SOURCE = Path(__file__).with_name("calendar_hook.py")
@@ -86,12 +88,13 @@ def launch(plist_path):
         raise RuntimeError("Unable to load the calendar retry job")
 
 
-def install(home, python_bin, run_launchctl=True):
+def install(home, python_bin, run_launchctl=True, base_url=None):
     claude_dir = home / ".claude"
     hooks_dir = claude_dir / "hooks"
     settings_path = claude_dir / "settings.json"
     hook_path = hooks_dir / HOOK_NAME
     plist_path = home / "Library" / "LaunchAgents" / f"{LABEL}.plist"
+    config_path = claude_dir / "idaeri-calendar-hook" / CONFIG_NAME
     if not HOOK_SOURCE.is_file():
         raise FileNotFoundError(HOOK_SOURCE)
     if not Path(python_bin).is_file():
@@ -101,6 +104,12 @@ def install(home, python_bin, run_launchctl=True):
     lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        if base_url is None:
+            configured = json.loads(config_path.read_text()) if config_path.exists() else {"baseUrl": BASE_URL}
+            if not isinstance(configured, dict) or "baseUrl" not in configured:
+                raise ValueError("Calendar hook config must contain baseUrl")
+            base_url = configured["baseUrl"]
+        base_url = validated_base_url(base_url)
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         if not isinstance(settings, dict):
             raise ValueError("Claude settings must be an object")
@@ -110,6 +119,9 @@ def install(home, python_bin, run_launchctl=True):
         existing = settings_path.read_bytes() if settings_path.exists() else None
         hook_bytes = HOOK_SOURCE.read_bytes()
         plist_bytes = plist_data(python_bin, hook_path)
+        config_bytes = (json.dumps({"baseUrl": base_url}, indent=2) + "\n").encode()
+        if not config_path.exists() or config_path.read_bytes() != config_bytes:
+            atomic_write(config_path, config_bytes, 0o600)
         settings_mode = settings_path.stat().st_mode & 0o777 if settings_path.exists() else 0o600
         if not hook_path.exists() or hook_path.read_bytes() != hook_bytes:
             atomic_write(hook_path, hook_bytes, 0o700)
@@ -130,9 +142,11 @@ def main():
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--python", default=sys.executable)
     parser.add_argument("--no-launchctl", action="store_true")
+    parser.add_argument("--url", help="HTTP loopback URL of the Idaeri server (overrides IDAERI_CALENDAR_BASE_URL)")
     args = parser.parse_args()
     try:
-        paths = install(args.home, args.python, not args.no_launchctl)
+        base_url = args.url if args.url is not None else os.environ.get("IDAERI_CALENDAR_BASE_URL")
+        paths = install(args.home, args.python, not args.no_launchctl, base_url)
     except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as error:
         print(f"Calendar hook install failed: {error}", file=sys.stderr)
         raise SystemExit(1)

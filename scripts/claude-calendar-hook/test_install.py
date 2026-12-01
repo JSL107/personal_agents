@@ -40,10 +40,42 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(sum(installer.HOOK_NAME in str(entry) for entry in entries), 1)
         self.assertEqual(settings["hooks"]["PostToolUse"][-1]["matcher"], "CronCreate|CronDelete|RemoteTrigger")
         self.assertEqual(first[0].stat().st_mode & 0o777, 0o700)
+        config_path = self.home / ".claude" / "idaeri-calendar-hook" / "config.json"
+        self.assertEqual(json.loads(config_path.read_text()), {"baseUrl": "http://127.0.0.1:3099"})
+        self.assertEqual(config_path.stat().st_mode & 0o777, 0o600)
         with first[2].open("rb") as stream:
             plist = plistlib.load(stream)
         self.assertEqual(plist["StartInterval"], 60)
         self.assertEqual(plist["ProgramArguments"][-1], "--drain")
+
+    def test_custom_loopback_url_survives_reinstall(self):
+        config_path = self.home / ".claude" / "idaeri-calendar-hook" / "config.json"
+        installer.install(self.home, str(self.python), run_launchctl=False, base_url="http://localhost:4012")
+        installer.install(self.home, str(self.python), run_launchctl=False)
+        self.assertEqual(json.loads(config_path.read_text())["baseUrl"], "http://localhost:4012")
+        installer.install(self.home, str(self.python), run_launchctl=False, base_url="http://[::1]:4012")
+        self.assertEqual(json.loads(config_path.read_text())["baseUrl"], "http://[::1]:4012")
+
+    def test_main_accepts_environment_url(self):
+        arguments = ["install.py", "--home", str(self.home), "--python", str(self.python), "--no-launchctl"]
+        with patch.object(os.sys, "argv", arguments), patch.dict(os.environ, {"IDAERI_CALENDAR_BASE_URL": "http://127.0.0.1:4012"}):
+            installer.main()
+        config_path = self.home / ".claude" / "idaeri-calendar-hook" / "config.json"
+        self.assertEqual(json.loads(config_path.read_text())["baseUrl"], "http://127.0.0.1:4012")
+
+    def test_non_loopback_url_rejected_without_installing_hook(self):
+        for url in ("http://example.com:3099", "http://127.0.0.2:3099", "https://localhost:3099", "http://localhost:3099/path", "http://localhost:3099@evil.test:3099", "http://localhost:0", "http://localhost:3099 "):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                installer.install(self.home, str(self.python), run_launchctl=False, base_url=url)
+        self.assertFalse((self.home / ".claude" / "hooks" / installer.HOOK_NAME).exists())
+
+    def test_existing_invalid_config_is_not_reset(self):
+        config_path = self.home / ".claude" / "idaeri-calendar-hook" / "config.json"
+        config_path.parent.mkdir()
+        config_path.write_text(json.dumps({"baseUrl": "http://example.com:3099"}))
+        with self.assertRaises(ValueError):
+            installer.install(self.home, str(self.python), run_launchctl=False)
+        self.assertEqual(json.loads(config_path.read_text())["baseUrl"], "http://example.com:3099")
 
     def test_existing_hook_entry_is_replaced_without_touching_sibling(self):
         old_path = self.home / ".claude" / "hooks" / installer.HOOK_NAME

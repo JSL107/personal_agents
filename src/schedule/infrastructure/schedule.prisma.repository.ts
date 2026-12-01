@@ -214,29 +214,32 @@ const toCreateData = (
 export class SchedulePrismaRepository implements ScheduleRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
-  async upsertClaudeSchedule(
-    input: UpsertClaudeScheduleInput,
-  ): Promise<ScheduleItemRecord> {
+  async upsertClaudeSchedule({
+    slackUserId,
+    source,
+    sourceKey,
+    category,
+    title,
+    dueDate,
+    dueTime,
+    memo,
+  }: UpsertClaudeScheduleInput): Promise<ScheduleItemRecord> {
     const fields = {
-      category: input.category,
-      title: input.title,
-      dueDate: input.dueDate,
-      dueTime: input.dueTime ?? null,
-      memo: input.memo ?? null,
+      title,
+      dueDate,
+      dueTime: dueTime ?? null,
+      memo: memo ?? null,
     };
     const saved = await this.prisma.scheduleItem.upsert({
       where: {
-        slackUserId_source_sourceKey: {
-          slackUserId: input.slackUserId,
-          source: input.source,
-          sourceKey: input.sourceKey,
-        },
+        slackUserId_source_sourceKey: { slackUserId, source, sourceKey },
       },
       create: {
         ...fields,
-        slackUserId: input.slackUserId,
-        source: input.source,
-        sourceKey: input.sourceKey,
+        slackUserId,
+        source,
+        sourceKey,
+        category,
         status: ScheduleStatus.OPEN,
       },
       update: fields,
@@ -244,25 +247,28 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
     return toRecord(saved);
   }
 
-  async deleteClaudeSchedule(
-    input: DeleteClaudeScheduleInput,
-  ): Promise<number> {
+  async deleteClaudeSchedule({
+    slackUserId,
+    source,
+    sourceKey,
+  }: DeleteClaudeScheduleInput): Promise<number> {
     const deleted = await this.prisma.scheduleItem.deleteMany({
-      where: {
-        slackUserId: input.slackUserId,
-        source: input.source,
-        sourceKey: input.sourceKey,
-      },
+      where: { slackUserId, source, sourceKey },
     });
     return deleted.count;
   }
 
-  async deleteClaudeSession(input: DeleteClaudeSessionInput): Promise<number> {
+  async deleteClaudeSession({
+    slackUserId,
+    sourceKeyPrefix,
+  }: DeleteClaudeSessionInput): Promise<number> {
+    // Prisma startsWith는 PostgreSQL LIKE 패턴을 사용한다.
+    const literalPrefix = sourceKeyPrefix.replace(/[\\%_]/g, '\\$&');
     const deleted = await this.prisma.scheduleItem.deleteMany({
       where: {
-        slackUserId: input.slackUserId,
+        slackUserId,
         source: ScheduleSource.CLAUDE_SESSION,
-        sourceKey: { startsWith: input.sourceKeyPrefix },
+        sourceKey: { startsWith: literalPrefix },
       },
     });
     return deleted.count;

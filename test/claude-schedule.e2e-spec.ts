@@ -12,6 +12,8 @@ import {
 } from '../src/schedule/domain/schedule.type';
 import { ClaudeScheduleController } from '../src/schedule/interface/claude-schedule.controller';
 
+const SESSION_ID = '550e8400-e29b-41d4-a716-446655440000';
+
 describe('ClaudeScheduleController HTTP', () => {
   let app: INestApplication;
   const repository = {
@@ -67,7 +69,7 @@ describe('ClaudeScheduleController HTTP', () => {
       .send({
         kind: 'session',
         taskId: 'task-1',
-        sessionId: 'session-1',
+        sessionId: SESSION_ID,
         title: '🤖 배포 확인',
         dueDate: '2026-12-02',
         dueTime: '15:00',
@@ -79,7 +81,7 @@ describe('ClaudeScheduleController HTTP', () => {
       expect.objectContaining({
         slackUserId: 'U_OWNER',
         source: ScheduleSource.CLAUDE_SESSION,
-        sourceKey: '["session-1","task-1"]',
+        sourceKey: JSON.stringify([SESSION_ID, 'task-1']),
         category: ScheduleCategory.WORK,
       }),
     );
@@ -112,7 +114,7 @@ describe('ClaudeScheduleController HTTP', () => {
     await request(app.getHttpServer())
       .delete('/v1/console/claude-schedules')
       .query({ kind: 'cloud', taskId: 'routine-1' })
-      .expect(200);
+      .expect(204, '');
 
     expect(repository.deleteClaudeSchedule).toHaveBeenCalledWith({
       slackUserId: 'U_OWNER',
@@ -121,14 +123,38 @@ describe('ClaudeScheduleController HTTP', () => {
     });
   });
 
+  it('세션 ID 형식이 잘못되면 등록과 삭제를 거부하고 저장소를 호출하지 않는다', async () => {
+    const invalidSessionId = 'invalid_session';
+    await request(app.getHttpServer())
+      .put('/v1/console/claude-schedules')
+      .send({
+        kind: 'session',
+        taskId: 'task-1',
+        sessionId: invalidSessionId,
+        title: '예약',
+        dueDate: '2026-12-02',
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-schedules')
+      .query({ kind: 'session', taskId: 'task-1', sessionId: invalidSessionId })
+      .expect(400);
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-sessions/' + invalidSessionId)
+      .expect(400);
+    expect(repository.upsertClaudeSchedule).not.toHaveBeenCalled();
+    expect(repository.deleteClaudeSchedule).not.toHaveBeenCalled();
+    expect(repository.deleteClaudeSession).not.toHaveBeenCalled();
+  });
+
   it('DELETE 세션은 그 세션의 예약 키 접두어만 삭제한다', async () => {
     await request(app.getHttpServer())
-      .delete('/v1/console/claude-sessions/session-1')
-      .expect(200);
+      .delete('/v1/console/claude-sessions/' + SESSION_ID)
+      .expect(204, '');
 
     expect(repository.deleteClaudeSession).toHaveBeenCalledWith({
       slackUserId: 'U_OWNER',
-      sourceKeyPrefix: '["session-1",',
+      sourceKeyPrefix: '["' + SESSION_ID + '",',
     });
   });
 });

@@ -16,10 +16,38 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 BASE_URL = "http://127.0.0.1:3099"
+CONFIG_NAME = "config.json"
 STATE_DIR = Path.home() / ".claude" / "idaeri-calendar-hook"
 DB_PATH = STATE_DIR / "events.sqlite3"
 SESSION_SOURCE = "session"
 CLOUD_SOURCE = "cloud"
+
+
+def validated_base_url(url):
+    if not isinstance(url, str):
+        raise ValueError("Calendar server URL must be a string")
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("Calendar server URL needs a valid port") from error
+    host = parsed.hostname
+    if parsed.scheme != "http" or host not in ("127.0.0.1", "localhost", "::1") or not port:
+        raise ValueError("Calendar server URL must be an HTTP loopback host and port")
+    authority = f"[{host}]:{port}" if host == "::1" else f"{host}:{port}"
+    if url != f"http://{authority}":
+        raise ValueError("Calendar server URL must contain only the host and port")
+    return url
+
+
+def configured_base_url():
+    try:
+        config = json.loads((STATE_DIR / CONFIG_NAME).read_text())
+        return validated_base_url(config["baseUrl"])
+    except FileNotFoundError:
+        return BASE_URL
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def connect():
@@ -48,8 +76,11 @@ def drain(connection):
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+        base_url = configured_base_url()
+        if base_url is None:
+            return
         for event_id, method, path, body in connection.execute("SELECT id, method, path, body FROM events ORDER BY id LIMIT 3"):
-            request = urllib.request.Request(BASE_URL + path, data=body.encode() if body else None, method=method)
+            request = urllib.request.Request(base_url + path, data=body.encode() if body else None, method=method)
             if body:
                 request.add_header("Content-Type", "application/json")
             try:

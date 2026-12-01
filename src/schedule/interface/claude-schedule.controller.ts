@@ -3,6 +3,8 @@ import {
   Body,
   Controller,
   Delete,
+  HttpCode,
+  HttpStatus,
   Param,
   Put,
   Query,
@@ -16,6 +18,7 @@ import { SyncClaudeScheduleUsecase } from '../application/sync-claude-schedule.u
 import { ScheduleItemRecord } from '../domain/schedule.type';
 import {
   ClaudeScheduleIdentityDto,
+  ClaudeScheduleSessionParamsDto,
   SyncClaudeScheduleDto,
 } from './dto/claude-schedule.dto';
 import { parsePlainDateParam } from './parse-date-param';
@@ -36,20 +39,24 @@ export class ClaudeScheduleController {
     if (!title || !dto.taskId.trim()) {
       throw new BadRequestException('예약 제목과 작업 ID 가 필요합니다.');
     }
-    return await this.syncClaudeSchedule.upsert({
+    const dueDate = parsePlainDateParam(dto.dueDate, 'dueDate');
+    const memo = dto.memo?.trim();
+    const slackUserId = this.requireOwner();
+    return this.syncClaudeSchedule.upsert({
       kind: dto.kind,
       taskId: dto.taskId,
       sessionId: dto.sessionId,
       repoRemote: dto.repoRemote,
       title,
-      dueDate: parsePlainDateParam(dto.dueDate, 'dueDate'),
+      dueDate,
       dueTime: dto.dueTime,
-      memo: dto.memo?.trim(),
-      slackUserId: this.requireOwner(),
+      memo,
+      slackUserId,
     });
   }
 
   @Delete('claude-schedules')
+  @HttpCode(HttpStatus.NO_CONTENT)
   async delete(@Query() dto: ClaudeScheduleIdentityDto): Promise<void> {
     await this.syncClaudeSchedule.delete({
       kind: dto.kind,
@@ -60,10 +67,10 @@ export class ClaudeScheduleController {
   }
 
   @Delete('claude-sessions/:sessionId')
-  async deleteSession(@Param('sessionId') sessionId: string): Promise<void> {
-    if (!sessionId.trim() || sessionId.length > 256) {
-      throw new BadRequestException('유효한 세션 ID 가 필요합니다.');
-    }
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteSession(
+    @Param() { sessionId }: ClaudeScheduleSessionParamsDto,
+  ): Promise<void> {
     await this.syncClaudeSchedule.deleteSession({
       sessionId,
       slackUserId: this.requireOwner(),

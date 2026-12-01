@@ -140,6 +140,34 @@ class CalendarHookTests(unittest.TestCase):
         with patch.object(hook, "session_record", return_value=None), patch.object(hook.os, "kill"), patch.object(hook, "process_start", return_value="Mon Nov 30 09:00:00 2026"):
             self.assertIs(hook.session_alive(self.connection, "live-session"), True)
 
+    def test_drain_uses_configured_loopback_url(self):
+        (self.path / hook.CONFIG_NAME).write_text(json.dumps({"baseUrl": "http://127.0.0.1:4012"}))
+        hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        with patch.object(hook.urllib.request, "urlopen", return_value=Response()) as send:
+            hook.drain(self.connection)
+        self.assertEqual(send.call_args.args[0].full_url, "http://127.0.0.1:4012/v1/console/claude-schedules?taskId=one")
+
+    def test_invalid_runtime_config_retains_queue_without_sending(self):
+        (self.path / hook.CONFIG_NAME).write_text(json.dumps({"baseUrl": "http://example.com:3099"}))
+        hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
+        with patch.object(hook.urllib.request, "urlopen") as send:
+            hook.drain(self.connection)
+        send.assert_not_called()
+        self.assertEqual(len(self.events()), 1)
+
+    def test_missing_config_uses_default(self):
+        self.assertEqual(hook.configured_base_url(), hook.BASE_URL)
+
     def test_failed_send_stays_in_queue_then_retries_in_order(self):
         hook.queue(self.connection, "PUT", "/v1/console/claude-schedules", {"taskId": "one"})
         hook.queue(self.connection, "DELETE", "/v1/console/claude-schedules?taskId=one")
