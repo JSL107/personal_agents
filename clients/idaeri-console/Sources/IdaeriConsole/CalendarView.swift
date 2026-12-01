@@ -655,13 +655,8 @@ struct CalendarView: View {
         // 붉은 바탕 위 붉은 글자가 되어 대비가 무너졌다(실측 렌더). 종이 달력도 날짜만
         // 빨갛고 글자는 검정이다 — 구별은 바탕이 맡고 가독은 글자가 맡는다.
         let isHoliday = item.isHolidayDay
+        let stripeCategory = isHoliday ? nil : item.scheduleCategory
         return HStack(spacing: Spacing.xs) {
-            if !isHoliday, let category = item.scheduleCategory {
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(Self.categoryColor(category))
-                    .frame(width: 3)
-                    .opacity(isClosed ? 0.35 : 1)
-            }
             statusDot(item.status)
             Text(startsToday ? "▶ \(item.title)" : item.title)
             .font(Typography.captionSmall)
@@ -671,12 +666,24 @@ struct CalendarView: View {
             .foregroundStyle(isClosed ? Color.secondary : CozyPalette.ink)
         }
             .padding(.horizontal, Spacing.xs + 1)
+            .padding(.leading, stripeCategory == nil ? 0 : 3)
             .padding(.vertical, 1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 chipBackground(isClosed: isClosed, isHoliday: isHoliday),
                 in: RoundedRectangle(cornerRadius: Radius.badge, style: .continuous)
             )
+            // 분류 띠는 HStack 안에 두지 않고 겹쳐 그린다. 높이를 안 준 도형은 받은 세로를 다 채우므로,
+            // 줄 안에 두면 띠가 칸 높이까지 늘어나며 칩을 한 줄짜리에서 칸 전체 높이로 키웠다(#1081 실사용).
+            .overlay(alignment: .leading) {
+                if let stripeCategory {
+                    Rectangle()
+                        .fill(Self.categoryColor(stripeCategory))
+                        .frame(width: 3)
+                        .opacity(isClosed ? 0.35 : 1)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.badge, style: .continuous))
     }
 
     @ViewBuilder
