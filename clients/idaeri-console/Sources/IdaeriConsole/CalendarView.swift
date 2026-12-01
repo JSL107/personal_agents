@@ -218,10 +218,19 @@ struct CalendarView: View {
             guard let dueDay = item.dueDay else { return false }
             return dueDay.hasPrefix(currentMonthKey) || item.startDay?.hasPrefix(currentMonthKey) == true
         }
+        return filterSchedulesByCategory(monthItems, visible: visibleCategories)
+    }
+
+    private var visibleCategories: Set<ScheduleCategory> {
         var visible = Set<ScheduleCategory>()
         if showPersonal { visible.insert(.personal) }
         if showWork { visible.insert(.work) }
-        return filterSchedulesByCategory(monthItems, visible: visible)
+        return visible
+    }
+
+    /// 기한 없는 목록도 같은 필터를 지난다 — 달력에서 숨긴 분류가 이 목록에만 남으면 필터가 반쯤만 먹는다.
+    private var visibleUndated: [ScheduleItem] {
+        filterSchedulesByCategory(undated, visible: visibleCategories)
     }
 
     private func itemsOn(day: Int) -> [ScheduleItem] {
@@ -361,7 +370,7 @@ struct CalendarView: View {
                     .foregroundStyle(CozyPalette.ink)
             }
             monthSummary
-            Button("기한 없음 \(undated.count)") {
+            Button("기한 없음 \(visibleUndated.count)") {
                 showingUndated.toggle()
                 if showingUndated { Task { await reloadUndated() } }
             }
@@ -750,11 +759,11 @@ struct CalendarView: View {
                 loadFailureState(undatedFailure)
                 Button("다시 불러오기") { Task { await reloadUndated() } }
             }
-            else if undated.isEmpty {
+            else if visibleUndated.isEmpty {
                 Text("기한 없는 업무가 없습니다").font(Typography.body).foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    ForEach(undated) { item in scheduleRow(item) }
+                    ForEach(visibleUndated) { item in scheduleRow(item) }
                 }
             }
         } else if let loadFailure {
@@ -1107,9 +1116,11 @@ struct CalendarView: View {
     private func create(title: String, dayKey: String, memo: String?, startDay: String?,
                         dueTime: String?, remindAt: String?, category: ScheduleCategory) async -> String? {
         do {
+            // 개인은 서버 기본값이라 보내지 않는다. 서버는 모르는 필드를 400 으로 거부하므로
+            // (`forbidNonWhitelisted`), 앱만 새로 빌드하고 서버가 그대로면 개인 등록까지 막힌다.
             try await client.createSchedule(title: title, dueDate: dayKey, memo: memo,
                                             startDate: startDay, dueTime: dueTime, remindAt: remindAt,
-                                            category: category)
+                                            category: category == .work ? .work : nil)
         } catch {
             return "등록 실패 — \(createFailureReason(error))"
         }

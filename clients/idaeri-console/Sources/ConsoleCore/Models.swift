@@ -447,7 +447,7 @@ public enum ScheduleStatus: String, Codable, Sendable {
     }
 }
 
-/// 일정("마감·신청·예약") 항목 한 건. 화면에 필요한 필드만 받는다 — Codable 은 없는 키를 무시한다.
+/// 일정의 개인/업무 분류. 서버가 출처 규칙으로 해석한 값을 내려준다(`schedule-category.ts`).
 public enum ScheduleCategory: String, Codable, CaseIterable, Sendable {
     case personal = "PERSONAL"
     case work = "WORK"
@@ -467,6 +467,7 @@ public func filterSchedulesByCategory(_ items: [ScheduleItem], visible: Set<Sche
     }
 }
 
+/// 일정("마감·신청·예약") 항목 한 건. 화면에 필요한 필드만 받는다 — Codable 은 없는 키를 무시한다.
 public struct ScheduleItem: Codable, Identifiable, Sendable {
     public let id: Int
     public let title: String
