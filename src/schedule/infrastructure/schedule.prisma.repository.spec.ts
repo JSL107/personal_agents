@@ -1135,6 +1135,39 @@ describe('알림 시각 미변경', () => {
   });
 });
 
+describe('자동 알림 동시 수정 보호', () => {
+  it('자동 알림 저장 시에만 기존 알림 없음 조건을 적용한다', async () => {
+    const record = { id: 1, slackUserId: 'U1', remindAt: null };
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: {
+        findFirst: jest.fn().mockResolvedValue(record),
+        updateMany,
+      },
+    } as unknown as PrismaService);
+    const result = await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      expected: {
+        dueDate: null,
+        startDate: null,
+        dueTime: null,
+        remindAt: null,
+      },
+      patch: { dueTime: '15:00', remindAt: new Date('2026-11-05T05:00:00Z') },
+    });
+    expect(updateMany.mock.calls[0][0].where).toEqual({
+      id: 1,
+      slackUserId: 'U1',
+      dueDate: null,
+      startDate: null,
+      dueTime: null,
+      remindAt: null,
+    });
+    expect(result).toBeNull();
+  });
+});
+
 it('만료 전 Slack 후보를 마감일 유무와 관계없이 센다', async () => {
   const count = jest.fn().mockResolvedValue(2);
   const repository = new SchedulePrismaRepository({
