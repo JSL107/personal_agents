@@ -23,6 +23,9 @@ const exists = <T>(result: T | null): boolean => result !== null;
 const notDuplicate = (result: unknown): boolean => result !== 'DUPLICATE';
 
 const SCHEDULE_REPOSITORY_CHANGES: ScheduleRepositoryChanges = {
+  upsertClaudeSchedule: always,
+  deleteClaudeSchedule: (deleted) => deleted > 0,
+  deleteClaudeSession: (deleted) => deleted > 0,
   save: always,
   saveMany: (saved) => saved.length > 0,
   findByDateRange: RepositoryAccess.READ,

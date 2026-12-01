@@ -30,6 +30,7 @@ import { RegisterScheduleUsecase } from './application/register-schedule.usecase
 import { ResolveWorkTurnsUsecase } from './application/resolve-work-turns.usecase';
 import { ScheduleCategoryResolver } from './application/schedule-category.resolver';
 import { ScheduleFollowUpUsecase } from './application/schedule-follow-up.usecase';
+import { SyncClaudeScheduleUsecase } from './application/sync-claude-schedule.usecase';
 import { UpdateScheduleUsecase } from './application/update-schedule.usecase';
 import { UpdateScheduleFieldsUsecase } from './application/update-schedule-fields.usecase';
 import { UpdateScheduleStatusUsecase } from './application/update-schedule-status.usecase';
@@ -47,6 +48,7 @@ import {
   SCHEDULE_SLACK_WEB_CLIENT,
   ScheduleSlackNotifier,
 } from './infrastructure/schedule-slack.notifier';
+import { ClaudeScheduleController } from './interface/claude-schedule.controller';
 import { ScheduleConsoleController } from './interface/schedule-console.controller';
 
 @Module({
@@ -58,7 +60,7 @@ import { ScheduleConsoleController } from './interface/schedule-console.controll
     PrismaModule,
     ModelRouterModule,
   ],
-  controllers: [ScheduleConsoleController],
+  controllers: [ScheduleConsoleController, ClaudeScheduleController],
   providers: [
     {
       provide: DAILY_TODO_REPOSITORY_PORT,
@@ -103,6 +105,7 @@ import { ScheduleConsoleController } from './interface/schedule-console.controll
     UpdateScheduleFieldsUsecase,
     UpdateScheduleUsecase,
     ScheduleFollowUpUsecase,
+    SyncClaudeScheduleUsecase,
     DeleteScheduleUsecase,
     DraftFollowUpMessageUsecase,
     ScheduleDispatcher,

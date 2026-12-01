@@ -26,11 +26,15 @@ export const resolveScheduleCategory = (
   }
   if (
     input.source === ScheduleSource.GITHUB_ISSUE ||
-    input.source === ScheduleSource.GITHUB_PR
+    input.source === ScheduleSource.GITHUB_PR ||
+    input.source === ScheduleSource.CLAUDE_SESSION ||
+    input.source === ScheduleSource.CLAUDE_CLOUD
   ) {
-    const owner = /^https:\/\/github\.com\/([^/]+)\//i.exec(
-      input.sourceUrl ?? '',
-    )?.[1];
+    const remote = input.sourceUrl ?? '';
+    const owner =
+      /^https:\/\/github\.com\/([^/]+)\//i.exec(remote)?.[1] ??
+      /^git@github\.com:([^/]+)\//i.exec(remote)?.[1] ??
+      /^ssh:\/\/git@github\.com\/([^/]+)\//i.exec(remote)?.[1];
     const isWorkOwner =
       owner &&
       input.workGithubOwners.some(
