@@ -746,9 +746,21 @@ struct CalendarView: View {
     @ViewBuilder
     private var detailTitle: some View {
         if showingUndated {
-            Text("기한 없음")
-                .font(Typography.sectionTitle)
-                .foregroundStyle(CozyPalette.ink)
+            HStack {
+                Text("기한 없음")
+                    .font(Typography.sectionTitle)
+                    .foregroundStyle(CozyPalette.ink)
+                Spacer()
+                Button {
+                    showingUndated = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("기한 없음 목록 닫기")
+                .help("기한 없음 목록 닫기")
+            }
         } else if let selectedDay {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                 Text("\(month)월 \(selectedDay)일")
