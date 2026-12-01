@@ -125,13 +125,13 @@ def install(home, python_bin, run_launchctl=True):
                 config["consoleToken"] = token
             else:
                 config.pop("consoleToken", None)
-        existing_token = config.get("consoleToken")
-        if existing_token is not None and (not isinstance(existing_token, str) or not existing_token):
+        stored_token = config.get("consoleToken")
+        if stored_token is not None and (not isinstance(stored_token, str) or not stored_token):
             raise ValueError("Calendar hook token is invalid")
         command = f"{shlex.quote(python_bin)} {shlex.quote(str(hook_path))}"
         merged = merge_settings(settings, command, str(hook_path))
         encoded = (json.dumps(merged, ensure_ascii=False, indent=2) + "\n").encode()
-        existing = settings_path.read_bytes() if settings_path.exists() else None
+        previous_settings = settings_path.read_bytes() if settings_path.exists() else None
         hook_bytes = HOOK_SOURCE.read_bytes()
         config_bytes = (json.dumps(config, ensure_ascii=False, indent=2) + "\n").encode()
         plist_bytes = plist_data(python_bin, hook_path)
@@ -140,7 +140,7 @@ def install(home, python_bin, run_launchctl=True):
             atomic_write(hook_path, hook_bytes, 0o700)
         if not config_path.exists() or config_path.read_bytes() != config_bytes:
             atomic_write(config_path, config_bytes, 0o600)
-        if existing != encoded:
+        if previous_settings != encoded:
             atomic_write(settings_path, encoded, settings_mode)
         plist_changed = not plist_path.exists() or plist_path.read_bytes() != plist_bytes
         if plist_changed:

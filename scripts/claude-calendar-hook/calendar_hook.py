@@ -103,7 +103,8 @@ def cron_values(field, minimum, maximum):
     values = set()
     for part in field.split(","):
         step = 1
-        if "/" in part:
+        has_step = "/" in part
+        if has_step:
             part, step_text = part.split("/", 1)
             step = int(step_text)
         if step < 1:
@@ -114,34 +115,56 @@ def cron_values(field, minimum, maximum):
             start, end = (int(value) for value in part.split("-", 1))
         else:
             start = int(part)
-            end = maximum if "/" in field and step != 1 else start
+            end = maximum if has_step else start
         if start < minimum or end > maximum or end < start:
             raise ValueError("invalid cron range")
         values.update(range(start, end + 1, step))
     return values
 
 
-def next_run(cron, now):
+def parse_cron(cron):
     fields = cron.split()
+    timezone = None
     if fields and fields[0].startswith("CRON_TZ="):
         timezone_name = fields[0].partition("=")[2]
         try:
-            now = now.astimezone(ZoneInfo(timezone_name))
+            timezone = ZoneInfo(timezone_name)
         except ZoneInfoNotFoundError:
             return None
         fields = fields[1:]
     if len(fields) != 5:
         return None
     try:
-        minute, hour, day, month, weekday = [cron_values(value, *bounds) for value, bounds in zip(fields, ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7)))]
+        values = [cron_values(value, *bounds) for value, bounds in zip(fields, ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7)))]
     except ValueError:
         return None
+    return fields, values, timezone
+
+
+def has_multiple_daily_runs(cron):
+    parsed = parse_cron(cron)
+    if parsed is None:
+        return False
+    _, values, _ = parsed
+    multiple_daily_runs = len(values[0]) != 1 or len(values[1]) != 1
+    return multiple_daily_runs
+
+
+def next_run(cron, now):
+    parsed = parse_cron(cron)
+    if parsed is None:
+        return None
+    fields, values, timezone = parsed
+    if timezone is not None:
+        now = now.astimezone(timezone)
+    minute, hour, day, month, weekday = values
     # Multiple daily executions are intentionally excluded, even on weekly schedules.
     if len(minute) != 1 or len(hour) != 1:
         return None
     scheduled_time = dt.time(next(iter(hour)), next(iter(minute)))
     start_date = now.date()
-    for offset in range(367):
+    # A skipped century leap day can put the next February 29 almost eight years away.
+    for offset in range(8 * 366):
         date = start_date + dt.timedelta(days=offset)
         cron_weekday = (date.weekday() + 1) % 7
         day_matches = date.day in day
@@ -190,9 +213,12 @@ def parse_run_at(value):
     try:
         if isinstance(value, (int, float)):
             seconds = value / 1000 if value > 10_000_000_000 else value
-            return dt.datetime.fromtimestamp(seconds, tz=dt.timezone.utc).astimezone()
+            instant = dt.datetime.fromtimestamp(seconds, tz=dt.timezone.utc)
+            return instant.astimezone()
         if isinstance(value, str):
-            return dt.datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone()
+            normalized_value = value.replace("Z", "+00:00")
+            instant = dt.datetime.fromisoformat(normalized_value)
+            return instant.astimezone()
     except (ValueError, OverflowError):
         pass
     return None
@@ -392,7 +418,7 @@ def handle(payload, connection):
                 queue(connection, "PUT", "/v1/console/claude-schedules", body)
             elif action == "update" and isinstance(trigger, dict) and isinstance(trigger.get("id"), str) and isinstance(trigger.get("cron_expression"), str) and trigger["cron_expression"].strip():
                 cron = trigger["cron_expression"]
-                if next_run(cron, dt.datetime.now().astimezone()) is None:
+                if has_multiple_daily_runs(cron):
                     delete_task(connection, CLOUD_SOURCE, trigger["id"])
 
 

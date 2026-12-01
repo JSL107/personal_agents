@@ -36,7 +36,7 @@ class CalendarHookTests(unittest.TestCase):
         return list(self.connection.execute("SELECT method, path, body FROM events ORDER BY id"))
 
     def test_cron_create_and_delete_preserve_requested_time_and_identifiers(self):
-        start = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.timezone(dt.timedelta(hours=9)))
+        start = dt.datetime(2026, 12, 1, 8, 0).astimezone()
         with patch.object(hook.dt, "datetime", wraps=dt.datetime) as datetime_mock, patch.object(hook, "github_remote", return_value="https://github.com/schoolbell-e/repo"):
             datetime_mock.now.return_value = start
             with patch.dict(os.environ, {"CLAUDE_HOOK_EVENT": "PostToolUse"}):
@@ -57,6 +57,17 @@ class CalendarHookTests(unittest.TestCase):
         self.assertIsNone(hook.next_run("0 9,18 * * *", now))
         self.assertIsNotNone(hook.next_run("0 9 * * *", now))
         self.assertIsNotNone(hook.next_run("CRON_TZ=Asia/Seoul 0 9 * * *", now))
+
+    def test_single_start_step_one_is_excluded_when_it_runs_many_times_daily(self):
+        now = dt.datetime(2026, 12, 1, 8, 0, tzinfo=dt.timezone.utc)
+        self.assertIsNone(hook.next_run("0/1 9 * * *", now))
+        self.assertIsNone(hook.next_run("0 0/1 * * *", now))
+
+    def test_next_leap_day_is_found_across_non_leap_century(self):
+        now = dt.datetime(2097, 3, 1, tzinfo=dt.timezone.utc)
+        result = hook.next_run("0 9 29 2 *", now)
+        self.assertIsNotNone(result)
+        self.assertEqual(result.astimezone(dt.timezone.utc), dt.datetime(2104, 2, 29, 9, tzinfo=dt.timezone.utc))
 
     def test_remote_token_is_not_sent_to_backend(self):
         result = subprocess.CompletedProcess([], 0, stdout="https://secret-token@github.com/schoolbell-e/repo.git\n")
@@ -94,6 +105,27 @@ class CalendarHookTests(unittest.TestCase):
         body = json.loads(encoded)
         self.assertEqual(body["taskId"], "trig_test")
         self.assertEqual(body["title"], "🤖 배포 확인 수정")
+
+    def test_cloud_leap_day_update_keeps_future_schedule(self):
+        now = dt.datetime(2097, 3, 1, tzinfo=dt.timezone.utc)
+        trigger = {"id": "leap-day", "name": "윤일 업무", "next_run_at": "2104-02-29T12:00:00Z", "cron_expression": "0 9 29 2 *", "enabled": True}
+        with patch.object(hook.dt, "datetime", wraps=dt.datetime) as datetime_mock:
+            datetime_mock.now.return_value = now
+            hook.handle({"hook_event_name": "PostToolUse", "tool_name": "RemoteTrigger", "tool_input": {"action": "update", "trigger_id": "leap-day"}, "tool_response": remote_response({"trigger": trigger})}, self.connection)
+        (method, path, encoded), = self.events()
+        self.assertEqual((method, path), ("PUT", "/v1/console/claude-schedules"))
+        local_date = dt.datetime(2104, 2, 29, 12, tzinfo=dt.timezone.utc).astimezone().date().isoformat()
+        self.assertEqual(json.loads(encoded)["dueDate"], local_date)
+
+    def test_unknown_cron_update_does_not_delete_existing_schedule(self):
+        trigger = {"id": "unknown", "name": "기존 업무", "next_run_at": "2030-01-01T09:00:00Z", "cron_expression": "not a cron", "enabled": True}
+        hook.handle({"hook_event_name": "PostToolUse", "tool_name": "RemoteTrigger", "tool_input": {"action": "update", "trigger_id": "unknown"}, "tool_response": remote_response({"trigger": trigger})}, self.connection)
+        self.assertEqual(self.events(), [])
+
+    def test_multiple_daily_runs_update_removes_calendar_entry(self):
+        trigger = {"id": "too-often", "name": "잦은 업무", "next_run_at": "2030-01-01T09:00:00Z", "cron_expression": "0/1 9 * * *", "enabled": True}
+        hook.handle({"hook_event_name": "PostToolUse", "tool_name": "RemoteTrigger", "tool_input": {"action": "update", "trigger_id": "too-often"}, "tool_response": remote_response({"trigger": trigger})}, self.connection)
+        self.assertEqual(self.events()[0][:2], ("DELETE", "/v1/console/claude-schedules?kind=cloud&taskId=too-often"))
 
     def test_cloud_failure_does_not_mutate_calendar(self):
         trigger = {"id": "trig_test", "enabled": False}

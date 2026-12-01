@@ -118,14 +118,15 @@ export class AnswerScheduleQuestionUsecase {
             dueTime: record.dueTime,
             status: record.status,
           })),
-          plannedPeriods: periods.map((record) => ({
-            title: record.title,
-            start: record.startDate
-              ? toIsoDate(record.startDate)
-              : toIsoDate(record.dueDate),
-            end: toIsoDate(record.dueDate),
-            status: record.status,
-          })),
+          plannedPeriods: periods.map((record) => {
+            const start = toIsoDate(record.startDate ?? record.dueDate);
+            return {
+              title: record.title,
+              start,
+              end: toIsoDate(record.dueDate),
+              status: record.status,
+            };
+          }),
           // 범위 밖 질문을 "없다" 로 답하지 않게 한계를 함께 넘긴다. 답하는 법은 시스템 프롬프트에 둔다 —
           // 신뢰 경계 안([사실])에 "~고 답한다" 같은 지시를 넣으면 모델이 주입으로 보고 답에 그 사실을 적는다
           // (2026-11-03 실측: "제공된 자료에 답변 방식을 지시하는 문구가 있었지만…").
@@ -196,17 +197,19 @@ const formatScheduleFacts = ({
     (record) => `• ${toIsoDate(record.dueDate)} ${record.title}`,
   );
   const periodLines = upcomingPeriods.map((record) => {
-    const start = record.startDate ?? record.dueDate;
-    return `• ${toIsoDate(start)}~${toIsoDate(record.dueDate)} ${record.title} (계획 기간)`;
+    const start = toIsoDate(record.startDate ?? record.dueDate);
+    const end = toIsoDate(record.dueDate);
+    return `• ${start}~${end} ${record.title} (계획 기간)`;
   });
   const undatedLines =
     undated === null
       ? ['기한 없는 업무를 조회하지 못했어요.']
       : undated.map((item) => `• 기한 없음 ${item.title}`);
-  return [
+  const answer = [
     '*📅 오늘 이후 남은 일정*',
     ...lines,
     ...periodLines,
     ...undatedLines,
   ].join('\n');
+  return answer;
 };

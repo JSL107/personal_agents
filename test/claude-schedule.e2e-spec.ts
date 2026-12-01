@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 
+import { AllExceptionsFilter } from '../src/common/filter/all-exceptions.filter';
 import { LoopbackOnlyGuard } from '../src/common/guard/loopback-only.guard';
 import { SyncClaudeScheduleUsecase } from '../src/schedule/application/sync-claude-schedule.usecase';
 import { SCHEDULE_REPOSITORY_PORT } from '../src/schedule/domain/port/schedule.repository.port';
@@ -50,6 +51,7 @@ describe('ClaudeScheduleController HTTP', () => {
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
     );
+    app.useGlobalFilters(new AllExceptionsFilter());
     await app.listen(0, '127.0.0.1');
   });
 
@@ -130,5 +132,28 @@ describe('ClaudeScheduleController HTTP', () => {
       slackUserId: 'U_OWNER',
       sourceKeyPrefix: '["session-1",',
     });
+  });
+
+  it('DELETE 세션 ID 가 공백이면 400 을 반환한다', async () => {
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-sessions/%20%20')
+      .expect(400);
+
+    expect(repository.deleteClaudeSession).not.toHaveBeenCalled();
+  });
+
+  it('PUT 세션 예약에 세션 ID 가 없으면 400 일정 입력 오류를 반환한다', async () => {
+    const response = await request(app.getHttpServer())
+      .put('/v1/console/claude-schedules')
+      .send({
+        kind: 'session',
+        taskId: 'task-1',
+        title: '예약',
+        dueDate: '2026-12-02',
+      })
+      .expect(400);
+
+    expect(response.body.code).toBe('SCHEDULE_INPUT_REQUIRED');
+    expect(repository.upsertClaudeSchedule).not.toHaveBeenCalled();
   });
 });

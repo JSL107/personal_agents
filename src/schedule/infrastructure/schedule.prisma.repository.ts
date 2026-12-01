@@ -36,7 +36,6 @@ import {
   ScheduleActor,
   ScheduleDetail,
   ScheduleEventRecord,
-  ScheduleFieldsPatch,
   ScheduleFollowUpRecord,
   TransitionInput,
   UpdateFollowUpInput,
@@ -53,6 +52,7 @@ import {
   ScheduleSource,
   ScheduleStatus,
 } from '../domain/schedule.type';
+import { shouldClearSourceDateKind } from '../domain/schedule-date-kind.policy';
 import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import { TransitionInTransactionInput } from './schedule.prisma.repository.type';
 
@@ -77,17 +77,6 @@ const validateCompletedAt = ({
     });
   }
 };
-
-const shouldClearSourceDateKind = ({
-  patch,
-  currentDueDate,
-}: {
-  patch: ScheduleFieldsPatch;
-  currentDueDate: Date | null;
-}): boolean =>
-  patch.dueDate !== undefined &&
-  patch.dueDate.getTime() !== currentDueDate?.getTime() &&
-  patch.sourceDateKind === undefined;
 
 interface ScheduleItemRow {
   id: number;

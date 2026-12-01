@@ -90,7 +90,8 @@ export const isAssignedToMe = ({
     .split(',')
     .map((name) => name.trim())
     .filter((name) => name.length > 0);
-  return assignees.some((name) => myNames.includes(name));
+  const assigned = assignees.some((name) => myNames.includes(name));
+  return assigned;
 };
 
 interface SelectedNotionDate {

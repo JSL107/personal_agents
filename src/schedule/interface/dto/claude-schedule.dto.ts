@@ -48,3 +48,11 @@ export class SyncClaudeScheduleDto extends ClaudeScheduleIdentityDto {
   @MaxLength(2000)
   memo?: string;
 }
+
+export class ClaudeSessionParamDto {
+  @IsString()
+  @IsNotEmpty()
+  @Matches(/\S/)
+  @MaxLength(256)
+  sessionId!: string;
+}

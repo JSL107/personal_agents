@@ -1,7 +1,9 @@
 import { ConfigService } from '@nestjs/config';
 
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
+import { ScheduleException } from '../domain/schedule.exception';
 import { ScheduleCategory, ScheduleSource } from '../domain/schedule.type';
+import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import {
   ClaudeScheduleKind,
   SyncClaudeScheduleUsecase,
@@ -85,7 +87,23 @@ describe('SyncClaudeScheduleUsecase', () => {
         sessionId: 'abc',
         slackUserId: 'U1',
       }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({
+      errorCode: ScheduleErrorCode.INPUT_REQUIRED,
+      status: 'BAD_REQUEST',
+    });
     expect(deleteClaudeSchedule).not.toHaveBeenCalled();
+  });
+
+  it('세션 예약에 세션 ID 가 없으면 일정 입력 예외를 반환한다', async () => {
+    await expect(
+      usecase.upsert({
+        kind: ClaudeScheduleKind.SESSION,
+        taskId: 'task-1',
+        slackUserId: 'U1',
+        title: '예약',
+        dueDate: { year: 2026, month: 12, day: 2 },
+      }),
+    ).rejects.toBeInstanceOf(ScheduleException);
+    expect(upsertClaudeSchedule).not.toHaveBeenCalled();
   });
 });
