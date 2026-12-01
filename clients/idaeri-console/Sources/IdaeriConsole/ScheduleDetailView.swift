@@ -11,15 +11,11 @@ struct ScheduleDetailView: View {
 
     @State private var detail: ScheduleDetail?
     @State private var currentItem: ScheduleItem?
-    /// 분류 저장 중에는 선택을 잠근다 — 연달아 누르면 PATCH 가 겹쳐 늦게 끝난 쪽이 마지막 선택을 덮는다.
-    @State private var isSavingCategory = false
+    @State private var detailLoadGeneration = 0
+    @State private var editSession: ScheduleEditSession?
+    @State private var showingNoteEditor = false
+    @State private var showingFollowUpEditor = false
     @State private var failure: String?
-    @State private var startDate = Date()
-    @State private var hasStartDate = false
-    @State private var dueDate = Date()
-    @State private var dueTime = ""
-    @State private var remindAt = Date()
-    @State private var hasReminder = false
     @State private var recipient = ""
     @State private var topic = ""
     @State private var trigger: FollowUpTrigger = .onDone
@@ -32,28 +28,47 @@ struct ScheduleDetailView: View {
                 Text(failure).font(Typography.caption).foregroundStyle(.red)
             }
             if let detail {
-                followUps(detail.followUps)
-                linkedPullRequests(detail.linkedPullRequests)
-                timeline(detail.events)
+                Button("일정 편집") {
+                    editSession = ScheduleEditSession(item: currentItem ?? detail.item)
+                }
+                if !detail.followUps.isEmpty { followUps(detail.followUps) }
+                if !detail.linkedPullRequests.isEmpty { linkedPullRequests(detail.linkedPullRequests) }
+                if !detail.events.isEmpty { timeline(detail.events) }
             } else if failure != nil {
                 Button("다시 불러오기") { Task { await load() } }
             } else {
                 ProgressView("상세를 불러오는 중입니다")
             }
-            noteEditor
-            Divider()
-            scheduleEditor
-            followUpEditor
+            Button(showingNoteEditor ? "메모 접기" : "＋ 메모 남기기") {
+                showingNoteEditor.toggle()
+            }
+            if showingNoteEditor { noteEditor }
+            Button(showingFollowUpEditor ? "연락할 일 접기" : "＋ 연락할 일 추가") {
+                showingFollowUpEditor.toggle()
+            }
+            if showingFollowUpEditor { followUpEditor }
         }
         .task(id: item.id) { await load() }
+        .sheet(item: $editSession) { session in
+            ScheduleEditSheet(item: session.item, client: client, onCancel: {
+                editSession = nil
+            }, onSaved: { changed in
+                detailLoadGeneration += 1
+                currentItem = changed
+                editSession = nil
+                if let dayKey = changed.dueDay, dayKey != session.item.dueDay {
+                    await onDueDateChanged(dayKey)
+                } else {
+                    await onChanged()
+                }
+                await load()
+            })
+        }
     }
 
     private func followUps(_ items: [ScheduleFollowUp]) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text("📣 연락할 일").font(Typography.captionEmphasis)
-            if items.isEmpty {
-                Text("등록된 연락할 일이 없습니다").font(Typography.caption).foregroundStyle(.secondary)
-            }
             ForEach(items) { followUp in
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text("\(followUp.recipient) · \(followUp.topic)")
@@ -87,9 +102,6 @@ struct ScheduleDetailView: View {
     private func linkedPullRequests(_ events: [ScheduleEvent]) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text("연결된 PR").font(Typography.captionEmphasis)
-            if events.isEmpty {
-                Text("연결된 PR이 없습니다").font(Typography.caption).foregroundStyle(.secondary)
-            }
             ForEach(events) { event in
                 if let rawURL = event.payload.url, let url = safeScheduleLinkURL(rawURL) {
                     Link(event.payload.title ?? rawURL, destination: url)
@@ -104,9 +116,6 @@ struct ScheduleDetailView: View {
     private func timeline(_ events: [ScheduleEvent]) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text("타임라인").font(Typography.captionEmphasis)
-            if events.isEmpty {
-                Text("기록이 없습니다").font(Typography.caption).foregroundStyle(.secondary)
-            }
             ForEach(events) { event in
                 HStack(alignment: .top, spacing: Spacing.xs) {
                     Text(String(event.occurredAt.prefix(10)))
@@ -148,68 +157,6 @@ struct ScheduleDetailView: View {
                 .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || scheduleFieldOverflow(note, limit: ScheduleFieldLimit.note) > 0)
             }
             overflowNotice(note, limit: ScheduleFieldLimit.note)
-        }
-    }
-
-    private var scheduleEditor: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text("일정 편집").font(Typography.captionEmphasis)
-            if !(currentItem ?? item).isHolidayDay {
-                Picker("분류", selection: Binding(
-                    get: { currentItem?.scheduleCategory ?? item.scheduleCategory ?? .personal },
-                    set: { category in Task { await changeCategory(category) } }
-                )) {
-                    ForEach(ScheduleCategory.allCases, id: \.self) { category in
-                        Text(category.displayName).tag(category)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .disabled(isSavingCategory)
-            }
-            if item.dueDay == nil {
-                DatePicker("마감일", selection: $dueDate, displayedComponents: .date)
-                    .datePickerStyle(.stepperField)
-                Button("마감일 지정") {
-                    let dayKey = scheduleDateKey(dueDate)
-                    Task {
-                        do {
-                            _ = try await client.patchSchedule(id: item.id, fields: ["dueDate": dayKey])
-                            failure = nil
-                            await onDueDateChanged(dayKey)
-                        } catch {
-                            failure = failureReason(error)
-                        }
-                    }
-                }
-            }
-            Toggle("시작일", isOn: $hasStartDate)
-            if hasStartDate {
-                DatePicker("", selection: $startDate, displayedComponents: .date)
-                    .labelsHidden().datePickerStyle(.stepperField)
-            }
-            Button("시작일 저장") {
-                Task {
-                    await perform { _ = try await client.patchSchedule(id: item.id, fields: ["startDate": hasStartDate ? scheduleDateKey(startDate) : nil]) }
-                }
-            }
-            HStack {
-                TextField("마감 시각 HH:mm", text: $dueTime)
-                    .textFieldStyle(.roundedBorder)
-                Button("시각 저장") {
-                    Task { await perform { _ = try await client.patchSchedule(id: item.id, fields: ["dueTime": dueTime.isEmpty ? nil : dueTime]) } }
-                }
-                .disabled(!dueTime.isEmpty && !isValidTime(dueTime))
-            }
-            Toggle("알림 시각", isOn: $hasReminder)
-            if hasReminder {
-                DatePicker("", selection: $remindAt)
-                    .labelsHidden().datePickerStyle(.stepperField)
-            }
-            Button("알림 저장") {
-                Task {
-                    await perform { _ = try await client.patchSchedule(id: item.id, fields: ["remindAt": hasReminder ? Self.offsetDate(remindAt) : nil]) }
-                }
-            }
         }
     }
 
@@ -257,37 +204,16 @@ struct ScheduleDetailView: View {
     }
 
     private func load() async {
+        detailLoadGeneration += 1
+        let generation = detailLoadGeneration
         do {
             let found = try await client.fetchDetail(id: item.id)
+            guard generation == detailLoadGeneration else { return }
             detail = found
             currentItem = found.item
             failure = nil
-            let current = found.item
-            hasStartDate = current.startDay != nil
-            if let startDay = current.startDay { startDate = scheduleDate(fromKey: startDay) ?? Date() }
-            if let dueDay = current.dueDay { dueDate = scheduleDate(fromKey: dueDay) ?? Date() }
-            dueTime = current.dueTime ?? ""
-            hasReminder = current.remindAt != nil
-            if let raw = current.remindAt {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                remindAt = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) ?? Date()
-            }
         } catch {
-            failure = failureReason(error)
-        }
-    }
-
-    private func changeCategory(_ category: ScheduleCategory) async {
-        guard !isSavingCategory, category != (currentItem?.scheduleCategory ?? item.scheduleCategory) else { return }
-        isSavingCategory = true
-        defer { isSavingCategory = false }
-        do {
-            let changed = try await client.patchSchedule(id: item.id, fields: ["category": category.rawValue])
-            currentItem = changed
-            failure = nil
-            await onChanged()
-        } catch {
+            guard generation == detailLoadGeneration else { return }
             failure = failureReason(error)
         }
     }
@@ -311,17 +237,15 @@ struct ScheduleDetailView: View {
         return "백엔드에 연결하지 못했습니다."
     }
 
-    private func isValidTime(_ value: String) -> Bool {
-        let pieces = value.split(separator: ":", omittingEmptySubsequences: false)
-        guard pieces.count == 2, pieces[0].count == 2, pieces[1].count == 2,
-              let hour = Int(pieces[0]), let minute = Int(pieces[1]) else { return false }
-        return (0...23).contains(hour) && (0...59).contains(minute)
-    }
-
     private static func offsetDate(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = .current
         return formatter.string(from: date)
     }
+}
+
+private struct ScheduleEditSession: Identifiable {
+    let id = UUID()
+    let item: ScheduleItem
 }

@@ -310,6 +310,21 @@ describe('ScheduleConsoleController', () => {
       });
     });
 
+    it('계획 기간 보존 옵션은 날짜와 함께 usecase에 전달한다', async () => {
+      const { controller, updateSchedule } = buildController('U123');
+      await controller.update(1, {
+        status: ScheduleStatus.IN_PROGRESS,
+        dueDate: '2026-11-10',
+        preservePlanPeriod: true,
+      });
+      expect(updateSchedule.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          preservePlanPeriod: true,
+          patch: { dueDate: new Date('2026-11-10T00:00:00Z') },
+        }),
+      );
+    });
+
     it('id·status 와 함께 소유자를 넘긴다 — 변경도 조회와 같은 범위로 묶는다', async () => {
       const { controller, updateSchedule } = buildController('U123');
 
@@ -404,6 +419,14 @@ describe('ScheduleConsoleController 추적 API 계약', () => {
     expect(unknown.length).toBeGreaterThan(0);
     expect(old).toEqual([]);
     expect(categoryOnly).toEqual([]);
+    const planPeriod = await validate(
+      plainToInstance(UpdateScheduleDto, {
+        dueDate: '2026-11-10',
+        preservePlanPeriod: true,
+      }),
+      options,
+    );
+    expect(planPeriod).toEqual([]);
   });
 
   it('PATCH DTO는 잘못된 시간과 제목 null을 거부하며 알림 null은 허용한다', async () => {
@@ -422,5 +445,12 @@ describe('ScheduleConsoleController 추적 API 계약', () => {
     expect(invalidTime.length).toBeGreaterThan(0);
     expect(invalidTitle.length).toBeGreaterThan(0);
     expect(reminderOff).toEqual([]);
+    const invalidPlanPeriod = await validate(
+      plainToInstance(UpdateScheduleDto, {
+        dueDate: '2026-11-10',
+        preservePlanPeriod: 'true',
+      }),
+    );
+    expect(invalidPlanPeriod.length).toBeGreaterThan(0);
   });
 });

@@ -16,7 +16,7 @@ public func isNotionWorkTask(_ item: ScheduleItem) -> Bool {
 }
 
 public func isNotionPlanPeriod(_ item: ScheduleItem) -> Bool {
-    isNotionWorkTask(item) && item.sourceDateKind == "PLAN_PERIOD"
+    item.source == "NOTION_TASK" && item.sourceDateKind == "PLAN_PERIOD"
 }
 
 /// 완료한 노션 업무는 기본 화면에서 접되, 사용자가 켜면 다시 볼 수 있다.
@@ -42,11 +42,12 @@ public func notionTaskDayLabel(_ item: ScheduleItem, dayKey: String) -> String {
 }
 
 public func notionTaskPeriodLabel(_ item: ScheduleItem) -> String {
+    let sourceLabel = item.scheduleCategory == .work ? "노션 업무" : "노션 일정"
     if isNotionPlanPeriod(item), let start = item.startDay, let end = item.dueDay, start != end {
-        return "노션 업무 · \(start) ~ \(end)"
+        return "\(sourceLabel) · \(start) ~ \(end)"
     }
     let day = item.dueDay ?? item.startDay ?? "날짜 없음"
-    return "노션 업무 · \(day)"
+    return "\(sourceLabel) · \(day)"
 }
 
 // 월 격자의 점을 찍을지 판정하던 `hasOpenSchedule` 은 2026-09-22 제거했다 — 칸이 점 대신

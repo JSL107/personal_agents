@@ -49,6 +49,38 @@ describe('UpdateScheduleUsecase', () => {
     expect(result).toBe(item);
   });
 
+  it('상태와 날짜를 함께 바꾸면 계획 기간 보존 옵션을 필드 준비에 전달한다', async () => {
+    const { usecase, updateFields, updateStatus } = buildUsecase();
+    const expected = {
+      dueDate: new Date('2026-11-05'),
+      startDate: null,
+      dueTime: null,
+      sourceDateKind: 'PLAN_PERIOD',
+    };
+    const patch = { dueDate: new Date('2026-11-10') };
+    const prepared = {
+      patch: { ...patch, sourceDateKind: 'PLAN_PERIOD' },
+      expected,
+    };
+    updateFields.prepare.mockResolvedValue(prepared);
+    await usecase.execute({
+      id: 1,
+      slackUserId: 'U123',
+      status: ScheduleStatus.IN_PROGRESS,
+      patch,
+      preservePlanPeriod: true,
+    });
+    expect(updateFields.prepare).toHaveBeenCalledWith({
+      id: 1,
+      slackUserId: 'U123',
+      patch,
+      preservePlanPeriod: true,
+    });
+    expect(updateStatus.execute).toHaveBeenCalledWith(
+      expect.objectContaining(prepared),
+    );
+  });
+
   it('상태만 있으면 필드 준비 없이 상태를 수정한다', async () => {
     const { usecase, updateFields, updateStatus } = buildUsecase();
     await usecase.execute({

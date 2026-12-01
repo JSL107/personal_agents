@@ -31,6 +31,8 @@ export interface ScheduleDateSnapshot {
   dueDate: Date | null;
   startDate: Date | null;
   dueTime: string | null;
+  remindAt?: Date | null;
+  sourceDateKind?: ScheduleDateKind | null;
 }
 
 export interface PreparedScheduleFields {
@@ -52,6 +54,7 @@ export interface UpdateScheduleFieldsInput {
   id: number;
   slackUserId: string;
   patch: ScheduleFieldsPatch;
+  preservePlanPeriod?: boolean;
 }
 
 export interface PersistScheduleFieldsInput extends UpdateScheduleFieldsInput {

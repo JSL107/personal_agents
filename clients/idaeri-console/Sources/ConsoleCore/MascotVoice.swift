@@ -220,9 +220,9 @@ public func mascotFidgetDelay(random: Double) -> TimeInterval {
 }
 
 /// 쉴 때 평소 몸짓 대신 가끔 추는 짧은 춤. 몸짓이 15~35초마다라 각 6% 면 대략 5~10분에 한 번씩
-/// 돌 깎기나 우나나나 춤이 나온다. 소리 없이 짧게 — 「심심할 때 놀기」(한 시간에 한 번, 소리 있음)와 구분한다.
-public func mascotFidgetDance(random: Double) -> MascotPose? {
-    if random < 0.06 { return .carve }
+/// 돌 깎기나 우나나나 춤이 나온다. 선택된 공연의 소리와 동작을 함께 재생한다.
+public func mascotFidgetDance(random: Double) -> MascotSoundEvent? {
+    if random < 0.06 { return .ideide }
     if random < 0.12 { return .una }
     return nil
 }

@@ -424,7 +424,7 @@ import SwiftUI
     /// 몸짓은 승인·실패 자세보다 먼저 그려진다(`mascotPose`). 1~2초 몸짓은 괜찮지만 랩 전곡은 45초라,
     /// 그동안 승인 요청이 가려지고 노래도 계속된다 — 승인·실패·우선 말풍선이 생기면 바로 멈춘다.
     private func interruptPerformanceIfNeeded() {
-        // 소리 없는 짧은 춤(`mascotFidgetDance`)은 `performing` 이 아니어도 승인·실패 자세를 가리니 함께 끝낸다.
+        // 춤 동작이 승인·실패 자세를 가리지 않도록 함께 끝낸다.
         guard mustNotPerform, performing || [.rap, .carve, .una].contains(flourish) else { return }
         if performing { stopPerformance() }
         if [.rap, .carve, .una].contains(flourish) {
@@ -547,11 +547,11 @@ import SwiftUI
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                // 쉴 때 가끔은 몸짓 대신 소리 없는 짧은 춤(돌 깎기·우나나나). 걷기·졸기·공연·몸짓 중이면 넘긴다.
-                if self.bubble == nil, self.mood == .idle, !self.walking, !self.sleeping, !self.hovered,
-                   self.flourish == nil, !self.performing,
+                // 쉴 때 가끔은 몸짓 대신 돌 깎기·우나나나 공연을 한다. 걷기·졸기·공연·몸짓 중이면 넘긴다.
+                if self.panel.isVisible, !NSApp.isHidden, self.bubble == nil, self.mood == .idle,
+                   !self.walking, !self.sleeping, !self.hovered, self.flourish == nil, !self.performing,
                    let dance = mascotFidgetDance(random: .random(in: 0..<1)) {
-                    self.flourish(dance, seconds: 4)
+                    self.perform(dance)
                 } else if self.bubble == nil, self.mood == .idle || self.mood == .working {
                     let kinds: [MascotMotion.Kind] = self.mood == .working
                         ? [.hop, .sway] : [.lookAround, .hop, .sway, .lookAround]

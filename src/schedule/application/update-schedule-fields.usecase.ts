@@ -15,7 +15,7 @@ import {
   PreparedScheduleFields,
   UpdateScheduleFieldsInput,
 } from '../domain/schedule.repository.type';
-import { ScheduleItemRecord } from '../domain/schedule.type';
+import { ScheduleDateKind, ScheduleItemRecord } from '../domain/schedule.type';
 
 @Injectable()
 export class UpdateScheduleFieldsUsecase {
@@ -54,15 +54,24 @@ export class UpdateScheduleFieldsUsecase {
       throw new BadRequestException('시작일은 마감일보다 늦을 수 없습니다.');
     }
     const patch = { ...input.patch };
-    if (!found.dueTime && patch.dueTime && patch.remindAt === undefined) {
-      const autoRemindAt = computeAutoRemindAt({
-        dueDate,
-        dueTime: patch.dueTime,
-        now: new Date(),
-      });
-      if (autoRemindAt !== null) {
-        patch.remindAt = autoRemindAt;
-      }
+    const preservePlanPeriod =
+      input.preservePlanPeriod === true &&
+      found.sourceDateKind === ScheduleDateKind.PLAN_PERIOD;
+    if (preservePlanPeriod) {
+      patch.sourceDateKind = ScheduleDateKind.PLAN_PERIOD;
+    }
+    const autoRemindAt = computeAutoRemindAt({
+      dueDate,
+      dueTime: patch.dueTime ?? null,
+      now: new Date(),
+    });
+    const shouldAutoRemind =
+      !found.dueTime &&
+      !found.remindAt &&
+      patch.remindAt === undefined &&
+      autoRemindAt !== null;
+    if (shouldAutoRemind) {
+      patch.remindAt = autoRemindAt;
     }
     return {
       patch,
@@ -70,6 +79,10 @@ export class UpdateScheduleFieldsUsecase {
         dueDate: found.dueDate,
         startDate: found.startDate ?? null,
         dueTime: found.dueTime,
+        ...(shouldAutoRemind ? { remindAt: null } : {}),
+        ...(preservePlanPeriod && {
+          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        }),
       },
     };
   }

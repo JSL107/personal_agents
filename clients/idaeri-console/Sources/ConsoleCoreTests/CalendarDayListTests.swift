@@ -110,6 +110,19 @@ func runCalendarDayListTests(_ t: TestRunner) {
         t.expectEqual(daySchedules(items: [notionRange], dayKey: "2026-11-30").count, 0, "기간 중간 날은 칩을 반복하지 않는다")
         t.expectEqual(notionTaskPeriodLabel(notionRange), "노션 업무 · 2026-11-25 ~ 2026-12-04", "상세에서 전체 기간을 보여 준다")
 
+        let personalPlan = ScheduleItem(
+            id: 16, title: "개인으로 옮긴 노션 계획", dueDate: "2026-12-04", linkUrl: nil,
+            memo: nil, status: .done, startDate: "2026-11-25",
+            source: "NOTION_TASK", sourceDateKind: "PLAN_PERIOD", category: "PERSONAL"
+        )
+        t.expect(isNotionPlanPeriod(personalPlan), "분류를 개인으로 바꿔도 원본의 계획 기간 의미를 유지한다")
+        t.expectEqual(notionTaskDayLabel(personalPlan, dayKey: "2026-12-04"),
+            "종료 예정 · 개인으로 옮긴 노션 계획", "개인 분류의 계획 종료일도 마감으로 단정하지 않는다")
+        t.expectEqual(notionTaskPeriodLabel(personalPlan), "노션 일정 · 2026-11-25 ~ 2026-12-04",
+            "개인 분류의 상세는 노션 업무라고 부르지 않는다")
+        t.expectEqual(filterCalendarSchedules([personalPlan], showFinishedNotion: false).count, 1,
+            "완료 숨김은 여전히 노션 업무 분류에만 적용한다")
+
         let single = ScheduleItem(
             id: 11, title: "제출", dueDate: "2026-12-05", linkUrl: nil,
             memo: nil, status: .open, source: "NOTION_TASK",

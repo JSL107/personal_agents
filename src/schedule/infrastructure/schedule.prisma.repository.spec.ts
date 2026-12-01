@@ -139,6 +139,40 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
     });
   });
 
+  it('계획 기간 보존 수정은 원천 분류를 CAS 조건으로 검사한다', async () => {
+    const before = { ...row, sourceDateKind: ScheduleDateKind.PLAN_PERIOD };
+    const findFirst = jest.fn().mockResolvedValue(before);
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: { findFirst, updateMany },
+    } as unknown as PrismaService);
+    const result = await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      patch: {
+        dueDate: new Date('2026-11-10T00:00:00Z'),
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      },
+      expected: {
+        dueDate: date,
+        startDate: null,
+        dueTime: null,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      },
+    });
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        }),
+        data: expect.objectContaining({
+          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        }),
+      }),
+    );
+    expect(result).toBeNull();
+  });
+
   it('시작일만 고치거나 같은 종료일을 다시 보내면 계획 기간 표시를 유지한다', async () => {
     const findFirst = jest.fn().mockResolvedValue({
       ...row,
@@ -1233,6 +1267,39 @@ describe('알림 시각 미변경', () => {
     expect(updateMany.mock.calls[0][0].data).not.toHaveProperty(
       'deliveryClaimedAt',
     );
+  });
+});
+
+describe('자동 알림 동시 수정 보호', () => {
+  it('자동 알림 저장 시에만 기존 알림 없음 조건을 적용한다', async () => {
+    const record = { id: 1, slackUserId: 'U1', remindAt: null };
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
+    const repository = new SchedulePrismaRepository({
+      scheduleItem: {
+        findFirst: jest.fn().mockResolvedValue(record),
+        updateMany,
+      },
+    } as unknown as PrismaService);
+    const result = await repository.updateFields({
+      id: 1,
+      slackUserId: 'U1',
+      expected: {
+        dueDate: null,
+        startDate: null,
+        dueTime: null,
+        remindAt: null,
+      },
+      patch: { dueTime: '15:00', remindAt: new Date('2026-11-05T05:00:00Z') },
+    });
+    expect(updateMany.mock.calls[0][0].where).toEqual({
+      id: 1,
+      slackUserId: 'U1',
+      dueDate: null,
+      startDate: null,
+      dueTime: null,
+      remindAt: null,
+    });
+    expect(result).toBeNull();
   });
 });
 
