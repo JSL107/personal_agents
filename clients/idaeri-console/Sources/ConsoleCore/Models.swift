@@ -481,8 +481,6 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
     public let remindedAt: String?
     /// 출처는 서버에 새 종류가 추가되어도 디코딩할 수 있도록 문자열로 둔다.
     public let source: String?
-    /// 노션 원본 날짜의 의미. 구버전 서버는 내려주지 않으므로 선택값으로 둔다.
-    public let sourceDateKind: String?
     public let sourceKey: String?
     public let sourceUrl: String?
     public let candidateExpiresAt: String?
@@ -530,7 +528,6 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
         startedAt: String? = nil,
         remindedAt: String? = nil,
         source: String? = nil,
-        sourceDateKind: String? = nil,
         sourceKey: String? = nil,
         sourceUrl: String? = nil,
         candidateExpiresAt: String? = nil,
@@ -551,7 +548,6 @@ public struct ScheduleItem: Codable, Identifiable, Sendable {
         self.startedAt = startedAt
         self.remindedAt = remindedAt
         self.source = source
-        self.sourceDateKind = sourceDateKind
         self.sourceKey = sourceKey
         self.sourceUrl = sourceUrl
         self.candidateExpiresAt = candidateExpiresAt

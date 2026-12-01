@@ -15,7 +15,6 @@ import { plainDateToUtcDate } from '../domain/parse-due-date';
 import {
   DatedScheduleItemRecord,
   PlainDate,
-  ScheduleDateKind,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../domain/schedule.type';
@@ -32,7 +31,6 @@ interface AnswerScheduleQuestionCommand {
 
 interface FormatScheduleFactsInput {
   schedules: DatedScheduleItemRecord[];
-  periods: DatedScheduleItemRecord[];
   todayUtc: Date;
   undated: ScheduleItemRecord[] | null;
 }
@@ -83,15 +81,7 @@ export class AnswerScheduleQuestionUsecase {
         // 공휴일 동기화가 넣은 행은 사용자가 등록한 일정이 아니다.
         const schedules = records.filter(
           (record) =>
-            !record.isHoliday &&
-            record.status !== ScheduleStatus.CANDIDATE &&
-            record.sourceDateKind !== ScheduleDateKind.PLAN_PERIOD,
-        );
-        const periods = records.filter(
-          (record) =>
-            !record.isHoliday &&
-            record.status !== ScheduleStatus.CANDIDATE &&
-            record.sourceDateKind === ScheduleDateKind.PLAN_PERIOD,
+            !record.isHoliday && record.status !== ScheduleStatus.CANDIDATE,
         );
         const undated = await this.listSchedules
           .undated(slackUserId)
@@ -118,15 +108,6 @@ export class AnswerScheduleQuestionUsecase {
             dueTime: record.dueTime,
             status: record.status,
           })),
-          plannedPeriods: periods.map((record) => {
-            const start = toIsoDate(record.startDate ?? record.dueDate);
-            return {
-              title: record.title,
-              start,
-              end: toIsoDate(record.dueDate),
-              status: record.status,
-            };
-          }),
           // 범위 밖 질문을 "없다" 로 답하지 않게 한계를 함께 넘긴다. 답하는 법은 시스템 프롬프트에 둔다 —
           // 신뢰 경계 안([사실])에 "~고 답한다" 같은 지시를 넣으면 모델이 주입으로 보고 답에 그 사실을 적는다
           // (2026-11-03 실측: "제공된 자료에 답변 방식을 지시하는 문구가 있었지만…").
@@ -141,7 +122,6 @@ export class AnswerScheduleQuestionUsecase {
           facts,
           fallbackText: formatScheduleFacts({
             schedules,
-            periods,
             todayUtc,
             undated: unfinishedUndated ?? null,
           }),
@@ -170,7 +150,6 @@ export class AnswerScheduleQuestionUsecase {
 // 쏟아진다(2026-11-03 실측) — 오늘 이후 남은 일정만 보인다.
 const formatScheduleFacts = ({
   schedules,
-  periods,
   todayUtc,
   undated,
 }: FormatScheduleFactsInput): string => {
@@ -180,36 +159,15 @@ const formatScheduleFacts = ({
         record.status === ScheduleStatus.IN_PROGRESS) &&
       record.dueDate.getTime() >= todayUtc.getTime(),
   );
-  const upcomingPeriods = periods.filter(
-    (record) =>
-      (record.status === ScheduleStatus.OPEN ||
-        record.status === ScheduleStatus.IN_PROGRESS) &&
-      record.dueDate.getTime() >= todayUtc.getTime(),
-  );
-  if (
-    upcoming.length === 0 &&
-    upcomingPeriods.length === 0 &&
-    undated?.length === 0
-  ) {
+  if (upcoming.length === 0 && undated?.length === 0) {
     return '오늘 이후 남은 일정이 없어요.';
   }
   const lines = upcoming.map(
     (record) => `• ${toIsoDate(record.dueDate)} ${record.title}`,
   );
-  const periodLines = upcomingPeriods.map((record) => {
-    const start = toIsoDate(record.startDate ?? record.dueDate);
-    const end = toIsoDate(record.dueDate);
-    return `• ${start}~${end} ${record.title} (계획 기간)`;
-  });
   const undatedLines =
     undated === null
       ? ['기한 없는 업무를 조회하지 못했어요.']
       : undated.map((item) => `• 기한 없음 ${item.title}`);
-  const answer = [
-    '*📅 오늘 이후 남은 일정*',
-    ...lines,
-    ...periodLines,
-    ...undatedLines,
-  ].join('\n');
-  return answer;
+  return ['*📅 오늘 이후 남은 일정*', ...lines, ...undatedLines].join('\n');
 };

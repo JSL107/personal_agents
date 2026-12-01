@@ -8,7 +8,6 @@ import { ScheduleRepositoryPort } from '../../../schedule/domain/port/schedule.r
 import { ScheduleCollectionStateRepositoryPort } from '../../../schedule/domain/port/schedule-collection-state.repository.port';
 import { ScheduleActor } from '../../../schedule/domain/schedule.repository.type';
 import {
-  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleSource,
   ScheduleStatus,
@@ -178,9 +177,6 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     expect(repository.createCollected).toHaveBeenCalledWith(
       expect.objectContaining({ dueDate: new Date('2026-11-10T00:00:00Z') }),
     );
-    expect(repository.createCollected.mock.calls[0][0]).not.toHaveProperty(
-      'sourceDateKind',
-    );
 
     repository.findBySourceKey.mockResolvedValue({
       id: 17,
@@ -200,37 +196,6 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
         }),
       }),
     );
-    expect(repository.updateFields.mock.calls[0][0].patch).not.toHaveProperty(
-      'sourceDateKind',
-    );
-  });
-
-  it('계획 기간으로 저장된 기존 업무는 날짜를 그대로 두고 마감일로 되돌린다', async () => {
-    const dueDate = new Date('2026-11-10T00:00:00Z');
-    const startDate = new Date('2026-11-05T00:00:00Z');
-    repository.findBySourceKey.mockResolvedValue({
-      id: 17,
-      title: '결제 업무',
-      dueDate,
-      startDate,
-      dueTime: null,
-      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
-      sourceWorkspace: NotionWorkspace.PERSONAL,
-      sourceStatus: '진행중',
-      status: ScheduleStatus.OPEN,
-    });
-    await task.run();
-    expect(repository.updateFields).toHaveBeenCalledWith({
-      id: 17,
-      slackUserId: 'UOWNER',
-      patch: { sourceDateKind: null },
-      expected: {
-        dueDate,
-        startDate,
-        dueTime: null,
-        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
-      },
-    });
   });
 
   it('이미 날짜가 있으면 Notion 변경으로 덮어쓰지 않는다', async () => {

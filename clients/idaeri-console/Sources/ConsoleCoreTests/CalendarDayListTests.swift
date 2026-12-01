@@ -103,45 +103,20 @@ func runCalendarDayListTests(_ t: TestRunner) {
         let notionRange = ScheduleItem(
             id: 10, title: "문자서비스 점검", dueDate: "2026-12-04", linkUrl: nil,
             memo: nil, status: .open, startDate: "2026-11-25",
-            source: "NOTION_TASK", sourceDateKind: "PLAN_PERIOD", category: "WORK"
-        )
-        t.expectEqual(notionTaskDayLabel(notionRange, dayKey: "2026-11-25"), "시작 · 문자서비스 점검", "기간 시작일에만 시작을 붙인다")
-        t.expectEqual(notionTaskDayLabel(notionRange, dayKey: "2026-12-04"), "종료 예정 · 문자서비스 점검", "기간 종료일을 마감으로 단정하지 않는다")
-        t.expectEqual(daySchedules(items: [notionRange], dayKey: "2026-11-30").count, 0, "기간 중간 날은 칩을 반복하지 않는다")
-        t.expectEqual(notionTaskPeriodLabel(notionRange), "노션 업무 · 2026-11-25 ~ 2026-12-04", "상세에서 전체 기간을 보여 준다")
-
-        let personalPlan = ScheduleItem(
-            id: 16, title: "개인으로 옮긴 노션 계획", dueDate: "2026-12-04", linkUrl: nil,
-            memo: nil, status: .done, startDate: "2026-11-25",
-            source: "NOTION_TASK", sourceDateKind: "PLAN_PERIOD", category: "PERSONAL"
-        )
-        t.expect(isNotionPlanPeriod(personalPlan), "분류를 개인으로 바꿔도 원본의 계획 기간 의미를 유지한다")
-        t.expectEqual(notionTaskDayLabel(personalPlan, dayKey: "2026-12-04"),
-            "종료 예정 · 개인으로 옮긴 노션 계획", "개인 분류의 계획 종료일도 마감으로 단정하지 않는다")
-        t.expectEqual(notionTaskPeriodLabel(personalPlan), "노션 일정 · 2026-11-25 ~ 2026-12-04",
-            "개인 분류의 상세는 노션 업무라고 부르지 않는다")
-        t.expectEqual(filterCalendarSchedules([personalPlan], showFinishedNotion: false).count, 1,
-            "완료 숨김은 여전히 노션 업무 분류에만 적용한다")
-
-        let single = ScheduleItem(
-            id: 11, title: "제출", dueDate: "2026-12-05", linkUrl: nil,
-            memo: nil, status: .open, source: "NOTION_TASK",
-            sourceDateKind: "PLAN_PERIOD", category: "WORK"
-        )
-        t.expectEqual(notionTaskDayLabel(single, dayKey: "2026-12-05"), "제출", "단일 날짜에는 기간 단계를 붙이지 않는다")
-        t.expectEqual(notionTaskPeriodLabel(single), "노션 업무 · 2026-12-05", "단일 날짜를 상세에 표시한다")
-
-        let otherNotion = ScheduleItem(
-            id: 14, title: "실제 마감", dueDate: "2026-12-04", linkUrl: nil,
-            memo: nil, status: .open, startDate: "2026-11-25",
             source: "NOTION_TASK", category: "WORK"
         )
-        t.expectEqual(notionTaskDayLabel(otherNotion, dayKey: "2026-12-04"), "실제 마감", "계획 기간 표시가 없는 노션 업무에는 종료 예정 라벨을 붙이지 않는다")
-        t.expectEqual(notionTaskPeriodLabel(otherNotion), "노션 업무 · 2026-12-04", "원본 날짜 의미가 없으면 상세에도 기간을 추측하지 않는다")
+        t.expectEqual(daySchedules(items: [notionRange], dayKey: "2026-11-30").count, 0, "기간 중간 날은 칩을 반복하지 않는다")
+        t.expectEqual(notionTaskPeriodLabel(notionRange), "노션 업무 · 2026-12-04", "상세에는 마감일을 표시한다")
 
-        let oldPayload = Data(#"{"id":15,"title":"기존 서버 일정","status":"OPEN","source":"NOTION_TASK","category":"WORK","dueDate":"2026-12-05"}"#.utf8)
-        let decoded = try? JSONDecoder().decode(ScheduleItem.self, from: oldPayload)
-        t.expectEqual(decoded?.sourceDateKind, nil, "구버전 서버가 날짜 의미를 내려주지 않아도 디코딩한다")
+        let personalNotion = ScheduleItem(
+            id: 16, title: "개인으로 옮긴 노션 일정", dueDate: "2026-12-04", linkUrl: nil,
+            memo: nil, status: .done, startDate: "2026-11-25",
+            source: "NOTION_TASK", category: "PERSONAL"
+        )
+        t.expectEqual(notionTaskPeriodLabel(personalNotion), "노션 일정 · 2026-12-04",
+            "개인 분류의 상세는 노션 업무라고 부르지 않는다")
+        t.expectEqual(filterCalendarSchedules([personalNotion], showFinishedNotion: false).count, 1,
+            "완료 숨김은 여전히 노션 업무 분류에만 적용한다")
 
         let finished = ScheduleItem(
             id: 12, title: "완료된 노션 업무", dueDate: "2026-12-05", linkUrl: nil,

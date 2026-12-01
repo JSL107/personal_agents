@@ -21,7 +21,6 @@ import {
   ScheduleEventRecord,
 } from '../../../schedule/domain/schedule.repository.type';
 import {
-  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
@@ -120,15 +119,11 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
           sourceKey: notionTask.pageId,
         });
         if (found) {
-          const backfilled = await this.backfillNotionDates({
+          const item = await this.backfillNotionDates({
             found,
             ownerId,
             dueDate,
             startDate,
-          });
-          const item = await this.clearPlanPeriod({
-            found: backfilled,
-            ownerId,
           });
           // 이 값이 생기기 전에 수집된 행을 채운다 — 상태 확인이 엉뚱한 통합부터 찔러 보지 않게.
           if (item.sourceWorkspace !== notionTask.workspace) {
@@ -217,31 +212,6 @@ export class ScheduleCollectNotionAutopilotTask implements AutopilotTask {
         dueDate: null,
         startDate: null,
         dueTime: found.dueTime,
-      },
-    });
-    return updated ?? found;
-  }
-
-  // #1088 이 계획 기간으로 저장한 행을 마감일로 되돌린다 — 그대로 두면 기한 지남 브리핑에서 계속 빠진다.
-  private async clearPlanPeriod({
-    found,
-    ownerId,
-  }: {
-    found: ScheduleItemRecord;
-    ownerId: string;
-  }): Promise<ScheduleItemRecord> {
-    if (found.sourceDateKind !== ScheduleDateKind.PLAN_PERIOD) {
-      return found;
-    }
-    const updated = await this.repository.updateFields({
-      id: found.id,
-      slackUserId: ownerId,
-      patch: { sourceDateKind: null },
-      expected: {
-        dueDate: found.dueDate,
-        startDate: found.startDate ?? null,
-        dueTime: found.dueTime,
-        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
       },
     });
     return updated ?? found;

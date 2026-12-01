@@ -31,7 +31,6 @@ const SCHEDULE_REPOSITORY_CHANGES: ScheduleRepositoryChanges = {
   findByDateRange: RepositoryAccess.READ,
   findTrackingMonth: RepositoryAccess.READ,
   findUndated: RepositoryAccess.READ,
-  findOpenPlanPeriods: RepositoryAccess.READ,
   findOpenLinkedPullRequestUrls: RepositoryAccess.READ,
   findMergedPullRequestUrls: RepositoryAccess.READ,
   findCompletedBetween: RepositoryAccess.READ,

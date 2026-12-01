@@ -13,7 +13,6 @@ import {
 } from '../../../schedule/domain/port/schedule.repository.port';
 import {
   FollowUpTrigger,
-  ScheduleDateKind,
   ScheduleStatus,
 } from '../../../schedule/domain/schedule.type';
 import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
@@ -212,13 +211,12 @@ const formatDueLabel = ({ item, today }: ReminderLineInput): string => {
   }
   const days = Math.round((item.dueDate.getTime() - today.getTime()) / DAY_MS);
   const time = item.dueTime ? ` ${item.dueTime}` : '';
-  const isPlanPeriod = item.sourceDateKind === ScheduleDateKind.PLAN_PERIOD;
   if (days < 0) {
-    return ` · ${toKoreanDate(item.dueDate)} ${isPlanPeriod ? '계획 기간 종료' : '마감 지남'}`;
+    return ` · ${toKoreanDate(item.dueDate)} 마감 지남`;
   }
   const day =
     days === 0 ? '오늘' : days === 1 ? '내일' : toKoreanDate(item.dueDate);
-  return ` · ${day}${time} ${isPlanPeriod ? '계획 기간 종료 예정' : '마감'}`;
+  return ` · ${day}${time} 마감`;
 };
 
 const formatFollowUp = ({

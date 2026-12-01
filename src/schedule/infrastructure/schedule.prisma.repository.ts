@@ -46,13 +46,11 @@ import {
   DatedScheduleItemRecord,
   FollowUpTrigger,
   ScheduleCategory,
-  ScheduleDateKind,
   ScheduleEventKind,
   ScheduleItemRecord,
   ScheduleSource,
   ScheduleStatus,
 } from '../domain/schedule.type';
-import { shouldClearSourceDateKind } from '../domain/schedule-date-kind.policy';
 import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 import { TransitionInTransactionInput } from './schedule.prisma.repository.type';
 
@@ -102,7 +100,6 @@ interface ScheduleItemRow {
   sourceUrl?: string | null;
   sourceWorkspace?: string | null;
   sourceStatus?: string | null;
-  sourceDateKind?: string | null;
   candidateExpiresAt?: Date | null;
   deliveryClaimedAt?: Date | null;
 }
@@ -128,10 +125,6 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     row.category === ScheduleCategory.WORK
       ? row.category
       : null;
-  const sourceDateKind =
-    row.sourceDateKind === ScheduleDateKind.PLAN_PERIOD
-      ? ScheduleDateKind.PLAN_PERIOD
-      : null;
   return {
     id: row.id,
     createdAt: row.createdAt,
@@ -156,7 +149,6 @@ const toRecord = (row: ScheduleItemRow): ScheduleItemRecord => {
     sourceUrl: row.sourceUrl ?? null,
     sourceWorkspace: toNotionWorkspace(row.sourceWorkspace),
     sourceStatus: row.sourceStatus ?? null,
-    sourceDateKind,
     candidateExpiresAt: row.candidateExpiresAt ?? null,
     deliveryClaimedAt: row.deliveryClaimedAt ?? null,
   };
@@ -344,20 +336,6 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
     return rows.map(toRecord);
   }
 
-  async findOpenPlanPeriods(
-    slackUserId: string,
-  ): Promise<ScheduleItemRecord[]> {
-    const rows = await this.prisma.scheduleItem.findMany({
-      where: {
-        slackUserId,
-        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
-        status: { in: [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS] },
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    });
-    return rows.map(toRecord);
-  }
-
   async findCompletedBetween(
     input: FindCompletedBetweenInput,
   ): Promise<ScheduleItemRecord[]> {
@@ -475,15 +453,6 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       ...input.patch,
     };
     if (
-      input.patch &&
-      shouldClearSourceDateKind({
-        patch: input.patch,
-        currentDueDate: before.dueDate,
-      })
-    ) {
-      data.sourceDateKind = null;
-    }
-    if (
       input.patch?.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== before.remindAt?.getTime()
     ) {
@@ -566,7 +535,6 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
           sourceUrl: input.sourceUrl,
           sourceWorkspace: input.sourceWorkspace ?? null,
           sourceStatus: input.sourceStatus ?? null,
-          sourceDateKind: input.sourceDateKind ?? null,
           status: input.status,
           startedAt:
             input.startedAt ??
@@ -600,14 +568,6 @@ export class SchedulePrismaRepository implements ScheduleRepositoryPort {
       return null;
     }
     const data: Prisma.ScheduleItemUpdateManyMutationInput = { ...input.patch };
-    if (
-      shouldClearSourceDateKind({
-        patch: input.patch,
-        currentDueDate: found.dueDate,
-      })
-    ) {
-      data.sourceDateKind = null;
-    }
     if (
       input.patch.remindAt !== undefined &&
       input.patch.remindAt?.getTime() !== found.remindAt?.getTime()

@@ -10,7 +10,6 @@ export interface UpdateScheduleInput {
   slackUserId: string;
   status?: ScheduleStatus;
   patch: ScheduleFieldsPatch;
-  preservePlanPeriod?: boolean;
 }
 
 @Injectable()
@@ -25,7 +24,6 @@ export class UpdateScheduleUsecase {
     slackUserId,
     status,
     patch,
-    preservePlanPeriod,
   }: UpdateScheduleInput): Promise<ScheduleItemRecord> {
     const fields = { ...patch };
     if (fields.title !== undefined) {
@@ -42,7 +40,6 @@ export class UpdateScheduleUsecase {
           id,
           slackUserId,
           patch: fields,
-          ...(preservePlanPeriod !== undefined && { preservePlanPeriod }),
         });
         return this.updateStatus.execute({
           id,
@@ -59,7 +56,6 @@ export class UpdateScheduleUsecase {
         id,
         slackUserId,
         patch: fields,
-        ...(preservePlanPeriod !== undefined && { preservePlanPeriod }),
       });
     }
     throw new BadRequestException('수정할 내용을 입력하세요.');

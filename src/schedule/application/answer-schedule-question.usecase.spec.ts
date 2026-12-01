@@ -1,6 +1,6 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { FactAnswerUsecase } from '../../fact-answer/application/fact-answer.usecase';
-import { ScheduleDateKind, ScheduleStatus } from '../domain/schedule.type';
+import { ScheduleStatus } from '../domain/schedule.type';
 import { AnswerScheduleQuestionUsecase } from './answer-schedule-question.usecase';
 import { ListSchedulesUsecase } from './list-schedules.usecase';
 
@@ -19,14 +19,12 @@ const item = (title: string, iso: string, isHoliday = false) => ({
 
 describe('AnswerScheduleQuestionUsecase', () => {
   it('등록된 일정(공휴일 제외)을 사실로 넘기고 UNKNOWN 회차로 원장에 남긴다', async () => {
-    const listExecute = jest.fn().mockResolvedValue([
-      item('자동차세', '2026-10-30'),
-      item('개천절', '2026-10-03', true),
-      {
-        ...item('노션 계획 업무', '2026-10-20'),
-        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
-      },
-    ]);
+    const listExecute = jest
+      .fn()
+      .mockResolvedValue([
+        item('자동차세', '2026-10-30'),
+        item('개천절', '2026-10-03', true),
+      ]);
     const execute = jest.fn(async (input) => {
       const r = await input.run({ agentRunId: 71 });
       return { result: r.result, modelUsed: r.modelUsed, agentRunId: 71 };
@@ -69,14 +67,6 @@ describe('AnswerScheduleQuestionUsecase', () => {
         status: ScheduleStatus.OPEN,
       },
     ]);
-    expect(answer.mock.calls[0][0].facts.plannedPeriods).toEqual([
-      {
-        title: '노션 계획 업무',
-        start: '2026-10-20',
-        end: '2026-10-20',
-        status: ScheduleStatus.OPEN,
-      },
-    ]);
     // [사실] 은 신뢰 경계 안이다. 우리가 넣는 안내 문자열에 "~고 답한다" 같은 지시가 섞이면 모델이 주입으로
     // 보고 답에 "지시하는 문구가 있었지만…" 을 적는다(#953, 2026-11-03 실측). 답하는 법은 시스템 프롬프트에 둔다.
     const { rangeNote, howToRegister } = answer.mock.calls[0][0].facts;
@@ -90,16 +80,14 @@ describe('AnswerScheduleQuestionUsecase', () => {
       ...item('완료한 일', '2026-10-20'),
       status: ScheduleStatus.DONE,
     };
-    const listExecute = jest.fn().mockResolvedValue([
-      item('지난 일', '2026-10-01'),
-      done,
-      item('오늘 마감', '2026-10-07'),
-      item('자동차세', '2026-10-30'),
-      {
-        ...item('노션 계획 업무', '2026-10-20'),
-        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
-      },
-    ]);
+    const listExecute = jest
+      .fn()
+      .mockResolvedValue([
+        item('지난 일', '2026-10-01'),
+        done,
+        item('오늘 마감', '2026-10-07'),
+        item('자동차세', '2026-10-30'),
+      ]);
     const execute = jest.fn(async (input) => {
       const r = await input.run({ agentRunId: 72 });
       return { result: r.result, modelUsed: r.modelUsed, agentRunId: 72 };
@@ -129,7 +117,6 @@ describe('AnswerScheduleQuestionUsecase', () => {
         '*📅 오늘 이후 남은 일정*',
         '• 2026-10-07 오늘 마감',
         '• 2026-10-30 자동차세',
-        '• 2026-10-20~2026-10-20 노션 계획 업무 (계획 기간)',
       ].join('\n'),
     );
   });

@@ -179,17 +179,9 @@ export class BuildMorningTodosUsecase {
     now: Date;
   }): Promise<CollectedTodos | null> {
     try {
-      const [undated, planned] = await Promise.all([
-        this.repository.findUndated(ownerId),
-        this.repository.findOpenPlanPeriods(ownerId),
-      ]);
-      const plannedIds = new Set(planned.map((item) => item.id));
-      const items = [
-        ...undated.filter(
-          (item) => item.dueDate === null && !plannedIds.has(item.id),
-        ),
-        ...planned,
-      ].filter((item) => !item.isHoliday);
+      const items = (await this.repository.findUndated(ownerId)).filter(
+        (item) => item.dueDate === null && !item.isHoliday,
+      );
       const active = items.filter(
         (item) => item.status === ScheduleStatus.IN_PROGRESS,
       );

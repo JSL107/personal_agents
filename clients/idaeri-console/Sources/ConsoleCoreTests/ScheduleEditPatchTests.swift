@@ -39,40 +39,4 @@ func runScheduleEditPatchTests(_ t: TestRunner) {
         id: original.id, fields: clearPatch)!
     let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
     t.expect(body["startDate"] is NSNull, "시작일 제거를 JSON null로 보낸다")
-    t.expect(body["preservePlanPeriod"] == nil, "일반 일정에는 계획 기간 보존 옵션을 보내지 않는다")
-
-    let plan = ScheduleItem(id: 3, title: "노션 계획", dueDate: "2026-12-10", linkUrl: nil,
-        memo: nil, status: .open, startDate: "2026-12-09", source: "NOTION_TASK",
-        sourceDateKind: "PLAN_PERIOD", category: "WORK")
-    let changedEnd = ScheduleEditValues(title: plan.title, category: .work, dueDay: "2026-12-12",
-        startDay: "2026-12-09", dueTime: nil, remindAt: nil)
-    let planPatch = scheduleEditPatch(original: plan, edited: changedEnd, reminderChanged: false)
-    let preserve = shouldPreservePlanPeriod(original: plan, edited: changedEnd)
-    t.expect(preserve, "노션 계획 기간의 종료일을 바꾸면 기간 의미를 보존한다")
-    let planRequest = try! buildSchedulePatchRequest(baseURL: URL(string: "http://localhost")!,
-        id: plan.id, fields: planPatch, preservePlanPeriod: preserve)!
-    let planBody = try! JSONSerialization.jsonObject(with: planRequest.httpBody!) as! [String: Any]
-    t.expectEqual(planBody["dueDate"] as? String, "2026-12-12", "바뀐 종료일을 보낸다")
-    t.expect(planBody["preservePlanPeriod"] as? Bool == true, "계획 기간 보존 옵션을 JSON Boolean true로 보낸다")
-
-    let unchangedEnd = ScheduleEditValues(title: "이름 변경", category: .work, dueDay: "2026-12-10",
-        startDay: "2026-12-09", dueTime: nil, remindAt: nil)
-    t.expect(!shouldPreservePlanPeriod(original: plan, edited: unchangedEnd),
-        "종료일이 그대로면 계획 기간 보존 옵션을 보내지 않는다")
-    t.expect(!shouldPreservePlanPeriod(original: original, edited: changedEnd),
-        "일반 일정의 마감일 변경에는 계획 기간 옵션을 보내지 않는다")
-
-    let personalPlan = ScheduleItem(id: 4, title: "개인 노션 계획", dueDate: "2026-12-10", linkUrl: nil,
-        memo: nil, status: .open, startDate: "2026-12-09", source: "NOTION_TASK",
-        sourceDateKind: "PLAN_PERIOD", category: "PERSONAL")
-    let personalChangedEnd = ScheduleEditValues(title: personalPlan.title, category: .personal,
-        dueDay: "2026-12-12", startDay: "2026-12-09", dueTime: nil, remindAt: nil)
-    let personalPreserve = shouldPreservePlanPeriod(original: personalPlan, edited: personalChangedEnd)
-    t.expect(personalPreserve, "개인 분류로 바뀐 노션 계획도 종료일 편집 시 기간을 보존한다")
-    let personalRequest = try! buildSchedulePatchRequest(baseURL: URL(string: "http://localhost")!,
-        id: personalPlan.id, fields: scheduleEditPatch(original: personalPlan, edited: personalChangedEnd,
-            reminderChanged: false), preservePlanPeriod: personalPreserve)!
-    let personalBody = try! JSONSerialization.jsonObject(with: personalRequest.httpBody!) as! [String: Any]
-    t.expect(personalBody["preservePlanPeriod"] as? Bool == true,
-        "개인 분류의 노션 계획에도 JSON Boolean 보존 옵션을 전송한다")
 }

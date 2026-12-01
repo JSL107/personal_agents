@@ -982,13 +982,6 @@ describe('MorningBriefingAutopilotTask', () => {
               dueDate: new Date('2026-06-20T00:00:00.000Z'),
               isHoliday: true,
             },
-            {
-              ...dueSoon,
-              id: 5,
-              title: '노션 계획 업무',
-              dueDate: new Date('2026-06-20T00:00:00.000Z'),
-              sourceDateKind: 'PLAN_PERIOD',
-            },
           ]),
         } as never,
       );
@@ -1001,7 +994,6 @@ describe('MorningBriefingAutopilotTask', () => {
       );
       expect(out.summaryText).not.toContain('닫힌 마감');
       expect(out.summaryText).not.toContain('공휴일');
-      expect(out.summaryText).not.toContain('노션 계획 업무');
     });
 
     // 기한이 지난 미완 마감. 조회 하한을 오늘로 두던 동안 이 값은 **조회 자체에서 빠져**

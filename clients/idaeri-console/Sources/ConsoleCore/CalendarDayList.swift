@@ -15,10 +15,6 @@ public func isNotionWorkTask(_ item: ScheduleItem) -> Bool {
     item.source == "NOTION_TASK" && item.scheduleCategory == .work
 }
 
-public func isNotionPlanPeriod(_ item: ScheduleItem) -> Bool {
-    item.source == "NOTION_TASK" && item.sourceDateKind == "PLAN_PERIOD"
-}
-
 /// 완료한 노션 업무는 기본 화면에서 접되, 사용자가 켜면 다시 볼 수 있다.
 public func filterCalendarSchedules(_ items: [ScheduleItem], showFinishedNotion: Bool) -> [ScheduleItem] {
     items.filter { item in
@@ -26,26 +22,8 @@ public func filterCalendarSchedules(_ items: [ScheduleItem], showFinishedNotion:
     }
 }
 
-/// 기간의 양끝만 이름을 붙인다. 단일 날짜에는 시작·종료라는 추측을 덧붙이지 않는다.
-public func notionTaskDayLabel(_ item: ScheduleItem, dayKey: String) -> String {
-    guard isNotionPlanPeriod(item), let start = item.startDay, let end = item.dueDay,
-          start != end else {
-        return item.title
-    }
-    if dayKey == start {
-        return "시작 · \(item.title)"
-    }
-    if dayKey == end {
-        return "종료 예정 · \(item.title)"
-    }
-    return item.title
-}
-
 public func notionTaskPeriodLabel(_ item: ScheduleItem) -> String {
     let sourceLabel = item.scheduleCategory == .work ? "노션 업무" : "노션 일정"
-    if isNotionPlanPeriod(item), let start = item.startDay, let end = item.dueDay, start != end {
-        return "\(sourceLabel) · \(start) ~ \(end)"
-    }
     let day = item.dueDay ?? item.startDay ?? "날짜 없음"
     return "\(sourceLabel) · \(day)"
 }

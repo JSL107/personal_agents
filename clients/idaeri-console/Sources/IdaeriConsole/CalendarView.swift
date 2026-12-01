@@ -595,7 +595,7 @@ struct CalendarView: View {
                 // 훑는 것만으로 이 달에 무엇이 걸려 있는지 읽힌다 — 상세를 열어야만
                 // 알 수 있던 것을 격자로 끌어올린 자리다.
                 ForEach(items.prefix(chipLimit)) { item in
-                    scheduleChip(item, dayKey: key)
+                    scheduleChip(item, startsToday: item.startDay == key)
                 }
                 if items.count > chipLimit {
                     Text("+\(items.count - chipLimit)")
@@ -658,7 +658,7 @@ struct CalendarView: View {
     /// 칸 안의 일정 칩. 치운 항목도 싣고(상세 목록과 같은 규칙) 취소선·흐림으로 가른다 —
     /// 미완만 실으면 완료를 누르는 순간 그 일정이 달력에서 통째로 사라져, 무엇을 처리했는지
     /// 달력만 보고는 되짚을 수 없다.
-    private func scheduleChip(_ item: ScheduleItem, dayKey: String) -> some View {
+    private func scheduleChip(_ item: ScheduleItem, startsToday: Bool) -> some View {
         let isClosed = item.status.isClosed
         // 공휴일 칩은 **바탕만** 빨강으로 세운다. 글자까지 빨강으로 칠했더니 다크 모드에서
         // 붉은 바탕 위 붉은 글자가 되어 대비가 무너졌다(실측 렌더). 종이 달력도 날짜만
@@ -667,9 +667,7 @@ struct CalendarView: View {
         let stripeCategory = isHoliday ? nil : item.scheduleCategory
         return HStack(spacing: Spacing.xs) {
             statusDot(item.status)
-            Text(isNotionPlanPeriod(item)
-                 ? notionTaskDayLabel(item, dayKey: dayKey)
-                 : (item.startDay == dayKey ? "▶ \(item.title)" : item.title))
+            Text(startsToday ? "▶ \(item.title)" : item.title)
             .font(Typography.captionSmall)
             .lineLimit(1)
             .truncationMode(.tail)
@@ -850,7 +848,6 @@ struct CalendarView: View {
     /// 목록에서는 핵심 정보만 보이고, 상태 변경과 상세는 선택한 일정에만 펼친다.
     private func scheduleRow(_ item: ScheduleItem) -> some View {
         let isClosed = item.status.isClosed
-        let dueLabel = isNotionPlanPeriod(item) ? "종료 예정" : "마감"
         return VStack(alignment: .leading, spacing: Spacing.sm) {
             Button {
                 expandedId = expandedId == item.id ? nil : item.id
@@ -858,7 +855,7 @@ struct CalendarView: View {
                 HStack(alignment: .top, spacing: Spacing.sm) {
                     if let time = item.dueTime, !time.isEmpty {
                         Text(item.startDay != nil && item.startDay != item.dueDay
-                            ? "\(dueLabel) \(item.dueDay?.suffix(5) ?? "") \(time)" : "\(dueLabel) \(time)")
+                            ? "마감 \(item.dueDay?.suffix(5) ?? "") \(time)" : "마감 \(time)")
                             .font(Typography.caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
@@ -882,7 +879,7 @@ struct CalendarView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(expandedId == item.id ? "상세 접기" : "상세 펼치기")
-            if isNotionPlanPeriod(item) || isNotionWorkTask(item) {
+            if isNotionWorkTask(item) {
                 Text(notionTaskPeriodLabel(item))
                     .font(Typography.caption)
                     .foregroundStyle(.secondary)

@@ -75,7 +75,7 @@ public func buildScheduleCreateRequest(
 }
 
 public func buildSchedulePatchRequest(
-    baseURL: URL, id: Int, fields: [String: String?], preservePlanPeriod: Bool = false
+    baseURL: URL, id: Int, fields: [String: String?]
 ) throws -> URLRequest? {
     var components = URLComponents(
         url: baseURL.appendingPathComponent("v1/console/schedules/\(id)"),
@@ -86,11 +86,7 @@ public func buildSchedulePatchRequest(
     var request = URLRequest(url: url)
     request.httpMethod = "PATCH"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    var body: [String: Any] = fields.mapValues { $0 as Any? ?? NSNull() }
-    if preservePlanPeriod {
-        body["preservePlanPeriod"] = true
-    }
-    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    request.httpBody = try JSONSerialization.data(withJSONObject: fields.mapValues { $0 as Any? ?? NSNull() })
     return request
 }
 
@@ -461,9 +457,8 @@ public actor ConsoleClient {
         _ = try await patchSchedule(id: id, fields: ["status": status.rawValue])
     }
 
-    public func patchSchedule(id: Int, fields: [String: String?], preservePlanPeriod: Bool = false) async throws -> ScheduleItem {
-        guard let request = try buildSchedulePatchRequest(baseURL: baseURL, id: id, fields: fields,
-                                                         preservePlanPeriod: preservePlanPeriod) else {
+    public func patchSchedule(id: Int, fields: [String: String?]) async throws -> ScheduleItem {
+        guard let request = try buildSchedulePatchRequest(baseURL: baseURL, id: id, fields: fields) else {
             throw ConsoleClientError.notHTTP
         }
         return try await sendDecoding(authorized(request), as: ScheduleItemEnvelope.self).data
