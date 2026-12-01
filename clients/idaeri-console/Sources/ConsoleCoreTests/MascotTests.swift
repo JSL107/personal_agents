@@ -177,6 +177,9 @@ func runMascotTests(_ runner: TestRunner) {
     runner.expectEqual(chained.body, "첫 답\n\n---\n\n둘째 답", "연속 처리 본문")
     runner.expectEqual(mascotFidgetDelay(random: 0), 15, "몸짓 간격 하한")
     runner.expectEqual(mascotFidgetDelay(random: 1), 35, "몸짓 간격 상한")
+    runner.expectEqual(mascotFidgetDance(random: 0.01), .carve, "가끔 돌 깎기")
+    runner.expectEqual(mascotFidgetDance(random: 0.09), .una, "가끔 우나나나 춤")
+    runner.expectEqual(mascotFidgetDance(random: 0.5), nil, "대부분은 평소 몸짓")
 
     runner.suite("Mascot chatter")
     let chatterNoon = mascotTestDate("2026-10-14T03:00:00.000Z")  // 수 12:00 KST

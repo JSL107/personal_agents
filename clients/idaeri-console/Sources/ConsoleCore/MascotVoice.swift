@@ -219,5 +219,13 @@ public func mascotFidgetDelay(random: Double) -> TimeInterval {
     15 + 20 * min(1, max(0, random))
 }
 
+/// 쉴 때 평소 몸짓 대신 가끔 추는 짧은 춤. 몸짓이 15~35초마다라 각 6% 면 대략 5~10분에 한 번씩
+/// 돌 깎기나 우나나나 춤이 나온다. 소리 없이 짧게 — 「심심할 때 놀기」(한 시간에 한 번, 소리 있음)와 구분한다.
+public func mascotFidgetDance(random: Double) -> MascotPose? {
+    if random < 0.06 { return .carve }
+    if random < 0.12 { return .una }
+    return nil
+}
+
 /// 지시를 보낸 뒤 답을 기다리는 최대 시간. 넘으면 "생각 중" 을 내리고 늦는다고 말한다.
 public let mascotThinkingTimeoutSeconds: TimeInterval = 15 * 60

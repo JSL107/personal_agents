@@ -148,6 +148,8 @@ struct MascotView: View {
                 Button("간식 주기") { controller.snack() }
                 Button("외쳐!") { controller.shout() }
                 Button("랩 해줘!") { controller.rap() }
+                Button("돌 깎아!") { controller.carve() }
+                Button("우나나나!") { controller.una() }
                 Button("오늘 브리핑 보기") { controller.showBriefingNow() }
                 Button(controller.walkingEnabled ? "돌아다니기 끄기" : "돌아다니기 켜기") { controller.toggleWalking() }
                 Button(controller.soundEnabled ? "소리 끄기" : "소리 켜기") { controller.toggleSound() }
