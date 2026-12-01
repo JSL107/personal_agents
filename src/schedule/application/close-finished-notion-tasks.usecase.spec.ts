@@ -138,6 +138,18 @@ describe('CloseFinishedNotionTasksUsecase', () => {
     });
   });
 
+  it('담당자가 다른 사람으로 바뀌어도 진행 중이면 닫지 않는다', async () => {
+    const { usecase, repository, notion } = createUsecase();
+    notion.getPageStatus.mockResolvedValue({
+      properties: { 담당자: '다른 사람', 상태: '진행중' },
+      archived: false,
+      inTrash: false,
+      lastEditedTime: now.toISOString(),
+    });
+    await usecase.execute({ ownerId: 'U1', now, config });
+    expect(repository.recordEventAndTransition).not.toHaveBeenCalled();
+  });
+
   it('접근 실패와 진행 중 상태는 변경하지 않는다', async () => {
     const { usecase, repository, notion } = createUsecase();
     notion.getPageStatus
@@ -149,37 +161,6 @@ describe('CloseFinishedNotionTasksUsecase', () => {
         lastEditedTime: now.toISOString(),
       });
     await usecase.execute({ ownerId: 'U1', now, config });
-    await usecase.execute({ ownerId: 'U1', now, config });
-    expect(repository.recordEventAndTransition).not.toHaveBeenCalled();
-  });
-
-  it('담당자 속성이 확인됐고 내가 빠졌으면 SKIPPED로 닫는다', async () => {
-    const { usecase, repository, notion } = createUsecase();
-    notion.getPageStatus.mockResolvedValue({
-      properties: { 담당자: '다른 사람', 상태: '진행중' },
-      propertyNames: ['담당자', '상태'],
-      archived: false,
-      inTrash: false,
-      lastEditedTime: now.toISOString(),
-    });
-    await usecase.execute({ ownerId: 'U1', now, config });
-    expect(repository.recordEventAndTransition).toHaveBeenCalledWith(
-      expect.objectContaining({
-        transitionTo: ScheduleStatus.SKIPPED,
-        actor: ScheduleActor.COLLECTOR,
-      }),
-    );
-  });
-
-  it('담당자 속성이 응답에 없으면 재배정으로 단정하지 않는다', async () => {
-    const { usecase, repository, notion } = createUsecase();
-    notion.getPageStatus.mockResolvedValue({
-      properties: { 상태: '진행중' },
-      propertyNames: ['상태'],
-      archived: false,
-      inTrash: false,
-      lastEditedTime: now.toISOString(),
-    });
     await usecase.execute({ ownerId: 'U1', now, config });
     expect(repository.recordEventAndTransition).not.toHaveBeenCalled();
   });

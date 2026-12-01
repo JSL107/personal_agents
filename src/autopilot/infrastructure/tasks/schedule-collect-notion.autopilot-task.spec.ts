@@ -156,7 +156,7 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     });
   });
 
-  it('DB별 날짜 속성으로 수집하면 계획 기간으로 저장하고 기존 빈 날짜에도 같은 표시를 붙인다', async () => {
+  it('DB별 날짜 속성으로 수집하면 마감일로 저장하고 기존 빈 날짜도 마감일로 채운다', async () => {
     configService.get.mockImplementation(
       (key: string) =>
         ({
@@ -176,7 +176,10 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     ]);
     await task.run();
     expect(repository.createCollected).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceDateKind: ScheduleDateKind.PLAN_PERIOD }),
+      expect.objectContaining({ dueDate: new Date('2026-11-10T00:00:00Z') }),
+    );
+    expect(repository.createCollected.mock.calls[0][0]).not.toHaveProperty(
+      'sourceDateKind',
     );
 
     repository.findBySourceKey.mockResolvedValue({
@@ -193,10 +196,41 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
     expect(repository.updateFields).toHaveBeenCalledWith(
       expect.objectContaining({
         patch: expect.objectContaining({
-          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+          dueDate: new Date('2026-11-10T00:00:00Z'),
         }),
       }),
     );
+    expect(repository.updateFields.mock.calls[0][0].patch).not.toHaveProperty(
+      'sourceDateKind',
+    );
+  });
+
+  it('계획 기간으로 저장된 기존 업무는 날짜를 그대로 두고 마감일로 되돌린다', async () => {
+    const dueDate = new Date('2026-11-10T00:00:00Z');
+    const startDate = new Date('2026-11-05T00:00:00Z');
+    repository.findBySourceKey.mockResolvedValue({
+      id: 17,
+      title: '결제 업무',
+      dueDate,
+      startDate,
+      dueTime: null,
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      sourceWorkspace: NotionWorkspace.PERSONAL,
+      sourceStatus: '진행중',
+      status: ScheduleStatus.OPEN,
+    });
+    await task.run();
+    expect(repository.updateFields).toHaveBeenCalledWith({
+      id: 17,
+      slackUserId: 'UOWNER',
+      patch: { sourceDateKind: null },
+      expected: {
+        dueDate,
+        startDate,
+        dueTime: null,
+        sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+      },
+    });
   });
 
   it('이미 날짜가 있으면 Notion 변경으로 덮어쓰지 않는다', async () => {

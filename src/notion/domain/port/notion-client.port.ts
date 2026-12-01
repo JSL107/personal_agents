@@ -161,8 +161,6 @@ export interface GetPageStatusOptions {
 
 export interface NotionPageStatus {
   properties: Record<string, string>;
-  // 빈 people 속성은 properties 문자열 맵에서 빠지므로, 재배정 판정 전에 실제 속성 존재를 확인한다.
-  propertyNames?: string[];
   archived: boolean;
   inTrash: boolean;
   lastEditedTime: string;

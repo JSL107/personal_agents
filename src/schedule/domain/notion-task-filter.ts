@@ -5,7 +5,6 @@ import {
   NotionTaskFilterConfig,
   PickNotionStatusValueInput,
 } from './notion-task-filter.type';
-import { ScheduleDateKind } from './schedule.type';
 
 export type NotionStatus = 'DONE' | 'DROPPED' | 'ACTIVE';
 
@@ -47,13 +46,11 @@ export const filterMyNotionTask = (
   if (readNotionStatus(task.properties, config) !== 'ACTIVE') {
     return null;
   }
-  const selectedDate = readNotionDate({
+  const dateText = readNotionDate({
     task,
     dueProperty: config.dueProperty,
   });
-  const dates = selectedDate?.text
-    ?.split('→')
-    .map((part) => part.trim().slice(0, 10));
+  const dates = dateText?.split('→').map((part) => part.trim().slice(0, 10));
   const first = dates?.[0] ? parsePlainDate(dates[0]) : null;
   const second = dates?.[1] ? parsePlainDate(dates[1]) : null;
   const isRange = second !== null;
@@ -64,17 +61,7 @@ export const filterMyNotionTask = (
     properties: task.properties,
     config,
   });
-  const sourceDateKind =
-    selectedDate?.isPlanPeriod && dueDate
-      ? ScheduleDateKind.PLAN_PERIOD
-      : undefined;
-  return {
-    title,
-    startDate,
-    dueDate,
-    status,
-    ...(sourceDateKind !== undefined && { sourceDateKind }),
-  };
+  return { title, startDate, dueDate, status };
 };
 
 export const isAssignedToMe = ({
@@ -94,18 +81,13 @@ export const isAssignedToMe = ({
   return assigned;
 };
 
-interface SelectedNotionDate {
-  text: string | undefined;
-  isPlanPeriod: boolean;
-}
-
 const readNotionDate = ({
   task,
   dueProperty,
 }: {
   task: NotionTask;
   dueProperty: string | undefined;
-}): SelectedNotionDate | undefined => {
+}): string | undefined => {
   if (!dueProperty) {
     return undefined;
   }
@@ -124,11 +106,11 @@ const readNotionDate = ({
     const propertyId = mapping.slice(separator + 1);
     const taskDatabaseId = task.databaseId.replaceAll('-', '').toLowerCase();
     if (databaseId && propertyId && databaseId === taskDatabaseId) {
-      return { text: task.propertiesById?.[propertyId], isPlanPeriod: true };
+      return task.propertiesById?.[propertyId];
     }
   }
   if (defaultProperty.includes('=')) {
     return undefined;
   }
-  return { text: task.properties[defaultProperty], isPlanPeriod: false };
+  return task.properties[defaultProperty];
 };
