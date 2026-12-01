@@ -1,4 +1,5 @@
 import {
+  ScheduleDateKind,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
@@ -59,6 +60,15 @@ describe('formatUpcomingLine', () => {
         TODAY,
       ),
     ).toBe('');
+  });
+
+  it('계획 기간은 마감 브리핑에서 제외한다', () => {
+    const planned = {
+      ...item('계획 업무', '2026-09-18T00:00:00.000Z'),
+      sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+    };
+    expect(formatUpcomingLine([planned], TODAY)).toBe('');
+    expect(formatScheduleLines({ items: [planned], today: TODAY })).toEqual([]);
   });
 
   it('제목의 제어문자를 이스케이프한다 — 안 하면 Slack 이 링크 태그로 읽어 텍스트가 사라진다', () => {

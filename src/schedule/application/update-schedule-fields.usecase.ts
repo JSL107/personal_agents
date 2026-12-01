@@ -15,7 +15,7 @@ import {
   PreparedScheduleFields,
   UpdateScheduleFieldsInput,
 } from '../domain/schedule.repository.type';
-import { ScheduleItemRecord } from '../domain/schedule.type';
+import { ScheduleDateKind, ScheduleItemRecord } from '../domain/schedule.type';
 
 @Injectable()
 export class UpdateScheduleFieldsUsecase {
@@ -54,6 +54,12 @@ export class UpdateScheduleFieldsUsecase {
       throw new BadRequestException('시작일은 마감일보다 늦을 수 없습니다.');
     }
     const patch = { ...input.patch };
+    const preservePlanPeriod =
+      input.preservePlanPeriod === true &&
+      found.sourceDateKind === ScheduleDateKind.PLAN_PERIOD;
+    if (preservePlanPeriod) {
+      patch.sourceDateKind = ScheduleDateKind.PLAN_PERIOD;
+    }
     const autoRemindAt = computeAutoRemindAt({
       dueDate,
       dueTime: patch.dueTime ?? null,
@@ -74,6 +80,9 @@ export class UpdateScheduleFieldsUsecase {
         startDate: found.startDate ?? null,
         dueTime: found.dueTime,
         ...(shouldAutoRemind ? { remindAt: null } : {}),
+        ...(preservePlanPeriod && {
+          sourceDateKind: ScheduleDateKind.PLAN_PERIOD,
+        }),
       },
     };
   }

@@ -29,6 +29,14 @@ describe('ScheduleConsoleController HTTP', () => {
     update: jest.fn(),
     note: jest.fn(),
   };
+  const updateSchedule = {
+    execute: jest.fn().mockResolvedValue({
+      id: 1,
+      title: '업무',
+      status: 'OPEN',
+      sourceDateKind: 'PLAN_PERIOD',
+    }),
+  };
 
   beforeAll(async () => {
     const moduleFixture = await Test.createTestingModule({
@@ -40,10 +48,7 @@ describe('ScheduleConsoleController HTTP', () => {
           useValue: { execute: jest.fn() },
         },
         { provide: DeleteScheduleUsecase, useValue: { execute: jest.fn() } },
-        {
-          provide: UpdateScheduleUsecase,
-          useValue: { execute: jest.fn() },
-        },
+        { provide: UpdateScheduleUsecase, useValue: updateSchedule },
         { provide: ScheduleFollowUpUsecase, useValue: followUp },
         { provide: ConfigService, useValue: { get: () => 'U_OWNER' } },
         ScheduleCategoryResolver,
@@ -97,5 +102,22 @@ describe('ScheduleConsoleController HTTP', () => {
       .patch('/v1/console/schedules/1')
       .send({ category: 'HOBBY' })
       .expect(400);
+  });
+
+  it('PATCH 계획 기간 보존 옵션은 JSON Boolean만 받아 사용 사례에 전달한다', async () => {
+    await request(app.getHttpServer())
+      .patch('/v1/console/schedules/1?view=tracking')
+      .send({ dueDate: '2026-11-10', preservePlanPeriod: 'true' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .patch('/v1/console/schedules/1?view=tracking')
+      .send({ dueDate: '2026-11-10', preservePlanPeriod: true })
+      .expect(200);
+    expect(updateSchedule.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preservePlanPeriod: true,
+        patch: { dueDate: new Date('2026-11-10T00:00:00Z') },
+      }),
+    );
   });
 });

@@ -1,17 +1,20 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { plainDateToUtcDate } from '../domain/parse-due-date';
 import {
   SCHEDULE_REPOSITORY_PORT,
   ScheduleRepositoryPort,
 } from '../domain/port/schedule.repository.port';
+import { ScheduleException } from '../domain/schedule.exception';
 import {
   PlainDate,
   ScheduleItemRecord,
   ScheduleSource,
 } from '../domain/schedule.type';
 import { resolveScheduleCategory } from '../domain/schedule-category';
+import { ScheduleErrorCode } from '../domain/schedule-error-code.enum';
 
 export enum ClaudeScheduleKind {
   SESSION = 'session',
@@ -52,14 +55,20 @@ const sourceFor = (
 const keyFor = (identity: ClaudeScheduleIdentity): string => {
   if (identity.kind === ClaudeScheduleKind.SESSION) {
     if (!identity.sessionId?.trim()) {
-      throw new BadRequestException('세션 예약에는 sessionId 가 필요합니다.');
+      throw new ScheduleException({
+        code: ScheduleErrorCode.INPUT_REQUIRED,
+        status: DomainStatus.BAD_REQUEST,
+        message: '세션 예약에는 sessionId 가 필요합니다.',
+      });
     }
     return JSON.stringify([identity.sessionId, identity.taskId]);
   }
   if (identity.sessionId !== undefined) {
-    throw new BadRequestException(
-      '클라우드 루틴에는 sessionId 를 보낼 수 없습니다.',
-    );
+    throw new ScheduleException({
+      code: ScheduleErrorCode.INPUT_REQUIRED,
+      status: DomainStatus.BAD_REQUEST,
+      message: '클라우드 루틴에는 sessionId 를 보낼 수 없습니다.',
+    });
   }
   return identity.taskId;
 };
@@ -88,7 +97,11 @@ export class SyncClaudeScheduleUsecase {
       workGithubOwners,
     });
     if (!category) {
-      throw new BadRequestException('일정 분류를 결정할 수 없습니다.');
+      throw new ScheduleException({
+        code: ScheduleErrorCode.INPUT_REQUIRED,
+        status: DomainStatus.BAD_REQUEST,
+        message: '일정 분류를 결정할 수 없습니다.',
+      });
     }
     const dueDate = plainDateToUtcDate(input.dueDate);
     return this.repository.upsertClaudeSchedule({

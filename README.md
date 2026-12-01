@@ -413,7 +413,7 @@ swift run ConsoleCoreTests    # CLT 환경이라 XCTest 가 아닌 실행형 러
 | `AUTOPILOT_SCHEDULE_REMINDER_SCHEDULE` · `_TIMEZONE` | ⭕ | 업무 알림 발화 주기 override(기본 `*/5 * * * *`, Asia/Seoul) |
 | `AUTOPILOT_SCHEDULE_COLLECT_NOTION_SCHEDULE` · `_TIMEZONE` | ⭕ | 업무 자동 수집 주기 override(기본 `*/30 9-19 * * 1-5`, Asia/Seoul) |
 | `SCHEDULE_NOTION_ASSIGNEE_PROPERTY` · `SCHEDULE_NOTION_ASSIGNEE_VALUE` | ⭕ | Notion 자동 수집 대상 담당자 속성명·완전 일치 값(쉼표로 여러 이름). 둘 중 하나가 비면 수집 꺼짐 |
-| `SCHEDULE_NOTION_STATUS_PROPERTY` · `SCHEDULE_NOTION_DONE_VALUES` · `SCHEDULE_NOTION_DROPPED_VALUES` · `SCHEDULE_NOTION_DUE_PROPERTY` | ⭕ | 상태 속성명 목록(쉼표 구분, 기본 `상태` — 값이 있는 첫 칸 하나가 판정하므로 `진행단계` 를 `상태` 앞에)·완료·그만둔 상태값 목록(쉼표 구분)·마감일 속성명. 미설정 값은 필터링/기한 설정을 생략 |
+| `SCHEDULE_NOTION_STATUS_PROPERTY` · `SCHEDULE_NOTION_DONE_VALUES` · `SCHEDULE_NOTION_DROPPED_VALUES` · `SCHEDULE_NOTION_DUE_PROPERTY` | ⭕ | 상태 속성명 목록(쉼표 구분, 기본 `상태` — 값이 있는 첫 칸 하나가 판정하므로 `진행단계` 를 `상태` 앞에)·완료·그만둔 상태값 목록(쉼표 구분)·날짜 속성. 일반 속성명은 마감일로 취급한다. `기존속성명;DB_ID=PROPERTY_ID` 형식은 다른 DB의 마감일을 유지하면서 지정한 DB의 날짜만 계획 기간으로 저장한다. 계획 기간은 자동 마감 브리핑·알림에서 제외한다. 미설정 값은 필터링/날짜 설정을 생략 |
 | `SCHEDULE_NOTION_ACTIVE_VALUES` | ⭕ | 아침 「시작 안 한 일」에서 제목을 펼칠 노션 상태값(쉼표 구분, 기본 `진행 중,진행중,테스트`). 나머지는 「시작 전 백로그 N건」 한 줄 |
 | `SCHEDULE_WORK_GITHUB_OWNERS` | ⭕ | 캘린더에서 업무로 분류할 GitHub 저장소 owner(쉼표 구분). 미설정 시 GitHub 일정은 개인으로 표시 |
 | `AUTOPILOT_PORTFOLIO_WARMUP_SCHEDULE` · `_TIMEZONE` | ⭕ | 워밍업 발화 시각 override(기본 `*/10 8-23 * * *`, Asia/Seoul). 24시간으로 넓히면 Render 무료 플랜 월 시간 한도를 넘는다 |

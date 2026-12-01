@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 
+import { AllExceptionsFilter } from '../src/common/filter/all-exceptions.filter';
 import { LoopbackOnlyGuard } from '../src/common/guard/loopback-only.guard';
 import { SyncClaudeScheduleUsecase } from '../src/schedule/application/sync-claude-schedule.usecase';
 import { SCHEDULE_REPOSITORY_PORT } from '../src/schedule/domain/port/schedule.repository.port';
@@ -52,6 +53,7 @@ describe('ClaudeScheduleController HTTP', () => {
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
     );
+    app.useGlobalFilters(new AllExceptionsFilter());
     await app.listen(0, '127.0.0.1');
   });
 
@@ -123,30 +125,6 @@ describe('ClaudeScheduleController HTTP', () => {
     });
   });
 
-  it('세션 ID 형식이 잘못되면 등록과 삭제를 거부하고 저장소를 호출하지 않는다', async () => {
-    const invalidSessionId = 'invalid_session';
-    await request(app.getHttpServer())
-      .put('/v1/console/claude-schedules')
-      .send({
-        kind: 'session',
-        taskId: 'task-1',
-        sessionId: invalidSessionId,
-        title: '예약',
-        dueDate: '2026-12-02',
-      })
-      .expect(400);
-    await request(app.getHttpServer())
-      .delete('/v1/console/claude-schedules')
-      .query({ kind: 'session', taskId: 'task-1', sessionId: invalidSessionId })
-      .expect(400);
-    await request(app.getHttpServer())
-      .delete('/v1/console/claude-sessions/' + invalidSessionId)
-      .expect(400);
-    expect(repository.upsertClaudeSchedule).not.toHaveBeenCalled();
-    expect(repository.deleteClaudeSchedule).not.toHaveBeenCalled();
-    expect(repository.deleteClaudeSession).not.toHaveBeenCalled();
-  });
-
   it('DELETE 세션은 그 세션의 예약 키 접두어만 삭제한다', async () => {
     await request(app.getHttpServer())
       .delete('/v1/console/claude-sessions/' + SESSION_ID)
@@ -156,5 +134,55 @@ describe('ClaudeScheduleController HTTP', () => {
       slackUserId: 'U_OWNER',
       sourceKeyPrefix: '["' + SESSION_ID + '",',
     });
+  });
+
+  it('DELETE 세션 ID 가 공백이면 400 을 반환한다', async () => {
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-sessions/%20%20')
+      .expect(400);
+
+    expect(repository.deleteClaudeSession).not.toHaveBeenCalled();
+  });
+
+  it('UUID가 아닌 세션 ID는 등록과 삭제에서 거부한다', async () => {
+    await request(app.getHttpServer())
+      .put('/v1/console/claude-schedules')
+      .send({
+        kind: 'session',
+        taskId: 'task-1',
+        sessionId: 'invalid_session',
+        title: '예약',
+        dueDate: '2026-12-02',
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-schedules')
+      .query({
+        kind: 'session',
+        taskId: 'task-1',
+        sessionId: 'invalid_session',
+      })
+      .expect(400);
+    await request(app.getHttpServer())
+      .delete('/v1/console/claude-sessions/invalid_session')
+      .expect(400);
+    expect(repository.upsertClaudeSchedule).not.toHaveBeenCalled();
+    expect(repository.deleteClaudeSchedule).not.toHaveBeenCalled();
+    expect(repository.deleteClaudeSession).not.toHaveBeenCalled();
+  });
+
+  it('PUT 세션 예약에 세션 ID 가 없으면 400 일정 입력 오류를 반환한다', async () => {
+    const response = await request(app.getHttpServer())
+      .put('/v1/console/claude-schedules')
+      .send({
+        kind: 'session',
+        taskId: 'task-1',
+        title: '예약',
+        dueDate: '2026-12-02',
+      })
+      .expect(400);
+
+    expect(response.body.code).toBe('SCHEDULE_INPUT_REQUIRED');
+    expect(repository.upsertClaudeSchedule).not.toHaveBeenCalled();
   });
 });
