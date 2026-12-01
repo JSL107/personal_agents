@@ -58,7 +58,7 @@ public func buildScheduleDetailRequest(baseURL: URL, id: Int) -> URLRequest {
 
 public func buildScheduleCreateRequest(
     baseURL: URL, title: String, dueDate: String, memo: String?,
-    startDate: String?, dueTime: String?, remindAt: String?
+    startDate: String?, dueTime: String?, remindAt: String?, category: ScheduleCategory? = nil
 ) throws -> URLRequest {
     let url = baseURL.appendingPathComponent("v1/console/schedules")
     var request = URLRequest(url: url)
@@ -69,6 +69,7 @@ public func buildScheduleCreateRequest(
     if let startDate { body["startDate"] = startDate }
     if let dueTime { body["dueTime"] = dueTime }
     if let remindAt { body["remindAt"] = remindAt }
+    if let category { body["category"] = category.rawValue }
     request.httpBody = try JSONEncoder().encode(body)
     return request
 }
@@ -441,11 +442,12 @@ public actor ConsoleClient {
     /// 받아 저장하고, 상세 패널에 아무것도 없는 메모 줄이 그려진다.
     public func createSchedule(
         title: String, dueDate: String, memo: String?,
-        startDate: String? = nil, dueTime: String? = nil, remindAt: String? = nil
+        startDate: String? = nil, dueTime: String? = nil, remindAt: String? = nil,
+        category: ScheduleCategory? = nil
     ) async throws {
         let request = try buildScheduleCreateRequest(
             baseURL: baseURL, title: title, dueDate: dueDate, memo: memo,
-            startDate: startDate, dueTime: dueTime, remindAt: remindAt
+            startDate: startDate, dueTime: dueTime, remindAt: remindAt, category: category
         )
         try await sendExpectingSuccess(authorized(request))
     }

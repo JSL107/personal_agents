@@ -10,6 +10,7 @@ struct ScheduleDetailView: View {
     let onDueDateChanged: (String) async -> Void
 
     @State private var detail: ScheduleDetail?
+    @State private var currentItem: ScheduleItem?
     @State private var failure: String?
     @State private var startDate = Date()
     @State private var hasStartDate = false
@@ -151,6 +152,17 @@ struct ScheduleDetailView: View {
     private var scheduleEditor: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text("일정 편집").font(Typography.captionEmphasis)
+            if !(currentItem ?? item).isHolidayDay {
+                Picker("분류", selection: Binding(
+                    get: { currentItem?.scheduleCategory ?? item.scheduleCategory ?? .personal },
+                    set: { category in Task { await changeCategory(category) } }
+                )) {
+                    ForEach(ScheduleCategory.allCases, id: \.self) { category in
+                        Text(category.displayName).tag(category)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
             if item.dueDay == nil {
                 DatePicker("마감일", selection: $dueDate, displayedComponents: .date)
                     .datePickerStyle(.stepperField)
@@ -245,6 +257,7 @@ struct ScheduleDetailView: View {
         do {
             let found = try await client.fetchDetail(id: item.id)
             detail = found
+            currentItem = found.item
             failure = nil
             let current = found.item
             hasStartDate = current.startDay != nil
@@ -257,6 +270,18 @@ struct ScheduleDetailView: View {
                 formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
                 remindAt = formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) ?? Date()
             }
+        } catch {
+            failure = failureReason(error)
+        }
+    }
+
+    private func changeCategory(_ category: ScheduleCategory) async {
+        guard category != (currentItem?.scheduleCategory ?? item.scheduleCategory) else { return }
+        do {
+            let changed = try await client.patchSchedule(id: item.id, fields: ["category": category.rawValue])
+            currentItem = changed
+            failure = nil
+            await onChanged()
         } catch {
             failure = failureReason(error)
         }
