@@ -109,9 +109,10 @@ interface CollectedListings {
 const interleave = (groups: ArtJobListing[][]): ArtJobListing[] => {
   const longest = Math.max(0, ...groups.map((group) => group.length));
   const merged = Array.from({ length: longest }).flatMap((_, index) => {
-    return groups.flatMap((group) => {
-      return index < group.length ? [group[index]] : [];
-    });
+    const row = groups
+      .filter((group) => index < group.length)
+      .map((group) => group[index]);
+    return row;
   });
   return merged;
 };
@@ -366,7 +367,8 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
       throw failures[0];
     }
     const received = collectedBySource.reduce((sum, collected) => {
-      return sum + collected.received;
+      const total = sum + collected.received;
+      return total;
     }, 0);
     const listings = interleave(
       collectedBySource.map((collected) => collected.listings),

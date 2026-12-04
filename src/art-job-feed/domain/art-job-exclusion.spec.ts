@@ -45,6 +45,20 @@ describe('crossSourceKey', () => {
     );
   });
 
+  it('소괄호의 프로젝트 구분은 남기고 경력·고용형태 메모만 뗀다', () => {
+    expect(
+      crossSourceKey({ company: 'NC', title: '캐릭터 원화 (Project A)' }),
+    ).not.toBe(
+      crossSourceKey({ company: 'NC', title: '캐릭터 원화 (Project B)' }),
+    );
+    expect(
+      crossSourceKey({
+        company: '㈜컴투스',
+        title: '카드 일러스트 원화 (AI활용/계약직)',
+      }),
+    ).toBe(crossSourceKey({ company: '컴투스', title: '카드 일러스트 원화' }));
+  });
+
   it('같은 회사라도 프로젝트 태그가 다르면 다른 공고다', () => {
     expect(
       crossSourceKey({

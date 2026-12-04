@@ -9,8 +9,8 @@ export const exclusionKey = (company: string, title: string): string => {
 };
 
 // 출처를 가로지른 같은 공고 판정 키. 잡코리아는 제목 앞에 회사 태그를 덧붙이고(「[스마일게이트] [신규 IP] 캐릭터 원화
-// 담당」 ⇄ 게임잡 「[신규 IP] 캐릭터 원화 담당」) 괄호 꼬리(「(경력)」)와 띄어쓰기도 달라, 회사명이 든 대괄호와 괄호를 떼고
-// 글자만 비교한다. 프로젝트 태그([AION2]·[Project TAL])는 남긴다 — 같은 회사의 다른 프로젝트 공고를 묶지 않게.
+// 담당」 ⇄ 게임잡 「[신규 IP] 캐릭터 원화 담당」) 괄호 꼬리(「(경력)」)와 띄어쓰기도 달라, 회사명이 든 대괄호와 경력·고용형태
+// 괄호를 떼고 글자만 비교한다. 프로젝트 태그([AION2]·[Project TAL])는 남긴다 — 같은 회사의 다른 프로젝트 공고를 묶지 않게.
 // 회사도 꼭 같이 본다 — 제목만 보면 「캐릭터 컨셉 아티스트 모집」 같은 흔한 제목이 다른 회사 공고와 묶인다(2026-12-04 실측).
 const compact = (text: string): string => {
   const letters = text.replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
@@ -22,15 +22,32 @@ export interface PostingIdentity {
   title: string;
 }
 
+// 괄호 꼬리 중 출처마다 붙였다 뗐다 하는 경력·고용형태 메모만 뗀다(「(경력)」·「(인턴)」·「(AI활용/계약직)」·「(5년 이상)」).
+// 「(Project A)」 같은 프로젝트 구분은 남긴다 — 다 떼면 같은 회사의 다른 프로젝트 공고가 한 키로 묶여 계속 빠진다(#1094 리뷰).
+const CONDITION_NOTE =
+  /경력|신입|인턴|계약|정규|프리랜서|파견|무관|우대|\d+\s*년/;
+
 export const crossSourceKey = ({ company, title }: PostingIdentity): string => {
   const companyCore = compact(company.replace(CORPORATE_MARKS, ''));
+  // 매치 하나만 받는다 — 괄호 안 내용은 앞뒤 괄호 한 글자를 잘라 얻는다.
+  const dropCompanyTag = (tag: string): string => {
+    const content = tag.slice(1, -1);
+    const isCompanyTag =
+      companyCore !== '' && compact(content).includes(companyCore);
+    if (isCompanyTag) {
+      return '';
+    }
+    return tag;
+  };
+  const dropConditionNote = (note: string): string => {
+    if (CONDITION_NOTE.test(note.slice(1, -1))) {
+      return '';
+    }
+    return note;
+  };
   const titleCore = title
-    .replace(/\[([^\]]*)\]/g, (tag: string, content: string) => {
-      const isCompanyTag =
-        companyCore !== '' && compact(content).includes(companyCore);
-      return isCompanyTag ? '' : tag;
-    })
-    .replace(/\([^)]*\)/g, '');
+    .replace(/\[[^\]]*\]/g, dropCompanyTag)
+    .replace(/\([^)]*\)/g, dropConditionNote);
   const key = `${companyCore}\n${compact(titleCore)}`;
   return key;
 };

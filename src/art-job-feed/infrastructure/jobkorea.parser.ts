@@ -42,6 +42,7 @@ export const parseJobkoreaList = (html: string): ArtJobListResult => {
       EMPLOYMENT_TYPES.test(value),
     );
     const location = cells.find((value) => LOCATION_PREFIX.test(value));
+    const employmentType = employmentTypes.join(' · ') || null;
     listings.push({
       source: ArtJobSourceName.JOBKOREA,
       sourceId: `jk-${gno}`,
@@ -51,9 +52,7 @@ export const parseJobkoreaList = (html: string): ArtJobListResult => {
       // '~01/04(월)' 또는 '상시채용'. 등록 시각('54분 전 등록')은 span.time 이라 섞이지 않는다.
       deadlineText: tidy(row.find('td.odd span.date').first().text()) || null,
       career,
-      employmentType: employmentTypes.length
-        ? employmentTypes.join(' · ')
-        : null,
+      employmentType,
       location: location ?? null,
     });
   });

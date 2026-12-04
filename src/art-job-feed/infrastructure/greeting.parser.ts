@@ -195,8 +195,12 @@ export const parseGreetingOpenings = ({
   }
   // 지난 마감은 파싱 실패가 아니므로 수신 수에서도 뺀다 — "수신은 있는데 파싱 0" 이 구조 변경 경보다.
   const open = openings.filter((opening) => !isExpired({ opening, now }));
-  const listings = open
-    .map((opening) => toListing({ opening, company }))
-    .filter((listing): listing is ArtJobListing => listing !== null);
+  const listings = open.flatMap((opening) => {
+    const listing = toListing({ opening, company });
+    if (!listing) {
+      return [];
+    }
+    return [listing];
+  });
   return { received: open.length, listings };
 };
