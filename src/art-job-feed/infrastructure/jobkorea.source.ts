@@ -6,7 +6,7 @@ import {
 } from '../domain/art-job-feed.type';
 import { ArtJobSourcePort } from '../domain/port/art-job-feed.ports';
 import { fetchTextWithRetry } from './fetch-text-with-retry';
-import { parseJobkoreaList } from './jobkorea.parser';
+import { parseJobkoreaList, parseJobkoreaTotal } from './jobkorea.parser';
 
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36';
@@ -36,7 +36,19 @@ export class JobkoreaSource implements ArtJobSourcePort {
         'User-Agent': USER_AGENT,
       },
     });
-    return parseJobkoreaList(html);
+    const result = parseJobkoreaList(html);
+    // 1쪽만 본다 — 뒤쪽은 목록 끝에서 행 0·총건수 >0 이 정상이다.
+    if (page !== 1) {
+      return result;
+    }
+    const total = parseJobkoreaTotal(html) ?? 0;
+    const rowsMissing = total > 0 && result.received === 0;
+    if (rowsMissing) {
+      throw new Error(
+        `잡코리아 목록 총 ${total}건인데 행 0건 — 마크업 변경 의심`,
+      );
+    }
+    return result;
   }
 
   // shortcut: 화풍 태그는 제목으로만 판정한다. 상세 본문까지 읽어야 할 만큼 화풍 누락이 보이면 상세 파서를 붙인다.

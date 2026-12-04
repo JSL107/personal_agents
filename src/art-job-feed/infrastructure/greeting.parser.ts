@@ -23,6 +23,7 @@ interface GreetingJobPosition {
 interface GreetingOpening {
   openingId?: number;
   title?: string;
+  openDate?: string | null;
   dueDate?: string | null;
   group?: { name?: string | null } | null;
   openingJobPosition?: {
@@ -143,6 +144,17 @@ const isExpired = ({ opening, now }: ExpiryInput): boolean => {
   return expired;
 };
 
+const openedAt = (opening: GreetingOpening): number => {
+  if (!opening.openDate) {
+    return 0;
+  }
+  const time = new Date(opening.openDate).getTime();
+  if (Number.isNaN(time)) {
+    return 0;
+  }
+  return time;
+};
+
 interface GreetingListingInput {
   opening: GreetingOpening;
   company: GreetingCompany;
@@ -194,7 +206,13 @@ export const parseGreetingOpenings = ({
     );
   }
   // 지난 마감은 파싱 실패가 아니므로 수신 수에서도 뺀다 — "수신은 있는데 파싱 0" 이 구조 변경 경보다.
-  const open = openings.filter((opening) => !isExpired({ opening, now }));
+  // 응답은 회사가 고정한 순서라 오래된 상시 공고(2022 인재풀)가 앞에 온다 — 회차 상한 안에서 새 공고가 밀리지 않게 최신순으로.
+  const open = openings
+    .filter((opening) => !isExpired({ opening, now }))
+    .sort((left, right) => {
+      const gap = openedAt(right) - openedAt(left);
+      return gap;
+    });
   const listings = open.flatMap((opening) => {
     const listing = toListing({ opening, company });
     if (!listing) {

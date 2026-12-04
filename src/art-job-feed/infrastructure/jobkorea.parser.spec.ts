@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ArtJobSourceName } from '../domain/art-job-feed.type';
 import { ART_JOB_KEYWORD_SEED } from '../domain/art-job-keyword';
 import { isTargetArtListing } from '../domain/art-role.filter';
-import { parseJobkoreaList } from './jobkorea.parser';
+import { parseJobkoreaList, parseJobkoreaTotal } from './jobkorea.parser';
 
 const html = readFileSync(
   join(__dirname, '__fixtures__', 'jobkorea-list.html'),
@@ -35,6 +35,11 @@ describe('parseJobkoreaList', () => {
     );
     expect(found?.deadlineText).toBe('상시채용');
     expect(found?.location).toBe('서울 마포구 외');
+  });
+
+  it('목록 조각의 총건수를 읽는다', () => {
+    expect(parseJobkoreaTotal(html)).toBe(507);
+    expect(parseJobkoreaTotal('<table></table>')).toBeNull();
   });
 
   it('행이 없으면 수신 0 이다', () => {

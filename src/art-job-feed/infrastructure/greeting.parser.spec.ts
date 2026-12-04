@@ -36,10 +36,11 @@ describe('parseGreetingOpenings', () => {
       now: NOW,
     });
     expect(received).toBe(3);
+    // 응답은 2022 상시 인재풀이 맨 앞이지만 등록일 최신순으로 바꾼다.
     expect(listings.map((listing) => listing.title)).toEqual([
-      '[콩스튜디오코리아] 상시 인재풀 (전직군)',
-      '[Project octopus] 캐릭터 원화가 모집 (경력 3년 이상)',
       '[Art Division] 3D 캐릭터 모델링 담당자 모집 (경력직 우대)',
+      '[Project octopus] 캐릭터 원화가 모집 (경력 3년 이상)',
+      '[콩스튜디오코리아] 상시 인재풀 (전직군)',
     ]);
     expect(listings[1]).toEqual({
       source: ArtJobSourceName.GREETING,
