@@ -1,6 +1,10 @@
 import * as cheerio from 'cheerio';
 
-import { ArtJobListing, ArtJobListResult } from '../domain/art-job-feed.type';
+import {
+  ArtJobListing,
+  ArtJobListResult,
+  ArtJobSourceName,
+} from '../domain/art-job-feed.type';
 
 const tidy = (text: string): string => text.replace(/\s+/g, ' ').trim();
 export const parsePostingBodyText = (html: string): string => {
@@ -28,9 +32,9 @@ export const parseRecruitDataText = (html: string): string => {
   });
   return lines.join('\n');
 };
-const EMPLOYMENT_TYPES =
+export const EMPLOYMENT_TYPES =
   /정규직|계약직|인턴|프리랜서|파견직|아르바이트|위촉직|병역특례/;
-const LOCATION_PREFIX =
+export const LOCATION_PREFIX =
   /^(서울|경기|인천|부산|대구|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주|전국|해외|재택)/;
 
 export const parseGamejobList = (html: string): ArtJobListResult => {
@@ -73,6 +77,7 @@ export const parseGamejobList = (html: string): ArtJobListResult => {
       (value) => value.includes('>') || LOCATION_PREFIX.test(value),
     );
     listings.push({
+      source: ArtJobSourceName.GAMEJOB,
       sourceId,
       title,
       company,

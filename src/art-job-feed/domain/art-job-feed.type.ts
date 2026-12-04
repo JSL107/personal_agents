@@ -1,9 +1,18 @@
-// 게임잡 원화 공고 피드 — 백엔드 피드(src/job-feed)와 분리한다. 백엔드 쪽은 내 커리어
+// 원화·일러스트 공고 피드 — 백엔드 피드(src/job-feed)와 분리한다. 백엔드 쪽은 내 커리어
 // 프로필로 채점해 고르는 구조이고, 이쪽은 남(디자이너)에게 조건에 맞는 공고를 전부 보낸다.
-export const ART_JOB_SOURCE = 'gamejob';
+// 게임잡만 원화 직무 목록이라 게임 업계에 갇혀, 웹툰·캐릭터 IP 공고를 잡으려고 잡코리아·그리팅을 더했다.
+// 값은 장부(art_job_posting.source)에 그대로 저장된다 — 바꾸면 기존 장부와 어긋난다.
+export enum ArtJobSourceName {
+  GAMEJOB = 'gamejob',
+  JOBKOREA = 'jobkorea',
+  GREETING = 'greeting',
+}
 
 // 목록 한 행에서 뽑는 값.
 export interface ArtJobListing {
+  source: ArtJobSourceName;
+  // Slack 버튼 값과 장부 키로 쓰므로 출처를 가로질러 유일해야 한다 — 게임잡은 번호 그대로(기존 장부 호환),
+  // 다른 출처는 접두사를 붙인다(잡코리아 `jk-50487240`, 그리팅 `gr-kongstudios-243188`).
   sourceId: string;
   company: string;
   title: string;

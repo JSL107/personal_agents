@@ -1,4 +1,4 @@
-import { ArtJobListing } from '../domain/art-job-feed.type';
+import { ArtJobListing, ArtJobSourceName } from '../domain/art-job-feed.type';
 import {
   articleMentionsGame,
   filterKakaoCandidates,
@@ -7,6 +7,7 @@ import {
 import { KakaoImageDocument } from './kakao-image.search';
 
 const listing: ArtJobListing = {
+  source: ArtJobSourceName.GAMEJOB,
   sourceId: '1',
   title: '[카오스 제로 나이트메어] 캐릭터 원화',
   company: '스마일게이트',
@@ -38,9 +39,12 @@ const document = (
   ...overrides,
 });
 
-const noRepresentative = {
-  fetchRepresentativeGames: jest.fn().mockResolvedValue([]),
-} as never;
+const noRepresentative = [
+  {
+    name: ArtJobSourceName.GAMEJOB,
+    fetchRepresentativeGames: jest.fn().mockResolvedValue([]),
+  },
+] as never;
 
 describe('GameImageResolver', () => {
   const originalFetch = global.fetch;
@@ -276,6 +280,7 @@ describe('GameImageResolver — 회사 대표게임', () => {
   });
   const untitled = { ...listing, title: '캐릭터 원화', company: '게임듀오' };
   const representatives = (names: string[] | Error) => ({
+    name: ArtJobSourceName.GAMEJOB,
     fetchRepresentativeGames:
       names instanceof Error
         ? jest.fn().mockRejectedValue(names)
@@ -293,10 +298,9 @@ describe('GameImageResolver — 회사 대표게임', () => {
 
   it('제목에 게임명이 없으면 대표게임의 플레이스토어 아이콘을 대표작으로 싣는다', async () => {
     playStoreWith('캣 히어로 : 방치형 RPG');
-    const result = await new GameImageResolver(
-      kakaoOff(),
-      representatives(['어나더던전', '캣히어로']) as never,
-    ).resolve(untitled);
+    const result = await new GameImageResolver(kakaoOff(), [
+      representatives(['어나더던전', '캣히어로']),
+    ] as never).resolve(untitled);
     expect(result).toEqual({
       gameTitle: null,
       image: {
@@ -311,10 +315,9 @@ describe('GameImageResolver — 회사 대표게임', () => {
   it('제목 게임명의 그림이 있으면 대표게임은 보지 않는다', async () => {
     playStoreWith('카오스 제로 나이트메어');
     const source = representatives(['캣히어로']);
-    const result = await new GameImageResolver(
-      kakaoOff(),
-      source as never,
-    ).resolve(listing);
+    const result = await new GameImageResolver(kakaoOff(), [
+      source,
+    ] as never).resolve(listing);
     expect(result.representativeGame).toBeUndefined();
     expect(source.fetchRepresentativeGames).not.toHaveBeenCalled();
   });
@@ -331,7 +334,7 @@ describe('GameImageResolver — 회사 대표게임', () => {
     const kakao = kakaoReturning([document()]);
     const result = await new GameImageResolver(
       kakao as never,
-      representatives(['템빨:오버기어드', '리니지Ⅱ']) as never,
+      [representatives(['템빨:오버기어드', '리니지Ⅱ'])] as never,
     ).resolve({ ...untitled, company: '㈜그레이게임즈' });
     expect(result).toMatchObject({
       image: { origin: 'KAKAO_IMAGE', sourceName: '인벤' },
@@ -347,15 +350,43 @@ describe('GameImageResolver — 회사 대표게임', () => {
       representatives(new Error('offline')),
       representatives(['캣히어로']),
     ]) {
-      const result = await new GameImageResolver(
-        kakaoOff(),
-        source as never,
-      ).resolve(untitled);
+      const result = await new GameImageResolver(kakaoOff(), [
+        source,
+      ] as never).resolve(untitled);
       expect(result).toEqual({
         gameTitle: null,
         image: null,
         googleSearchUrl: expect.stringContaining('google.com'),
       });
     }
+  });
+});
+
+describe('GameImageResolver — 게임잡 외 출처', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('확인 못 한 대괄호 이름은 게임명으로 싣지 않고 검색어에서 게임을 뗀다', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      text: async () => '<div></div>',
+    })) as never;
+    const result = await new GameImageResolver(
+      kakaoOff(),
+      noRepresentative,
+    ).resolve({
+      ...listing,
+      source: ArtJobSourceName.GREETING,
+      sourceId: 'gr-kongstudios-1',
+      title: '[Art Division] 캐릭터 컨셉아트 모집',
+      company: '(주)콩스튜디오코리아',
+    });
+    expect(result).toEqual({
+      gameTitle: null,
+      image: null,
+      googleSearchUrl: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent('콩스튜디오코리아')}`,
+    });
   });
 });
