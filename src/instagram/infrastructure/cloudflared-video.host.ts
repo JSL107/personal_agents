@@ -52,6 +52,17 @@ export const serveVideo = async ({
   return server;
 };
 
+const STDERR_REASON_LIMIT = 300;
+
+export const lastStderrLine = (stderr: string): string | undefined => {
+  const line = stderr
+    .split('\n')
+    .map((text) => text.trim())
+    .filter((text) => text.length > 0)
+    .at(-1);
+  return line?.slice(0, STDERR_REASON_LIMIT);
+};
+
 // Meta rupload 는 영상 처리를 요청 안에서 끝내야 하고 약 32초에 끊는다(2026-11-12 실측: 40초 넘는 릴스 전부
 // ProcessingFailedError, 같은 영상을 video_url 로 주니 92초 처리 뒤 FINISHED). 그래서 영상을 잠깐 공개 주소로 열어
 // Meta 가 가져가게 한다. 계정 없는 cloudflared quick tunnel 을 쓴다.
@@ -114,10 +125,16 @@ export class CloudflaredVideoHost implements PublicVideoHostPort {
         }
       });
     });
+    // 'exit' 는 stderr 를 다 읽기 전에 올 수 있어 'close' 를 기다린다. 마지막 줄에 실패 사유(예: 429)가 찍힌다.
     const stopped = new Promise<never>((_, reject) => {
       child.on('error', reject);
-      child.on('exit', (code) => {
-        reject(new Error(`cloudflared 가 종료됐습니다(exit=${code})`));
+      child.on('close', (code) => {
+        const reason = lastStderrLine(chunks.join(''));
+        reject(
+          new Error(
+            `cloudflared 가 종료됐습니다(exit=${code})${reason ? `: ${reason}` : ''}`,
+          ),
+        );
       });
     });
     const cancelTimer = new AbortController();

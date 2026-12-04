@@ -1,7 +1,26 @@
 import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 
-import { serveVideo } from './cloudflared-video.host';
+import { lastStderrLine, serveVideo } from './cloudflared-video.host';
+
+describe('lastStderrLine', () => {
+  it('빈 줄을 건너뛰고 마지막 줄을 돌려준다', () => {
+    const stderr =
+      'INF Requesting new quick Tunnel on trycloudflare.com...\n' +
+      'quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed\n\n';
+    expect(lastStderrLine(stderr)).toBe(
+      'quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed',
+    );
+  });
+
+  it('출력이 없으면 undefined 다', () => {
+    expect(lastStderrLine('  \n')).toBeUndefined();
+  });
+
+  it('너무 긴 줄은 자른다', () => {
+    expect(lastStderrLine('x'.repeat(1_000))).toHaveLength(300);
+  });
+});
 
 describe('serveVideo', () => {
   let server: Server;
