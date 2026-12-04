@@ -3,15 +3,17 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ArtJobImage,
   ArtJobListing,
+  ArtJobSourceName,
   ResolvedArtJobImage,
 } from '../domain/art-job-feed.type';
 import {
   buildImageSearchQuery,
+  cleanCompanyName,
   extractGameTitle,
   normalizeTitleKey,
 } from '../domain/game-title';
 import {
-  ART_JOB_SOURCE_PORT,
+  ART_JOB_SOURCES_PORT,
   ArtJobSourcePort,
   GameImageResolverPort,
 } from '../domain/port/art-job-feed.ports';
@@ -127,8 +129,8 @@ export class GameImageResolver implements GameImageResolverPort {
 
   constructor(
     private readonly kakaoImageSearch: KakaoImageSearch,
-    @Inject(ART_JOB_SOURCE_PORT)
-    private readonly source: ArtJobSourcePort,
+    @Inject(ART_JOB_SOURCES_PORT)
+    private readonly sources: ArtJobSourcePort[],
   ) {}
 
   async resolve(listing: ArtJobListing): Promise<ResolvedArtJobImage> {
@@ -153,6 +155,15 @@ export class GameImageResolver implements GameImageResolverPort {
         googleSearchUrl: null,
       };
     }
+    if (listing.source !== ArtJobSourceName.GAMEJOB) {
+      // 잡코리아·그리팅은 게임 회사만이 아니고, 제목 대괄호도 게임명보다 팀명([Art Division]·[프로덕트실])이 많다.
+      // 확인 못 한 이름은 게임명으로 보이지 않게 빼고, 검색어에서도 '게임' 을 뗀 회사명만 쓴다.
+      return {
+        gameTitle: null,
+        image: null,
+        googleSearchUrl: `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(cleanCompanyName(listing.company))}`,
+      };
+    }
     return { gameTitle, image: null, googleSearchUrl };
   }
 
@@ -163,7 +174,10 @@ export class GameImageResolver implements GameImageResolverPort {
   ): Promise<{ name: string; image: ArtJobImage } | null> {
     let names: string[];
     try {
-      names = await this.source.fetchRepresentativeGames(listing);
+      const source = this.sources.find((candidate) => {
+        return candidate.name === listing.source;
+      });
+      names = source ? await source.fetchRepresentativeGames(listing) : [];
     } catch (error) {
       this.logger.warn(
         `대표게임 조회 실패 ${listing.sourceId}: ${String(error)}`,

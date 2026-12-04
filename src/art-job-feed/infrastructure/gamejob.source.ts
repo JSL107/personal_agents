@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
-import { ArtJobListing, ArtJobListResult } from '../domain/art-job-feed.type';
+import {
+  ArtJobListing,
+  ArtJobListResult,
+  ArtJobSourceName,
+} from '../domain/art-job-feed.type';
 import { splitRepresentativeGames } from '../domain/game-title';
 import { ArtJobSourcePort } from '../domain/port/art-job-feed.ports';
 import { fetchTextWithRetry } from './fetch-text-with-retry';
@@ -19,6 +23,9 @@ const REFERER =
 
 @Injectable()
 export class GamejobSource implements ArtJobSourcePort {
+  readonly name = ArtJobSourceName.GAMEJOB;
+  readonly label = '게임잡';
+
   async fetchPostingBody(listing: ArtJobListing): Promise<string> {
     const html = await fetchTextWithRetry({
       url: `https://www.gamejob.co.kr/Recruit/GI_Read_Comt_Ifrm?gno=${encodeURIComponent(listing.sourceId)}`,

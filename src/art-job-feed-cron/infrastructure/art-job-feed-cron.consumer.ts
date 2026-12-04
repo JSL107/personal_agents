@@ -3,17 +3,21 @@ import { Inject, Logger, Optional } from '@nestjs/common';
 import { Job } from 'bullmq';
 
 import { todayInKst } from '../../agent/vacation/domain/plain-date';
-import { exclusionKey } from '../../art-job-feed/domain/art-job-exclusion';
+import {
+  crossSourceKey,
+  exclusionKey,
+} from '../../art-job-feed/domain/art-job-exclusion';
 import {
   ArtJobImage,
   ArtJobListing,
+  ArtJobSourceName,
   ResolvedArtJobImage,
 } from '../../art-job-feed/domain/art-job-feed.type';
 import { findStyleTags } from '../../art-job-feed/domain/art-job-keyword';
-import { isTargetArtRole } from '../../art-job-feed/domain/art-role.filter';
+import { isTargetArtListing } from '../../art-job-feed/domain/art-role.filter';
 import { deadlineDateOf } from '../../art-job-feed/domain/deadline';
 import {
-  ART_JOB_SOURCE_PORT,
+  ART_JOB_SOURCES_PORT,
   ArtJobSourcePort,
   GAME_IMAGE_RESOLVER_PORT,
   GameImageResolverPort,
@@ -80,6 +84,10 @@ const buildImageCaption = (
   };
 };
 const INCIDENT_KEY = cronIncidentKey(CRON_NAME);
+// 출처 하나의 실패는 회차를 실패로 돌리지 않고(나머지 출처는 보낸다) 출처별 사건으로 따로 알린다.
+const sourceIncidentName = (source: ArtJobSourcePort): string => {
+  return `${CRON_NAME} (${source.label})`;
+};
 // 한 슬롯(09시·18시) 안에서만 막으면 된다 — 다음 슬롯 전에 만료되도록 9시간 미만.
 const SLOT_GUARD_TTL_SECONDS = 6 * 60 * 60;
 const KST_SLOT_FORMAT = new Intl.DateTimeFormat('sv-SE', {
@@ -96,6 +104,28 @@ interface CollectedListings {
   listings: ArtJobListing[];
 }
 
+// 출처별 목록을 한 줄로 엮는다 — 게시 상한(MAX_POSTINGS_PER_RUN)을 한 출처의 밀린 공고가 독차지하지 않게
+// 출처를 번갈아 놓는다. 각 출처 안의 순서(최신 먼저)는 그대로다.
+const interleave = (groups: ArtJobListing[][]): ArtJobListing[] => {
+  const longest = Math.max(0, ...groups.map((group) => group.length));
+  const merged = Array.from({ length: longest }).flatMap((_, index) => {
+    return groups.flatMap((group) => {
+      return index < group.length ? [group[index]] : [];
+    });
+  });
+  return merged;
+};
+
+interface OtherSourceInput {
+  sources: Iterable<string> | undefined;
+  own: ArtJobSourceName;
+}
+
+const isFromOtherSource = ({ sources, own }: OtherSourceInput): boolean => {
+  const found = [...(sources ?? [])].some((source) => source !== own);
+  return found;
+};
+
 interface ImageReplyInput {
   target: string;
   threadTs: string;
@@ -103,7 +133,7 @@ interface ImageReplyInput {
   item: ArtJobDigestItem;
 }
 
-// 게임잡 원화 공고 → 채널. 회차당 본문 1통(멘션 + 공고 목록), 플레이스토어 이미지는 그 스레드에.
+// 원화·일러스트 공고(게임잡·잡코리아·그리팅) → 채널. 회차당 본문 1통(멘션 + 공고 목록), 플레이스토어 이미지는 그 스레드에.
 //
 // 장부 기록은 게시 **뒤에** 한다. 게시 후 기록이 실패하면 다음 회차에 한 번 더 나가고,
 // 기록 후 게시가 실패하면 그 공고는 영영 안 나간다 — 중복이 유실보다 낫다.
@@ -116,8 +146,8 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
   private readonly logger = new Logger(ArtJobFeedCronConsumer.name);
 
   constructor(
-    @Inject(ART_JOB_SOURCE_PORT)
-    private readonly source: ArtJobSourcePort,
+    @Inject(ART_JOB_SOURCES_PORT)
+    private readonly sources: ArtJobSourcePort[],
     @Inject(GAME_IMAGE_RESOLVER_PORT)
     private readonly imageResolver: GameImageResolverPort,
     @Inject(IMAGE_DOWNLOADER_PORT)
@@ -151,19 +181,33 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
   private async run(
     job: Job<ArtJobFeedCronJobData>,
   ): Promise<ArtJobFeedRunResult> {
-    const { target, mentionUserId, trigger } = job.data;
+    const { target, mentionUserId, trigger, ownerSlackUserId } = job.data;
     const keywords = await this.keywordRepository.load();
-    const collected = await this.collect();
-    // 받은 행은 있는데 파싱이 0 이면 사이트 마크업이 바뀐 것이다. 조용히 "새 공고 없음"
-    // 으로 끝나면 몇 주가 지나도 아무도 모른다.
-    if (collected.received > 0 && collected.listings.length === 0) {
-      throw new Error(
-        `게임잡 목록 ${collected.received}행을 받았지만 파싱 0건 — 마크업 변경 의심`,
-      );
-    }
+    const collected = await this.collectAll(ownerSlackUserId);
 
+    const notifiedSources = await this.repository.findNotifiedSourcesByKey();
+    // 같은 공고가 여러 출처에 올라온 경우만 거른다 — 이번 회차에 다른 출처가 먼저 잡았거나, 다른 출처로 이미 보냈으면
+    // 건너뛴다. 같은 출처 안의 같은 제목(새 번호 재등록)은 예전처럼 따로 보낸다.
+    const sourceByKeyThisRun = new Map<string, ArtJobSourceName>();
     const targets = collected.listings.filter((listing) => {
-      return isTargetArtRole(listing.title, keywords);
+      if (!isTargetArtListing({ listing, keywords })) {
+        return false;
+      }
+      const key = crossSourceKey(listing);
+      const takenThisRun = sourceByKeyThisRun.get(key);
+      const sentElsewhere = isFromOtherSource({
+        sources: notifiedSources.get(key),
+        own: listing.source,
+      });
+      const takenElsewhere = isFromOtherSource({
+        sources: takenThisRun ? [takenThisRun] : [],
+        own: listing.source,
+      });
+      if (sentElsewhere || takenElsewhere) {
+        return false;
+      }
+      sourceByKeyThisRun.set(key, listing.source);
+      return true;
     });
     const isFirstRun = await this.repository.isEmpty();
     const known = await this.repository.findKnownSourceIds(
@@ -250,7 +294,7 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
     for (const listing of toPost) {
       let body = '';
       try {
-        body = await this.source.fetchPostingBody(listing);
+        body = await this.sourceOf(listing).fetchPostingBody(listing);
       } catch (error) {
         this.logger.warn(
           `${CRON_NAME} 공고 본문 조회 실패 — ${listing.sourceId}: ${error instanceof Error ? error.message : String(error)}`,
@@ -268,7 +312,7 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
       kind: 'art-job-feed',
       target,
       ...formatArtJobDigest({ items, mentionUserId, today }),
-      // 공고 링크 미리보기는 게임잡 공통 로고라 정보가 없고 메시지만 길어진다.
+      // 공고 링크 미리보기는 사이트 공통 로고라 정보가 없고 메시지만 길어진다.
       unfurlLinks: false,
     });
     for (const item of items) {
@@ -290,17 +334,58 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
     }
   }
 
-  private async collect(): Promise<CollectedListings> {
+  private sourceOf(listing: ArtJobListing): ArtJobSourcePort {
+    const found = this.sources.find((source) => source.name === listing.source);
+    if (!found) {
+      throw new Error(`등록되지 않은 공고 출처: ${listing.source}`);
+    }
+    return found;
+  }
+
+  // 출처 하나가 실패해도 나머지는 보낸다 — 실패한 출처만 그 출처 이름으로 알린다. 전부 실패하면 회차 실패.
+  private async collectAll(
+    ownerSlackUserId: string | null,
+  ): Promise<CollectedListings> {
+    const collectedBySource: CollectedListings[] = [];
+    const failures: unknown[] = [];
+    for (const source of this.sources) {
+      const incidentKey = cronIncidentKey(sourceIncidentName(source));
+      try {
+        collectedBySource.push(await this.collect(source));
+        this.notificationPublisher?.publishRecovery(incidentKey);
+      } catch (error) {
+        failures.push(error);
+        this.logger.error(`${CRON_NAME} ${source.label} 수집 실패`, error);
+        this.notifyOwnerFailure(ownerSlackUserId, error, {
+          cronName: sourceIncidentName(source),
+          incidentKey,
+        });
+      }
+    }
+    if (this.sources.length > 0 && failures.length === this.sources.length) {
+      throw failures[0];
+    }
+    const received = collectedBySource.reduce((sum, collected) => {
+      return sum + collected.received;
+    }, 0);
+    const listings = interleave(
+      collectedBySource.map((collected) => collected.listings),
+    );
+    return { received, listings };
+  }
+
+  private async collect(source: ArtJobSourcePort): Promise<CollectedListings> {
     let received = 0;
     const bySourceId = new Map<string, ArtJobListing>();
     for (let page = 1; page <= MAX_LIST_PAGES_PER_RUN; page += 1) {
-      const result = await this.source.fetchLatest(page);
+      const result = await source.fetchLatest(page);
       received += result.received;
       // 행은 받았는데 파싱이 0 이면 그 쪽의 마크업이 바뀐 것이다. 목록 끝으로 오인해 멈추면 앞 쪽에서 모은
-      // 공고 때문에 전체 파싱 0 경보도 울리지 않아 뒤쪽 공고를 조용히 놓친다(#855 리뷰).
+      // 공고 때문에 경보가 울리지 않아 뒤쪽 공고를 조용히 놓친다(#855 리뷰). 조용히 "새 공고 없음" 으로
+      // 끝나면 몇 주가 지나도 아무도 모른다.
       if (result.received > 0 && result.listings.length === 0) {
         throw new Error(
-          `게임잡 목록 ${page}쪽 ${result.received}행을 받았지만 파싱 0건 — 마크업 변경 의심`,
+          `${source.label} 목록 ${page}쪽 ${result.received}행을 받았지만 파싱 0건 — 마크업 변경 의심`,
         );
       }
       let added = 0;
@@ -356,13 +441,17 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
   private notifyOwnerFailure(
     ownerSlackUserId: string | null,
     error: unknown,
+    incident: { cronName: string; incidentKey: string } = {
+      cronName: CRON_NAME,
+      incidentKey: INCIDENT_KEY,
+    },
   ): void {
     if (!this.notificationPublisher || !ownerSlackUserId) {
       return;
     }
     this.notificationPublisher.publishCronFailure({
-      cronName: CRON_NAME,
-      incidentKey: INCIDENT_KEY,
+      cronName: incident.cronName,
+      incidentKey: incident.incidentKey,
       ownerSlackUserId,
       errorMessage: error instanceof Error ? error.message : String(error),
     });

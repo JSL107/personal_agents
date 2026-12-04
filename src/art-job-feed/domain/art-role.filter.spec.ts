@@ -1,5 +1,6 @@
+import { ArtJobSourceName } from './art-job-feed.type';
 import { ART_JOB_KEYWORD_SEED } from './art-job-keyword';
-import { isTargetArtRole } from './art-role.filter';
+import { isTargetArtListing, isTargetArtRole } from './art-role.filter';
 
 // 제목은 전부 2026-10-13 게임잡 원화 직종 실측.
 describe('isTargetArtRole', () => {
@@ -42,5 +43,57 @@ describe('isTargetArtRole', () => {
     'Game GUI 디자이너',
   ])('excludes %s', (title) => {
     expect(isTargetArtRole(title, ART_JOB_KEYWORD_SEED)).toBe(false);
+  });
+});
+
+// 제목은 2026-12-04 잡코리아(캐릭터디자이너·일러스트레이터 직무)·그리팅(콩스튜디오·블래스트·레진) 실측.
+describe('isTargetArtListing — 잡코리아·그리팅', () => {
+  it.each([
+    '웹툰 그림 작가 /선화 작가님 구합니다.',
+    '컨셉아트/작화 담당자 채용',
+    '[Project octopus] 캐릭터 원화가 모집 (경력 3년 이상)',
+    '의상 원화가/일러스트레이터 채용',
+    'AI 캐릭터 채팅 일러스트레이터 (5년 이상)',
+    '[사운드컨텐츠] 캐릭터 디자인 및 상품 디자이너 경력 모집',
+  ])('includes %s', (title) => {
+    expect(
+      isTargetArtListing({
+        listing: { source: ArtJobSourceName.JOBKOREA, title },
+        keywords: ART_JOB_KEYWORD_SEED,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    '무신사 그라픽 의류쇼핑몰 웹디자이너 정규직 채용합니다',
+    '송파 애니윈 만화학원에서 보조강사를 모집합니다.',
+    'AI 캐릭터 채팅 플랫폼 운영 리더 (7년 이상)',
+    'AI 캐릭터 채팅 모션 아티스트 (5년 이상)',
+    '[Art Division] Art PM 모집 (경력직 우대)',
+    '[Art Division] 3D 캐릭터 모델링 담당자 모집 (경력직 우대)',
+    '[정규직 전환] 2D 시리즈 애니메이션(영유아) 배경 아티스트 (컨펌 가능자)',
+  ])('excludes %s', (title) => {
+    expect(
+      isTargetArtListing({
+        listing: { source: ArtJobSourceName.GREETING, title },
+        keywords: ART_JOB_KEYWORD_SEED,
+      }),
+    ).toBe(false);
+  });
+
+  it('게임잡은 예전 기준(넓은 허용어) 그대로다', () => {
+    const title = 'RPG 게임 그래픽 디자이너 님을 모십니다.(전면 재택 근무)';
+    expect(
+      isTargetArtListing({
+        listing: { source: ArtJobSourceName.GAMEJOB, title },
+        keywords: ART_JOB_KEYWORD_SEED,
+      }),
+    ).toBe(true);
+    expect(
+      isTargetArtListing({
+        listing: { source: ArtJobSourceName.JOBKOREA, title },
+        keywords: ART_JOB_KEYWORD_SEED,
+      }),
+    ).toBe(false);
   });
 });

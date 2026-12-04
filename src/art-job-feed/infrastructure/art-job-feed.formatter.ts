@@ -151,7 +151,7 @@ export const formatArtJobDigest = ({
   today,
 }: ArtJobDigestInput): ArtJobDigestMessage => {
   const mention = mentionUserId ? `<@${mentionUserId}> ` : '';
-  const header = `🎨 ${mention}게임잡 새 원화 공고 *${items.length}건*`;
+  const header = `🎨 ${mention}새 원화·일러스트 공고 *${items.length}건*`;
   const itemTexts = items.map(({ listing, resolved, styleTags }, index) => {
     return formatItem(index + 1, listing, resolved, styleTags, today);
   });

@@ -1,3 +1,4 @@
+import { ArtJobSourceName } from '../domain/art-job-feed.type';
 import { ArtJobPostingPrismaRepository } from './art-job-posting.prisma.repository';
 
 describe('ArtJobPostingPrismaRepository.findKnownSourceIds', () => {
@@ -27,6 +28,7 @@ describe('ArtJobPostingPrismaRepository.findKnownSourceIds', () => {
 
     await repository.markNotified({
       listing: {
+        source: ArtJobSourceName.GAMEJOB,
         sourceId: '285393',
         company: '시프트업',
         title: '[시프트업] 승리의 여신 니케 / 2D 캐릭터 원화가',

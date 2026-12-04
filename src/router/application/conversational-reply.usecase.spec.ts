@@ -272,7 +272,7 @@ describe('ConversationalReply — 이대리가 할 수 있는 일', () => {
     );
     await usecase.reply({ text: '공고 빼는 법?', priorTurns: [] });
     const systemPrompt: string = route.mock.calls[0][0].request.systemPrompt;
-    expect(systemPrompt).toContain('게임잡의 원화 채용공고');
+    expect(systemPrompt).toContain('원화·일러스트·캐릭터 디자인 채용공고');
     // 받는 사람(ART_JOB_FEED_MENTION_USER_ID)이 없으면 누구의 클릭도 제외로 반영되지 않는다.
     expect(systemPrompt).not.toContain('「관심 없음」 버튼');
   });

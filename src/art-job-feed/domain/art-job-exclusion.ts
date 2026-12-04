@@ -1,8 +1,38 @@
-// 장부는 공고 번호(GI_No)로 중복을 막으므로 같은 번호는 원래 다시 안 나간다. 제외가 실제로
-// 막는 것은 회사가 같은 공고를 새 번호로 다시 올린 경우 — 그래서 회사 + 제목으로 같은 공고를 판정한다.
+// 장부는 공고 번호로 중복을 막으므로 같은 번호는 원래 다시 안 나간다. 이 키가 막는 것은 회사가 같은 공고를
+// 새 번호로 다시 올린 경우와, 같은 공고가 다른 출처(게임잡·잡코리아)에 함께 올라온 경우 — 회사 + 제목으로 판정한다.
+// 회사 표기는 출처마다 법인 표기가 달라(「㈜스마일게이트」·「스마일게이트」) 법인 표기를 떼고 비교한다.
+const CORPORATE_MARKS = /㈜|\(주\)|주식회사|\(유\)|유한회사/g;
+
 export const exclusionKey = (company: string, title: string): string => {
   const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
-  return `${tidy(company)}\n${tidy(title)}`;
+  return `${tidy(company.replace(CORPORATE_MARKS, ''))}\n${tidy(title)}`;
+};
+
+// 출처를 가로지른 같은 공고 판정 키. 잡코리아는 제목 앞에 회사 태그를 덧붙이고(「[스마일게이트] [신규 IP] 캐릭터 원화
+// 담당」 ⇄ 게임잡 「[신규 IP] 캐릭터 원화 담당」) 괄호 꼬리(「(경력)」)와 띄어쓰기도 달라, 회사명이 든 대괄호와 괄호를 떼고
+// 글자만 비교한다. 프로젝트 태그([AION2]·[Project TAL])는 남긴다 — 같은 회사의 다른 프로젝트 공고를 묶지 않게.
+// 회사도 꼭 같이 본다 — 제목만 보면 「캐릭터 컨셉 아티스트 모집」 같은 흔한 제목이 다른 회사 공고와 묶인다(2026-12-04 실측).
+const compact = (text: string): string => {
+  const letters = text.replace(/[^가-힣a-zA-Z0-9]/g, '').toLowerCase();
+  return letters;
+};
+
+export interface PostingIdentity {
+  company: string;
+  title: string;
+}
+
+export const crossSourceKey = ({ company, title }: PostingIdentity): string => {
+  const companyCore = compact(company.replace(CORPORATE_MARKS, ''));
+  const titleCore = title
+    .replace(/\[([^\]]*)\]/g, (tag: string, content: string) => {
+      const isCompanyTag =
+        companyCore !== '' && compact(content).includes(companyCore);
+      return isCompanyTag ? '' : tag;
+    })
+    .replace(/\([^)]*\)/g, '');
+  const key = `${companyCore}\n${compact(titleCore)}`;
+  return key;
 };
 
 // 본문 버튼 문구. Slack 버튼(art-job-feed.formatter.ts)과 대화 답변의 기능 안내(router passive-capability.ts)가

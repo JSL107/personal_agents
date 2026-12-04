@@ -33,6 +33,9 @@ export interface ArtJobPostingRepositoryPort {
   markSeeded(listings: ArtJobListing[]): Promise<void>;
   // 제외된 공고의 exclusionKey(회사 + 제목) 집합.
   findExcludedKeys(): Promise<Set<string>>;
+  // 이미 보낸 공고의 crossSourceKey → 보낸 출처들. 같은 공고가 다른 출처에 함께 올라오면 한 번만 보낸다.
+  // 같은 출처의 재등록(새 번호)은 예전처럼 다시 보내므로 출처까지 돌려준다.
+  findNotifiedSourcesByKey(): Promise<Map<string, Set<string>>>;
   // 주어진 공고 중 제외된 것의 sourceId. 본문 버튼을 장부 상태대로 다시 그릴 때 쓴다.
   findExcludedSourceIds(sourceIds: string[]): Promise<Set<string>>;
   // 제외 여부를 바꾼다. 되돌리기는 같은 회사 + 제목의 제외를 전부 푼다. 장부에 없는 공고면 false.

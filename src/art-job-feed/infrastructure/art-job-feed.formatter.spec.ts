@@ -1,4 +1,4 @@
-import { ArtJobListing } from '../domain/art-job-feed.type';
+import { ArtJobListing, ArtJobSourceName } from '../domain/art-job-feed.type';
 import {
   formatArtJobDeadlineReminder,
   formatArtJobDigest,
@@ -8,6 +8,7 @@ import {
 const TODAY = { year: 2026, month: 10, day: 13 };
 
 const LISTING: ArtJobListing = {
+  source: ArtJobSourceName.GAMEJOB,
   sourceId: '283904',
   company: '스마일게이트 & 슈퍼크리에이티브',
   title: '[카오스 제로 나이트메어] 캐릭터 원화 <급구> | 정규직',
@@ -71,14 +72,14 @@ describe('formatArtJobDigest', () => {
     });
 
     expect(
-      message.text.startsWith('🎨 <@U9> 게임잡 새 원화 공고 *2건*\n\n*1. <'),
+      message.text.startsWith('🎨 <@U9> 새 원화·일러스트 공고 *2건*\n\n*1. <'),
     ).toBe(true);
     expect(message.text).toContain('그레이게임즈 · 상시');
     expect(message.text).not.toContain('관심 없음');
     expect(message.blocks).toEqual([
       {
         type: 'section',
-        text: { type: 'mrkdwn', text: '🎨 <@U9> 게임잡 새 원화 공고 *2건*' },
+        text: { type: 'mrkdwn', text: '🎨 <@U9> 새 원화·일러스트 공고 *2건*' },
       },
       {
         type: 'section',
@@ -189,7 +190,7 @@ describe('formatArtJobDigest', () => {
       ],
     });
     const text = JSON.stringify(blocks);
-    expect(header.startsWith('🎨 게임잡 새 원화 공고 *1건*\n\n')).toBe(true);
+    expect(header.startsWith('🎨 새 원화·일러스트 공고 *1건*\n\n')).toBe(true);
     expect(text).toContain(
       '🎮 LOST ARK Mobile · <https://www.google.com/search?tbm=isch&q=x|구글 이미지 검색>',
     );

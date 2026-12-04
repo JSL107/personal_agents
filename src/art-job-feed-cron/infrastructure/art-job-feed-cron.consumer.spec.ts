@@ -1,7 +1,11 @@
-import { exclusionKey } from '../../art-job-feed/domain/art-job-exclusion';
+import {
+  crossSourceKey,
+  exclusionKey,
+} from '../../art-job-feed/domain/art-job-exclusion';
 import {
   ArtJobListing,
   ArtJobListResult,
+  ArtJobSourceName,
   ResolvedArtJobImage,
 } from '../../art-job-feed/domain/art-job-feed.type';
 import {
@@ -11,6 +15,7 @@ import {
 import { ArtJobFeedCronConsumer } from './art-job-feed-cron.consumer';
 
 const listing = (sourceId: string, title: string): ArtJobListing => ({
+  source: ArtJobSourceName.GAMEJOB,
   sourceId,
   company: '회사',
   title,
@@ -46,7 +51,31 @@ interface MakeOptions {
   body?: string;
   bodyFails?: boolean;
   keywords?: ArtJobKeywordSet;
+  // 게임잡 뒤에 붙는 추가 출처(잡코리아·그리팅 역할).
+  extraSources?: FakeSource[];
+  // 이미 보낸 공고의 exclusionKey → 보낸 출처.
+  notified?: Record<string, string[]>;
 }
+
+interface FakeSource {
+  name: string;
+  label: string;
+  fetchLatest: jest.Mock;
+  fetchPostingBody: jest.Mock;
+}
+
+const fakeSource = (
+  name: string,
+  label: string,
+  pages: ArtJobListResult[],
+): FakeSource => ({
+  name,
+  label,
+  fetchLatest: jest.fn(async (page: number) => {
+    return pages[page - 1] ?? { received: 0, listings: [] };
+  }),
+  fetchPostingBody: jest.fn().mockResolvedValue(''),
+});
 
 const makeConsumer = ({
   pages = [{ received: 0, listings: [] }],
@@ -58,8 +87,12 @@ const makeConsumer = ({
   body = '',
   bodyFails = false,
   keywords = ART_JOB_KEYWORD_SEED,
+  extraSources = [],
+  notified = {},
 }: MakeOptions = {}) => {
   const source = {
+    name: ArtJobSourceName.GAMEJOB,
+    label: '게임잡',
     fetchLatest: jest.fn(async (page: number) => {
       return pages[page - 1] ?? { received: 0, listings: [] };
     }),
@@ -82,6 +115,16 @@ const makeConsumer = ({
     markNotified: jest.fn().mockResolvedValue(undefined),
     markSeeded: jest.fn().mockResolvedValue(undefined),
     findExcludedKeys: jest.fn().mockResolvedValue(new Set(excludedKeys)),
+    findNotifiedSourcesByKey: jest
+      .fn()
+      .mockResolvedValue(
+        new Map(
+          Object.entries(notified).map(([key, sources]) => [
+            key,
+            new Set(sources),
+          ]),
+        ),
+      ),
   };
   const slackNotifier = {
     postMessage: jest.fn().mockResolvedValue({ ts: '1' }),
@@ -109,7 +152,7 @@ const makeConsumer = ({
   };
   const keywordRepository = { load: jest.fn().mockResolvedValue(keywords) };
   const consumer = new ArtJobFeedCronConsumer(
-    source as never,
+    [source, ...extraSources] as never,
     imageResolver as never,
     imageDownloader as never,
     repository as never,
@@ -216,7 +259,7 @@ describe('ArtJobFeedCronConsumer', () => {
       kind: 'art-job-feed',
       unfurlLinks: false,
     });
-    expect(main.text.startsWith('🎨 <@U9> 게임잡 새 원화 공고 *1건*')).toBe(
+    expect(main.text.startsWith('🎨 <@U9> 새 원화·일러스트 공고 *1건*')).toBe(
       true,
     );
     expect(JSON.stringify(main.blocks)).toContain('GI_No=1|');
@@ -491,5 +534,139 @@ describe('ArtJobFeedCronConsumer', () => {
     await consumer.process(JOB as never);
     await consumer.process(JOB as never);
     expect(slackNotifier.postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  describe('여러 출처', () => {
+    const fromJobkorea = (
+      id: string,
+      title: string,
+      company = '회사',
+    ): ArtJobListing => ({
+      ...listing(id, title),
+      source: ArtJobSourceName.JOBKOREA,
+      sourceId: `jk-${id}`,
+      company,
+    });
+
+    it('출처를 번갈아 놓아 한 출처의 밀린 공고가 상한을 독차지하지 않는다', async () => {
+      const gamejobPage = Array.from({ length: 12 }, (_, index) => {
+        return listing(String(index + 1), `[게임${index}] 캐릭터 원화`);
+      });
+      const jobkorea = fakeSource('jobkorea', '잡코리아', [
+        { received: 1, listings: [fromJobkorea('1', '웹툰 선화 작가 모집')] },
+      ]);
+      const { consumer, slackNotifier } = makeConsumer({
+        pages: [{ received: 12, listings: gamejobPage }],
+        extraSources: [jobkorea],
+      });
+      await consumer.process(JOB as never);
+      const text = slackNotifier.postMessage.mock.calls[0][0].text as string;
+      expect(text).toContain('*10건*');
+      expect(text).toContain('웹툰 선화 작가 모집');
+    });
+
+    it('한 출처가 실패해도 나머지 출처 공고를 보내고 실패한 출처만 그 이름으로 알린다', async () => {
+      const jobkorea = fakeSource('jobkorea', '잡코리아', []);
+      jobkorea.fetchLatest.mockRejectedValue(new Error('HTTP 500'));
+      const { consumer, slackNotifier, notificationPublisher } = makeConsumer({
+        pages: [{ received: 1, listings: [CHARACTER('1')] }],
+        extraSources: [jobkorea],
+      });
+      await expect(consumer.process(JOB as never)).resolves.toEqual({
+        kind: 'POSTED',
+        count: 1,
+      });
+      expect(slackNotifier.postMessage).toHaveBeenCalled();
+      expect(notificationPublisher.publishCronFailure).toHaveBeenCalledTimes(1);
+      expect(notificationPublisher.publishCronFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cronName: 'Art Job Feed Cron (잡코리아)',
+          errorMessage: 'HTTP 500',
+        }),
+      );
+      expect(notificationPublisher.publishRecovery).toHaveBeenCalledWith(
+        'cron:Art Job Feed Cron (게임잡)',
+      );
+    });
+
+    it('출처가 전부 실패하면 회차를 실패로 던진다', async () => {
+      const jobkorea = fakeSource('jobkorea', '잡코리아', []);
+      jobkorea.fetchLatest.mockRejectedValue(new Error('HTTP 500'));
+      const { consumer, source } = makeConsumer({ extraSources: [jobkorea] });
+      source.fetchLatest.mockRejectedValue(new Error('timeout'));
+      await expect(consumer.process(JOB as never)).rejects.toThrow('timeout');
+    });
+
+    it('같은 공고가 두 출처에 있으면 앞 출처 것만 보낸다(법인 표기 차이 무시)', async () => {
+      const gamejobItem = { ...CHARACTER('1'), company: '㈜스마일게이트' };
+      const jobkorea = fakeSource('jobkorea', '잡코리아', [
+        {
+          received: 1,
+          listings: [
+            fromJobkorea(
+              '9',
+              '[카오스 제로 나이트메어] 캐릭터 원화',
+              '스마일게이트',
+            ),
+          ],
+        },
+      ]);
+      const { consumer, repository } = makeConsumer({
+        pages: [{ received: 1, listings: [gamejobItem] }],
+        extraSources: [jobkorea],
+      });
+      await consumer.process(JOB as never);
+      expect(repository.markNotified).toHaveBeenCalledTimes(1);
+      expect(repository.markNotified.mock.calls[0][0].listing.sourceId).toBe(
+        '1',
+      );
+    });
+
+    it('다른 출처로 이미 보낸 공고는 건너뛰고, 같은 출처의 재등록은 예전처럼 보낸다', async () => {
+      const jobkorea = fakeSource('jobkorea', '잡코리아', [
+        { received: 1, listings: [fromJobkorea('9', '컨셉아트 담당자 채용')] },
+      ]);
+      const { consumer, repository } = makeConsumer({
+        pages: [{ received: 1, listings: [CHARACTER('2')] }],
+        extraSources: [jobkorea],
+        notified: {
+          [crossSourceKey({ company: '회사', title: '컨셉아트 담당자 채용' })]:
+            ['gamejob'],
+          // 같은 출처(게임잡)로 보낸 같은 제목 — 재등록이라 다시 보낸다.
+          [crossSourceKey({
+            company: '회사',
+            title: '[카오스 제로 나이트메어] 캐릭터 원화',
+          })]: ['gamejob'],
+        },
+      });
+      await consumer.process(JOB as never);
+      expect(
+        repository.markNotified.mock.calls.map(
+          (call) => call[0].listing.sourceId,
+        ),
+      ).toEqual(['2']);
+    });
+
+    it('넓은 출처는 제목에 그림 직무명이 있어야 받는다', async () => {
+      const jobkorea = fakeSource('jobkorea', '잡코리아', [
+        {
+          received: 2,
+          listings: [
+            fromJobkorea('1', '쇼핑몰 웹디자이너 채용'),
+            fromJobkorea('2', 'AI 일러스트레이터 (프리랜서)'),
+          ],
+        },
+      ]);
+      const { consumer, repository } = makeConsumer({
+        extraSources: [jobkorea],
+      });
+      await consumer.process(JOB as never);
+      expect(
+        repository.markNotified.mock.calls.map(
+          (call) => call[0].listing.sourceId,
+        ),
+      ).toEqual(['jk-2']);
+      expect(jobkorea.fetchPostingBody).toHaveBeenCalledTimes(1);
+    });
   });
 });
