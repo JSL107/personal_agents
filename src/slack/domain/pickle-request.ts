@@ -19,9 +19,8 @@ export const isPickleRequest = ({
   if (trimmed.startsWith(PICKLE_REQUEST_PREFIX)) {
     return true;
   }
-  return (
-    pickleBotUserId !== undefined &&
-    pickleBotUserId !== '' &&
-    trimmed.startsWith(`<@${pickleBotUserId}>`)
-  );
+  if (!pickleBotUserId) {
+    return false;
+  }
+  return trimmed.startsWith(`<@${pickleBotUserId}>`);
 };

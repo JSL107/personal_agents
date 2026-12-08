@@ -1578,20 +1578,21 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.subtype !== undefined) {
       return;
     }
-    const pickleBotUserId =
-      this.configService.get<string>('PICKLE_BOT_USER_ID');
-    if (
-      event.bot_id ||
-      !isPickleRequest({ text: event.text ?? '', pickleBotUserId })
-    ) {
+    if (event.bot_id) {
       return;
     }
-    await this.addReaction({
-      client,
-      channelId: event.channel,
-      messageTs: event.ts,
-      name: PICKLE_INTAKE_REACTION,
+    const isRequest = isPickleRequest({
+      text: event.text ?? '',
+      pickleBotUserId: this.configService.get<string>('PICKLE_BOT_USER_ID'),
     });
+    if (isRequest) {
+      await this.addReaction({
+        client,
+        channelId: event.channel,
+        messageTs: event.ts,
+        name: PICKLE_INTAKE_REACTION,
+      });
+    }
   }
 
   // Slack reactions.add 실패는 graceful — 메시지 너무 오래됨 / scope 부족 / 이미 부착 등
