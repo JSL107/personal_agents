@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { App, SayFn } from '@slack/bolt';
+import { App, SayFn, types } from '@slack/bolt';
 import { ErrorCode, WebClient } from '@slack/web-api';
 
 import {
@@ -39,6 +39,10 @@ import { RouterException } from '../../router/domain/router.exception';
 import { RouterErrorCode } from '../../router/domain/router-error-code.enum';
 import { isUnresolvedFollowUpTurn } from '../../router/domain/unresolved-turn.util';
 import { AnswerFortuneQuestionUsecase } from '../../saju-fortune-cron/application/answer-fortune-question.usecase';
+import {
+  isPickleRequest,
+  PICKLE_INTAKE_REACTION,
+} from '../domain/pickle-request';
 import {
   MENTION_FINAL_REPLY_STATUS,
   MENTION_RECEIPT_REPOSITORY,
@@ -281,6 +285,7 @@ export class RouterMessageHandler implements SlackHandler {
     // delete event 등은 필터 (무한 루프 방지). 멘션 prefix 처리 X (DM 은 1:1 이라 멘션 없음).
     app.event('message', async ({ event, say, client }) => {
       if (!('channel_type' in event) || event.channel_type !== 'im') {
+        await this.markPickleIntake({ event, client });
         return;
       }
       if (
@@ -1556,6 +1561,30 @@ export class RouterMessageHandler implements SlackHandler {
         text: `Preview 취소 실패: ${toUserFacingErrorMessage(error)}`,
       });
     }
+  }
+
+  // 채널의 "피클:" 요청에 접수 표시만 단다 (응답·dispatch 없음). 피클은 주기 폴링이라
+  // 다음 확인 전까지 아무 표시가 없기 때문. 수정·삭제·봇 메시지는 건너뛴다.
+  private async markPickleIntake({
+    event,
+    client,
+  }: {
+    event: types.AllMessageEvents;
+    client: WebClient;
+  }): Promise<void> {
+    // subtype 이 없는 이벤트만 GenericMessageEvent 로 좁혀져 text·channel·ts 를 바로 쓸 수 있다.
+    if (event.subtype !== undefined) {
+      return;
+    }
+    if (event.bot_id || !isPickleRequest(event.text ?? '')) {
+      return;
+    }
+    await this.addReaction({
+      client,
+      channelId: event.channel,
+      messageTs: event.ts,
+      name: PICKLE_INTAKE_REACTION,
+    });
   }
 
   // Slack reactions.add 실패는 graceful — 메시지 너무 오래됨 / scope 부족 / 이미 부착 등
