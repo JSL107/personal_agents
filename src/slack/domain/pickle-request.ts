@@ -5,5 +5,22 @@ export const PICKLE_REQUEST_PREFIX = '피클:';
 // 접수 표시. 처리 중·완료 표시(👀·✅)는 피클이 자기 계정으로 단다.
 export const PICKLE_INTAKE_REACTION = 'inbox_tray';
 
-export const isPickleRequest = (text: string): boolean =>
-  text.trimStart().startsWith(PICKLE_REQUEST_PREFIX);
+export interface PickleRequestInput {
+  text: string;
+  // 「피클」 Slack 앱의 봇 user ID. 있으면 "@피클 ..." 멘션으로 시작하는 메시지도 요청으로 본다.
+  pickleBotUserId?: string;
+}
+
+export const isPickleRequest = ({
+  text,
+  pickleBotUserId,
+}: PickleRequestInput): boolean => {
+  const trimmed = text.trimStart();
+  if (trimmed.startsWith(PICKLE_REQUEST_PREFIX)) {
+    return true;
+  }
+  if (!pickleBotUserId) {
+    return false;
+  }
+  return trimmed.startsWith(`<@${pickleBotUserId}>`);
+};

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { App, SayFn, types } from '@slack/bolt';
 import { ErrorCode, WebClient } from '@slack/web-api';
 
@@ -235,6 +236,7 @@ export class RouterMessageHandler implements SlackHandler {
     private readonly conversationReader: SlackConversationReader,
     private readonly imageDownloader: SlackImageDownloader,
     private readonly answerFortuneQuestion: AnswerFortuneQuestionUsecase,
+    private readonly configService: ConfigService,
   ) {}
 
   register(app: App): void {
@@ -1576,15 +1578,21 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.subtype !== undefined) {
       return;
     }
-    if (event.bot_id || !isPickleRequest(event.text ?? '')) {
+    if (event.bot_id) {
       return;
     }
-    await this.addReaction({
-      client,
-      channelId: event.channel,
-      messageTs: event.ts,
-      name: PICKLE_INTAKE_REACTION,
+    const isRequest = isPickleRequest({
+      text: event.text ?? '',
+      pickleBotUserId: this.configService.get<string>('PICKLE_BOT_USER_ID'),
     });
+    if (isRequest) {
+      await this.addReaction({
+        client,
+        channelId: event.channel,
+        messageTs: event.ts,
+        name: PICKLE_INTAKE_REACTION,
+      });
+    }
   }
 
   // Slack reactions.add 실패는 graceful — 메시지 너무 오래됨 / scope 부족 / 이미 부착 등

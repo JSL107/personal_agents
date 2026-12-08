@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { App } from '@slack/bolt';
 
 import { HandleGoalAnswerUsecase } from '../../agent/po-shadow/application/handle-goal-answer.usecase';
@@ -56,6 +57,7 @@ const buildHandler = (
     conversationReader?: SlackConversationReader;
     imageDownloader?: SlackImageDownloader;
     answerFortuneQuestion?: AnswerFortuneQuestionUsecase;
+    pickleBotUserId?: string;
   } = {},
 ): RouterMessageHandler => {
   const conversationalReply =
@@ -128,6 +130,11 @@ const buildHandler = (
       ({
         answer: jest.fn().mockResolvedValue(null),
       } as unknown as AnswerFortuneQuestionUsecase),
+    {
+      get: jest.fn((key: string) =>
+        key === 'PICKLE_BOT_USER_ID' ? options.pickleBotUserId : undefined,
+      ),
+    } as unknown as ConfigService,
   );
 };
 
@@ -3779,6 +3786,21 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
     });
     expect(router.dispatch).not.toHaveBeenCalled();
     expect(say).not.toHaveBeenCalled();
+  });
+
+  it('「피클」 봇 멘션으로 시작하는 요청에도 접수 리액션을 단다', async () => {
+    const { app, getHandler } = buildAppMock();
+    buildHandler(
+      { dispatch: jest.fn() },
+      { pickleBotUserId: 'U0PICKLE' },
+    ).register(app);
+    const { client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent({ text: '<@U0PICKLE> 모해' }),
+    );
+    expect(client.reactions.add).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'inbox_tray' }),
+    );
   });
 
   it.each([
