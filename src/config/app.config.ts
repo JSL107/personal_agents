@@ -326,6 +326,11 @@ export class EnvironmentVariables {
   @IsString()
   AUTOPILOT_OWNER_SLACK_USER_ID?: string;
 
+  // 「피클」 Slack 앱의 봇 user ID. 설정하면 #pickle 등에서 "@피클 ..." 멘션 요청에도 📥 접수 표시를 단다.
+  @IsOptional()
+  @IsString()
+  PICKLE_BOT_USER_ID?: string;
+
   // owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다.
   @IsOptional()
   @IsString()

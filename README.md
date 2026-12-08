@@ -377,6 +377,7 @@ swift run ConsoleCoreTests    # CLT 환경이라 XCTest 가 아닌 실행형 러
 |---|:---:|---|
 | `DATABASE_URL` · `REDIS_HOST` / `REDIS_PORT` | ✅ | PostgreSQL(5434) · Redis(6381) |
 | `SLACK_BOT_TOKEN` / `_APP_TOKEN` / `_SIGNING_SECRET` | ⭕ | 3개 모두 있어야 봇 활성 (Socket Mode) |
+| `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 `@피클 ...` 멘션 요청에도 📥 접수 표시. 미설정 시 `피클:` 접두 요청만 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |
 | `NOTION_WORK_TOKEN` / `NOTION_WORK_TASK_DB_IDS` | ⭕ | 다른 워크스페이스(회사) task DB 를 그 워크스페이스 통합으로 읽는다. 조회·상태 확인 전용. 미설정 시 skip |
 | `GITHUB_REVIEW_BOT_TOKEN` / `_LOGIN` / `_REPOS` | ❌ | PR 리뷰 봇 전용 계정. `_REPOS` 에 적힌 레포에서만 PR 쓰기를 봇으로 한다. 미설정 시 `GITHUB_TOKEN` 계정 |

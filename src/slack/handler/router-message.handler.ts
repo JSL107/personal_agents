@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { App, SayFn, types } from '@slack/bolt';
 import { ErrorCode, WebClient } from '@slack/web-api';
 
@@ -235,6 +236,7 @@ export class RouterMessageHandler implements SlackHandler {
     private readonly conversationReader: SlackConversationReader,
     private readonly imageDownloader: SlackImageDownloader,
     private readonly answerFortuneQuestion: AnswerFortuneQuestionUsecase,
+    private readonly configService: ConfigService,
   ) {}
 
   register(app: App): void {
@@ -1576,7 +1578,12 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.subtype !== undefined) {
       return;
     }
-    if (event.bot_id || !isPickleRequest(event.text ?? '')) {
+    const pickleBotUserId =
+      this.configService.get<string>('PICKLE_BOT_USER_ID');
+    if (
+      event.bot_id ||
+      !isPickleRequest({ text: event.text ?? '', pickleBotUserId })
+    ) {
       return;
     }
     await this.addReaction({
