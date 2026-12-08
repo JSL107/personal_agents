@@ -3752,3 +3752,47 @@ describe('RouterMessageHandler — 운세 DM 스레드 대화', () => {
     expect(testCase.dispatch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
+  const channelEvent = (overrides: Partial<MessageEvent>): MessageEvent => ({
+    type: 'message',
+    user: 'U_USER',
+    text: '피클: 오늘 날짜랑 요일 알려줘',
+    ts: '1.1',
+    channel: 'G_PICKLE',
+    channel_type: 'group',
+    ...overrides,
+  });
+
+  it('채널의 "피클:" 요청에 접수 리액션만 달고 dispatch 하지 않는다', async () => {
+    const { app, getHandler } = buildAppMock();
+    const router = { dispatch: jest.fn() };
+    buildHandler(router).register(app);
+    const { say, client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent({}),
+    );
+    expect(client.reactions.add).toHaveBeenCalledWith({
+      channel: 'G_PICKLE',
+      timestamp: '1.1',
+      name: 'inbox_tray',
+    });
+    expect(router.dispatch).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['피클 답글', { text: '[피클] 12월 8일 화요일' }],
+    ['일반 채널 메시지', { text: '점심 뭐 먹지' }],
+    ['수정 이벤트', { subtype: 'message_changed' }],
+    ['봇 메시지', { bot_id: 'B_BOT' }],
+  ])('%s 에는 표시하지 않는다', async (_label, overrides) => {
+    const { app, getHandler } = buildAppMock();
+    buildHandler({ dispatch: jest.fn() }).register(app);
+    const { client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent(overrides),
+    );
+    expect(client.reactions.add).not.toHaveBeenCalled();
+  });
+});

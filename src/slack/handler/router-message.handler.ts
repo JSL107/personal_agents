@@ -40,6 +40,10 @@ import { RouterErrorCode } from '../../router/domain/router-error-code.enum';
 import { isUnresolvedFollowUpTurn } from '../../router/domain/unresolved-turn.util';
 import { AnswerFortuneQuestionUsecase } from '../../saju-fortune-cron/application/answer-fortune-question.usecase';
 import {
+  isPickleRequest,
+  PICKLE_INTAKE_REACTION,
+} from '../domain/pickle-request';
+import {
   MENTION_FINAL_REPLY_STATUS,
   MENTION_RECEIPT_REPOSITORY,
   MENTION_RECEIPT_STATUS,
@@ -281,6 +285,7 @@ export class RouterMessageHandler implements SlackHandler {
     // delete event 등은 필터 (무한 루프 방지). 멘션 prefix 처리 X (DM 은 1:1 이라 멘션 없음).
     app.event('message', async ({ event, say, client }) => {
       if (!('channel_type' in event) || event.channel_type !== 'im') {
+        await this.markPickleIntake({ event, client });
         return;
       }
       if (
@@ -1556,6 +1561,40 @@ export class RouterMessageHandler implements SlackHandler {
         text: `Preview 취소 실패: ${toUserFacingErrorMessage(error)}`,
       });
     }
+  }
+
+  // 채널의 "피클:" 요청에 접수 표시만 단다 (응답·dispatch 없음). 피클은 주기 폴링이라
+  // 다음 확인 전까지 아무 표시가 없기 때문. 수정·삭제·봇 메시지는 건너뛴다.
+  private async markPickleIntake({
+    event,
+    client,
+  }: {
+    event: object;
+    client: WebClient;
+  }): Promise<void> {
+    if ('subtype' in event && event.subtype !== undefined) {
+      return;
+    }
+    if ('bot_id' in event && event.bot_id) {
+      return;
+    }
+    if (
+      !('text' in event) ||
+      typeof event.text !== 'string' ||
+      !isPickleRequest(event.text)
+    ) {
+      return;
+    }
+    if (!('channel' in event) || typeof event.channel !== 'string') {
+      return;
+    }
+    await this.addReaction({
+      client,
+      channelId: event.channel,
+      messageTs:
+        'ts' in event && typeof event.ts === 'string' ? event.ts : undefined,
+      name: PICKLE_INTAKE_REACTION,
+    });
   }
 
   // Slack reactions.add 실패는 graceful — 메시지 너무 오래됨 / scope 부족 / 이미 부착 등

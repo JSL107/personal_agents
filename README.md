@@ -459,6 +459,7 @@ swift run ConsoleCoreTests    # CLT 환경이라 XCTest 가 아닌 실행형 러
 3. **Basic Information** → Signing Secret = `SLACK_SIGNING_SECRET`
 4. **Slash Commands** 에 위 [슬래시 커맨드](#-인터페이스) 표의 명령 전부 등록 (또는 **App Manifest** 의 `slash_commands` 배열로 일괄 선언 후 Reinstall)
 5. **Event Subscriptions** → `app_mention` + `message.im` + `reaction_added` 구독 → Reinstall
+   - 피클 접수 표시(채널의 `피클:` 요청에 📥)를 쓰려면 `message.groups`(비공개 채널)·`message.channels`(공개 채널)도 구독하고 `reactions:write` scope 를 둔다. 이대리를 그 채널에 초대해야 이벤트가 온다.
 6. `.env` 채운 뒤 `pnpm dev` → `이대리 Slack 봇이 Socket Mode 로 기동되었습니다.` 로그 확인
 
 > Socket Mode 라 Request URL 은 불필요(UI 가 요구하면 더미 값). 채널 멘션만/DM만 필요하면 해당 이벤트만 켜도 된다.
