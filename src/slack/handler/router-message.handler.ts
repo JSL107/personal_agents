@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { App, SayFn } from '@slack/bolt';
+import { App, SayFn, types } from '@slack/bolt';
 import { ErrorCode, WebClient } from '@slack/web-api';
 
 import {
@@ -1569,30 +1569,20 @@ export class RouterMessageHandler implements SlackHandler {
     event,
     client,
   }: {
-    event: object;
+    event: types.AllMessageEvents;
     client: WebClient;
   }): Promise<void> {
-    if ('subtype' in event && event.subtype !== undefined) {
+    // subtype 이 없는 이벤트만 GenericMessageEvent 로 좁혀져 text·channel·ts 를 바로 쓸 수 있다.
+    if (event.subtype !== undefined) {
       return;
     }
-    if ('bot_id' in event && event.bot_id) {
-      return;
-    }
-    if (
-      !('text' in event) ||
-      typeof event.text !== 'string' ||
-      !isPickleRequest(event.text)
-    ) {
-      return;
-    }
-    if (!('channel' in event) || typeof event.channel !== 'string') {
+    if (event.bot_id || !isPickleRequest(event.text ?? '')) {
       return;
     }
     await this.addReaction({
       client,
       channelId: event.channel,
-      messageTs:
-        'ts' in event && typeof event.ts === 'string' ? event.ts : undefined,
+      messageTs: event.ts,
       name: PICKLE_INTAKE_REACTION,
     });
   }
