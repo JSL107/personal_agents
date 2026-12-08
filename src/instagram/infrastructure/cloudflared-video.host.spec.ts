@@ -1,7 +1,11 @@
 import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 
-import { lastStderrLine, serveVideo } from './cloudflared-video.host';
+import {
+  CloudflaredVideoHost,
+  lastStderrLine,
+  serveVideo,
+} from './cloudflared-video.host';
 
 describe('lastStderrLine', () => {
   it('빈 줄을 건너뛰고 마지막 줄을 돌려준다', () => {
@@ -59,5 +63,49 @@ describe('serveVideo', () => {
     expect(
       (await fetch(`${origin}/token.mp4`, { method: 'POST' })).status,
     ).toBe(404);
+  });
+});
+
+describe('CloudflaredVideoHost.open', () => {
+  const fakeTunnel = (name: string, script: string) => ({
+    name,
+    command: 'sh',
+    args: () => ['-c', script],
+    urlPattern: /https:\/\/[a-z]+\.example\.test/,
+    needsHome: false,
+  });
+
+  it('앞 터널이 실패하면 다음 터널의 주소를 쓴다', async () => {
+    const host = new CloudflaredVideoHost();
+    host.tunnels = [
+      fakeTunnel('first', 'echo "status 429" >&2; exit 1'),
+      fakeTunnel('second', 'echo https://second.example.test; sleep 5'),
+    ];
+    const reachable = jest
+      .spyOn(
+        host as unknown as { waitUntilReachable: () => Promise<void> },
+        'waitUntilReachable',
+      )
+      .mockResolvedValue();
+
+    const hosted = await host.open(Buffer.from('mp4'));
+    await hosted.close();
+
+    expect(hosted.url).toMatch(
+      /^https:\/\/second\.example\.test\/[0-9a-f]{32}\.mp4$/,
+    );
+    expect(reachable).toHaveBeenCalledTimes(1);
+  });
+
+  it('모두 실패하면 터널별 사유를 순서대로 담는다', async () => {
+    const host = new CloudflaredVideoHost();
+    host.tunnels = [
+      fakeTunnel('first', 'echo "status 429" >&2; exit 1'),
+      fakeTunnel('second', 'echo "ERR_NGROK_334"; exit 1'),
+    ];
+
+    await expect(host.open(Buffer.from('mp4'))).rejects.toThrow(
+      'first 가 종료됐습니다(exit=1): status 429 / second: second 가 종료됐습니다(exit=1): ERR_NGROK_334',
+    );
   });
 });

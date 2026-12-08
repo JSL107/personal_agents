@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
 import { createServer, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { homedir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import {
   buildSafeChildEnv,
@@ -18,7 +19,67 @@ import {
   PublicVideoHostPort,
 } from '../domain/port/public-video-host.port';
 
-const TUNNEL_URL_PATTERN = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+interface Tunnel {
+  name: string;
+  command: string;
+  args: (port: number) => string[];
+  urlPattern: RegExp;
+  // ngrok 은 인증 설정을, ssh 는 known_hosts 를 HOME 에서 읽는다. cloudflared 는 HOME 의 config.yml 이 quick
+  // tunnel 을 방해할 수 있어 넘기지 않는다.
+  needsHome: boolean;
+}
+
+// 계정 없는 quick tunnel 은 IP 단위로 429 를 받는다(2026-12-08 실측: 같은 IP 에서 몇 분째 계속). 막히면 다음 것을 쓴다.
+// ngrok 무료 계정은 공개 주소가 하나라 다른 곳에서 쓰고 있으면 ERR_NGROK_334 로 실패하고 localhost.run 으로 넘어간다.
+export const TUNNELS: readonly Tunnel[] = [
+  {
+    name: 'cloudflared',
+    command: 'cloudflared',
+    args: (port) => [
+      'tunnel',
+      '--no-autoupdate',
+      '--url',
+      `http://127.0.0.1:${port}`,
+    ],
+    urlPattern: /https:\/\/[a-z0-9-]+\.trycloudflare\.com/,
+    needsHome: false,
+  },
+  {
+    name: 'ngrok',
+    command: 'ngrok',
+    args: (port) => [
+      'http',
+      `http://127.0.0.1:${port}`,
+      '--log',
+      'stdout',
+      '--log-format',
+      'json',
+    ],
+    urlPattern: /https:\/\/[a-z0-9-]+\.ngrok-free\.(?:app|dev)/,
+    needsHome: true,
+  },
+  {
+    name: 'localhost.run',
+    command: 'ssh',
+    args: (port) => [
+      '-o',
+      'BatchMode=yes',
+      '-o',
+      'StrictHostKeyChecking=accept-new',
+      '-o',
+      'ServerAliveInterval=10',
+      '-R',
+      `80:127.0.0.1:${port}`,
+      'nokey@localhost.run',
+      '--',
+      '--output',
+      'json',
+    ],
+    urlPattern: /https:\/\/[a-z0-9]+\.app\.lhr\.life/,
+    needsHome: true,
+  },
+];
+
 const STDERR_LIMIT = 64 * 1024;
 const PROBE_TIMEOUT_MS = 5_000;
 const PUBLIC_DNS_SERVERS = ['1.1.1.1', '1.0.0.1'];
@@ -65,9 +126,11 @@ export const lastStderrLine = (stderr: string): string | undefined => {
 
 // Meta rupload 는 영상 처리를 요청 안에서 끝내야 하고 약 32초에 끊는다(2026-11-12 실측: 40초 넘는 릴스 전부
 // ProcessingFailedError, 같은 영상을 video_url 로 주니 92초 처리 뒤 FINISHED). 그래서 영상을 잠깐 공개 주소로 열어
-// Meta 가 가져가게 한다. 계정 없는 cloudflared quick tunnel 을 쓴다.
+// Meta 가 가져가게 한다. cloudflared quick tunnel 을 먼저 쓰고, 막히면 TUNNELS 순서대로 넘어간다.
 @Injectable()
 export class CloudflaredVideoHost implements PublicVideoHostPort {
+  private readonly logger = new Logger(CloudflaredVideoHost.name);
+  tunnels: readonly Tunnel[] = TUNNELS;
   tunnelStartTimeoutMs = 30_000;
   reachableTimeoutMs = 60_000;
   reachableIntervalMs = 2_000;
@@ -76,17 +139,7 @@ export class CloudflaredVideoHost implements PublicVideoHostPort {
     const path = `/${randomBytes(16).toString('hex')}.mp4`;
     const server = await serveVideo({ video, path });
     const { port } = server.address() as AddressInfo;
-    const child = spawn(
-      'cloudflared',
-      ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`],
-      {
-        env: buildSafeChildEnv(),
-        stdio: ['ignore', 'ignore', 'pipe'],
-        detached: true,
-      },
-    );
-    const close = async (): Promise<void> => {
-      killProcessTree(child.pid);
+    const closeServer = async (): Promise<void> => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => {
         server.close(() => {
@@ -94,36 +147,64 @@ export class CloudflaredVideoHost implements PublicVideoHostPort {
         });
       });
     };
-    try {
-      const origin = await this.waitForTunnel(child);
-      const url = `${origin}${path}`;
-      await this.waitUntilReachable(url);
-      return { url, close };
-    } catch (error) {
-      await close();
-      throw new InstagramException({
-        code: InstagramErrorCode.VIDEO_HOST_FAILED,
-        message: `영상 임시 공개 주소를 열지 못했습니다(cloudflared): ${error instanceof Error ? error.message : String(error)}`,
-        cause: error,
+    const failures: string[] = [];
+    for (const tunnel of this.tunnels) {
+      const child = spawn(tunnel.command, tunnel.args(port), {
+        env: buildSafeChildEnv(tunnel.needsHome ? { homeDir: homedir() } : {}),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        detached: true,
       });
+      try {
+        const origin = await this.waitForTunnel({ child, tunnel });
+        const url = `${origin}${path}`;
+        await this.waitUntilReachable(url);
+        return {
+          url,
+          close: async () => {
+            killProcessTree(child.pid);
+            await closeServer();
+          },
+        };
+      } catch (error) {
+        killProcessTree(child.pid);
+        const reason = `${tunnel.name}: ${error instanceof Error ? error.message : String(error)}`;
+        this.logger.warn(
+          `영상 임시 공개 주소 실패, 다음 터널로 넘어간다 — ${reason}`,
+        );
+        failures.push(reason);
+      }
     }
+    await closeServer();
+    throw new InstagramException({
+      code: InstagramErrorCode.VIDEO_HOST_FAILED,
+      message: `영상 임시 공개 주소를 열지 못했습니다 — ${failures.join(' / ')}`,
+    });
   }
 
   // resolve·reject 는 처음 한 번만 효력이 있어, 먼저 일어난 일(주소 출력·실행 실패·종료·시간 초과)로 끝난다.
-  private async waitForTunnel(child: ChildProcess): Promise<string> {
+  private async waitForTunnel({
+    child,
+    tunnel,
+  }: {
+    child: ChildProcess;
+    tunnel: Tunnel;
+  }): Promise<string> {
     const chunks: string[] = [];
-    // 주소를 찾은 뒤에도 읽어 버려야 파이프가 차서 cloudflared 가 멈추지 않는다.
+    // 주소를 찾은 뒤에도 읽어 버려야 파이프가 차서 터널 프로세스가 멈추지 않는다. 주소는 도구마다 stdout(ngrok·ssh)
+    // 이나 stderr(cloudflared) 로 나와 둘 다 읽는다.
     const found = new Promise<string>((resolve) => {
-      child.stderr?.on('data', (chunk: Buffer) => {
+      const onData = (chunk: Buffer): void => {
         if (chunks.join('').length > STDERR_LIMIT) {
           return;
         }
         chunks.push(chunk.toString());
-        const match = TUNNEL_URL_PATTERN.exec(chunks.join(''));
+        const match = tunnel.urlPattern.exec(chunks.join(''));
         if (match) {
           resolve(match[0]);
         }
-      });
+      };
+      child.stdout?.on('data', onData);
+      child.stderr?.on('data', onData);
     });
     // 'exit' 는 stderr 를 다 읽기 전에 올 수 있어 'close' 를 기다린다. 마지막 줄에 실패 사유(예: 429)가 찍힌다.
     const stopped = new Promise<never>((_, reject) => {
@@ -132,7 +213,7 @@ export class CloudflaredVideoHost implements PublicVideoHostPort {
         const reason = lastStderrLine(chunks.join(''));
         reject(
           new Error(
-            `cloudflared 가 종료됐습니다(exit=${code})${reason ? `: ${reason}` : ''}`,
+            `${tunnel.name} 가 종료됐습니다(exit=${code})${reason ? `: ${reason}` : ''}`,
           ),
         );
       });
