@@ -60,6 +60,23 @@ describe('BuildWeeklyInsightReportUsecase', () => {
     expect(snapshots.listByPostIds).toHaveBeenCalledWith([published[0].id]);
   });
 
+  it('정책 파일을 읽다 던지면(권한 오류 등) 실험 줄만 바꾸고 리포트는 낸다', async () => {
+    const failing = new BuildWeeklyInsightReportUsecase(
+      posts as unknown as InstagramPostRepositoryPort,
+      snapshots,
+      {
+        read: jest.fn().mockRejectedValue(new Error('EACCES')),
+        write: jest.fn(),
+      } as FormatPolicyStorePort,
+    );
+    posts.listPublishedSince.mockResolvedValue([reel('2026-11-10T01:00:00Z')]);
+    failing.now = () => new Date('2026-11-16T00:30:00Z');
+
+    const report = await failing.execute();
+
+    expect(report?.summaryText).toContain('• 자동 실험: 설정 파일을 읽지 못함');
+  });
+
   it('지난주 게시가 없으면 null', async () => {
     posts.listPublishedSince.mockResolvedValue([reel('2026-11-01T01:00:00Z')]);
     usecase.now = () => new Date('2026-11-16T00:30:00Z');

@@ -33,6 +33,9 @@ export interface AutopilotTaskImage {
   // 확장자를 포함한다 — 슬랙이 이 이름으로 파일 형식을 판단한다.
   filename: string;
   title: string;
+  // 스레드 업로드가 실패하면 그림 대신 스레드에 올릴 글. 그림이 유일한 상세인 task(주간 릴스 표)가
+  // 업로드 실패로 숫자를 통째로 잃지 않게 한다. 없으면 실패는 로그만 남는다(종전 동작).
+  fallbackText?: string;
 }
 
 // 스레드에 파일로 올릴 긴 본문. 슬랙은 파일을 몇 줄짜리 접힌 미리보기로 보여 주고, 눌러야

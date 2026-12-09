@@ -54,6 +54,7 @@ describe('ReelsInsightsWeeklyAutopilotTask', () => {
         png: Buffer.from('png'),
         filename: 'reels-weekly-11-30~12-6.png',
         title: '스킬쟁이 릴스 지난주 표 (11/30~12/6)',
+        fallbackText: REPORT.detailText,
       },
     });
     const { html } = render.mock.calls[0][0];

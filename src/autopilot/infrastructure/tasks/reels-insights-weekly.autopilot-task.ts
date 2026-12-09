@@ -49,6 +49,8 @@ export class ReelsInsightsWeeklyAutopilotTask implements AutopilotTask {
         png,
         filename: `reels-weekly-${report.table.range.replaceAll('/', '-')}.png`,
         title: `스킬쟁이 릴스 지난주 표 (${report.table.range})`,
+        // 업로드가 실패해도 편별 숫자가 남게 같은 표를 글로 준다.
+        fallbackText: report.detailText,
       },
     };
   }
