@@ -806,6 +806,34 @@ describe('SweepPrReviewsUsecase', () => {
     expect(reviewUsecase.execute).toHaveBeenCalledTimes(3);
   });
 
+  // 실측 2026-12-09: #1105 는 열린 뒤 갱신이 없어 갱신순 맨 뒤에 머물렀고, 그 사이 더 최근에
+  // 갱신된 PR(새 PR·draft→ready 재리뷰)이 회차 상한을 매번 먼저 채워 약 85분간 순번이 오지 않았다.
+  it('오래 기다린 미리뷰 PR 은 더 최근에 갱신된 리뷰 대상보다 먼저 리뷰한다 — 기아 방지', async () => {
+    const waiting = {
+      ...OPEN_PR,
+      number: 1105,
+      updatedAt: '2026-12-09T01:51:00Z',
+    };
+    const newer = [1106, 1107, 1108].map((number, index) => ({
+      ...OPEN_PR,
+      number,
+      updatedAt: `2026-12-09T02:${10 + index}:00Z`,
+    }));
+    // 검색 결과는 갱신 최신순이다(searchOpenPullRequests 와 같은 순서).
+    github.listOpenPullRequestRefs.mockResolvedValue([
+      ...newer.reverse(),
+      waiting,
+    ]);
+
+    await buildUsecase(ENABLED).execute();
+
+    const reviewed = reviewUsecase.execute.mock.calls.map(
+      ([input]: [{ prRef: string }]) => input.prRef,
+    );
+    expect(reviewed).toHaveLength(3);
+    expect(reviewed[0]).toBe('JSL107/personal_agents#1105');
+  });
+
   it('레포 간 상한(3건)은 합산으로 적용된다', async () => {
     const buildPrsForRepo = (repo: string) =>
       Array.from({ length: 3 }, (_, index) => ({
@@ -940,7 +968,7 @@ describe('SweepPrReviewsUsecase', () => {
       );
     });
 
-    it('두 그룹 결과를 갱신 시각 최신순으로 합치고, 한쪽 조회 실패는 다른 쪽을 막지 않는다', async () => {
+    it('두 그룹 결과를 갱신 시각 순으로 합쳐 오래 기다린 PR 부터 리뷰하고, 한쪽 조회 실패는 다른 쪽을 막지 않는다', async () => {
       const ownerPr = {
         ...OPEN_PR,
         repo: 'org/owner-repo',
@@ -971,8 +999,8 @@ describe('SweepPrReviewsUsecase', () => {
         bot,
       ).execute();
       expect(reviewed().slice(0, 2)).toEqual([
-        'org/bot-repo#2',
         'org/owner-repo#1',
+        'org/bot-repo#2',
       ]);
 
       reviewUsecase.execute.mockClear();

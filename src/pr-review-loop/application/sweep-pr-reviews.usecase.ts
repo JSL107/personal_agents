@@ -288,10 +288,15 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
       }),
       this.searchOpenPullRequests({ repos: botRepos, since }),
     ]);
+    // 상한 안에 담을 50건은 최근 갱신순으로 고르되, 리뷰는 오래 기다린 PR 부터 한다. 최신순으로
+    // 돌면 회차 상한(사실상 1~3건)을 더 최근에 갱신된 PR 이 매번 먼저 채워, 갱신 없는 미리뷰 PR 은
+    // 순번이 오지 않는다(실측 2026-12-09 #1105 약 85분 대기). 이미 리뷰한 PR 은 판정이 SKIP 이라
+    // 앞에 있어도 상한을 쓰지 않는다.
     return groups
       .flat()
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .slice(0, OPEN_PR_FETCH_LIMIT);
+      .slice(0, OPEN_PR_FETCH_LIMIT)
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
   }
 
   // 한 그룹의 조회가 실패해도 다른 그룹은 리뷰한다.
