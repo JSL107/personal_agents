@@ -2,6 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { getKstDateOf, utcMidnightOf } from '../../common/util/kst-date.util';
 import {
+  FORMAT_POLICY_STORE_PORT,
+  FormatPolicyRead,
+  FormatPolicyStorePort,
+} from '../domain/port/format-policy-store.port';
+import {
   INSTAGRAM_INSIGHT_SNAPSHOT_REPOSITORY_PORT,
   InstagramInsightSnapshotRepositoryPort,
 } from '../domain/port/instagram-insight-snapshot.repository.port';
@@ -9,7 +14,10 @@ import {
   INSTAGRAM_POST_REPOSITORY_PORT,
   InstagramPostRepositoryPort,
 } from '../domain/port/instagram-post.repository.port';
-import { formatWeeklyInsightReport } from './weekly-insight-report';
+import {
+  formatWeeklyInsightReport,
+  WeeklyInsightReport,
+} from './weekly-insight-report';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -23,9 +31,11 @@ export class BuildWeeklyInsightReportUsecase {
     private readonly posts: InstagramPostRepositoryPort,
     @Inject(INSTAGRAM_INSIGHT_SNAPSHOT_REPOSITORY_PORT)
     private readonly snapshots: InstagramInsightSnapshotRepositoryPort,
+    @Inject(FORMAT_POLICY_STORE_PORT)
+    private readonly policies: FormatPolicyStorePort,
   ) {}
 
-  async execute(): Promise<string | null> {
+  async execute(): Promise<WeeklyInsightReport | null> {
     const now = this.now();
     const today = utcMidnightOf(getKstDateOf(now));
     // 일요일이면 그 주가 아직 안 끝났으므로 한 주 더 앞을 본다.
@@ -45,7 +55,26 @@ export class BuildWeeklyInsightReportUsecase {
       now,
       posts,
       snapshots,
+      experimentLine: experimentLineOf(await this.policies.read()),
     });
     return report;
   }
 }
+
+// 자동 형식 실험의 현재 상태 한 줄. 정책 파일이 없는 환경(테스트·다른 머신)에서는 줄을 뺀다.
+export const experimentLineOf = (read: FormatPolicyRead): string => {
+  if (read.kind === 'no_directory' || read.kind === 'missing') {
+    return '';
+  }
+  if (read.kind === 'broken') {
+    return '자동 실험: 설정 파일을 읽지 못함';
+  }
+  const { policy } = read;
+  if (policy.frozen) {
+    return `자동 실험: 동결 중(v${policy.version})`;
+  }
+  if (policy.experiment) {
+    return `자동 실험: 진행 중(v${policy.version})`;
+  }
+  return `자동 실험: 대기 중(v${policy.version})`;
+};
