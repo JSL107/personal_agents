@@ -14,6 +14,7 @@ import {
   NotionClientPort,
   NotionPlanBlock,
 } from '../../../notion/domain/port/notion-client.port';
+import { markdownToBlocks } from '../../../notion/infrastructure/markdown-to-blocks';
 import { ApplyResult } from '../../../preview-gate/domain/apply-result.type';
 import { PreviewApplier } from '../../../preview-gate/domain/port/preview-applier.port';
 import {
@@ -184,19 +185,48 @@ export class EveningBlogPublishApplier implements PreviewApplier {
   }
 
   // 마크다운 본문 줄을 NotionPlanBlock 으로 최소 변환.
-  // 빈 줄은 제외, '#' 계열은 heading/subheading, 나머지는 paragraph.
+  // 빈 줄은 제외, '#' 계열은 heading/subheading, 코드 펜스는 code 블록 하나, 나머지는 paragraph.
+  //
+  // 코드 펜스를 줄마다 paragraph 로 쪼개면 각 줄이 윤문기(LLM)를 따로 거쳐 들여쓰기가 지워지고,
+  // 펜스 안 빈 줄은 아래 빈 줄 제외에 걸려 사라진다. 발행 글 10편의 코드 16개가 이렇게 평탄해졌다.
+  // 목록 안 코드처럼 펜스가 들여쓰기되어 와도 그 들여쓰기만큼 걷어 내 안쪽 상대 들여쓰기는 남긴다.
+  // 닫히지 않은 펜스는 나뉘지 않아 예전처럼 줄 단위로 간다.
   private toBlocks(markdown: string): NotionPlanBlock[] {
+    // 캡처 그룹 하나로 나누므로 홀수 자리가 펜스 구간이다.
     return markdown
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line): NotionPlanBlock => {
-        if (line.startsWith('## ')) {
-          return { type: 'subheading', text: line.replace(/^## /, '') };
-        }
-        if (line.startsWith('# ')) {
-          return { type: 'heading', text: line.replace(/^# /, '') };
-        }
-        return { type: 'paragraph', text: line };
-      });
+      .split(FENCED_CODE)
+      .flatMap((part, index) =>
+        index % 2 === 1
+          ? markdownToBlocks(dedentFence(part))
+          : toLineBlocks(part),
+      );
   }
 }
+
+const FENCED_CODE = /(^[ \t]*```.*\n[\s\S]*?^[ \t]*```[ \t]*$)/m;
+
+const leadingSpaces = (line: string): number =>
+  line.length - line.trimStart().length;
+
+const dedentFence = (fenced: string): string => {
+  const lines = fenced.split('\n');
+  const indent = leadingSpaces(lines[0]);
+  const dedented = lines.map((line) =>
+    line.slice(Math.min(indent, leadingSpaces(line))),
+  );
+  return dedented.join('\n');
+};
+
+const toLineBlocks = (markdown: string): NotionPlanBlock[] =>
+  markdown
+    .split('\n')
+    .filter((line) => line.trim().length > 0)
+    .map((line): NotionPlanBlock => {
+      if (line.startsWith('## ')) {
+        return { type: 'subheading', text: line.replace(/^## /, '') };
+      }
+      if (line.startsWith('# ')) {
+        return { type: 'heading', text: line.replace(/^# /, '') };
+      }
+      return { type: 'paragraph', text: line };
+    });
