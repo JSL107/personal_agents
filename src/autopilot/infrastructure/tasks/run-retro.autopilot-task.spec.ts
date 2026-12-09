@@ -108,7 +108,7 @@ describe('RunRetroAutopilotTask', () => {
       untilDays: 0,
     });
     expect(result.summaryText).toContain(
-      '계획 대비 점검: 형식 준수율 30% (10건 평균, 하한 50% · 필수 필드 존재 여부만 검사함) · 품질: 좋음 4 · 나쁨 1 (판정 6건)',
+      'PO 피드백: 형식 준수율 30% (10건 평균, 하한 50% · 필수 필드 존재 여부만 검사함) · 품질: 좋음 4 · 나쁨 1 (판정 6건)',
     );
   });
 
@@ -127,7 +127,7 @@ describe('RunRetroAutopilotTask', () => {
       verdicts as never,
     ).run(context);
 
-    expect(result.summaryText).toContain('계획 대비 점검: 형식 준수율 30%');
+    expect(result.summaryText).toContain('PO 피드백: 형식 준수율 30%');
     expect(result.summaryText).toContain('품질: 판정 조회 실패');
     expect(result.summaryText).not.toContain('표본 부족');
     expect(warn).toHaveBeenCalledWith(

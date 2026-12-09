@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { toTaskLabel } from '../../agent-registry/agent-registry';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import {
   UNTRUSTED_INPUT_NOTICE,
@@ -23,7 +24,6 @@ import {
 import { isNoteworthyRun } from '../domain/mascot-noteworthy';
 import { WorkSuggestion } from '../domain/work-suggestion.type';
 import { BuildPresidentBriefingUsecase } from './build-president-briefing.usecase';
-import { ConsoleReadService } from './console-read.service';
 import { SuggestNextWorkUsecase } from './suggest-next-work.usecase';
 
 export const MASCOT_CHATTER_MAX_LENGTH = 80;
@@ -96,7 +96,6 @@ export class GenerateMascotChatterUsecase {
     private readonly suggestNextWork: SuggestNextWorkUsecase,
     private readonly modelRouter: ModelRouterUsecase,
     private readonly agentRunService: AgentRunService,
-    private readonly consoleRead: ConsoleReadService,
   ) {}
 
   // 같은 계기의 동시 요청만 공유한다. 다른 계기는 각자의 실행 맥락을 읽어야 한다.
@@ -197,7 +196,7 @@ export class GenerateMascotChatterUsecase {
           '[제안 후보]',
           ...context.candidates.map(
             (candidate, index) =>
-              `${index + 1}. ${candidate.displayName} (${candidate.agentType}): ${candidate.reason}`,
+              `${index + 1}. ${toTaskLabel(candidate.agentType)} (${candidate.agentType}): ${candidate.reason}`,
           ),
         ].join('\n'),
       ),
@@ -210,8 +209,8 @@ export class GenerateMascotChatterUsecase {
         ? '50자 안팎의 한국어 한 문장만 써. 맥락에 없는 사실을 지어내지 마.'
         : '40자 안팎의 한국어 한 문장만 써. 맥락에 없는 사실을 지어내지 마.',
       // 자료의 run 요약·할 일 줄은 개발 용어 그대로라, 옮겨 적으면 길고 알아듣기 어려운 보고가 된다(2026-12-08 사용자 지적).
-      // 작업 이름까지 빼라고 하면 "세 가지 작업이 끝났어" 처럼 무엇인지 사라진다 — 이름은 풀어서 남긴다.
-      '작업 이름이 영어면 그 일이 뭔지 한국어로 풀어 불러(예: Code Reviewer → 코드 리뷰, Paper Trade → 모의투자). PR·이슈 번호, 오류 원문, 기술 용어는 옮기지 말고 무슨 일이 됐는지(또는 안 됐는지)와 사용자가 할 일만 일상어로 말해. 세부는 사용자가 물어볼 때 답해.',
+      // 이름은 Slack 과 같은 이름표(taskLabel)로 넘긴다. "영어면 풀어 불러" 라고 하면 "PO 피드백" 의 PO 까지 떼어 냈다.
+      '작업 이름은 자료에 적힌 그대로 불러. 줄이거나 바꾸지 마(예: PO 피드백을 피드백으로 줄이지 않는다). PR·이슈 번호, 오류 원문, 기술 용어는 옮기지 말고 무슨 일이 됐는지(또는 안 됐는지)와 사용자가 할 일만 일상어로 말해. 세부는 사용자가 물어볼 때 답해.',
       '네가 작업을 실행하거나 실행하겠다고 약속하지 마. 제안은 사용자가 선택할 수 있게 물어보기만 해.',
       '제안 후보가 있고 문맥에 어울리면 그 번호를 suggestionIndex로 고를 수 있다. 고르지 않아도 된다.',
       '사용자에게 답을 묻는 질문형 문장이면 asks를 true로 설정해.',
@@ -305,13 +304,12 @@ export class GenerateMascotChatterUsecase {
         if (elapsedRuns.length === 0) {
           return { lines: [], hasEvents: false, lookupFailed: false };
         }
-        const names = await this.getDisplayNames();
         return {
           lines: elapsedRuns.slice(0, NOTEWORTHY_RUN_LIMIT).map((run) => {
             const minutes = Math.floor(
               (now.getTime() - run.startedAt.getTime()) / 60_000,
             );
-            return `[진행 중] ${names.get(run.agentType) ?? run.agentType} ${minutes}분째`;
+            return `[진행 중] ${toTaskLabel(run.agentType)} ${minutes}분째`;
           }),
           hasEvents: false,
           lookupFailed: false,
@@ -336,10 +334,10 @@ export class GenerateMascotChatterUsecase {
       if (noteworthy.length === 0) {
         return { lines: [], hasEvents: false, lookupFailed: false };
       }
-      const names = await this.getDisplayNames();
+      // 영어 표시명을 넘기면 모델이 매번 다르게 번역해 같은 작업을 다른 이름으로 불렀다 — Slack 알림과 같은 이름표를 쓴다.
       return {
         lines: noteworthy.map((run) => {
-          const name = names.get(run.agentType) ?? run.agentType;
+          const name = toTaskLabel(run.agentType);
           const status = run.status === 'SUCCEEDED' ? '성공' : '실패';
           const summary = run.summary ? ` — ${run.summary}` : '';
           return `[끝난 일] ${name} ${status} ${RUN_TIME_FORMATTER.format(run.endedAt)}${summary}`;
@@ -350,18 +348,6 @@ export class GenerateMascotChatterUsecase {
     } catch (error) {
       this.logger.warn(`우사기 작업 맥락 조회 실패: ${String(error)}`);
       return { lines: [], hasEvents: false, lookupFailed: true };
-    }
-  }
-
-  private async getDisplayNames(): Promise<Map<string, string>> {
-    try {
-      const snapshot = await this.consoleRead.getSnapshot();
-      return new Map(
-        snapshot.agents.map((agent) => [agent.agentType, agent.displayName]),
-      );
-    } catch (error) {
-      this.logger.warn(`우사기 표시명 조회 실패: ${String(error)}`);
-      return new Map();
     }
   }
 
@@ -485,7 +471,7 @@ const withChatterSource = ({
   if (candidates.length > 0) {
     const candidateLines = candidates.map(
       (candidate) =>
-        `${candidate.displayName}(${candidate.agentType}) — ${candidate.reason}`,
+        `${toTaskLabel(candidate.agentType)}(${candidate.agentType}) — ${candidate.reason}`,
     );
     sources.push(`[${CANDIDATE_SOURCE_LABEL}: ${candidateLines.join(' / ')}]`);
   }
