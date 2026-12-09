@@ -74,6 +74,8 @@ flowchart TD
     WK -. 기록 .-> EM
 ```
 
+리뷰 재검토와 승인 반영에서 다룬 문제와 테스트 범위는 [설계 사례](./DESIGN-CASES.md)에 정리했다.
+
 도메인마다 같은 DDD/Hexagonal 레이어를 쓴다.
 
 ```
