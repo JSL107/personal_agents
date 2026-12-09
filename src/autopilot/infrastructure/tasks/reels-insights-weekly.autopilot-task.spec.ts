@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { BuildWeeklyInsightReportUsecase } from '../../../instagram/application/build-weekly-insight-report.usecase';
 import { WeeklyInsightReport } from '../../../instagram/application/weekly-insight-report';
 import { ReportRendererPort } from '../../../paper-trading/domain/port/report-renderer.port';
@@ -35,9 +36,9 @@ const taskWith = (
   render: ReportRendererPort['render'],
 ) =>
   new ReelsInsightsWeeklyAutopilotTask(
-    {
+    stubOf<BuildWeeklyInsightReportUsecase>({
       execute: jest.fn().mockResolvedValue(report),
-    } as unknown as BuildWeeklyInsightReportUsecase,
+    }),
     { render },
   );
 

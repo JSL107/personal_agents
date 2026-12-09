@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PreviewActionRepositoryPort } from '../../../preview-gate/domain/port/preview-action.repository.port';
 import { JudgeStudyApplicabilityUsecase } from '../../../study-brief-cron/application/judge-study-applicability.usecase';
 import {
@@ -63,10 +64,10 @@ const setupWith = ({
       cardBriefIds.includes(Number(payloadValue)) ? 1 : 0,
   );
   const task = new StudyApplicabilityAutopilotTask(
-    { execute } as unknown as JudgeStudyApplicabilityUsecase,
-    { get: jest.fn().mockReturnValue(repo) } as unknown as ConfigService,
-    { findApplyJudgedSince } as unknown as StudyBriefRepositoryPort,
-    { countByPayloadValue } as unknown as PreviewActionRepositoryPort,
+    stubOf<JudgeStudyApplicabilityUsecase>({ execute }),
+    stubOf<ConfigService>({ get: jest.fn().mockReturnValue(repo) }),
+    stubOf<StudyBriefRepositoryPort>({ findApplyJudgedSince }),
+    stubOf<PreviewActionRepositoryPort>({ countByPayloadValue }),
   );
   return { task, execute, findApplyJudgedSince, countByPayloadValue };
 };

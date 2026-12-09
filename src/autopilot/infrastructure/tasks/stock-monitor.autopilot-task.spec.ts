@@ -6,6 +6,7 @@ import { SyncHoldingsUsecase } from '../../../agent/stock/application/sync-holdi
 import { HoldingChange } from '../../../agent/stock/domain/holding-change';
 import { StockMonitorPrismaRepository } from '../../../agent/stock/infrastructure/stock-monitor.prisma.repository';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   DailyBar,
   DecimalValue,
@@ -114,7 +115,7 @@ interface RecordedAgentRun {
 let recordedRuns: RecordedAgentRun[] = [];
 
 const makeAgentRunService = (): AgentRunService =>
-  ({
+  stubOf<AgentRunService>({
     execute: jest.fn(
       async (input: {
         agentType: string;
@@ -141,7 +142,7 @@ const makeAgentRunService = (): AgentRunService =>
         };
       },
     ),
-  }) as unknown as AgentRunService;
+  });
 
 const makeTask = (
   marketData: Pick<MarketDataPort, 'fetchDailyBars'> &
@@ -168,12 +169,12 @@ const makeTask = (
       fetchUsdKrwRate: jest.fn().mockResolvedValue(null),
       ...marketData,
     } as MarketDataPort,
-    repository as unknown as StockMonitorPrismaRepository,
-    {
+    stubOf<StockMonitorPrismaRepository>(repository),
+    stubOf<ConfigService>({
       get: jest.fn().mockReturnValue(monitorEnabled),
-    } as unknown as ConfigService,
+    }),
     makeAgentRunService(),
-    syncHoldings as unknown as SyncHoldingsUsecase,
+    stubOf<SyncHoldingsUsecase>(syncHoldings),
   );
 
 describe('StockMonitorAutopilotTask', () => {

@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PreferenceLearningAutopilotTask } from './preference-learning.autopilot-task';
 
 const buildConfig = (enabled: string | undefined) =>
@@ -295,11 +296,11 @@ describe('PreferenceLearningAutopilotTask', () => {
 
       expect(result.skip).toBe(false);
       expect(execute).toHaveBeenCalledTimes(1);
-      const input = execute.mock.calls[0][0] as unknown as {
+      const input = stubOf<{
         agentType: string;
         triggerType: string;
         inputSnapshot: Record<string, unknown>;
-      };
+      }>(execute.mock.calls[0][0]);
       expect(input.agentType).toBe('PREFERENCE_LEARNING');
       expect(input.triggerType).toBe('AUTOPILOT_PREFERENCE_LEARNING_CRON');
       // 사용자별 집계가 이 JSON path 로만 필터하므로 빠지면 그 표면에서 실행이 사라진다.

@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { FindAllOpenPreviewsUsecase } from '../../../preview-gate/application/find-all-open-previews.usecase';
 import { SecretariatAutopilotTask } from './secretariat.autopilot-task';
 
@@ -12,7 +13,7 @@ describe('SecretariatAutopilotTask', () => {
     failedRuns?: unknown[];
     recentlyFinished?: unknown[];
   }) => {
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       aggregateSucceededCounts: jest
         .fn()
         .mockResolvedValue(overrides.succeeded ?? []),
@@ -23,10 +24,10 @@ describe('SecretariatAutopilotTask', () => {
       findRecentlyFinishedRuns: jest
         .fn()
         .mockResolvedValue(overrides.recentlyFinished ?? []),
-    } as unknown as AgentRunService;
-    const findAllOpenPreviews = {
+    });
+    const findAllOpenPreviews = stubOf<FindAllOpenPreviewsUsecase>({
       execute: jest.fn().mockResolvedValue(overrides.openPreviews ?? []),
-    } as unknown as FindAllOpenPreviewsUsecase;
+    });
     return {
       task: new SecretariatAutopilotTask(agentRunService, findAllOpenPreviews),
       agentRunService,

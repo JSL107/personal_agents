@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CujLedgerPrismaReader } from './cuj-ledger.prisma.reader';
 
@@ -21,9 +22,11 @@ describe('CujLedgerPrismaReader.readPaperRecommendations', () => {
         row(2, { decidedAt: '2026-10-06T10:30:00.000Z' }),
         row(3, {}),
       ]);
-    const reader = new CujLedgerPrismaReader({
-      agentRun: { findMany },
-    } as unknown as PrismaService);
+    const reader = new CujLedgerPrismaReader(
+      stubOf<PrismaService>({
+        agentRun: { findMany },
+      }),
+    );
 
     const rows = await reader.readPaperRecommendations(since, until);
 
@@ -35,9 +38,11 @@ describe('CujLedgerPrismaReader.readPaperRecommendations', () => {
 describe('CujLedgerPrismaReader.findLatestDeliveryBefore', () => {
   it('발송 실패(FAILED) 행은 회차 기록으로 치지 않는다', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const reader = new CujLedgerPrismaReader({
-      slackDelivery: { findFirst },
-    } as unknown as PrismaService);
+    const reader = new CujLedgerPrismaReader(
+      stubOf<PrismaService>({
+        slackDelivery: { findFirst },
+      }),
+    );
     const before = new Date('2026-10-16T15:00:00.000Z');
 
     await reader.findLatestDeliveryBefore('weekly-summary', before);

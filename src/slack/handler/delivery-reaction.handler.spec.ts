@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackDeliveryRepositoryPort } from '../domain/port/slack-delivery.repository.port';
 import { DeliveryReactionHandler } from './delivery-reaction.handler';
 
@@ -15,15 +16,15 @@ type EventHandler = (input: {
 
 const buildHarness = () => {
   let handler: EventHandler | undefined;
-  const app = {
+  const app = stubOf<App>({
     event: jest.fn((_name: string, callback: EventHandler) => {
       handler = callback;
     }),
-  } as unknown as App;
+  });
   const incrementReactionCount = jest.fn().mockResolvedValue(1);
-  const repository = {
+  const repository = stubOf<SlackDeliveryRepositoryPort>({
     incrementReactionCount,
-  } as unknown as SlackDeliveryRepositoryPort;
+  });
   new DeliveryReactionHandler(repository).register(app);
   if (!handler) {
     throw new Error('reaction_added handler 미등록');

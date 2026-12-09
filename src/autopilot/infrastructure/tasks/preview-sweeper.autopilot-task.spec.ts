@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ExpirePreviewsUsecase } from '../../../preview-gate/application/expire-previews.usecase';
 import { PreviewSweeperAutopilotTask } from './preview-sweeper.autopilot-task';
 
@@ -7,7 +8,7 @@ describe('PreviewSweeperAutopilotTask', () => {
   it('만료 0건이면 skip', async () => {
     const usecase = { execute: jest.fn().mockResolvedValue(0) };
     const task = new PreviewSweeperAutopilotTask(
-      usecase as unknown as ExpirePreviewsUsecase,
+      stubOf<ExpirePreviewsUsecase>(usecase),
     );
 
     await expect(task.run(context)).resolves.toEqual({ skip: true });
@@ -16,7 +17,7 @@ describe('PreviewSweeperAutopilotTask', () => {
   it('만료 N건이면 요약 발송', async () => {
     const usecase = { execute: jest.fn().mockResolvedValue(3) };
     const task = new PreviewSweeperAutopilotTask(
-      usecase as unknown as ExpirePreviewsUsecase,
+      stubOf<ExpirePreviewsUsecase>(usecase),
     );
 
     const result = await task.run(context);

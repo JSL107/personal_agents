@@ -10,6 +10,7 @@ import {
 } from '../../../agent/blog/domain/blog.type';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import {
   BlogGithubPublishAutopilotTask,
@@ -46,7 +47,7 @@ const buildTask = (options: {
   configured?: boolean;
   stages?: BlogStageStructure[];
 }) => {
-  const publishNotionDraft = {
+  const publishNotionDraft = stubOf<jest.Mocked<PublishNotionDraftUsecase>>({
     isPublishConfigured: jest.fn().mockReturnValue(options.configured ?? true),
     buildPublishCandidate: jest.fn().mockResolvedValue({
       candidate: options.candidate ?? READY_CANDIDATE,
@@ -55,11 +56,11 @@ const buildTask = (options: {
       // 초록이 나온다.
       stages: options.stages ?? [],
     }),
-  } as unknown as jest.Mocked<PublishNotionDraftUsecase>;
+  });
   // 실제 AgentRunService 처럼 run() 을 실행해 결과를 그대로 돌려준다.
   const runOutputs: unknown[] = [];
   const updateInputSnapshot = jest.fn();
-  const agentRunService = {
+  const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
     execute: jest.fn().mockImplementation(async (input) => {
       const execution = await input.run({
         agentRunId: 91,
@@ -72,14 +73,14 @@ const buildTask = (options: {
         agentRunId: 91,
       };
     }),
-  } as unknown as jest.Mocked<AgentRunService>;
-  const config = {
+  });
+  const config = stubOf<jest.Mocked<ConfigService>>({
     get: jest
       .fn()
       .mockImplementation((key: string) =>
         key === 'BLOG_GITHUB_PUBLISH_ENABLED' ? options.enabled : undefined,
       ),
-  } as unknown as jest.Mocked<ConfigService>;
+  });
 
   return {
     task: new BlogGithubPublishAutopilotTask(

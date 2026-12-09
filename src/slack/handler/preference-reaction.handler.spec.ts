@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ReactionSignalRepositoryPort } from '../../preference-profile/domain/port/reaction-signal.repository.port';
 import {
   pickPromptText,
@@ -25,11 +26,11 @@ const buildAppMock = (): {
   getHandler: () => EventHandler;
 } => {
   const captured = new Map<string, EventHandler>();
-  const app = {
+  const app = stubOf<App>({
     event: jest.fn((type: string, handler: EventHandler) => {
       captured.set(type, handler);
     }),
-  } as unknown as App;
+  });
   return {
     app,
     getHandler: () => {

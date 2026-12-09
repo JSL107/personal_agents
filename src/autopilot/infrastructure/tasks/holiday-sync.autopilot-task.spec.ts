@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   SyncKoreanHolidaysResult,
   SyncKoreanHolidaysUsecase,
@@ -17,7 +18,7 @@ const build = (
   inputs: Array<{ slackUserId: string; years: number[] }>;
 } => {
   const inputs: Array<{ slackUserId: string; years: number[] }> = [];
-  const usecase = {
+  const usecase = stubOf<SyncKoreanHolidaysUsecase>({
     execute: (input: {
       slackUserId: string;
       years: number[];
@@ -25,7 +26,7 @@ const build = (
       inputs.push(input);
       return Promise.resolve(result);
     },
-  } as unknown as SyncKoreanHolidaysUsecase;
+  });
   return { task: new HolidaySyncAutopilotTask(usecase), inputs };
 };
 

@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackConversationReader } from './slack-conversation.reader';
 
 describe('SlackConversationReader', () => {
@@ -24,7 +25,7 @@ describe('SlackConversationReader', () => {
     });
     const reader = new SlackConversationReader();
     const messages = await reader.read({
-      client: { conversations: { replies } } as unknown as WebClient,
+      client: stubOf<WebClient>({ conversations: { replies } }),
       channelId: 'C1',
       isDirectMessage: false,
       threadTs: '1',
@@ -62,7 +63,7 @@ it('DM history 와 최근 세 스레드를 합치고 중복을 제거한다', as
     }));
   const reader = new SlackConversationReader();
   const messages = await reader.read({
-    client: { conversations: { history, replies } } as unknown as WebClient,
+    client: stubOf<WebClient>({ conversations: { history, replies } }),
     channelId: 'D',
     isDirectMessage: true,
     messageTs: '10',
@@ -89,9 +90,9 @@ it('조회 실패도, 스레드 보강 실패도 null 을 돌려줘 Redis 기억
     .fn()
     .mockResolvedValue({ messages: [{ ts: '1', reply_count: 1 }] });
   const replies = jest.fn().mockRejectedValue(new Error('실패'));
-  const client = {
+  const client = stubOf<WebClient>({
     conversations: { history, replies },
-  } as unknown as WebClient;
+  });
   await expect(
     reader.read({
       client,
@@ -113,7 +114,7 @@ it('조회 실패도, 스레드 보강 실패도 null 을 돌려줘 Redis 기억
 
 it('selfBotId 는 조회 결과를 캐시하고 실패하면 undefined 를 반환한다', async () => {
   const authTest = jest.fn().mockResolvedValue({ bot_id: 'B' });
-  const client = { auth: { test: authTest } } as unknown as WebClient;
+  const client = stubOf<WebClient>({ auth: { test: authTest } });
   const reader = new SlackConversationReader();
   expect(await reader.selfBotId(client)).toBe('B');
   expect(await reader.selfBotId(client)).toBe('B');
@@ -134,7 +135,7 @@ it('DM 부모에 reply_count 가 없으면 replies 를 부르지 않는다', asy
   const reader = new SlackConversationReader();
 
   const messages = await reader.read({
-    client: { conversations: { history, replies } } as unknown as WebClient,
+    client: stubOf<WebClient>({ conversations: { history, replies } }),
     channelId: 'D',
     isDirectMessage: true,
     nowMs: 100000000,
@@ -169,7 +170,7 @@ it('Slack 응답의 bot_id·metadata·files·reply_count 를 옮기고 없는 te
   const reader = new SlackConversationReader();
 
   const messages = await reader.read({
-    client: { conversations: { replies } } as unknown as WebClient,
+    client: stubOf<WebClient>({ conversations: { replies } }),
     channelId: 'D',
     isDirectMessage: true,
     threadTs: '1',
@@ -200,7 +201,7 @@ it('selfBotId 조회 실패는 기억하지 않고 다음 회차에 다시 묻�
     .fn()
     .mockRejectedValueOnce(new Error('일시 실패'))
     .mockResolvedValue({ bot_id: 'B' });
-  const client = { auth: { test: authTest } } as unknown as WebClient;
+  const client = stubOf<WebClient>({ auth: { test: authTest } });
   const reader = new SlackConversationReader();
   expect(await reader.selfBotId(client)).toBeUndefined();
   expect(await reader.selfBotId(client)).toBe('B');
@@ -218,7 +219,7 @@ it('스레드에서 현재 메시지와 그 뒤에 달린 글은 뺀다', async 
   });
   const reader = new SlackConversationReader();
   const messages = await reader.read({
-    client: { conversations: { replies } } as unknown as WebClient,
+    client: stubOf<WebClient>({ conversations: { replies } }),
     channelId: 'C1',
     isDirectMessage: false,
     threadTs: '1.0',

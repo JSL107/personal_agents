@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ScoreScreeningOutcomesUsecase } from '../../../screener/application/score-screening-outcomes.usecase';
 import { AutopilotTaskContext } from '../../domain/autopilot-task.port';
 import { ScreeningOutcomeScoringAutopilotTask } from './screening-outcome-scoring.autopilot-task';
@@ -5,9 +6,11 @@ import { ScreeningOutcomeScoringAutopilotTask } from './screening-outcome-scorin
 const context = {} as AutopilotTaskContext;
 
 const buildTask = (execute: jest.Mock): ScreeningOutcomeScoringAutopilotTask =>
-  new ScreeningOutcomeScoringAutopilotTask({
-    execute,
-  } as unknown as ScoreScreeningOutcomesUsecase);
+  new ScreeningOutcomeScoringAutopilotTask(
+    stubOf<ScoreScreeningOutcomesUsecase>({
+      execute,
+    }),
+  );
 
 describe('ScreeningOutcomeScoringAutopilotTask', () => {
   // 지평이 안 찬 날은 대상만 있고 채점이 0이다. 매 평일 "0건 채점" 을 보내면 카드가

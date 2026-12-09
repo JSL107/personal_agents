@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ListActiveTasksUsecase } from '../../../notion/application/list-active-tasks.usecase';
 import { NotionWorkspace } from '../../../notion/domain/notion.type';
 import { NotionTask } from '../../../notion/domain/notion.type';
@@ -30,11 +31,11 @@ describe('ScheduleCollectNotionAutopilotTask', () => {
   const configService = { get: jest.fn() };
   const closeFinished = { execute: jest.fn() };
   const task = new ScheduleCollectNotionAutopilotTask(
-    repository as unknown as ScheduleRepositoryPort,
-    stateRepository as unknown as ScheduleCollectionStateRepositoryPort,
-    listActiveTasks as unknown as ListActiveTasksUsecase,
-    configService as unknown as ConfigService,
-    closeFinished as unknown as CloseFinishedNotionTasksUsecase,
+    stubOf<ScheduleRepositoryPort>(repository),
+    stubOf<ScheduleCollectionStateRepositoryPort>(stateRepository),
+    stubOf<ListActiveTasksUsecase>(listActiveTasks),
+    stubOf<ConfigService>(configService),
+    stubOf<CloseFinishedNotionTasksUsecase>(closeFinished),
   );
   const notionTask: NotionTask = {
     databaseId: 'db',

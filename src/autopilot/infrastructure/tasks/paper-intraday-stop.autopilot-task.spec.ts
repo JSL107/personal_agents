@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { evaluateContract } from '../../../agent-registry/contract-inspector';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import {
@@ -61,9 +62,9 @@ const createFixture = (input?: {
   };
   return {
     task: new PaperIntradayStopAutopilotTask(
-      applyIntradayStop as unknown as ApplyIntradayStopUsecase,
-      config as unknown as ConfigService,
-      agentRun as unknown as AgentRunService,
+      stubOf<ApplyIntradayStopUsecase>(applyIntradayStop),
+      stubOf<ConfigService>(config),
+      stubOf<AgentRunService>(agentRun),
       // 추석 연휴가 든 실제 달력. 기존 케이스(평일 08-11)는 이 달력 아래에서도 그대로여야 한다.
       {
         load: async () =>

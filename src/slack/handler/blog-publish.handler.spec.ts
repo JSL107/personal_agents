@@ -1,6 +1,7 @@
 import { App } from '@slack/bolt';
 
 import { PublishNotionDraftUsecase } from '../../agent/blog/application/publish-notion-draft.usecase';
+import { stubOf } from '../../common/testing/stub.helper';
 import { BlogPublishHandler } from './blog-publish.handler';
 
 type CommandCallback = (input: {
@@ -29,14 +30,16 @@ describe('BlogPublishHandler', () => {
       },
     });
     const callbacks = new Map<string, CommandCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: CommandCallback) => {
         callbacks.set(name, callback);
       }),
-    } as unknown as App;
-    const handler = new BlogPublishHandler({
-      execute,
-    } as unknown as PublishNotionDraftUsecase);
+    });
+    const handler = new BlogPublishHandler(
+      stubOf<PublishNotionDraftUsecase>({
+        execute,
+      }),
+    );
     handler.register(app);
     const ack = jest.fn().mockResolvedValue(undefined);
     const respond = jest.fn().mockResolvedValue(undefined);

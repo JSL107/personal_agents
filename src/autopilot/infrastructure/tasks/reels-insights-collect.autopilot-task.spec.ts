@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   CollectInsightsSummary,
   CollectInsightsUsecase,
@@ -34,9 +35,11 @@ const taskWith = (
       execute.mockResolvedValueOnce(result);
     }
   }
-  return new ReelsInsightsCollectAutopilotTask({
-    execute,
-  } as unknown as CollectInsightsUsecase);
+  return new ReelsInsightsCollectAutopilotTask(
+    stubOf<CollectInsightsUsecase>({
+      execute,
+    }),
+  );
 };
 
 const runTimes = async ({

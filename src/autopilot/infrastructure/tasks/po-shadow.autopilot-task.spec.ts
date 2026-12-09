@@ -4,6 +4,7 @@ import { PoShadowReport } from '../../../agent/po-shadow/domain/po-shadow.type';
 import { PoShadowErrorCode } from '../../../agent/po-shadow/domain/po-shadow-error-code.enum';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { PoShadowAutopilotTask } from './po-shadow.autopilot-task';
 
@@ -57,8 +58,8 @@ describe('PoShadowAutopilotTask', () => {
         ),
     };
     task = new PoShadowAutopilotTask(
-      usecase as unknown as GeneratePoShadowUsecase,
-      humanizeService as unknown as HumanizeService,
+      stubOf<GeneratePoShadowUsecase>(usecase),
+      stubOf<HumanizeService>(humanizeService),
     );
   });
 

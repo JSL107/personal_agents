@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { BuildScreeningScorecardUsecase } from '../../../screener/application/build-screening-scorecard.usecase';
 import { buildScorecardHorizon } from '../../../screener/domain/screening-scorecard';
 import { AutopilotTaskContext } from '../../domain/autopilot-task.port';
@@ -12,8 +13,8 @@ const buildTask = (
   enabled = 'true',
 ): ScreeningScorecardAutopilotTask =>
   new ScreeningScorecardAutopilotTask(
-    { execute } as unknown as BuildScreeningScorecardUsecase,
-    { get: () => enabled } as unknown as ConfigService,
+    stubOf<BuildScreeningScorecardUsecase>({ execute }),
+    stubOf<ConfigService>({ get: () => enabled }),
   );
 
 const horizonWithSample = buildScorecardHorizon({

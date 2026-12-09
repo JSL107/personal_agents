@@ -1,6 +1,7 @@
 import { EVENING_KPT_SYSTEM_PROMPT } from '../../../agent/blog/domain/prompt/evening-kpt.prompt';
 import { DailyPlan } from '../../../agent/pm/domain/pm-agent.type';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import { EveningRetroPublishTask } from './evening-retro-publish.autopilot-task';
@@ -1682,7 +1683,7 @@ describe('EveningRetroPublishTask', () => {
       });
       const failing = jest.fn().mockRejectedValue(new Error('db down'));
       Object.assign(
-        (task as unknown as { digestRepository: Record<string, jest.Mock> })
+        stubOf<{ digestRepository: Record<string, jest.Mock> }>(task)
           .digestRepository,
         {
           findOpenIncidents: failing,
