@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { DraftFollowUpMessageInput } from '../domain/draft-follow-up-message.type';
 import { DraftFollowUpMessageUsecase } from './draft-follow-up-message.usecase';
@@ -6,14 +7,14 @@ import { DraftFollowUpMessageUsecase } from './draft-follow-up-message.usecase';
 describe('DraftFollowUpMessageUsecase', () => {
   const route = jest.fn();
   const execute = jest.fn();
-  const input = {
+  const input = stubOf<DraftFollowUpMessageInput>({
     item: { id: 1, title: '결제 API', memo: '배포 완료' },
     followUp: { id: 2, recipient: 'PM', topic: '결과 전달' },
     recentEvents: [{ kind: 'STATUS_CHANGED', payload: { text: '완료' } }],
-  } as unknown as DraftFollowUpMessageInput;
+  });
   const usecase = new DraftFollowUpMessageUsecase(
-    { route } as unknown as ModelRouterUsecase,
-    { execute } as unknown as AgentRunService,
+    stubOf<ModelRouterUsecase>({ route }),
+    stubOf<AgentRunService>({ execute }),
   );
 
   beforeEach(() => {

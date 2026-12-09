@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../fact-answer/application/fact-answer.usecase';
 import { ScheduleStatus } from '../domain/schedule.type';
 import { AnswerScheduleQuestionUsecase } from './answer-schedule-question.usecase';
@@ -33,12 +34,12 @@ describe('AnswerScheduleQuestionUsecase', () => {
       .fn()
       .mockResolvedValue({ text: '답', usedFallback: false, modelUsed: 'm' });
     const usecase = new AnswerScheduleQuestionUsecase(
-      {
+      stubOf<ListSchedulesUsecase>({
         execute: listExecute,
         undated: jest.fn().mockResolvedValue([]),
-      } as unknown as ListSchedulesUsecase,
-      { execute } as unknown as AgentRunService,
-      { answer } as unknown as FactAnswerUsecase,
+      }),
+      stubOf<AgentRunService>({ execute }),
+      stubOf<FactAnswerUsecase>({ answer }),
     );
 
     await usecase.execute({
@@ -96,12 +97,12 @@ describe('AnswerScheduleQuestionUsecase', () => {
       .fn()
       .mockResolvedValue({ text: '답', usedFallback: false, modelUsed: 'm' });
     const usecase = new AnswerScheduleQuestionUsecase(
-      {
+      stubOf<ListSchedulesUsecase>({
         execute: listExecute,
         undated: jest.fn().mockResolvedValue([]),
-      } as unknown as ListSchedulesUsecase,
-      { execute } as unknown as AgentRunService,
-      { answer } as unknown as FactAnswerUsecase,
+      }),
+      stubOf<AgentRunService>({ execute }),
+      stubOf<FactAnswerUsecase>({ answer }),
     );
 
     await usecase.execute({
@@ -137,12 +138,12 @@ describe('AnswerScheduleQuestionUsecase', () => {
       .fn()
       .mockResolvedValue({ text: '답', usedFallback: false, modelUsed: 'm' });
     const usecase = new AnswerScheduleQuestionUsecase(
-      {
+      stubOf<ListSchedulesUsecase>({
         execute: listExecute,
         undated: jest.fn().mockResolvedValue([]),
-      } as unknown as ListSchedulesUsecase,
-      { execute } as unknown as AgentRunService,
-      { answer } as unknown as FactAnswerUsecase,
+      }),
+      stubOf<AgentRunService>({ execute }),
+      stubOf<FactAnswerUsecase>({ answer }),
     );
 
     await usecase.execute({

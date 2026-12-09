@@ -1,5 +1,6 @@
 import { INestApplicationContext } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { interruptRunsOnSignal } from './interrupt-runs-on-signal';
 
 type ErrorListener = (error: Error) => void;
@@ -46,9 +47,9 @@ describe('interruptRunsOnSignal', () => {
     '%s 를 받으면 실행 중 run 을 마감한 뒤 같은 신호로 종료한다',
     async (signal) => {
       const interruptActiveRuns = jest.fn().mockResolvedValue(undefined);
-      const application = {
+      const application = stubOf<INestApplicationContext>({
         get: () => ({ interruptActiveRuns }),
-      } as unknown as INestApplicationContext;
+      });
 
       interruptRunsOnSignal(application);
       listeners.get(signal)?.(signal);

@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleItemRecord, ScheduleStatus } from '../domain/schedule.type';
 import { buildScheduleItemRecord } from '../domain/schedule-item.fixture';
 import { RegisterConsoleScheduleUsecase } from './register-console-schedule.usecase';
@@ -34,7 +35,7 @@ describe('RegisterConsoleScheduleUsecase', () => {
       notifyRegistered: notifyImpl ?? jest.fn().mockResolvedValue(undefined),
     };
     const usecase = new RegisterConsoleScheduleUsecase(
-      registerSchedule as unknown as RegisterScheduleUsecase,
+      stubOf<RegisterScheduleUsecase>(registerSchedule),
       notifier,
     );
     return { usecase, registerSchedule, notifier };

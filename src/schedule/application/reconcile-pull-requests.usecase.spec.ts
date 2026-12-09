@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { ScheduleCollectionStateRepositoryPort } from '../domain/port/schedule-collection-state.repository.port';
@@ -43,10 +44,10 @@ describe('ReconcilePullRequestsUsecase', () => {
   const config = { get: jest.fn() };
   const makeUsecase = () =>
     new ReconcilePullRequestsUsecase(
-      repository as unknown as ScheduleRepositoryPort,
-      stateRepository as unknown as ScheduleCollectionStateRepositoryPort,
-      github as unknown as GithubClientPort,
-      config as unknown as ConfigService,
+      stubOf<ScheduleRepositoryPort>(repository),
+      stubOf<ScheduleCollectionStateRepositoryPort>(stateRepository),
+      stubOf<GithubClientPort>(github),
+      stubOf<ConfigService>(config),
     );
 
   beforeEach(() => {

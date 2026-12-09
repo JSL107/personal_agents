@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { AuthorPullRequestSignals } from '../../github/domain/author-pr-signals.type';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
@@ -29,8 +30,8 @@ describe('ResolveWorkTurnsUsecase', () => {
     fetchReviewWaits: jest.fn(),
   };
   const usecase = new ResolveWorkTurnsUsecase(
-    repository as unknown as ScheduleRepositoryPort,
-    github as unknown as GithubClientPort,
+    stubOf<ScheduleRepositoryPort>(repository),
+    stubOf<GithubClientPort>(github),
   );
   beforeEach(() => {
     jest.resetAllMocks();

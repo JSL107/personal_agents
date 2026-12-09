@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleCategory, ScheduleSource } from '../domain/schedule.type';
 import { buildScheduleItemRecord } from '../domain/schedule-item.fixture';
 import { ScheduleCategoryResolver } from './schedule-category.resolver';
@@ -10,7 +11,7 @@ describe('ScheduleCategoryResolver', () => {
       get: jest.fn().mockReturnValue(' other, schoolbell-e , '),
     };
     const resolver = new ScheduleCategoryResolver(
-      config as unknown as ConfigService,
+      stubOf<ConfigService>(config),
     );
     const source = buildScheduleItemRecord({
       source: ScheduleSource.GITHUB_PR,
@@ -25,7 +26,7 @@ describe('ScheduleCategoryResolver', () => {
   it('설정이 없으면 GitHub 일정은 개인으로 해석한다', () => {
     const config = { get: jest.fn().mockReturnValue(undefined) };
     const resolver = new ScheduleCategoryResolver(
-      config as unknown as ConfigService,
+      stubOf<ConfigService>(config),
     );
     const items = resolver.withCategories([
       buildScheduleItemRecord({

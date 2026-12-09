@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { SlackMention } from '../../slack-collector/domain/slack-collector.type';
@@ -18,8 +19,8 @@ describe('JudgeMentionRequestUsecase', () => {
     permalink: undefined,
   };
   const usecase = new JudgeMentionRequestUsecase(
-    { route } as unknown as ModelRouterUsecase,
-    { execute } as unknown as AgentRunService,
+    stubOf<ModelRouterUsecase>({ route }),
+    stubOf<AgentRunService>({ execute }),
   );
 
   beforeEach(() => {

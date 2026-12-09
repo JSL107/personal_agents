@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { ScheduleItemRecord, ScheduleStatus } from '../domain/schedule.type';
 import { buildScheduleItemRecord } from '../domain/schedule-item.fixture';
@@ -27,7 +28,7 @@ const createRepository = (
   record: ScheduleItemRecord | null,
 ): { repository: ScheduleRepositoryPort; updates: unknown[] } => {
   const updates: unknown[] = [];
-  const repository = {
+  const repository = stubOf<ScheduleRepositoryPort>({
     save: jest.fn(),
     findByDateRange: jest.fn(),
     findById: jest.fn().mockResolvedValue(record),
@@ -37,7 +38,7 @@ const createRepository = (
     }),
     markAsHoliday: jest.fn(),
     deleteById: jest.fn(),
-  } as unknown as ScheduleRepositoryPort;
+  });
   return { repository, updates };
 };
 
@@ -148,10 +149,10 @@ describe('UpdateScheduleStatusUsecase', () => {
 describe('상태와 필드 동시 수정의 날짜 경합', () => {
   it('검증 시의 날짜 스냅샷을 전이 저장소에 전달한다', async () => {
     const found = { ...baseRecord, startDate: null, dueTime: '09:00' };
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findById: jest.fn().mockResolvedValue(found),
       transition: jest.fn().mockResolvedValue(found),
-    } as unknown as ScheduleRepositoryPort;
+    });
     const expected = {
       dueDate: found.dueDate,
       startDate: null,

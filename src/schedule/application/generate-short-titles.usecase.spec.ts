@@ -1,6 +1,7 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { UNTRUSTED_INPUT_NOTICE } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { SHORT_TITLE_BATCH_MAX } from '../domain/daily-todo.constant';
@@ -31,9 +32,9 @@ const setup = (items = [item(1), item(2)]) => {
       result: ((await run()) as { result: unknown }).result,
     }));
   const usecase = new GenerateShortTitlesUsecase(
-    repository as unknown as ScheduleRepositoryPort,
-    { route } as unknown as ModelRouterUsecase,
-    { execute } as unknown as AgentRunService,
+    stubOf<ScheduleRepositoryPort>(repository),
+    stubOf<ModelRouterUsecase>({ route }),
+    stubOf<AgentRunService>({ execute }),
   );
   return { repository, route, execute, usecase };
 };

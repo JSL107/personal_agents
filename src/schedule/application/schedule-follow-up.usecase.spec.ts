@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { ScheduleEventKind } from '../domain/schedule.type';
 import { ScheduleFollowUpUsecase } from './schedule-follow-up.usecase';
@@ -21,9 +22,9 @@ describe('ScheduleFollowUpUsecase', () => {
       events: [linked, noted],
       pendingFollowUpCount: 0,
     };
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findDetail: jest.fn().mockResolvedValue(detail),
-    } as unknown as ScheduleRepositoryPort;
+    });
     const result = await new ScheduleFollowUpUsecase(repository).detail({
       id: 2,
       slackUserId: 'U1',
@@ -36,9 +37,9 @@ describe('ScheduleFollowUpUsecase', () => {
     const countPendingFollowUps = jest
       .fn()
       .mockResolvedValue(new Map([[1, 2]]));
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       countPendingFollowUps,
-    } as unknown as ScheduleRepositoryPort;
+    });
     const items = [
       { id: 1, slackUserId: 'U1' },
       { id: 2, slackUserId: 'U1' },
@@ -57,18 +58,18 @@ describe('ScheduleFollowUpUsecase', () => {
   });
   it('빈 목록은 집계를 조회하지 않는다', async () => {
     const countPendingFollowUps = jest.fn();
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       countPendingFollowUps,
-    } as unknown as ScheduleRepositoryPort;
+    });
     expect(
       await new ScheduleFollowUpUsecase(repository).withPendingCounts([]),
     ).toEqual([]);
     expect(countPendingFollowUps).not.toHaveBeenCalled();
   });
   it('남의 연락할 일 수정은 404로 답한다', async () => {
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       updateFollowUp: jest.fn().mockResolvedValue(null),
-    } as unknown as ScheduleRepositoryPort;
+    });
     const usecase = new ScheduleFollowUpUsecase(repository);
     await expect(
       usecase.update({ id: 1, slackUserId: 'U1', topic: '수정' }),

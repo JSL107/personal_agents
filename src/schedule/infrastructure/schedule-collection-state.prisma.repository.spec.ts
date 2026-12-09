@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScheduleSource } from '../domain/schedule.type';
 import { ScheduleCollectionStatePrismaRepository } from './schedule-collection-state.prisma.repository';
@@ -5,9 +6,11 @@ import { ScheduleCollectionStatePrismaRepository } from './schedule-collection-s
 describe('ScheduleCollectionStatePrismaRepository', () => {
   const findUnique = jest.fn();
   const upsert = jest.fn();
-  const repository = new ScheduleCollectionStatePrismaRepository({
-    scheduleCollectionState: { findUnique, upsert },
-  } as unknown as PrismaService);
+  const repository = new ScheduleCollectionStatePrismaRepository(
+    stubOf<PrismaService>({
+      scheduleCollectionState: { findUnique, upsert },
+    }),
+  );
 
   beforeEach(() => jest.clearAllMocks());
 
