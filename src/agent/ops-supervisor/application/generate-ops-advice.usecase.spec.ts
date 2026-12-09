@@ -1,7 +1,7 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { GenerateOpsAdviceUsecase } from './generate-ops-advice.usecase';
 
 describe('GenerateOpsAdviceUsecase', () => {

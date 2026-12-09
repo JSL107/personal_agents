@@ -110,4 +110,80 @@ describe('check-invariants 순수 함수', () => {
       'src/a/infrastructure/prisma-a.repository.ts: PrismaService 를 쓰는 repository 는 {domain}.prisma.repository.ts 로 짓는다.',
     ]);
   });
+
+  it('application·domain 의 infrastructure import 를 깊이와 관계없이 잡고, 허용 목록과 spec·infrastructure 는 넘긴다', () => {
+    const infra = (from: string): string => `import { X } from '${from}';`;
+    const violations = checks.checkLayerImports(
+      [
+        {
+          path: 'src/a/application/same.ts',
+          content: infra('../infrastructure/x.adapter'),
+        },
+        {
+          path: 'src/a/b/application/deep.ts',
+          content: infra('../../../c/infrastructure/y.client'),
+        },
+        { path: 'src/a/domain/d.ts', content: infra('../infrastructure') },
+        {
+          path: 'src/a/application/listed.ts',
+          content: infra('../infrastructure/x.adapter'),
+        },
+        {
+          path: 'src/a/application/x.spec.ts',
+          content: infra('../infrastructure/x.adapter'),
+        },
+        {
+          path: 'src/a/infrastructure/z.ts',
+          content: infra('../../b/infrastructure/y'),
+        },
+        {
+          path: 'src/a/application/ok.ts',
+          content: infra('../domain/infrastructure-like'),
+        },
+      ],
+      { 'src/a/application/listed.ts': ['../infrastructure/x.adapter'] },
+    );
+    expect(violations.map((line: string) => line.split(':')[0])).toEqual([
+      'src/a/application/same.ts',
+      'src/a/b/application/deep.ts',
+      'src/a/domain/d.ts',
+    ]);
+  });
+
+  it('허용 목록 파일이라도 목록에 없는 infrastructure import 를 새로 더하면 잡는다', () => {
+    const violations = checks.checkLayerImports(
+      [
+        {
+          path: 'src/a/application/listed.ts',
+          content: [
+            "import { X } from '../infrastructure/x.adapter';",
+            "import { Y } from '../../b/infrastructure/y.client';",
+          ].join('\n'),
+        },
+      ],
+      { 'src/a/application/listed.ts': ['../infrastructure/x.adapter'] },
+    );
+    expect(violations).toEqual([
+      'src/a/application/listed.ts: application·domain 은 infrastructure 를 import 하지 않는다 — domain/port 를 거친다 (CODE_RULES §1-7): ../../b/infrastructure/y.client',
+    ]);
+  });
+
+  it('고쳐서 사라진 import 나 파일이 허용 목록에 남아 있으면 잡는다', () => {
+    const violations = checks.checkLayerImports(
+      [
+        {
+          path: 'src/a/application/fixed.ts',
+          content: "import { X } from '../domain/x';",
+        },
+      ],
+      {
+        'src/a/application/fixed.ts': ['../infrastructure/x.adapter'],
+        'src/a/application/gone.ts': ['../infrastructure/y'],
+      },
+    );
+    expect(violations).toEqual([
+      'src/a/application/fixed.ts: 더 이상 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다: ../infrastructure/x.adapter',
+      'src/a/application/gone.ts: 없는 파일이다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.',
+    ]);
+  });
 });

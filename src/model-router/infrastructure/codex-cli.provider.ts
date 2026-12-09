@@ -16,6 +16,11 @@ import {
 } from '../../common/llm/llm-timeout.constant';
 import { redactPii } from '../../common/util/pii-redaction.util';
 import {
+  CodexQuotaExceededException,
+  CodexReadLockException,
+  CodexTimeoutException,
+} from '../domain/cli-provider.exception';
+import {
   CodexReadLockResult,
   CompletionRequest,
   CompletionResponse,
@@ -177,40 +182,6 @@ export class CodexQuotaScanner {
 
   get result(): CodexQuotaDetection {
     return this.detection;
-  }
-}
-
-// codex(ChatGPT) 사용량 한도 초과를 일반 실패와 구분하기 위한 전용 예외.
-// model-router 가 instanceof 로 식별해 (1) Claude fallback 후 (2) 실패 시 reset 시각을 친절히 안내한다.
-export class CodexQuotaExceededException extends Error {
-  constructor(readonly resetHint?: string) {
-    super(
-      resetHint
-        ? `codex(ChatGPT) 사용량 한도 초과 — ${resetHint} 에 리셋됩니다.`
-        : 'codex(ChatGPT) 사용량 한도 초과.',
-    );
-    this.name = 'CodexQuotaExceededException';
-  }
-}
-
-// 응답 시간 초과를 일반 실패와 구분하기 위한 전용 예외.
-// 문구(`codex CLI 응답 시간 초과 (...)`)로 판정하지 않는 이유는 이 레포의 다른 판정과 같다 —
-// 소비자가 생산자의 메시지 형식을 들고 있으면 문구가 바뀌는 순간 조용히 오분류된다.
-// 읽기 허용 경로를 연 호출에서 잠금 점검이 실패했다. 일시 장애가 아니라 환경 문제(프로필 무시·CLI 변경)라
-// 호출자는 재시도하지 말고 멈춰야 한다 — 그래서 문구가 아니라 타입으로 구분한다.
-export class CodexReadLockException extends Error {
-  constructor(readonly reason: string) {
-    super(
-      `codex 읽기 범위 잠금 확인 실패 — 읽기 허용 경로를 열지 않는다: ${reason}`,
-    );
-    this.name = 'CodexReadLockException';
-  }
-}
-
-export class CodexTimeoutException extends Error {
-  constructor(readonly timeoutMs: number) {
-    super(`codex CLI 응답 시간 초과 (${timeoutMs}ms)`);
-    this.name = 'CodexTimeoutException';
   }
 }
 

@@ -3,10 +3,10 @@ import { ConfigService } from '@nestjs/config';
 
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
+import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import { ModelRouterException } from '../../model-router/domain/model-router.exception';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ModelRouterErrorCode } from '../../model-router/domain/model-router-error-code.enum';
-import { CodexQuotaExceededException } from '../../model-router/infrastructure/codex-cli.provider';
 import { PreferenceProfilePort } from '../../preference-profile/domain/port/preference-profile.port';
 import {
   HUMANIZE_CONCISE_RULES,

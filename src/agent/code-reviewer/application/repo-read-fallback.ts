@@ -3,7 +3,7 @@ import {
   CodexQuotaExceededException,
   CodexReadLockException,
   CodexTimeoutException,
-} from '../../../model-router/infrastructure/codex-cli.provider';
+} from '../../../model-router/domain/cli-provider.exception';
 import { RepoReadFallbackReason } from '../domain/code-reviewer.type';
 
 const hasInChain = (

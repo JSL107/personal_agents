@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { AgentType } from '../../../model-router/domain/model-router.type';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
 import {
   ContradictionJudgePort,
   ContradictionVerdict,

@@ -9,9 +9,9 @@ import {
   MODEL_ROUTER_WORST_CASE_MS,
 } from '../../common/llm/llm-timeout.constant';
 import { CLAUDE_AUTH_INCIDENT_KEY } from '../../notification/domain/notification.type';
+import { CodexQuotaExceededException } from '../domain/cli-provider.exception';
 import { AgentType, ModelProviderName } from '../domain/model-router.type';
 import { ModelProviderPort } from '../domain/port/model-provider.port';
-import { CodexQuotaExceededException } from '../infrastructure/codex-cli.provider';
 import { ModelRouterUsecase } from './model-router.usecase';
 
 describe('ModelRouterUsecase', () => {

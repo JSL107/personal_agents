@@ -1,5 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { OpsSupervisorAdvisorPort } from '../../../ops-supervisor/domain/port/ops-supervisor-advisor.port';
 import { PreviewActionRepositoryPort } from '../../../preview-gate/domain/port/preview-action.repository.port';
 import { ApplicabilityStats } from '../../../study-brief-cron/domain/port/study-brief.repository.port';

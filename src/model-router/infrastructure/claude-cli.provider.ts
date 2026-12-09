@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { LLM_CLI_TIMEOUT_MS } from '../../common/llm/llm-timeout.constant';
 import { redactPii } from '../../common/util/pii-redaction.util';
+import { ClaudeAuthSuspectException } from '../domain/cli-provider.exception';
 import {
   CompletionRequest,
   CompletionResponse,
@@ -149,16 +150,6 @@ export const isClaudeAuthSuspect = ({
     lowered.includes(keyword),
   );
 };
-
-// CLAUDE.md §6 의 "claude CLI exit=0 인데 빈 응답: 인증 만료/쿼터 소진" 함정과 동일 카테고리의
-// exit≠0 시그널. ModelRouterUsecase 가 fallback chain 전후로 이 type 을 식별해 owner alert /
-// 메트릭 분기 등에 활용할 수 있도록 별도 class 로 분리.
-export class ClaudeAuthSuspectException extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ClaudeAuthSuspectException';
-  }
-}
 
 export const buildClaudeExitErrorMessage = ({
   code,

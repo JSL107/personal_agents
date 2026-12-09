@@ -7,6 +7,11 @@ import { basename, join } from 'node:path';
 import { Logger } from '@nestjs/common';
 
 import {
+  CodexQuotaExceededException,
+  CodexReadLockException,
+  CodexTimeoutException,
+} from '../domain/cli-provider.exception';
+import {
   CompletionRequest,
   CompletionResponse,
   ModelProviderName,
@@ -21,10 +26,7 @@ import {
   CODEX_PERMISSION_PROFILE,
   CODEX_REASONING_EFFORT,
   CodexCliProvider,
-  CodexQuotaExceededException,
   CodexQuotaScanner,
-  CodexReadLockException,
-  CodexTimeoutException,
   computeCodexRetryBackoffMs,
   computeQuotaBlockUntilMs,
   detectCodexQuotaExhaustion,

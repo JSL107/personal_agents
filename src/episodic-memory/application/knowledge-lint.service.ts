@@ -4,7 +4,6 @@ import {
   CONTRADICTION_JUDGE_PORT,
   ContradictionJudgePort,
 } from '../../agent/contradiction-judge/domain/contradiction-judge.port';
-import { CodexQuotaExceededException } from '../../model-router/infrastructure/codex-cli.provider';
 import {
   ContradictionLintOptions,
   ContradictionLintOutcome,
@@ -18,6 +17,7 @@ import {
 interface ContradictionDetection extends ContradictionLintOutcome {
   issues: KnowledgeLintIssue[];
 }
+import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import {
   KnowledgeLintPrismaRepository,
   NearestNeighborRow,

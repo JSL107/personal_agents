@@ -1,9 +1,9 @@
+import { ClaudeAuthSuspectException } from '../domain/cli-provider.exception';
 import {
   buildClaudeAdditionalEnv,
   buildClaudeArgs,
   buildClaudeExitErrorMessage,
   buildClaudePrompt,
-  ClaudeAuthSuspectException,
   ClaudeCliProvider,
   isClaudeAuthSuspect,
   parseClaudeJsonOutput,

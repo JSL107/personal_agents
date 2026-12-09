@@ -7,7 +7,7 @@ import {
   GithubClientPort,
   ReviewThread,
 } from '../../github/domain/port/github-client.port';
-import { CodexQuotaExceededException } from '../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import { resolveLearningRepos } from '../domain/learning-repo';
 import { PrReviewFindingRepositoryPort } from '../domain/port/pr-review-finding.repository.port';
 import { PrReviewFindingRecord } from '../domain/pr-review-finding.type';

@@ -1,5 +1,5 @@
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { AgentType } from '../../../model-router/domain/model-router.type';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
 import { FindingResolutionItem } from '../domain/finding-resolution.type';
 import { JudgeFindingResolutionUsecase } from './judge-finding-resolution.usecase';
 
