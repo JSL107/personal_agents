@@ -1,6 +1,6 @@
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { AgentType } from '../../../model-router/domain/model-router.type';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
 import { JudgeReviewReplyUsecase } from './judge-review-reply.usecase';
 
 const items = [

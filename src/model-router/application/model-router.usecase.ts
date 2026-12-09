@@ -8,6 +8,10 @@ import { redactPii } from '../../common/util/pii-redaction.util';
 import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
 import { CLAUDE_AUTH_INCIDENT_KEY } from '../../notification/domain/notification.type';
 import { AGENT_TO_PROVIDER } from '../domain/agent-provider.map';
+import {
+  ClaudeAuthSuspectException,
+  CodexQuotaExceededException,
+} from '../domain/cli-provider.exception';
 import { ModelRouterException } from '../domain/model-router.exception';
 import {
   AgentType,
@@ -25,8 +29,6 @@ import {
   MODEL_PROVIDER_TOKENS,
   ModelProviderPort,
 } from '../domain/port/model-provider.port';
-import { ClaudeAuthSuspectException } from '../infrastructure/claude-cli.provider';
-import { CodexQuotaExceededException } from '../infrastructure/codex-cli.provider';
 
 // fallback 테이블 — 2026-09-09 부터 CHATGPT 실패 시 CLAUDE 로 한 번 재시도한다.
 // (2026-07-02 ~ 09-09 는 비어 있었다. codex 쿼터 소진·인증 만료가 그대로 실행 실패가 되는 구간이었다.)

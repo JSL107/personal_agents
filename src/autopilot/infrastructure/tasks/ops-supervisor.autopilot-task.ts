@@ -2,7 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { buildQualityProfiles } from '../../../ops-supervisor/domain/ops-quality.aggregator';
 import {
   detectQualityAnomalies,

@@ -3,8 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { AgentType } from '../../../model-router/domain/model-router.type';
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
 import { OpsSupervisorAdvisorPort } from '../../../ops-supervisor/domain/port/ops-supervisor-advisor.port';
 import { OPS_SUPERVISOR_SYSTEM_PROMPT } from '../domain/prompt/ops-supervisor-system.prompt';
 

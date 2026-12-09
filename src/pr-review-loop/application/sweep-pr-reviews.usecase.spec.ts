@@ -5,7 +5,7 @@ import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/
 import * as repoSnapshotModule from '../../agent/code-reviewer/infrastructure/repo-snapshot';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
-import { CodexQuotaExceededException } from '../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import { PublishFindingsService } from './publish-findings.service';
 import { ReviewWriterResolver } from './review-writer.resolver';
 import { SweepPrReviewsUsecase } from './sweep-pr-reviews.usecase';

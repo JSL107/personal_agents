@@ -1,4 +1,4 @@
-import { CodexQuotaExceededException } from '../infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../domain/cli-provider.exception';
 
 // 모델 호출 예외는 래핑돼 올라오는 경우가 있어 cause 체인을 훑는다. 쿼터를 일반 실패로
 // 삼키면 호출부가 재시도로 오해하므로 원형을 찾아 그대로 던지게 한다.

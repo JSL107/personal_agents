@@ -31,10 +31,8 @@ import {
   PerformanceVerdict,
   ruleCounterfactualPicks,
 } from '../src/backtest/domain/selection-performance';
-import {
-  CodexCliProvider,
-  CodexQuotaExceededException,
-} from '../src/model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../src/model-router/domain/cli-provider.exception';
+import { CodexCliProvider } from '../src/model-router/infrastructure/codex-cli.provider';
 
 /**
  * 모의투자 추천의 종목 선정 일치도 측정 (설계 v3, 2026-10-06).

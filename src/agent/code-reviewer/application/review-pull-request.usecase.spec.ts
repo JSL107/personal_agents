@@ -7,15 +7,15 @@ import { TarballDownloadKind } from '../../../github/domain/github.type';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import {
+  CodexQuotaExceededException,
+  CodexReadLockException,
+  CodexTimeoutException,
+} from '../../../model-router/domain/cli-provider.exception';
+import {
   AgentType,
   CompletionResponse,
   ModelProviderName,
 } from '../../../model-router/domain/model-router.type';
-import {
-  CodexQuotaExceededException,
-  CodexReadLockException,
-  CodexTimeoutException,
-} from '../../../model-router/infrastructure/codex-cli.provider';
 import { PublishFindingsService } from '../../../pr-review-loop/application/publish-findings.service';
 import { ReviewWriterResolver } from '../../../pr-review-loop/application/review-writer.resolver';
 import { CodeReviewerException } from '../domain/code-reviewer.exception';

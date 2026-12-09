@@ -1,4 +1,4 @@
-import { CodexQuotaExceededException } from '../../../model-router/infrastructure/codex-cli.provider';
+import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { JudgeContradictionUsecase } from './judge-contradiction.usecase';
 
 function makeRouter(text: string) {

@@ -105,8 +105,8 @@ interface MissPathNote {
   kind: 'not-in-diff' | 'ambiguous';
   candidates?: string[];
 }
+import { CodexReadLockException } from '../src/model-router/domain/cli-provider.exception';
 import { ModelRouterException } from '../src/model-router/domain/model-router.exception';
-import { CodexReadLockException } from '../src/model-router/infrastructure/codex-cli.provider';
 import { retryReplayTrial } from '../src/pr-review-loop/domain/review-replay-retry';
 import { PrismaModule } from '../src/prisma/prisma.module';
 import { PrismaService } from '../src/prisma/prisma.service';
