@@ -7,6 +7,7 @@ import { AgentType } from '../../model-router/domain/model-router.type';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { FindAllOpenPreviewsUsecase } from '../../preview-gate/application/find-all-open-previews.usecase';
 import { PREVIEW_KIND } from '../../preview-gate/domain/preview-action.type';
+import { ConsoleAgentState } from '../domain/console.type';
 import { ConsoleReadService } from './console-read.service';
 
 describe('ConsoleReadService', () => {
@@ -518,6 +519,96 @@ describe('ConsoleReadService', () => {
       ranAt: '2026-09-09T00:00:00.000Z',
       cleanedCount: 110,
       pendingProjects: 2,
+    });
+  });
+
+  describe('aggregateStateEvent — state.changed 를 스냅샷 집계로 맞춘다', () => {
+    const activePmRun = {
+      id: 11,
+      agentType: 'PM',
+      status: 'IN_PROGRESS' as const,
+      parentId: null,
+      startedAt: new Date(Date.now() - 60_000),
+      endedAt: null,
+      triggerType: 'MORNING_BRIEFING_CRON',
+      inputSnapshot: null,
+    };
+    const completedEvent = {
+      type: 'state.changed' as const,
+      agentType: 'PM',
+      state: ConsoleAgentState.COMPLETED,
+      bubble: '완료했어요!',
+    };
+
+    it('같은 담당자의 다른 런이 아직 돌면 완료 대신 진행 중을 보낸다', async () => {
+      agentRunService.findActiveRuns.mockResolvedValue([activePmRun]);
+
+      const event = await service.aggregateStateEvent(completedEvent);
+
+      expect(event).toEqual({
+        ...completedEvent,
+        state: ConsoleAgentState.IN_PROGRESS,
+        bubble: '아침 계획 짜는 중',
+      });
+    });
+
+    it('승인 카드가 열려 있으면 시작 이벤트도 승인 대기로 보낸다', async () => {
+      agentRunService.findActiveRuns.mockResolvedValue([activePmRun]);
+      findAllOpenPreviews.execute.mockResolvedValue([
+        {
+          id: 'prev-9',
+          kind: PREVIEW_KIND.PM_WRITE_BACK,
+          previewText: '반영할까요?',
+          createdAt: new Date('2026-07-27T01:00:00Z'),
+          expiresAt: new Date('2026-07-27T02:00:00Z'),
+        } as never,
+      ]);
+
+      const event = await service.aggregateStateEvent({
+        type: 'state.changed',
+        agentType: 'PM',
+        state: ConsoleAgentState.IN_PROGRESS,
+        bubble: '아침 계획 짜는 중',
+      });
+
+      expect(event).toMatchObject({
+        state: ConsoleAgentState.AWAITING_APPROVAL,
+        bubble: '확인해주세요',
+      });
+    });
+
+    it('집계가 이벤트와 같으면 발행자가 실은 문구를 그대로 둔다', async () => {
+      agentRunService.findActiveRuns.mockResolvedValue([activePmRun]);
+      const started = {
+        type: 'state.changed' as const,
+        agentType: 'PM',
+        state: ConsoleAgentState.IN_PROGRESS,
+        bubble: '발행자가 만든 문구',
+      };
+
+      await expect(service.aggregateStateEvent(started)).resolves.toBe(started);
+    });
+
+    it('조회가 실패하면 원래 이벤트를 보낸다 — 스트림을 끊지 않는다', async () => {
+      agentRunService.findActiveRuns.mockRejectedValueOnce(
+        new Error('DB 끊김'),
+      );
+
+      await expect(service.aggregateStateEvent(completedEvent)).resolves.toBe(
+        completedEvent,
+      );
+    });
+
+    it('state.changed 가 아닌 이벤트는 조회 없이 그대로 통과한다', async () => {
+      const sessionClosed = {
+        type: 'session.closed' as const,
+        sessionId: 's1',
+      };
+
+      await expect(service.aggregateStateEvent(sessionClosed)).resolves.toBe(
+        sessionClosed,
+      );
+      expect(agentRunService.findActiveRuns).not.toHaveBeenCalled();
     });
   });
 });
