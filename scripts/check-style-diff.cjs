@@ -74,15 +74,6 @@ const STYLE_RULES = [
       '반환 타입을 인라인 객체로 쓰지 않는다 — type/interface 로 뺀다 (CODE_RULES §3-7)',
   },
   {
-    id: 'return-ternary-call',
-    severity: Severity.ERROR,
-    // 조건식의 호출은 허용한다(§1-1 은 갈래만 본다) — 갈래 자신이나 갈래 안쪽만 찾는다.
-    selector:
-      'ReturnStatement > ConditionalExpression > :matches(.consequent, .alternate):matches(CallExpression, TemplateLiteral), ReturnStatement > ConditionalExpression > :matches(.consequent, .alternate) :matches(CallExpression, TemplateLiteral)',
-    message:
-      'return 의 삼항 갈래에 호출·템플릿을 넣지 않는다 — const 로 받거나 early return (CODE_RULES §1-1)',
-  },
-  {
     id: 'return-object-ternary',
     severity: Severity.ERROR,
     selector:
@@ -142,14 +133,19 @@ const STYLE_RULES = [
     selector: `ReturnStatement > ${TRANSFORM_CALL}, ReturnStatement > ObjectExpression > Property ${TRANSFORM_CALL}:not(ReturnStatement > ObjectExpression > Property ${FUNCTION} *)`,
     message:
       'return 자리에서 배열·문자열을 가공하지 않는다(join·map·some·replace 등) — const 로 받은 뒤 return (CODE_RULES §1-1)',
+    // 여러 줄 return 객체는 속성마다 발화해 return 하나가 3건으로 보였다(ai-tool-weekly.formatter.ts:376~378).
+    groupByReturn: true,
   },
   {
     id: 'return-expression',
-    severity: Severity.WARN,
+    severity: Severity.ERROR,
+    // 갈래가 값 참조뿐인 삼항·2항 조건 결합도 잡는다(#1094·#1097 owner 지적). 예외: reduce 누산 계산, `??` 기본값.
+    // `??` 자체는 허용하되 그 갈래에 숨은 삼항·조건 결합은 잡는다(`return (a && b) ?? c`).
+    // shortcut: 누산 여부를 「왼쪽이 식별자」로 근사해 `return price * qty`(구조 분해 인자) 같은 비누산 산술은 놓친다, 리뷰에서 나오면 왼쪽 이름과 콜백 첫 인자를 맞대는 커스텀 규칙으로 바꾼다.
     selector:
-      'ReturnStatement > BinaryExpression[operator=/^[-+*\\/%]$/], ReturnStatement > ObjectExpression > Property > BinaryExpression.value, ReturnStatement > CallExpression > ObjectExpression > Property > ConditionalExpression.value',
+      "ReturnStatement > BinaryExpression[operator=/^[-+*\\/%]$/]:not(CallExpression[callee.property.name='reduce'] > :function ReturnStatement > BinaryExpression[left.type='Identifier']), ReturnStatement > ConditionalExpression, ReturnStatement > LogicalExpression[operator=/^(&&|\\|\\|)$/], ReturnStatement > LogicalExpression[operator='??'] > :matches(ConditionalExpression, LogicalExpression[operator=/^(&&|\\|\\|)$/]), ReturnStatement > LogicalExpression[operator='??'] > LogicalExpression[operator='??'] > :matches(ConditionalExpression, LogicalExpression[operator=/^(&&|\\|\\|)$/]), ReturnStatement > ObjectExpression > Property > BinaryExpression.value, ReturnStatement > CallExpression > ObjectExpression > Property > ConditionalExpression.value",
     message:
-      'return 자리에서 계산·비교·분기하지 않는다 — 이름 붙인 const 로 받은 뒤 return (CODE_RULES §1-1)',
+      'return 자리에서 계산·분기·조건 결합을 하지 않는다 — if·early return 이나 이름 붙인 const 로 받은 뒤 return (CODE_RULES §1-1)',
   },
   {
     id: 'type-assertion',
@@ -213,6 +209,8 @@ const STYLE_RULES = [
 ];
 
 const RULE_BY_ID = new Map(STYLE_RULES.map((rule) => [rule.id, rule]));
+// 규칙이 아니라 groupByReturn 이 쓸 return 문의 줄 범위를 받아 오는 내부 표식이다.
+const RETURN_SPAN = 'return-statement-span';
 
 const isTargetFile = (file) =>
   /^(src|scripts|test)\/.*\.ts$/.test(file) &&
@@ -267,6 +265,7 @@ const createLinter = (root) =>
             selector: rule.selector,
             message: rule.id,
           })),
+          { selector: 'ReturnStatement', message: RETURN_SPAN },
         ],
       },
     },
@@ -278,28 +277,49 @@ const lintSource = async ({ linter, root, file, source, lines }) => {
   const [result] = await linter.lintText(source, {
     filePath: path.join(root, file),
   });
-  return result.messages
-    .filter(
-      (message) =>
-        message.ruleId === 'no-restricted-syntax' &&
-        RULE_BY_ID.has(message.message),
-    )
-    .filter((message) => lines === null || lines.has(message.line))
-    .map((message) => ({
-      file,
-      line: message.line,
-      rule: RULE_BY_ID.get(message.message),
-    }))
-    .filter((violation) => !violation.rule.skipFile?.(file))
-    // 한 줄의 `.map(...).join(...)` 처럼 같은 규칙이 한 줄에 여러 노드로 걸려도 한 번만 알린다.
-    .filter(
-      (violation, index, all) =>
-        all.findIndex(
-          (other) =>
-            other.line === violation.line &&
-            other.rule.id === violation.rule.id,
-        ) === index,
+  const messages = result.messages.filter(
+    (message) => message.ruleId === 'no-restricted-syntax',
+  );
+  const returnSpans = messages.filter(
+    (message) => message.message === RETURN_SPAN,
+  );
+  // 위반 줄을 감싸는 가장 안쪽 return 의 시작 줄. 콜백 안 return 은 바깥 return 보다 늦게 시작한다.
+  const enclosingReturnLine = (line) =>
+    Math.max(
+      ...returnSpans
+        .filter((span) => span.line <= line && line <= span.endLine)
+        .map((span) => span.line),
     );
+  const groupKey = (violation) => {
+    if (!violation.rule.groupByReturn) {
+      return `line ${violation.line}`;
+    }
+    const returnLine = enclosingReturnLine(violation.line);
+    if (returnLine === -Infinity) {
+      return `line ${violation.line}`;
+    }
+    return `return ${returnLine}`;
+  };
+  return (
+    messages
+      .filter((message) => RULE_BY_ID.has(message.message))
+      .filter((message) => lines === null || lines.has(message.line))
+      .map((message) => ({
+        file,
+        line: message.line,
+        rule: RULE_BY_ID.get(message.message),
+      }))
+      .filter((violation) => !violation.rule.skipFile?.(file))
+      // 한 줄의 `.map(...).join(...)` 처럼 같은 규칙이 한 줄(groupByReturn 이면 한 return)에 여러 노드로 걸려도 한 번만 알린다.
+      .filter(
+        (violation, index, all) =>
+          all.findIndex(
+            (other) =>
+              groupKey(other) === groupKey(violation) &&
+              other.rule.id === violation.rule.id,
+          ) === index,
+      )
+  );
 };
 
 const git = ({ root, args }) =>
