@@ -86,6 +86,10 @@ export interface HumanizeResearchProposal {
   targetMetric: string;
   rationale: string;
   evidence: string[];
+  // 바뀐 규칙을 적용하면 문장이 어떻게 달라지는지 보여 주는 예문 한 쌍. 승인 카드 표시 전용이라
+  // PR 내용에는 쓰지 않는다. 파서가 형태가 맞을 때만 남기므로 없을 수 있다(이 필드 도입 전 카드 포함).
+  exampleBefore?: string;
+  exampleAfter?: string;
 }
 
 export interface GatedProposal extends HumanizeResearchProposal {

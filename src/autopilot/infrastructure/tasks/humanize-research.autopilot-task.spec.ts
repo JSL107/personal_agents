@@ -343,3 +343,62 @@ it('외부 근거와 모델 문구를 카드에서 이스케이프하고 payload
     }),
   );
 });
+
+const runWithProposal = async (extra: Record<string, unknown>) => {
+  const config = { get: jest.fn().mockReturnValue('true') };
+  const research = {
+    execute: jest.fn().mockResolvedValue({
+      output: {
+        proposals: [
+          {
+            target: 'canon',
+            file: 'references/quick-rules.md',
+            oldString: '4. 격식 보존',
+            newString: '4. 격식 양방향 보존',
+            targetMetric: 'metric',
+            rationale: 'reason',
+            evidence: [],
+            baseSha: 'abc',
+            ruleIds: [],
+            ...extra,
+          },
+        ],
+        sources: [],
+        skipped: [],
+        enforcementGaps: [],
+        injectionNotices: [],
+        droppedForBudget: [],
+        processed: {
+          humanizerMaxRunId: null,
+          blogPostIds: [],
+          upstreamHead: null,
+          canonHead: null,
+          arxivIds: [],
+        },
+      },
+      included: [],
+    }),
+  };
+  const task = new HumanizeResearchAutopilotTask(
+    config as unknown as ConfigService,
+    research as unknown as RunHumanizeResearchUsecase,
+  );
+  return (await task.run()).previews?.[0];
+};
+
+it('예문이 있으면 바뀐 줄 아래에 이스케이프한 예문 한 줄을 보인다', async () => {
+  const preview = await runWithProposal({
+    exampleBefore: '<보고서를> 작성하였다',
+    exampleAfter: '보고서를 썼다',
+  });
+  const lines = preview?.slackText?.split('\n') ?? [];
+  const index = lines.findIndex((line) => line.startsWith('바뀐: '));
+  expect(lines[index + 1]).toBe(
+    '예: 「&lt;보고서를&gt; 작성하였다」 → 「보고서를 썼다」',
+  );
+});
+
+it('예문이 없는 카드(도입 전 카드 포함)는 예문 줄을 생략한다', async () => {
+  const preview = await runWithProposal({});
+  expect(preview?.slackText).not.toContain('예: ');
+});

@@ -256,6 +256,18 @@ describe('HumanizeRulePrApplier', () => {
     expect(call.prBody).toContain('머지 전 사람 검토 필수');
   });
 
+  // 예문은 승인 카드 표시 전용이다. 모델이 지은 문장이 PR·커밋에 섞이면 안 된다.
+  it('payload 의 예문은 PR 본문·커밋 메시지·파일 어디에도 싣지 않는다', async () => {
+    const preview = makePreview(ProposalTarget.CANON);
+    const payload = preview.payload as Record<string, unknown>;
+    payload.exampleBefore = '예문전문장표식';
+    payload.exampleAfter = '예문후문장표식';
+    await applier.apply(preview);
+    const serialized = JSON.stringify(pushBranchAndOpenPr.mock.calls[0][0]);
+    expect(serialized).not.toContain('예문전문장표식');
+    expect(serialized).not.toContain('예문후문장표식');
+  });
+
   it('newString 의 달러 표기를 치환 연산으로 해석하지 않는다', async () => {
     const preview = makePreview(ProposalTarget.CANON);
     const payload = preview.payload as Record<string, unknown>;

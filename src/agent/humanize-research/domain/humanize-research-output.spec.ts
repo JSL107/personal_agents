@@ -62,6 +62,43 @@ describe('humanize research model output', () => {
       ProposalSkipReason.INVALID_SHAPE,
     ]);
   });
+
+  // 예문은 표시 전용 — 형태가 어긋나면 제안은 살리고 예문만 뺀다.
+  it('예문은 둘 다 한 줄·40자 이내·서로 다를 때만 남기고, 아니면 예문만 버린다', () => {
+    const withExample = (exampleBefore: unknown, exampleAfter: unknown) => ({
+      ...proposal,
+      exampleBefore,
+      exampleAfter,
+    });
+    const result = constrainResearchProposals({
+      proposals: [
+        withExample('  보고서를 작성하였다 ', '보고서를 썼다'),
+        withExample('가'.repeat(41), '나'),
+        withExample('', ''),
+      ],
+      includedIds: new Set(['blog:post']),
+    });
+    expect(result.proposals).toEqual([
+      {
+        ...proposal,
+        exampleBefore: '보고서를 작성하였다',
+        exampleAfter: '보고서를 썼다',
+      },
+      proposal,
+      proposal,
+    ]);
+    expect(result.skipped).toEqual([]);
+
+    const dropped = constrainResearchProposals({
+      proposals: [
+        withExample('첫 줄\n둘째 줄', '바뀐 문장'),
+        withExample('같은 문장', '같은 문장'),
+        withExample('예문', 3),
+      ],
+      includedIds: new Set(['blog:post']),
+    });
+    expect(dropped.proposals).toEqual([proposal, proposal, proposal]);
+  });
 });
 
 describe('새 제안 형식', () => {

@@ -130,6 +130,13 @@ const buildHumanizeRulePreview = ({
     `왜: ${clipLine(proposal.rationale)}`,
     `이전: ${safeOldString}`,
     `바뀐: ${replacement}`,
+    // 규칙 문구만으로는 무엇이 달라지는지 안 보여 예문을 붙인다. 표시 전용이고 PR 에는 안 들어간다.
+    // 파서가 걸렀거나 이 필드 도입 전 카드면 줄 자체를 생략한다.
+    ...(proposal.exampleBefore && proposal.exampleAfter
+      ? [
+          `예: 「${escapeSlackMrkdwn(proposal.exampleBefore)}」 → 「${escapeSlackMrkdwn(proposal.exampleAfter)}」`,
+        ]
+      : []),
     ...(linkedBlogText
       ? ['⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.']
       : []),
