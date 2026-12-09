@@ -7,6 +7,7 @@ import {
   formatRetroPrSection,
   parseEveningBlogCandidatesOutput,
 } from './evening-retro.prompt';
+import { KOREAN_BLOG_CONTENT_RULES } from './korean-blog-scorecard.prompt';
 
 const UNTRUSTED_SECTION_PATTERN =
   /<untrusted-input>\n([\s\S]*?)\n<\/untrusted-input>/g;
@@ -312,6 +313,15 @@ describe('EVENING_BLOG_BODY_SYSTEM_PROMPT', () => {
     ]) {
       expect(EVENING_BLOG_BODY_SYSTEM_PROMPT).toContain(rule);
     }
+  });
+
+  // 1인칭 전제는 본인 PR·회고가 재료인 이 경로에만 둔다. 공용 규칙에 두면 남의 기술을 조사하는
+  // '오늘의 공부' 경로가 외부 사례를 내 경험으로 쓰게 된다(#1107 리뷰).
+  it('근거 PR 을 글쓴이의 작업으로 1인칭으로 쓰게 하고, 그 전제는 공용 규칙에 없다', () => {
+    expect(EVENING_BLOG_BODY_SYSTEM_PROMPT).toContain(
+      '근거 PR 과 회고는 글쓴이가 직접 한 작업이다',
+    );
+    expect(KOREAN_BLOG_CONTENT_RULES).not.toContain('직접 한');
   });
 });
 

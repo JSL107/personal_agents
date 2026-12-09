@@ -26,7 +26,6 @@ describe('buildBlogPrompt', () => {
       '임의로 줄바꿈하지 않는다',
       '마침표만 붙여 나열하지 않는다',
       '처음 제기한 문제에 답한다',
-      '글쓴이는 재료에 나온 작업을 직접 한 사람이다',
     ]) {
       expect(prompt).toContain(rule);
     }
