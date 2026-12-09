@@ -73,13 +73,13 @@ describe('check-style-diff', () => {
       'const f = ({ ok }: { ok: boolean }) => { return { s: ok ? 1 : 2 }; };',
     ],
     ['let', 'let count = 0;'],
-    ['return-ternary-call', 'const f = () => { return ok ? load() : null; };'],
+    ['return-expression', 'const f = () => { return ok ? load() : null; };'],
     [
-      'return-ternary-call',
+      'return-expression',
       'const f = () => { return ok ? `${a}-${b}` : null; };',
     ],
     [
-      'return-ternary-call',
+      'return-expression',
       'const f = () => { return ok ? null : list.map(String); };',
     ],
     ['return-expression', 'const f = ({ a, b }: Pair) => { return a / b; };'],
