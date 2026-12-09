@@ -28,42 +28,88 @@ export interface ParameterSearchReport {
   outcomes: WindowOutcome[];
 }
 
-const signedPercent = (value: number | null, digits = 2): string =>
-  value === null ? '—' : `${value >= 0 ? '+' : ''}${value.toFixed(digits)}`;
+const signedPercent = ({
+  value,
+  digits = 2,
+}: {
+  value: number | null;
+  digits?: number;
+}): string => {
+  if (value === null) {
+    return '—';
+  }
+  const sign = value >= 0 ? '+' : '';
+  return `${sign}${value.toFixed(digits)}`;
+};
 
-const plainNumber = (value: number | null, digits = 2): string =>
-  value === null ? '—' : value.toFixed(digits);
+const plainNumber = ({
+  value,
+  digits = 2,
+}: {
+  value: number | null;
+  digits?: number;
+}): string => {
+  if (value === null) {
+    return '—';
+  }
+  return value.toFixed(digits);
+};
 
-const tableOf = (header: string[], rows: string[][]): string =>
+// 승/패 판정 칸. null 은 판정 불가.
+const wonMark = (won: boolean | null): string => {
+  if (won === null) {
+    return '—';
+  }
+  if (won) {
+    return '승';
+  }
+  return '패';
+};
+
+const tableOf = ({
+  header,
+  rows,
+}: {
+  header: string[];
+  rows: string[][];
+}): string =>
   [
     `| ${header.join(' | ')} |`,
     `|${header.map(() => '---').join('|')}|`,
     ...rows.map((row) => `| ${row.join(' | ')} |`),
   ].join('\n');
 
-const labelCell = (label: string, baselineLabel: string): string =>
-  label === baselineLabel ? `**${label}** (현행)` : label;
+const labelCell = ({
+  label,
+  baselineLabel,
+}: {
+  label: string;
+  baselineLabel: string;
+}): string => (label === baselineLabel ? `**${label}** (현행)` : label);
 
 const formatWindowTable = (windows: SearchWindowSummary[]): string =>
-  tableOf(
-    ['창', '기간', '거래일', '코스피', '현행 체결', '현행 종결'],
-    windows.map((summary) => [
+  tableOf({
+    header: ['창', '기간', '거래일', '코스피', '현행 체결', '현행 종결'],
+    rows: windows.map((summary) => [
       String(summary.window.index),
       `${summary.window.from} ~ ${summary.window.to}`,
       String(summary.tradeDateCount),
-      `${signedPercent(summary.benchmarkReturnPercent, 1)}%`,
+      `${signedPercent({ value: summary.benchmarkReturnPercent, digits: 1 })}%`,
       String(summary.baselineFilledCount),
       String(summary.baselineClosedCount),
     ]),
-  );
+  });
 
-const formatSummaryTable = (
-  outcomes: WindowOutcome[],
-  baselineLabel: string,
-): string => {
+const formatSummaryTable = ({
+  outcomes,
+  baselineLabel,
+}: {
+  outcomes: WindowOutcome[];
+  baselineLabel: string;
+}): string => {
   const summaries = summarizeCombinations({ outcomes, baselineLabel });
-  return tableOf(
-    [
+  return tableOf({
+    header: [
       '조합',
       '순위평균',
       '순위중앙',
@@ -74,32 +120,37 @@ const formatSummaryTable = (
       '창당 체결',
       '종결계',
     ],
-    summaries.map((summary) => [
-      labelCell(summary.label, baselineLabel),
-      plainNumber(summary.meanRank),
-      plainNumber(summary.medianRank, 1),
-      `${signedPercent(summary.meanExcessReturnPercent)}%`,
-      `${signedPercent(summary.meanFinalReturnPercent)}%`,
-      `${signedPercent(summary.worstMaximumLossPercent)}%`,
+    rows: summaries.map((summary) => [
+      labelCell({ label: summary.label, baselineLabel }),
+      plainNumber({ value: summary.meanRank }),
+      plainNumber({ value: summary.medianRank, digits: 1 }),
+      `${signedPercent({ value: summary.meanExcessReturnPercent })}%`,
+      `${signedPercent({ value: summary.meanFinalReturnPercent })}%`,
+      `${signedPercent({ value: summary.worstMaximumLossPercent })}%`,
       summary.label === baselineLabel
         ? '—'
         : `${summary.winCount}/${summary.comparableCount}`,
-      plainNumber(
-        summary.windowCount === 0
-          ? null
-          : summary.filledCountTotal / summary.windowCount,
-        0,
-      ),
+      plainNumber({
+        value:
+          summary.windowCount === 0
+            ? null
+            : summary.filledCountTotal / summary.windowCount,
+        digits: 0,
+      }),
       String(summary.closedCountTotal),
     ]),
-  );
+  });
 };
 
-const formatPerWindowTable = (
-  outcomes: WindowOutcome[],
-  windows: SearchWindowSummary[],
-  baselineLabel: string,
-): string => {
+const formatPerWindowTable = ({
+  outcomes,
+  windows,
+  baselineLabel,
+}: {
+  outcomes: WindowOutcome[];
+  windows: SearchWindowSummary[];
+  baselineLabel: string;
+}): string => {
   const summaries = summarizeCombinations({ outcomes, baselineLabel });
   const byKey = new Map(
     outcomes.map((outcome) => [
@@ -107,42 +158,53 @@ const formatPerWindowTable = (
       outcome,
     ]),
   );
-  return tableOf(
-    ['조합', ...windows.map((summary) => `창${summary.window.index}`)],
-    summaries.map((summary) => [
-      labelCell(summary.label, baselineLabel),
+  return tableOf({
+    header: ['조합', ...windows.map((summary) => `창${summary.window.index}`)],
+    rows: summaries.map((summary) => [
+      labelCell({ label: summary.label, baselineLabel }),
       ...windows.map((windowSummary) =>
-        signedPercent(
-          byKey.get(`${summary.label} ${windowSummary.window.index}`)
-            ?.excessReturnPercent ?? null,
-          1,
-        ),
+        signedPercent({
+          value:
+            byKey.get(`${summary.label} ${windowSummary.window.index}`)
+              ?.excessReturnPercent ?? null,
+          digits: 1,
+        }),
       ),
     ]),
-  );
+  });
 };
 
-const formatWalkForward = (
-  outcomes: WindowOutcome[],
-  baselineLabel: string,
-): string => {
+const formatWalkForward = ({
+  outcomes,
+  baselineLabel,
+}: {
+  outcomes: WindowOutcome[];
+  baselineLabel: string;
+}): string => {
   const verdicts = evaluateWalkForward({ outcomes, baselineLabel });
   if (verdicts.length === 0) {
     return '판정할 창이 없다 — 훈련 창을 채우고 나면 남는 창이 없다.';
   }
-  const table = tableOf(
-    ['창', '훈련 창', '앞선 창들의 1위', '그 창 초과수익', '현행값', '판정'],
-    verdicts.map((verdict) => [
+  const table = tableOf({
+    header: [
+      '창',
+      '훈련 창',
+      '앞선 창들의 1위',
+      '그 창 초과수익',
+      '현행값',
+      '판정',
+    ],
+    rows: verdicts.map((verdict) => [
       String(verdict.windowIndex),
       `1~${verdict.trainedWindowCount}`,
       verdict.chosenLabel === baselineLabel
         ? `${verdict.chosenLabel} (현행 선택)`
         : verdict.chosenLabel,
-      `${signedPercent(verdict.chosenExcessReturnPercent)}%`,
-      `${signedPercent(verdict.baselineExcessReturnPercent)}%`,
-      verdict.won === null ? '—' : verdict.won ? '승' : '패',
+      `${signedPercent({ value: verdict.chosenExcessReturnPercent })}%`,
+      `${signedPercent({ value: verdict.baselineExcessReturnPercent })}%`,
+      wonMark(verdict.won),
     ]),
-  );
+  });
   const judged = verdicts.filter((verdict) => verdict.won !== null);
   const wins = judged.filter((verdict) => verdict.won === true).length;
   const differenceSum = judged.reduce(
@@ -159,7 +221,7 @@ const formatWalkForward = (
     table,
     '',
     `판정 ${judged.length}회 중 승 ${wins}회 · ` +
-      `초과수익 차이 합계 ${signedPercent(judged.length === 0 ? null : differenceSum)}%p · ` +
+      `초과수익 차이 합계 ${signedPercent({ value: judged.length === 0 ? null : differenceSum })}%p · ` +
       `탐색이 현행값을 그대로 고른 창 ${baselineChosen}회`,
   ].join('\n');
 };
@@ -186,15 +248,25 @@ export const formatParameterSearchReport = (
     '> (슬리피지 등)이 사이클마다 같은 비율이면 모든 조합을 똑같이 깎아 순위에 거의 잡히지',
     '> 않는다. 회전이 두 배인 조합도 같은 대우를 받으므로 창당 체결 열을 함께 읽을 것.',
     '',
-    formatSummaryTable(report.outcomes, report.baselineLabel),
+    formatSummaryTable({
+      outcomes: report.outcomes,
+      baselineLabel: report.baselineLabel,
+    }),
     '',
     '### 창별 코스피 초과수익 (%)',
     '',
-    formatPerWindowTable(report.outcomes, report.windows, report.baselineLabel),
+    formatPerWindowTable({
+      outcomes: report.outcomes,
+      windows: report.windows,
+      baselineLabel: report.baselineLabel,
+    }),
     '',
     '### walk-forward 표본 밖 판정',
     '',
-    formatWalkForward(report.outcomes, report.baselineLabel),
+    formatWalkForward({
+      outcomes: report.outcomes,
+      baselineLabel: report.baselineLabel,
+    }),
   ].join('\n');
 };
 
@@ -213,11 +285,11 @@ export const formatRobustnessReport = (report: RobustnessReport): string => {
     conditions: report.conditions,
     baselineLabel: report.baselineLabel,
   });
-  const table = tableOf(
-    ['조합', ...labels, '**최악**', '최선', '종결계'],
+  const table = tableOf({
+    header: ['조합', ...labels, '**최악**', '최선', '종결계'],
     // 현행값이 상위 12 밖이면 잘려 나가 후보와 나란히 볼 수 없다. 그때만 뒤에 이어 붙인다
     // (앞 판은 두 분기가 모두 빈 배열이라 아무 일도 하지 않았다 — PR #454 codex 리뷰 지적).
-    (summaries
+    rows: (summaries
       .slice(0, 12)
       .some((summary) => summary.label === report.baselineLabel)
       ? summaries.slice(0, 12)
@@ -229,13 +301,18 @@ export const formatRobustnessReport = (report: RobustnessReport): string => {
             ),
           )
     ).map((summary) => [
-      labelCell(summary.label, report.baselineLabel),
-      ...summary.meanRankByCondition.map((rank) => plainNumber(rank)),
-      `**${plainNumber(summary.worstMeanRank)}**`,
-      plainNumber(summary.bestMeanRank),
+      labelCell({
+        label: summary.label,
+        baselineLabel: report.baselineLabel,
+      }),
+      ...summary.meanRankByCondition.map((rank) =>
+        plainNumber({ value: rank }),
+      ),
+      `**${plainNumber({ value: summary.worstMeanRank })}**`,
+      plainNumber({ value: summary.bestMeanRank }),
       String(summary.closedCountTotal),
     ]),
-  );
+  });
 
   const verdicts = evaluateRobustWalkForward({
     conditions: report.conditions,
@@ -247,23 +324,17 @@ export const formatRobustnessReport = (report: RobustnessReport): string => {
   const wins = judged.filter(
     (verdict) => verdict.wonEveryCondition === true,
   ).length;
-  const verdictTable = tableOf(
-    ['창', '앞선 창들의 1위 (최악 기준)', ...labels, '전 조건 승'],
-    verdicts.map((verdict) => [
+  const verdictTable = tableOf({
+    header: ['창', '앞선 창들의 1위 (최악 기준)', ...labels, '전 조건 승'],
+    rows: verdicts.map((verdict) => [
       String(verdict.windowIndex),
       verdict.chosenLabel === report.baselineLabel
         ? `${verdict.chosenLabel} (현행 선택)`
         : verdict.chosenLabel,
-      ...verdict.byCondition.map((entry) =>
-        entry.won === null ? '—' : entry.won ? '승' : '패',
-      ),
-      verdict.wonEveryCondition === null
-        ? '—'
-        : verdict.wonEveryCondition
-          ? '승'
-          : '패',
+      ...verdict.byCondition.map((entry) => wonMark(entry.won)),
+      wonMark(verdict.wonEveryCondition),
     ]),
-  );
+  });
 
   return [
     `## ${report.strategy} · 슬리피지 가정을 가로지른 판정`,

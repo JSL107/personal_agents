@@ -1,0 +1,133 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`buildPaperReportHtml 같은 높이로 겹치는 끝 라벨과 넓은 값 범위를 그린다 1`] = `
+"<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>모의투자 수익률</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    width: 720px;
+    background: #fcfcfb;
+    color: #0b0b0b;
+    /* 한글에 고정폭 서체를 쓰면 낱자 폭이 라틴 글자에 맞춰 늘어나 글자 사이가 벌어진다. */
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+      'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .report { padding: 20px 24px 10px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; letter-spacing: -0.2px; }
+  .range { font-size: 12px; color: #52514e; margin: 0 0 4px; }
+  .legend { display: flex; gap: 14px; margin: 6px 0 2px; font-size: 12px; color: #52514e; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .notice { font-size: 11px; color: #52514e; margin: 6px 0 0; }
+  svg { display: block; margin-left: -4px; }
+</style></head>
+<body><div class="report">
+  <h1>모의투자 수익률 — 기간 비교</h1>
+  <p class="range">2026-12-01 ~ 2026-12-07 · 시작일을 0%로 맞춘 기간 수익률 · 기준일 2026-12-07</p>
+  <div class="legend"><span class="legend-item"><span class="swatch" style="background:#2a78d6"></span>장기투자</span><span class="legend-item"><span class="swatch" style="background:#eb6834"></span>단기매매</span><span class="legend-item"><span class="swatch" style="background:#2a78d6"></span>OTHER &lt;b&gt;</span></div>
+  <svg width="720" height="302" viewBox="0 0 720 302" xmlns="http://www.w3.org/2000/svg"><line x1="48" y1="266.0" x2="588" y2="266.0" stroke="#b8b7b0" stroke-width="1"/><text x="40" y="266.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">0.0%</text><line x1="48" y1="216.0" x2="588" y2="216.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="216.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+25.0%</text><line x1="48" y1="166.0" x2="588" y2="166.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="166.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+50.0%</text><line x1="48" y1="116.0" x2="588" y2="116.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="116.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+75.0%</text><line x1="48" y1="66.0" x2="588" y2="66.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="66.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+100.0%</text><line x1="48" y1="16.0" x2="588" y2="16.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="16.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+125.0%</text><text x="48.0" y="293.0" fill="#52514e" font-size="11" text-anchor="start">12/1</text><text x="138.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/2</text><text x="318.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/4</text><text x="408.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/5</text><text x="588.0" y="293.0" fill="#52514e" font-size="11" text-anchor="end">12/7</text><polyline fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,266.0 138.0,226.0 228.0,176.0 318.0,106.0 408.0,26.0 498.0,76.0 588.0,46.0"/><polyline fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,266.0 138.0,226.0 228.0,176.0 318.0,106.0 408.0,26.0 498.0,76.0 588.0,46.0"/><polyline fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,266.0 138.0,260.0 228.0,262.0 318.0,264.0 408.0,266.0 498.0,268.0 588.0,270.0"/><circle cx="588.0" cy="46.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/><circle cx="588.0" cy="46.0" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/><circle cx="588.0" cy="270.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/><text x="598" y="46.0" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#2a78d6">●</tspan> 장기투자 +110.0%</text><text x="598" y="62.0" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#eb6834">●</tspan> 단기매매 +110.0%</text><text x="598" y="270.0" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#2a78d6">●</tspan> OTHER &lt;b&gt; -2.0%</text></svg>
+  
+</div></body></html>"
+`;
+
+exports[`buildPaperReportHtml 계좌 둘과 지수가 있는 곡선(음수 수익률 포함)을 그린다 1`] = `
+"<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>모의투자 수익률</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    width: 720px;
+    background: #fcfcfb;
+    color: #0b0b0b;
+    /* 한글에 고정폭 서체를 쓰면 낱자 폭이 라틴 글자에 맞춰 늘어나 글자 사이가 벌어진다. */
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+      'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .report { padding: 20px 24px 10px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; letter-spacing: -0.2px; }
+  .range { font-size: 12px; color: #52514e; margin: 0 0 4px; }
+  .legend { display: flex; gap: 14px; margin: 6px 0 2px; font-size: 12px; color: #52514e; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .notice { font-size: 11px; color: #52514e; margin: 6px 0 0; }
+  svg { display: block; margin-left: -4px; }
+</style></head>
+<body><div class="report">
+  <h1>모의투자 수익률 — 기간 비교</h1>
+  <p class="range">2026-12-01 ~ 2026-12-07 · 시작일을 0%로 맞춘 기간 수익률 · 기준일 2026-12-07</p>
+  <div class="legend"><span class="legend-item"><span class="swatch" style="background:#2a78d6"></span>장기투자</span><span class="legend-item"><span class="swatch" style="background:#eb6834"></span>단기매매</span><span class="legend-item"><span class="swatch" style="background:#8a8880"></span>KOSPI</span></div>
+  <svg width="720" height="302" viewBox="0 0 720 302" xmlns="http://www.w3.org/2000/svg"><line x1="48" y1="218.2" x2="588" y2="218.2" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="218.2" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">-5.0%</text><line x1="48" y1="146.0" x2="588" y2="146.0" stroke="#b8b7b0" stroke-width="1"/><text x="40" y="146.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">0.0%</text><line x1="48" y1="73.8" x2="588" y2="73.8" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="73.8" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+5.0%</text><text x="48.0" y="293.0" fill="#52514e" font-size="11" text-anchor="start">12/1</text><text x="138.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/2</text><text x="318.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/4</text><text x="408.0" y="293.0" fill="#52514e" font-size="11" text-anchor="middle">12/5</text><text x="588.0" y="293.0" fill="#52514e" font-size="11" text-anchor="end">12/7</text><polyline fill="none" stroke="#8a8880" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="48.0,146.0 138.0,140.2 228.0,143.1 318.0,159.0 408.0,138.8 498.0,130.1 588.0,122.9"/><polyline fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,146.0 138.0,124.3 228.0,177.8 318.0,229.8 408.0,190.8 498.0,82.4 588.0,31.9"/><polyline fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,146.0 138.0,160.4 228.0,196.6 318.0,265.2 408.0,232.7 498.0,163.3 588.0,112.8"/><circle cx="588.0" cy="122.9" r="4" fill="#8a8880" stroke="#fcfcfb" stroke-width="2"/><circle cx="588.0" cy="31.9" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/><circle cx="588.0" cy="112.8" r="4" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/><text x="598" y="31.9" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#2a78d6">●</tspan> 장기투자 +7.9%</text><text x="598" y="112.8" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#eb6834">●</tspan> 단기매매 +2.3%</text><text x="598" y="128.8" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#8a8880">●</tspan> KOSPI +1.6%</text></svg>
+  
+</div></body></html>"
+`;
+
+exports[`buildPaperReportHtml 곡선이 비고 안내문이 모두 붙는 경우를 그린다 1`] = `
+"<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>모의투자 수익률</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    width: 720px;
+    background: #fcfcfb;
+    color: #0b0b0b;
+    /* 한글에 고정폭 서체를 쓰면 낱자 폭이 라틴 글자에 맞춰 늘어나 글자 사이가 벌어진다. */
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+      'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .report { padding: 20px 24px 10px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; letter-spacing: -0.2px; }
+  .range { font-size: 12px; color: #52514e; margin: 0 0 4px; }
+  .legend { display: flex; gap: 14px; margin: 6px 0 2px; font-size: 12px; color: #52514e; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .notice { font-size: 11px; color: #52514e; margin: 6px 0 0; }
+  svg { display: block; margin-left: -4px; }
+</style></head>
+<body><div class="report">
+  <h1>모의투자 수익률 — 기간 비교</h1>
+  <p class="range">기간 미정 · 시작일을 0%로 맞춘 기간 수익률 · 기준일 2026-12-07</p>
+  <div class="legend"></div>
+  <svg width="720" height="302" viewBox="0 0 720 302" xmlns="http://www.w3.org/2000/svg"><line x1="48" y1="276.0" x2="588" y2="276.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="276.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">-2.0%</text><line x1="48" y1="211.0" x2="588" y2="211.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="211.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">-1.0%</text><line x1="48" y1="146.0" x2="588" y2="146.0" stroke="#b8b7b0" stroke-width="1"/><text x="40" y="146.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">0.0%</text><line x1="48" y1="81.0" x2="588" y2="81.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="81.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+1.0%</text><line x1="48" y1="16.0" x2="588" y2="16.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="16.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+2.0%</text></svg>
+  <p class="notice">지수 대비 없음 — 지수 종가가 조회되지 않았다<br>LONG_TERM · SWING 는 더 이른 이력이 있으나 공통 시작일에 맞춰 잘렸다</p>
+</div></body></html>"
+`;
+
+exports[`buildPaperReportHtml 하루짜리 곡선과 지수 종료일이 다른 경우를 그린다 1`] = `
+"<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>모의투자 수익률</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    width: 720px;
+    background: #fcfcfb;
+    color: #0b0b0b;
+    /* 한글에 고정폭 서체를 쓰면 낱자 폭이 라틴 글자에 맞춰 늘어나 글자 사이가 벌어진다. */
+    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+      'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .report { padding: 20px 24px 10px; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 0 2px; letter-spacing: -0.2px; }
+  .range { font-size: 12px; color: #52514e; margin: 0 0 4px; }
+  .legend { display: flex; gap: 14px; margin: 6px 0 2px; font-size: 12px; color: #52514e; }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .notice { font-size: 11px; color: #52514e; margin: 6px 0 0; }
+  svg { display: block; margin-left: -4px; }
+</style></head>
+<body><div class="report">
+  <h1>모의투자 수익률 — 기간 비교</h1>
+  <p class="range">2026-12-03 ~ 2026-12-03 · 시작일을 0%로 맞춘 기간 수익률 · 기준일 2026-12-03</p>
+  <div class="legend"><span class="legend-item"><span class="swatch" style="background:#2a78d6"></span>장기투자</span><span class="legend-item"><span class="swatch" style="background:#8a8880"></span>KOSPI</span></div>
+  <svg width="720" height="302" viewBox="0 0 720 302" xmlns="http://www.w3.org/2000/svg"><line x1="48" y1="276.0" x2="588" y2="276.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="276.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">-2.0%</text><line x1="48" y1="211.0" x2="588" y2="211.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="211.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">-1.0%</text><line x1="48" y1="146.0" x2="588" y2="146.0" stroke="#b8b7b0" stroke-width="1"/><text x="40" y="146.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">0.0%</text><line x1="48" y1="81.0" x2="588" y2="81.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="81.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+1.0%</text><line x1="48" y1="16.0" x2="588" y2="16.0" stroke="#e5e5e1" stroke-width="1"/><text x="40" y="16.0" fill="#52514e" font-size="11" text-anchor="end" dominant-baseline="middle">+2.0%</text><text x="48.0" y="293.0" fill="#52514e" font-size="11" text-anchor="start">12/3</text><polyline fill="none" stroke="#8a8880" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 4" points="-46655999952.0,146.0"/><polyline fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="48.0,146.0"/><circle cx="-46655999952.0" cy="146.0" r="4" fill="#8a8880" stroke="#fcfcfb" stroke-width="2"/><circle cx="48.0" cy="146.0" r="4" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/><text x="598" y="146.0" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#8a8880">●</tspan> KOSPI 0.0%</text><text x="598" y="162.0" fill="#52514e" font-size="12" dominant-baseline="middle"><tspan fill="#2a78d6">●</tspan> 장기투자 0.0%</text></svg>
+  <p class="notice">지수는 2026-12-02 까지 (계좌는 2026-12-03) — 종료일이 다르다</p>
+</div></body></html>"
+`;

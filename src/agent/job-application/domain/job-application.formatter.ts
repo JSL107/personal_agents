@@ -3,6 +3,7 @@ import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import { plainDateToIso } from '../../vacation/domain/plain-date';
 import {
   ApplicationStatus,
+  JobApplicationAction,
   JobApplicationRecord,
 } from './job-application.type';
 
@@ -53,7 +54,8 @@ export const formatAdded = (record: JobApplicationRecord): string => {
     `• 지원일: ${plainDateToIso(record.appliedAt)}`,
     record.deadline ? `• 마감: ${plainDateToIso(record.deadline)}` : null,
   ];
-  return lines.filter((line): line is string => line !== null).join('\n');
+  const present = lines.filter((line): line is string => line !== null);
+  return present.join('\n');
 };
 
 export const formatUpdated = (record: JobApplicationRecord): string => {
@@ -86,7 +88,8 @@ export const formatUnknownJobApplication = (): string =>
 // 질문·가정형이라 쓰지 않았을 때의 안내. 파서는 직전 턴을 보지 않으므로 다시 말할 문장에
 // 회사·직무·바꿀 상태를 모두 넣는다. 회사·직무는 사용자 입력이라 escape 한다.
 export const formatHeldJobApplicationWrite = (intent: {
-  action: 'ADD' | 'UPDATE_STATUS';
+  // eslint-disable-next-line no-restricted-syntax -- JobApplicationAction 의 쓰기 동작 부분집합. 상위 타입을 enum 으로 바꾸는 일은 이 PR 범위 밖이다.
+  action: Extract<JobApplicationAction, 'ADD' | 'UPDATE_STATUS'>;
   company?: string;
   role?: string;
   ref?: string;
