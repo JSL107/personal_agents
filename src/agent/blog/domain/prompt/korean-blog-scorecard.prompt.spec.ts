@@ -18,7 +18,7 @@ describe('KOREAN_BLOG_SCORECARD_PROMPT', () => {
     expect(all[5]).toContain('사실 하나를 말할 때마다 마침표를 찍지 마라');
     expect(all[6]).toContain('임의로 줄바꿈하지 않는다');
     expect(all[9]).toContain('마침표만 붙여 나열하지 않는다');
-    expect(all[10]).toContain('마지막에는 처음 제기한 문제에 답하고');
+    expect(all[10]).toContain('마지막에는 처음 제기한 문제에 답한다');
   });
 
   // 호흡 항목은 같은 입력 반복 실측에 쓴 문장 그대로여야 한다(소스 주석). 첫 문장만 보면
