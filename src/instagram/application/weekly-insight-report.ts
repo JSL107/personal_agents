@@ -16,6 +16,7 @@ import {
   InstagramPost,
   InstagramPostField,
 } from '../domain/instagram-post.type';
+import { lateMinutesOf } from '../domain/snapshot-window.policy';
 
 export interface WeeklyReportInput {
   weekStartKst: string;
@@ -337,7 +338,7 @@ const reelRow = ({
     skipRate,
     shares: metrics.shares,
     saved: metrics.saved,
-    basis: `${WINDOW_LABELS[latest.snapshotWindow]} 뒤`,
+    basis: basisOf(latest),
     note: reachNote(metrics.reach),
   };
 };
@@ -348,6 +349,16 @@ const formatVersionOf = (post: InstagramPost): string => {
     return '-';
   }
   return `v${version}`;
+};
+
+// 수집이 밀리면 지난 창에도 지금 값이 찍힌다(snapshot-window.policy). 그때는 창 이름 대신 실제 경과를 적는다.
+const basisOf = (snapshot: InsightSnapshot): string => {
+  if (lateMinutesOf(snapshot) === null) {
+    return `${WINDOW_LABELS[snapshot.snapshotWindow]} 뒤`;
+  }
+  const hours = Math.round(snapshot.ageMinutes / 60);
+  const elapsed = hours < 48 ? `${hours}시간` : `${Math.round(hours / 24)}일`;
+  return `${elapsed} 뒤(늦게 수집)`;
 };
 
 const reachNote = (reach: number | null): string => {
@@ -545,6 +556,7 @@ const comparisonOf = ({
   byPost: Map<string, InsightSnapshot[]>;
 }): WeeklyComparison => {
   const comparable: ComparableReel[] = [];
+  let lateCount = 0;
   for (const post of posts) {
     const sevenDaySnapshot = (byPost.get(post.id) ?? []).find(
       (snapshot) => snapshot.snapshotWindow === SnapshotWindow.AFTER_7_DAYS,
@@ -558,6 +570,9 @@ const comparisonOf = ({
         features: post.features,
         metrics: sevenDaySnapshot.metrics,
       });
+      if (lateMinutesOf(sevenDaySnapshot) !== null) {
+        lateCount += 1;
+      }
     }
   }
   if (comparable.length === 0) {
@@ -572,7 +587,7 @@ const comparisonOf = ({
     ),
   );
   return {
-    title: `형식별 비교 · 지금까지 7일 값이 쌓인 ${comparable.length}편`,
+    title: `형식별 비교 · 지금까지 7일 값이 쌓인 ${comparable.length}편${lateCount > 0 ? ` (그중 ${lateCount}편은 늦게 수집)` : ''}`,
     rows,
   };
 };

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { match, P } from 'ts-pattern';
 
 import { getKstDateOf, utcMidnightOf } from '../../common/util/kst-date.util';
 import {
@@ -63,18 +64,21 @@ export class BuildWeeklyInsightReportUsecase {
 
 // 자동 형식 실험의 현재 상태 한 줄. 정책 파일이 없는 환경(테스트·다른 머신)에서는 줄을 뺀다.
 export const experimentLineOf = (read: FormatPolicyRead): string => {
-  if (read.kind === 'no_directory' || read.kind === 'missing') {
-    return '';
-  }
-  if (read.kind === 'broken') {
-    return '자동 실험: 설정 파일을 읽지 못함';
-  }
-  const { policy } = read;
-  if (policy.frozen) {
-    return `자동 실험: 동결 중(v${policy.version})`;
-  }
-  if (policy.experiment) {
-    return `자동 실험: 진행 중(v${policy.version})`;
-  }
-  return `자동 실험: 대기 중(v${policy.version})`;
+  const line = match(read)
+    .with({ kind: P.union('no_directory', 'missing') }, () => '')
+    .with({ kind: 'broken' }, () => '자동 실험: 설정 파일을 읽지 못함')
+    .with(
+      { kind: 'ok', policy: { frozen: true } },
+      ({ policy }) => `자동 실험: 동결 중(v${policy.version})`,
+    )
+    .with(
+      { kind: 'ok', policy: { experiment: P.not(P.nullish) } },
+      ({ policy }) => `자동 실험: 진행 중(v${policy.version})`,
+    )
+    .with(
+      { kind: 'ok' },
+      ({ policy }) => `자동 실험: 대기 중(v${policy.version})`,
+    )
+    .exhaustive();
+  return line;
 };

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { BuildWeeklyInsightReportUsecase } from '../../../instagram/application/build-weekly-insight-report.usecase';
+import { WeeklyInsightTable } from '../../../instagram/application/weekly-insight-report';
 import {
   buildWeeklyInsightHtml,
   WEEKLY_REPORT_WIDTH_PX,
@@ -53,9 +54,7 @@ export class ReelsInsightsWeeklyAutopilotTask implements AutopilotTask {
   }
 
   // Chromium 렌더는 실패할 수 있다(메모리·실행 파일). 그 실패로 리포트 전체를 죽이지 않는다.
-  private async renderTable(
-    table: Parameters<typeof buildWeeklyInsightHtml>[0],
-  ): Promise<Buffer | null> {
+  private async renderTable(table: WeeklyInsightTable): Promise<Buffer | null> {
     try {
       return await this.renderer.render({
         html: buildWeeklyInsightHtml(table),

@@ -184,14 +184,17 @@ describe('formatWeeklyInsightReport', () => {
       [
         snapshot(late, {
           snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
           metrics: metrics({ views: 1 }),
         }),
         snapshot(late, {
           snapshotWindow: SnapshotWindow.AFTER_3_DAYS,
+          ageMinutes: 4330,
           metrics: metrics({ views: 2, reach: 210 }),
         }),
         snapshot(fresh, {
           snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
           metrics: metrics({ reach: 49, skipRate: null, saved: null }),
         }),
       ],
@@ -241,6 +244,30 @@ describe('formatWeeklyInsightReport', () => {
     const { table, detailText } = reportOf([assigned, legacy], []);
     expect(table.reels.map((row) => row.format)).toEqual(['v4', '-']);
     expect(detailText).toContain('11/9 v4 「');
+  });
+
+  it('수집이 밀린 값은 창 이름 대신 실제 경과와 늦게 수집이라고 적고, 비교 제목에 그 편수를 센다', () => {
+    const delayed = post();
+    const onTime = post();
+    const { table } = reportOf(
+      [delayed, onTime],
+      [
+        snapshot(delayed, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 4320,
+        }),
+        snapshot(onTime, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
+        }),
+        snapshot(onTime, { ageMinutes: 10080 + 300 }),
+      ],
+    );
+    expect(table.reels[0].basis).toBe('3일 뒤(늦게 수집)');
+    expect(table.reels[1].basis).toBe('7일 뒤(늦게 수집)');
+    expect(table.comparisonTitle).toBe(
+      '형식별 비교 · 지금까지 7일 값이 쌓인 1편 (그중 1편은 늦게 수집)',
+    );
   });
 
   it('스토리 상태를 0 인 칸 없이 한 줄로 센다', () => {
