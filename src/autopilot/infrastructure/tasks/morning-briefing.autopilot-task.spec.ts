@@ -5,6 +5,7 @@ import { GenerateDailyPlanUsecase } from '../../../agent/pm/application/generate
 import { PmAgentException } from '../../../agent/pm/domain/pm-agent.exception';
 import { PmAgentErrorCode } from '../../../agent/pm/domain/pm-agent-error-code.enum';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { ListSchedulesInput } from '../../../schedule/application/list-schedules.usecase';
 import {
@@ -287,7 +288,7 @@ describe('MorningBriefingAutopilotTask', () => {
     const humanizeService = { humanize: jest.fn() };
     const task = buildTask(
       {} as never,
-      humanizeService as unknown as HumanizeService,
+      stubOf<HumanizeService>(humanizeService),
       emptyStockRepository(),
       listSchedulesUsecase(),
     );
@@ -690,7 +691,7 @@ describe('MorningBriefingAutopilotTask', () => {
     };
     const task = buildTask(
       { execute } as never,
-      humanizeService as unknown as HumanizeService,
+      stubOf<HumanizeService>(humanizeService),
       emptyStockRepository(),
       listSchedulesUsecase(),
     );
@@ -733,8 +734,8 @@ describe('MorningBriefingAutopilotTask', () => {
         .mockResolvedValue({ reasoning: '윤문', analysisReasoning: '윤문' }),
     };
     const task = buildTask(
-      generateDailyPlan as unknown as GenerateDailyPlanUsecase,
-      humanizeService as unknown as HumanizeService,
+      stubOf<GenerateDailyPlanUsecase>(generateDailyPlan),
+      stubOf<HumanizeService>(humanizeService),
       emptyStockRepository(),
       listSchedulesUsecase(),
     );
@@ -832,7 +833,7 @@ describe('MorningBriefingAutopilotTask', () => {
     const humanizeService = { humanize: jest.fn() };
     const task = buildTask(
       { execute } as never,
-      humanizeService as unknown as HumanizeService,
+      stubOf<HumanizeService>(humanizeService),
       emptyStockRepository(),
       listSchedulesUsecase(),
     );
@@ -985,7 +986,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('PM 계획이 성공해도 마감을 덧붙인다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         { execute: jest.fn().mockResolvedValue([dueSoon]) } as never,
       );
@@ -1000,7 +1001,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('7일 안의 열린 마감은 다가오는 마감에, 오늘과 지난 마감은 오늘 날짜 잡힌 일에 싣는다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         {
           execute: jest.fn().mockResolvedValue([
@@ -1053,7 +1054,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('기한이 지난 미완 마감도 며칠 지났는지 싣는다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         { execute: jest.fn().mockResolvedValue([overdue]) } as never,
       );
@@ -1071,7 +1072,7 @@ describe('MorningBriefingAutopilotTask', () => {
       const execute = jest.fn().mockResolvedValue([]);
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         { execute } as never,
       );
@@ -1095,7 +1096,7 @@ describe('MorningBriefingAutopilotTask', () => {
       );
       const task = buildTask(
         { execute } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         { execute: jest.fn().mockResolvedValue([dueSoon]) } as never,
       );
@@ -1111,7 +1112,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('항목이 없으면 마감 줄을 넣지 않는다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         listSchedulesUsecase(),
       );
@@ -1136,7 +1137,7 @@ describe('MorningBriefingAutopilotTask', () => {
       };
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         schedules as never,
       );
@@ -1155,7 +1156,7 @@ describe('MorningBriefingAutopilotTask', () => {
       };
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         schedules as never,
       );
@@ -1179,7 +1180,7 @@ describe('MorningBriefingAutopilotTask', () => {
       };
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         schedules as never,
       );
@@ -1190,7 +1191,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('마감 조회가 실패해도 브리핑 본문은 그대로 나간다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
-        humanized as unknown as HumanizeService,
+        stubOf<HumanizeService>(humanized),
         emptyStockRepository(),
         {
           execute: jest.fn().mockRejectedValue(new Error('DB 끊김')),

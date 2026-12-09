@@ -5,6 +5,7 @@ import { PmAgentException } from '../../agent/pm/domain/pm-agent.exception';
 import { PmAgentErrorCode } from '../../agent/pm/domain/pm-agent-error-code.enum';
 import { BLOCK_REASON_PHRASES } from '../../common/domain/block-reason';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   runAgentCommand,
   runEphemeral,
@@ -55,11 +56,11 @@ describe('toUserFacingErrorMessage', () => {
 });
 
 const createSilentLogger = (): Logger =>
-  ({ error: jest.fn(), warn: jest.fn() }) as unknown as Logger;
+  stubOf<Logger>({ error: jest.fn(), warn: jest.fn() });
 
 describe('runEphemeral', () => {
   it('success — task 결과를 format 으로 통과시켜 ephemeral 응답', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     await runEphemeral({
       respond,
       logger: createSilentLogger(),
@@ -75,7 +76,7 @@ describe('runEphemeral', () => {
   });
 
   it('DomainException — 도메인 메시지 그대로 응답에 포함', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const logger = createSilentLogger();
     await runEphemeral({
       respond,
@@ -100,7 +101,7 @@ describe('runEphemeral', () => {
   });
 
   it('unknown error — generic 메시지로 마스킹 + logger.error 로 raw stack 보존', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const logger = createSilentLogger();
     await runEphemeral({
       respond,
@@ -124,7 +125,7 @@ describe('runEphemeral', () => {
 
 describe('runAgentCommand', () => {
   it('success — format(result) + formatModelFooter (model + run id) 자동 부착', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     await runAgentCommand({
       respond,
       logger: createSilentLogger(),
@@ -147,7 +148,7 @@ describe('runAgentCommand', () => {
   });
 
   it('async format 결과를 기다린 뒤 응답에 사용한다', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     await runAgentCommand({
       respond,
       logger: createSilentLogger(),
@@ -167,7 +168,7 @@ describe('runAgentCommand', () => {
   });
 
   it('DomainException — 도메인 메시지 응답 + log.error', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const logger = createSilentLogger();
     await runAgentCommand({
       respond,
@@ -192,7 +193,7 @@ describe('runAgentCommand', () => {
   });
 
   it('unknown error — generic 마스킹 + raw 메시지는 logger.error 에만', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const logger = createSilentLogger();
     await runAgentCommand({
       respond,
@@ -215,7 +216,7 @@ describe('runAgentCommand', () => {
 
 describe('runAgentCommand — onOutcome 후처리', () => {
   it('성공 시 outcome 을 onOutcome 으로 전달 (재시도 계보 연결 지점)', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const onOutcome = jest.fn().mockResolvedValue(undefined);
     await runAgentCommand({
       respond,
@@ -236,7 +237,7 @@ describe('runAgentCommand — onOutcome 후처리', () => {
   });
 
   it('execute 실패 시 onOutcome 미호출 (실패한 실행에 계보를 붙이지 않는다)', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const onOutcome = jest.fn().mockResolvedValue(undefined);
     await runAgentCommand({
       respond,
@@ -250,7 +251,7 @@ describe('runAgentCommand — onOutcome 후처리', () => {
   });
 
   it('onOutcome 실패는 사용자 응답을 막지 않고 warn 만 남긴다', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     const logger = createSilentLogger();
     await runAgentCommand({
       respond,
@@ -273,7 +274,7 @@ describe('runAgentCommand — onOutcome 후처리', () => {
   });
 
   it('onOutcome 미지정이면 기존 동작 그대로 (기존 호출부 무영향)', async () => {
-    const respond = jest.fn() as unknown as RespondFn;
+    const respond = stubOf<RespondFn>(jest.fn());
     await runAgentCommand({
       respond,
       logger: createSilentLogger(),

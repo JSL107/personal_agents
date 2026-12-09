@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { findReactedMessage } from './reacted-message.lookup';
 
 interface Stubs {
@@ -10,7 +11,7 @@ interface Stubs {
 
 const stubClient = (replies: jest.Mock, history = jest.fn()): Stubs => {
   return {
-    client: { conversations: { replies, history } } as unknown as WebClient,
+    client: stubOf<WebClient>({ conversations: { replies, history } }),
     replies,
     history,
   };

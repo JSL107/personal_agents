@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   PublishStoryUsecase,
   StoryPublishOutcome,
@@ -62,12 +63,12 @@ describe('ReelsPublishOfferAutopilotTask', () => {
 
   const makeTask = (nowIso = '2026-11-06T03:00:00Z') => {
     const task = new ReelsPublishOfferAutopilotTask(
-      meta as unknown as MetaGraphPort,
-      repository as unknown as InstagramPostRepositoryPort,
-      count as unknown as CountPreviewsByPayloadUsecase,
-      findPreview as unknown as FindPreviewByIdUsecase,
-      publishStory as unknown as PublishStoryUsecase,
-      config as unknown as ConfigService,
+      stubOf<MetaGraphPort>(meta),
+      stubOf<InstagramPostRepositoryPort>(repository),
+      stubOf<CountPreviewsByPayloadUsecase>(count),
+      stubOf<FindPreviewByIdUsecase>(findPreview),
+      stubOf<PublishStoryUsecase>(publishStory),
+      stubOf<ConfigService>(config),
     );
     task.now = () => new Date(nowIso);
     return task;
@@ -115,10 +116,12 @@ describe('ReelsPublishOfferAutopilotTask', () => {
     meta.isConfigured.mockReturnValue(true);
     repository.findByReelKey.mockResolvedValue(null);
     count.execute.mockResolvedValue(0);
-    findPreview.execute.mockResolvedValue({
-      id: 'card',
-      payload: approvedPayload,
-    } as unknown as PreviewAction);
+    findPreview.execute.mockResolvedValue(
+      stubOf<PreviewAction>({
+        id: 'card',
+        payload: approvedPayload,
+      }),
+    );
     publishStory.execute.mockResolvedValue({
       kind: StoryPublishResult.PUBLISHED,
     });
@@ -316,10 +319,12 @@ describe('ReelsPublishOfferAutopilotTask', () => {
 
   it('승인된 카드에 스토리가 없으면 올리지 않는다', async () => {
     repository.findByReelKey.mockResolvedValue(publishedReel());
-    findPreview.execute.mockResolvedValue({
-      id: 'card',
-      payload: { ...approvedPayload, story: undefined },
-    } as unknown as PreviewAction);
+    findPreview.execute.mockResolvedValue(
+      stubOf<PreviewAction>({
+        id: 'card',
+        payload: { ...approvedPayload, story: undefined },
+      }),
+    );
 
     await expect(makeTask().run(CONTEXT)).resolves.toEqual({ skip: true });
     expect(publishStory.execute).not.toHaveBeenCalled();

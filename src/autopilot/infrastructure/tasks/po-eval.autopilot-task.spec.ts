@@ -2,6 +2,7 @@ import { PoEvalException } from '../../../agent/po-eval/domain/po-eval.exception
 import { PoEvalErrorCode } from '../../../agent/po-eval/domain/po-eval-error-code.enum';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import {
   findQuantitativeShownInDigest,
@@ -16,7 +17,7 @@ const makeAgentRunService = (runs: unknown[] = []) =>
 
 const CTX = { ownerSlackUserId: 'U1', firedAtKst: '2026-06-17' };
 const makeHumanizeService = (): HumanizeService =>
-  ({
+  stubOf<HumanizeService>({
     humanize: jest
       .fn()
       .mockImplementation(async (fields: Record<string, string>) =>
@@ -24,7 +25,7 @@ const makeHumanizeService = (): HumanizeService =>
           Object.entries(fields).map(([key, value]) => [key, `${value}_H`]),
         ),
       ),
-  }) as unknown as HumanizeService;
+  });
 
 describe('PoEvalAutopilotTask', () => {
   it('id 는 daily-eval', () => {

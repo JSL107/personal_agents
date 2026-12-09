@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   ScoreRecommendationsResult,
   ScoreRecommendationsUsecase,
@@ -32,8 +33,8 @@ const createFixture = (enabled = 'true') => {
   const config = { get: jest.fn().mockReturnValue(enabled) };
   return {
     task: new PaperScoreAutopilotTask(
-      score as unknown as ScoreRecommendationsUsecase,
-      config as unknown as ConfigService,
+      stubOf<ScoreRecommendationsUsecase>(score),
+      stubOf<ConfigService>(config),
     ),
     score,
   };

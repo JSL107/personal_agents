@@ -1,4 +1,3 @@
-import { ConfigService } from '@nestjs/config';
 import { App } from '@slack/bolt';
 
 import { ArtJobPostingRepositoryPort } from '../../art-job-feed/domain/port/art-job-posting.repository.port';
@@ -10,6 +9,7 @@ import {
   buildArtJobItemActions,
   buildArtJobItemButton,
 } from '../../art-job-feed/infrastructure/art-job-feed.formatter';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import {
   ArtJobExclusionActionHandler,
   redrawButtons,
@@ -62,11 +62,11 @@ const buildHarness = ({
   blocks = [HEADER, item('7'), item('8')],
 }: HarnessOptions = {}) => {
   const handlers = new Map<string, ActionHandler>();
-  const app = {
+  const app = stubOf<App>({
     action: jest.fn((actionId: string, handler: ActionHandler) => {
       handlers.set(actionId, handler);
     }),
-  } as unknown as App;
+  });
   const repository = {
     setExcluded: jest.fn().mockResolvedValue(found),
     findExcludedSourceIds: jest.fn().mockResolvedValue(new Set(excludedIds)),
@@ -75,16 +75,13 @@ const buildHarness = ({
       .fn()
       .mockResolvedValue(new Set(interestedIds)),
   };
-  const configService = {
-    get: (key: string) =>
-      ({
-        ART_JOB_FEED_MENTION_USER_ID: recipient,
-        AUTOPILOT_OWNER_SLACK_USER_ID: 'U_OWNER',
-      })[key],
-  } as unknown as ConfigService;
+  const configService = configStub({
+    ART_JOB_FEED_MENTION_USER_ID: recipient,
+    AUTOPILOT_OWNER_SLACK_USER_ID: 'U_OWNER',
+  });
   new ArtJobExclusionActionHandler(
     configService,
-    repository as unknown as ArtJobPostingRepositoryPort,
+    stubOf<ArtJobPostingRepositoryPort>(repository),
   ).register(app);
   const run = async (actionId: string, value: string, userId: string) => {
     const respond = jest.fn();

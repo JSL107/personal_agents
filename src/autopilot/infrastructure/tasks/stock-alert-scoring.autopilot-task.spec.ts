@@ -1,4 +1,5 @@
 import { StockMonitorPrismaRepository } from '../../../agent/stock/infrastructure/stock-monitor.prisma.repository';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { DecimalValue } from '../../../market-data/domain/market-data.type';
 import { StockAlertScoringAutopilotTask } from './stock-alert-scoring.autopilot-task';
 
@@ -21,7 +22,7 @@ const makeTask = (
   repository: ReturnType<typeof makeRepository>,
 ): StockAlertScoringAutopilotTask =>
   new StockAlertScoringAutopilotTask(
-    repository as unknown as StockMonitorPrismaRepository,
+    stubOf<StockMonitorPrismaRepository>(repository),
   );
 
 describe('StockAlertScoringAutopilotTask', () => {

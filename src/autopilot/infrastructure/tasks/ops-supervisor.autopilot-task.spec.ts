@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { CodexQuotaExceededException } from '../../../model-router/domain/cli-provider.exception';
 import { OpsSupervisorAdvisorPort } from '../../../ops-supervisor/domain/port/ops-supervisor-advisor.port';
 import { PreviewActionRepositoryPort } from '../../../preview-gate/domain/port/preview-action.repository.port';
@@ -59,8 +60,8 @@ describe('OpsSupervisorAutopilotTask', () => {
     const previewRepository = makePreviewRepository();
     const advisor = { advise: jest.fn() };
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      previewRepository as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(previewRepository),
       makeHumanizer() as never,
       makeStudyBriefRepository() as never,
       advisor as OpsSupervisorAdvisorPort,
@@ -89,8 +90,8 @@ describe('OpsSupervisorAutopilotTask', () => {
     };
     const humanizer = makeHumanizer();
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      makePreviewRepository() as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(makePreviewRepository()),
       humanizer as never,
       makeStudyBriefRepository() as never,
       { advise: jest.fn() } as OpsSupervisorAdvisorPort,
@@ -120,8 +121,8 @@ describe('OpsSupervisorAutopilotTask', () => {
       advise: jest.fn().mockResolvedValue('- PM: 인증 만료 의심'),
     };
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      previewRepository as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(previewRepository),
       makeHumanizer() as never,
       makeStudyBriefRepository() as never,
       advisor,
@@ -152,8 +153,8 @@ describe('OpsSupervisorAutopilotTask', () => {
       advise: jest.fn().mockRejectedValue(new CodexQuotaExceededException()),
     };
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      previewRepository as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(previewRepository),
       makeHumanizer() as never,
       makeStudyBriefRepository() as never,
       advisor,
@@ -172,8 +173,8 @@ describe('OpsSupervisorAutopilotTask', () => {
     };
     const previewRepository = makePreviewRepository();
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      previewRepository as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(previewRepository),
       makeHumanizer() as never,
       makeStudyBriefRepository() as never,
       undefined,
@@ -192,8 +193,8 @@ describe('OpsSupervisorAutopilotTask', () => {
       { kind: 'PM_WRITE_BACK', applied: 3, cancelled: 0, expired: 0 },
     ]);
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      previewRepository as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(previewRepository),
       makeHumanizer() as never,
       makeStudyBriefRepository() as never,
       undefined,
@@ -217,8 +218,8 @@ describe('OpsSupervisorAutopilotTask', () => {
       rawApply: 2,
     };
     const task = new OpsSupervisorAutopilotTask(
-      service as unknown as AgentRunService,
-      makePreviewRepository() as unknown as PreviewActionRepositoryPort,
+      stubOf<AgentRunService>(service),
+      stubOf<PreviewActionRepositoryPort>(makePreviewRepository()),
       makeHumanizer() as never,
       makeStudyBriefRepository(stats) as never,
       undefined,

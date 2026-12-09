@@ -1,6 +1,7 @@
 import { App } from '@slack/bolt';
 
 import { extractVideoRequest } from '../../agent/video-watch/domain/video-url.parser';
+import { stubOf } from '../../common/testing/stub.helper';
 import { HumanizeService } from '../../humanize/application/humanize.service';
 import { ReplayFailedRunUsecase } from '../../run-replay/application/replay-failed-run.usecase';
 import { ReplayInFlightLock } from '../../run-replay/application/replay-in-flight.lock';
@@ -51,11 +52,13 @@ const setup = (inputSnapshot: Record<string, unknown>) => {
     new ReplayReplyRunner({} as HumanizeService),
   );
   const callbacks = new Map<string, RetryCallback>();
-  handler.register({
-    command: jest.fn((name: string, callback: RetryCallback) => {
-      callbacks.set(name, callback);
+  handler.register(
+    stubOf<App>({
+      command: jest.fn((name: string, callback: RetryCallback) => {
+        callbacks.set(name, callback);
+      }),
     }),
-  } as unknown as App);
+  );
   const respond = jest.fn();
   const run = () =>
     callbacks.get('/retry-run')?.({

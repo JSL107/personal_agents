@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { evaluateContract } from '../../../agent-registry/contract-inspector';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { ApplyExitBandUsecase } from '../../../paper-trading/application/apply-exit-band.usecase';
@@ -131,17 +132,17 @@ const createFixture = (input?: {
   };
   return {
     task: new PaperTradingAutopilotTask(
-      evaluate as unknown as EvaluatePaperAccountUsecase,
-      exitBand as unknown as ApplyExitBandUsecase,
-      reportImage as unknown as BuildPaperReportImageUsecase,
-      config as unknown as ConfigService,
-      agentRun as unknown as AgentRunService,
+      stubOf<EvaluatePaperAccountUsecase>(evaluate),
+      stubOf<ApplyExitBandUsecase>(exitBand),
+      stubOf<BuildPaperReportImageUsecase>(reportImage),
+      stubOf<ConfigService>(config),
+      stubOf<AgentRunService>(agentRun),
       {
         load: jest
           .fn()
           .mockResolvedValue(holidayCalendarOf(input?.holidays ?? [])),
       },
-      liquidateDelisted as unknown as LiquidateDelistedPositionsUsecase,
+      stubOf<LiquidateDelistedPositionsUsecase>(liquidateDelisted),
     ),
     liquidateDelisted,
     evaluate,

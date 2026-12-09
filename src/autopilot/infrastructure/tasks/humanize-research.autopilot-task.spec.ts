@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { RunHumanizeResearchUsecase } from '../../../agent/humanize-research/application/run-humanize-research.usecase';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeResearchAutopilotTask } from './humanize-research.autopilot-task';
 
 describe('HumanizeResearchAutopilotTask', () => {
@@ -8,8 +9,8 @@ describe('HumanizeResearchAutopilotTask', () => {
     const config = { get: jest.fn().mockReturnValue('false') };
     const research = { execute: jest.fn() };
     const task = new HumanizeResearchAutopilotTask(
-      config as unknown as ConfigService,
-      research as unknown as RunHumanizeResearchUsecase,
+      stubOf<ConfigService>(config),
+      stubOf<RunHumanizeResearchUsecase>(research),
     );
     expect(await task.run()).toEqual({ skip: true });
     expect(research.execute).not.toHaveBeenCalled();
@@ -53,8 +54,8 @@ it('PR 스위치가 켜지면 제안의 전문과 근거를 담은 카드를 만
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const result = await task.run();
   expect(oldString.length).toBeGreaterThan(120);
@@ -106,8 +107,8 @@ it('PR 스위치가 꺼지면 제안이 있어도 previews 를 만들지 않는�
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const result = await task.run();
   expect(result.previews).toBeUndefined();
@@ -152,8 +153,8 @@ it('정본 카드에 연결된 블로그 문구와 600자로 제한한 근거를
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const result = await task.run();
   const preview = result.previews?.[0];
@@ -219,8 +220,8 @@ it('승인 카드는 160자를 넘는 여러 줄 문구도 자르지 않고 전�
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const slackText = (await task.run()).previews?.[0].slackText ?? '';
   expect(slackText).toContain(`이전: ${longOld}`);
@@ -269,8 +270,8 @@ it('검사한 두 규칙 ID의 블로그 문구를 모두 경고한다', async (
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const result = await task.run();
   const doublePassiveText =
@@ -324,8 +325,8 @@ it('외부 근거와 모델 문구를 카드에서 이스케이프하고 payload
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   const result = await task.run();
   const preview = result.previews?.[0];
@@ -380,8 +381,8 @@ const runWithProposal = async (extra: Record<string, unknown>) => {
     }),
   };
   const task = new HumanizeResearchAutopilotTask(
-    config as unknown as ConfigService,
-    research as unknown as RunHumanizeResearchUsecase,
+    stubOf<ConfigService>(config),
+    stubOf<RunHumanizeResearchUsecase>(research),
   );
   return (await task.run()).previews?.[0];
 };

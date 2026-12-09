@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ExpandStudyBriefUsecase } from '../../../study-brief-cron/application/expand-study-brief.usecase';
 import { StudyDeepdiveAutopilotTask } from './study-deepdive.autopilot-task';
 
@@ -25,13 +26,13 @@ const build = (options: BuildOptions = {}) => {
     modelUsed: 'hermes-cli',
     agentRunId: 7,
   });
-  const expandStudyBrief = {
+  const expandStudyBrief = stubOf<jest.Mocked<ExpandStudyBriefUsecase>>({
     execute,
     isConfigured: jest.fn(() => options.configured ?? true),
-  } as unknown as jest.Mocked<ExpandStudyBriefUsecase>;
-  const config = {
+  });
+  const config = stubOf<jest.Mocked<ConfigService>>({
     get: jest.fn(() => options.enabled),
-  } as unknown as jest.Mocked<ConfigService>;
+  });
   return {
     task: new StudyDeepdiveAutopilotTask(expandStudyBrief, config),
     execute,

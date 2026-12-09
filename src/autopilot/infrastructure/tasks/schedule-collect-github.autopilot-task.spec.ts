@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ListAssignedTasksUsecase } from '../../../github/application/list-assigned-tasks.usecase';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { CloseFinishedIssuesUsecase } from '../../../schedule/application/close-finished-issues.usecase';
@@ -70,18 +71,18 @@ describe('ScheduleCollectGithubAutopilotTask', () => {
   const generateShortTitles = { execute: jest.fn() };
   const makeTask = () =>
     new ScheduleCollectGithubAutopilotTask(
-      repository as unknown as ScheduleRepositoryPort,
-      stateRepository as unknown as ScheduleCollectionStateRepositoryPort,
-      assigned as unknown as ListAssignedTasksUsecase,
+      stubOf<ScheduleRepositoryPort>(repository),
+      stubOf<ScheduleCollectionStateRepositoryPort>(stateRepository),
+      stubOf<ListAssignedTasksUsecase>(assigned),
       new ReconcilePullRequestsUsecase(
-        repository as unknown as ScheduleRepositoryPort,
-        stateRepository as unknown as ScheduleCollectionStateRepositoryPort,
-        github as unknown as GithubClientPort,
-        config as unknown as ConfigService,
+        stubOf<ScheduleRepositoryPort>(repository),
+        stubOf<ScheduleCollectionStateRepositoryPort>(stateRepository),
+        stubOf<GithubClientPort>(github),
+        stubOf<ConfigService>(config),
       ),
-      config as unknown as ConfigService,
-      closeFinishedIssues as unknown as CloseFinishedIssuesUsecase,
-      generateShortTitles as unknown as GenerateShortTitlesUsecase,
+      stubOf<ConfigService>(config),
+      stubOf<CloseFinishedIssuesUsecase>(closeFinishedIssues),
+      stubOf<GenerateShortTitlesUsecase>(generateShortTitles),
     );
 
   beforeEach(() => {

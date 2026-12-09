@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { TriageIdeaChannelUsecase } from '../../../idea-triage/application/triage-idea-channel.usecase';
 import { IdeaTriageAutopilotTask } from './idea-triage.autopilot-task';
 
@@ -12,9 +13,11 @@ describe('IdeaTriageAutopilotTask', () => {
       failed: 0,
       byVerdict: { BUILD: 0, REVISE_THEN_BUILD: 0, DROP: 0 },
     });
-    const task = new IdeaTriageAutopilotTask({
-      execute,
-    } as unknown as TriageIdeaChannelUsecase);
+    const task = new IdeaTriageAutopilotTask(
+      stubOf<TriageIdeaChannelUsecase>({
+        execute,
+      }),
+    );
 
     await expect(task.run(context)).resolves.toEqual({ skip: true });
   });
@@ -26,9 +29,11 @@ describe('IdeaTriageAutopilotTask', () => {
       failed: 1,
       byVerdict: { BUILD: 1, REVISE_THEN_BUILD: 1, DROP: 1 },
     });
-    const task = new IdeaTriageAutopilotTask({
-      execute,
-    } as unknown as TriageIdeaChannelUsecase);
+    const task = new IdeaTriageAutopilotTask(
+      stubOf<TriageIdeaChannelUsecase>({
+        execute,
+      }),
+    );
 
     await expect(task.run(context)).resolves.toEqual({
       skip: false,

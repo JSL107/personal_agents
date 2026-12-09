@@ -1,5 +1,6 @@
 import { GeneratePaperRecommendationUsecase } from '../../../agent/paper-recommend/application/generate-paper-recommendation.usecase';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import { PaperRecommendAutopilotTask } from './paper-recommend.autopilot-task';
 
@@ -20,7 +21,7 @@ describe('PaperRecommendAutopilotTask', () => {
         const recommendation = { execute: jest.fn() };
         const trace = { record: jest.fn().mockResolvedValue(undefined) };
         const task = new PaperRecommendAutopilotTask(
-          recommendation as unknown as GeneratePaperRecommendationUsecase,
+          stubOf<GeneratePaperRecommendationUsecase>(recommendation),
           chuseok,
           trace,
         );
@@ -51,7 +52,7 @@ describe('PaperRecommendAutopilotTask', () => {
       };
       const trace = { record: jest.fn().mockResolvedValue(undefined) };
       const task = new PaperRecommendAutopilotTask(
-        recommendation as unknown as GeneratePaperRecommendationUsecase,
+        stubOf<GeneratePaperRecommendationUsecase>(recommendation),
         chuseok,
         trace,
       );
@@ -116,7 +117,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -152,7 +153,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -212,7 +213,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -276,7 +277,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -320,7 +321,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -356,7 +357,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -407,7 +408,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -442,7 +443,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -487,7 +488,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -538,7 +539,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -588,7 +589,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );
@@ -641,7 +642,7 @@ describe('PaperRecommendAutopilotTask', () => {
       }),
     };
     const task = new PaperRecommendAutopilotTask(
-      recommendation as unknown as GeneratePaperRecommendationUsecase,
+      stubOf<GeneratePaperRecommendationUsecase>(recommendation),
       NO_HOLIDAYS,
       NO_TRACE,
     );

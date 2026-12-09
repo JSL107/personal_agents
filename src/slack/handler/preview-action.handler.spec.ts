@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
 import { PREVIEW_ACTION_IDS } from '../../preview-gate/domain/preview-action.type';
@@ -10,16 +11,16 @@ describe('PreviewActionHandler', () => {
     applyExecute = jest.fn().mockResolvedValue({ resultText: '동기화 완료' }),
   ) => {
     const handlers = new Map<string, (args: never) => Promise<void>>();
-    const app = {
+    const app = stubOf<App>({
       action: (id: string, handler: (args: never) => Promise<void>) =>
         handlers.set(id, handler),
-    } as unknown as App;
-    const applyPreview = {
+    });
+    const applyPreview = stubOf<ApplyPreviewUsecase>({
       execute: applyExecute,
-    } as unknown as ApplyPreviewUsecase;
-    const cancelPreview = {
+    });
+    const cancelPreview = stubOf<CancelPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(undefined),
-    } as unknown as CancelPreviewUsecase;
+    });
     new PreviewActionHandler(applyPreview, cancelPreview).register(app);
     return handlers;
   };

@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import { HolidayCalendarPort } from '../../../holiday/domain/port/holiday-calendar.port';
 import { JudgeMentionRequestUsecase } from '../../../schedule/application/judge-mention-request.usecase';
@@ -43,13 +44,13 @@ describe('ScheduleCollectSlackAutopilotTask', () => {
     permalink: undefined,
   });
   const task = new ScheduleCollectSlackAutopilotTask(
-    repository as unknown as ScheduleRepositoryPort,
-    stateRepository as unknown as ScheduleCollectionStateRepositoryPort,
-    mentionsUsecase as unknown as ListMyMentionsUsecase,
-    collector as unknown as SlackCollectorPort,
-    judge as unknown as JudgeMentionRequestUsecase,
-    holidayCalendar as unknown as HolidayCalendarPort,
-    configService as unknown as ConfigService,
+    stubOf<ScheduleRepositoryPort>(repository),
+    stubOf<ScheduleCollectionStateRepositoryPort>(stateRepository),
+    stubOf<ListMyMentionsUsecase>(mentionsUsecase),
+    stubOf<SlackCollectorPort>(collector),
+    stubOf<JudgeMentionRequestUsecase>(judge),
+    stubOf<HolidayCalendarPort>(holidayCalendar),
+    stubOf<ConfigService>(configService),
   );
 
   beforeEach(() => {

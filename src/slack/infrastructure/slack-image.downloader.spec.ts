@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { MAX_IMAGE_BYTES, SelectedImage } from '../domain/transcript-image';
 import { SlackImageDownloader } from './slack-image.downloader';
 
@@ -15,13 +16,15 @@ const image = (index: number, mimetype = 'image/png'): SelectedImage => ({
 });
 
 const downloaderWithToken = (): SlackImageDownloader =>
-  new SlackImageDownloader({ get: () => 'secret' } as unknown as ConfigService);
+  new SlackImageDownloader(stubOf<ConfigService>({ get: () => 'secret' }));
 
 describe('SlackImageDownloader', () => {
   it('토큰이 없으면 요청하지 않고 전부 실패로 센다', async () => {
-    const downloader = new SlackImageDownloader({
-      get: () => undefined,
-    } as unknown as ConfigService);
+    const downloader = new SlackImageDownloader(
+      stubOf<ConfigService>({
+        get: () => undefined,
+      }),
+    );
     const fetchSpy = jest.spyOn(global, 'fetch');
     const result = await downloader.download([
       {
@@ -51,9 +54,11 @@ it('이미지만 내려받고 실패한 사진의 번호를 유지하며 dispose
     .mockResolvedValueOnce(
       new Response('image', { headers: { 'content-type': 'image/png' } }),
     );
-  const downloader = new SlackImageDownloader({
-    get: () => 'secret',
-  } as unknown as ConfigService);
+  const downloader = new SlackImageDownloader(
+    stubOf<ConfigService>({
+      get: () => 'secret',
+    }),
+  );
   const file = {
     id: 'F',
     mimetype: 'image/png',
@@ -81,9 +86,11 @@ it('이미지만 내려받고 실패한 사진의 번호를 유지하며 dispose
 
 it('Slack 외부 호스트는 요청하지 않는다', async () => {
   const fetchSpy = jest.spyOn(global, 'fetch');
-  const downloader = new SlackImageDownloader({
-    get: () => 'secret',
-  } as unknown as ConfigService);
+  const downloader = new SlackImageDownloader(
+    stubOf<ConfigService>({
+      get: () => 'secret',
+    }),
+  );
   const result = await downloader.download([
     {
       index: 1,

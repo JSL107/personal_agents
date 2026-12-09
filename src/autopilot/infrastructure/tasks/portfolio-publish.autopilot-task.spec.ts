@@ -6,6 +6,7 @@ import {
   PublishPortfolioSiteUsecase,
 } from '../../../agent/career-mate/application/publish-portfolio-site.usecase';
 import { ResumeAuditResult } from '../../../agent/career-mate/domain/career-mate.type';
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import {
   PORTFOLIO_BULLET_SEPARATOR,
   PORTFOLIO_PUBLISH_FAILURE_HEADER,
@@ -72,12 +73,11 @@ const createFixture = (
       agentRunId: 2,
     }),
   };
-  const config = { get: jest.fn((key: string) => env[key]) };
   return {
     task: new PortfolioPublishAutopilotTask(
-      publish as unknown as PublishPortfolioSiteUsecase,
-      audit as unknown as AuditResumeUsecase,
-      config as unknown as ConfigService,
+      stubOf<PublishPortfolioSiteUsecase>(publish),
+      stubOf<AuditResumeUsecase>(audit),
+      configStub(env),
     ),
     publish,
     audit,
@@ -162,9 +162,9 @@ describe('PortfolioPublishAutopilotTask', () => {
     };
     const audit = { execute: jest.fn() };
     const task = new PortfolioPublishAutopilotTask(
-      publish as unknown as PublishPortfolioSiteUsecase,
-      audit as unknown as AuditResumeUsecase,
-      config as unknown as ConfigService,
+      stubOf<PublishPortfolioSiteUsecase>(publish),
+      stubOf<AuditResumeUsecase>(audit),
+      stubOf<ConfigService>(config),
     );
 
     const result = await task.run(context);

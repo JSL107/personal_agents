@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   ChildOutcomeKind,
   ClaimKind,
@@ -24,7 +25,7 @@ const claimed = (runId: number): ClaimResult => ({
 });
 
 const unnotified = (id: number): TuneRunRow =>
-  ({
+  stubOf<TuneRunRow>({
     id,
     weekStart: new Date('2026-11-16T00:00:00.000Z'),
     strategy: 'SWING',
@@ -33,7 +34,7 @@ const unnotified = (id: number): TuneRunRow =>
     decision: 'NO_CHANGE',
     decisionReason: '변화 없음',
     evaluation: null,
-  }) as unknown as TuneRunRow;
+  });
 
 const createFixture = (input?: {
   claims?: ClaimResult[];
@@ -66,9 +67,9 @@ const createFixture = (input?: {
   };
   return {
     task: new ParamTuneAutopilotTask(
-      port as unknown as ParamTuneRunPort,
-      launcher as unknown as ParamTuneChildLauncher,
-      agentRun as unknown as AgentRunService,
+      stubOf<ParamTuneRunPort>(port),
+      stubOf<ParamTuneChildLauncher>(launcher),
+      stubOf<AgentRunService>(agentRun),
     ),
     port,
     launcher,
