@@ -2,7 +2,9 @@ import { INestApplicationContext, Logger } from '@nestjs/common';
 
 import { AgentRunService } from '../application/agent-run.service';
 
-const SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
+// SIGHUP: `pnpm dev` 를 띄운 터미널을 닫으면 이 신호로 죽는다. 빠져 있던 동안 그렇게 끊긴 run 은
+// 마감 없이 IN_PROGRESS 로 남아 정각 스위퍼가 61분 뒤에야 닫았다(실측 2026-12-09 agent_run 15924).
+const SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 
 // 종료 신호를 받으면 실행 중이던 run 에 중단 사유만 남기고, 곧바로 종전처럼 죽는다.
 //
@@ -21,8 +23,17 @@ export const interruptRunsOnSignal = (
   onSignal: ReadonlyArray<() => Promise<void>> = [],
 ): void => {
   const logger = new Logger('InterruptRunsOnSignal');
+  // 스트림은 지금(부팅 중) 잡아 둔다. process.stderr 같은 getter 는 처음 읽을 때 터미널을 여는데,
+  // 닫힌 터미널에서는 그 open 이 멈춰 신호 처리가 통째로 걸린다(재현 확인).
+  const screens = [process.stdout, process.stderr];
   for (const signal of SIGNALS) {
     process.once(signal, (received: NodeJS.Signals) => {
+      // 터미널이 닫히면(SIGHUP) 그 뒤 화면 출력이 EIO 로 실패하고, 그 error 이벤트를 받는 곳이 없으면
+      // 마감을 기록하기 전에 프로세스가 죽는다(재현 확인). 곧 종료할 프로세스라 화면 출력 실패는 버린다 —
+      // 파일 로그(teeStreamsToFile)는 화면 쓰기와 별개로 계속 남는다.
+      for (const stream of screens) {
+        stream.on('error', () => undefined);
+      }
       const tasks = [
         () => application.get(AgentRunService).interruptActiveRuns(),
         ...onSignal,

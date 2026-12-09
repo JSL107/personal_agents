@@ -217,7 +217,7 @@ export class AgentRunService implements OnApplicationBootstrap {
     }
   }
 
-  // 종료 신호(SIGTERM·SIGINT)에서 아직 끝나지 않은 run 을 그 자리에서 FAILED 로 닫는다.
+  // 종료 신호(SIGTERM·SIGINT·SIGHUP)에서 아직 끝나지 않은 run 을 그 자리에서 FAILED 로 닫는다.
   // 이 표시가 없던 동안 재시작에 걸린 run 은 30분 뒤 스위퍼가 'swept: stale IN_PROGRESS' 로 닫았고,
   // 그 문구로는 재시작 탓인지 매달림인지 가를 수 없었다(위 부팅 스윕 주석). `pnpm dev` 는 기동할 때
   // 3099 를 쥔 기존 백엔드에 SIGTERM 을 보내므로(`scripts/console-dev.sh` release_port) 이 경로를

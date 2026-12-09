@@ -145,7 +145,7 @@ export class BlogDispatcher implements AgentDispatcher {
     await reply.recordFinalReply?.(posted);
   }
 
-  // 종료 신호(SIGTERM·SIGINT)에서 아직 도는 초안의 스레드에 중단을 알린다 — 없으면 "몇 분 뒤 링크를
+  // 종료 신호(SIGTERM·SIGINT·SIGHUP)에서 아직 도는 초안의 스레드에 중단을 알린다 — 없으면 "몇 분 뒤 링크를
   // 올릴게요" 뒤로 아무 소식이 없다(2026-10-14 run 8886). 상한을 넘기거나 실패하면 포기한다.
   async notifyInterrupted(): Promise<void> {
     const replies = [...this.inFlightReplies];
