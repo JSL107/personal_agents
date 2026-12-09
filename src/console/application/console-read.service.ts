@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { firstValueFrom, from, timeout } from 'rxjs';
 
 import {
   AGENT_CONTRACTS,
@@ -7,7 +8,11 @@ import {
 import { AGENT_REGISTRY } from '../../agent-registry/agent-registry';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { STALE_RUN_THRESHOLD_MINUTES } from '../../agent-run/domain/agent-run.type';
-import { AgentSucceededCountRow } from '../../agent-run/domain/port/agent-run.repository.port';
+import {
+  ActiveRunSnapshot,
+  AgentSucceededCountRow,
+  RecentlyFinishedRun,
+} from '../../agent-run/domain/port/agent-run.repository.port';
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
 import { LocalSessionService } from '../../local-sessions/application/local-session.service';
 import {
@@ -22,6 +27,7 @@ import {
   ConsoleAgent,
   ConsoleAgentState,
   ConsoleApproval,
+  ConsoleEvent,
   ConsoleHousekeeping,
   ConsoleRun,
   ConsoleSnapshot,
@@ -37,6 +43,30 @@ import { bubbleForState, deriveAgentState } from './derive-agent-state';
 // 한다. 6시간이었을 때는 하루 한 번 도는 에이전트의 그 한 번이 반나절을 완료로 칠하고,
 // 5분 주기로 도는 리뷰 스윕은 창이 끊길 틈이 없어 사실상 상시 완료로 보였다.
 const FINISHED_SNAPSHOT_WINDOW_MINUTES = 60;
+
+// state.changed 집계 조회의 상한. SSE 는 이 집계를 순서대로 기다리므로, 조회가 멈추면
+// 집계와 무관한 이벤트(명령 응답·승인 실패)까지 함께 묶인다. 넘기면 원래 이벤트를 보낸다.
+const STATE_AGGREGATE_TIMEOUT_MS = 2_000;
+
+// 상태 파생 입력 — 스냅샷과 `state.changed` 집계가 같은 값으로 상태를 계산하도록 묶는다.
+interface AgentStateInputs {
+  readonly freshActiveRuns: readonly ActiveRunSnapshot[];
+  readonly latestActiveRunByAgentType: ReadonlyMap<string, ActiveRunSnapshot>;
+  readonly approvals: ConsoleApproval[];
+  readonly openApprovalAgentTypes: ReadonlySet<string>;
+  readonly latestFinishedByAgentType: ReadonlyMap<string, RecentlyFinishedRun>;
+}
+
+interface AgentStateQuery {
+  readonly agentType: string;
+  readonly inputs: AgentStateInputs;
+}
+
+interface AgentStateView {
+  readonly state: ConsoleAgentState;
+  readonly bubble: string;
+  readonly latestFinished: RecentlyFinishedRun | null;
+}
 
 // 콘솔 관제 스냅샷 조립 — agent-registry(문서 메타) + 활성 런 + 열린 승인을 화면 뷰 타입으로 가공.
 // 읽기 전용. 도메인 표현(number id, Date)을 여기서만 뷰 표현(string id, ISO 문자열)으로 변환한다.
@@ -74,81 +104,22 @@ export class ConsoleReadService {
 
   async getSnapshot(): Promise<ConsoleSnapshot> {
     const now = new Date();
-    const [activeRuns, openPreviews, recentlyFinished, succeededToday] =
-      await Promise.all([
-        this.agentRunService.findActiveRuns(),
-        this.findAllOpenPreviews.execute({ now }),
-        this.agentRunService.findRecentlyFinishedRuns({
-          withinMinutes: FINISHED_SNAPSHOT_WINDOW_MINUTES,
-        }),
-        this.countDoneToday(),
-      ]);
-
-    // run-sweeper(주 1회)가 정리하기 전이라도, 좀비 임계를 넘긴 IN_PROGRESS 는 활성에서 제외한다.
-    // (앱 크래시로 고착된 런이 스윕 주기까지 최대 6일 "일하는 중" 으로 오표시되던 것을 즉시 교정.)
-    const staleCutoffMs = now.getTime() - STALE_RUN_THRESHOLD_MINUTES * 60_000;
-    const freshActiveRuns = activeRuns.filter(
-      (run) => run.startedAt.getTime() >= staleCutoffMs,
-    );
-
-    const latestActiveRunByAgentType = new Map<
-      string,
-      (typeof freshActiveRuns)[number]
-    >();
-    for (const run of freshActiveRuns) {
-      const latestRun = latestActiveRunByAgentType.get(run.agentType);
-      if (latestRun === undefined || run.startedAt > latestRun.startedAt) {
-        latestActiveRunByAgentType.set(run.agentType, run);
-      }
-    }
-    const activeAgentTypes = new Set(latestActiveRunByAgentType.keys());
-
-    // kind→agentType 매핑으로 승인 카드를 담당 에이전트에 연결한다(Phase 4 보완).
-    //
-    // **반영이 돌고 있는 카드는 뺀다.** 이 목록이 뜻하는 바는 "지금 누를 수 있는 승인" 인데,
-    // 이미 눌려 실행 중인 것은 누를 수 없다(다시 누르면 ALREADY_APPLYING 으로 막힌다).
-    // DB 만으로는 그 구분이 안 된다 — status 는 applier 가 끝날 때까지 PENDING 이고 그
-    // 구간이 실측 30분을 넘는다. 걸러내지 않으면 30초 스냅샷 재동기화가 이미 누른 카드를
-    // 되돌려 놓고, 사용자는 그것을 "안 눌렸다" 로 읽어 다시 누른다.
-    // 실패해서 PENDING 으로 남으면 락이 풀리므로 다음 스냅샷에 자연히 돌아온다(= 재시도 가능).
-    const approvals: ConsoleApproval[] = openPreviews
-      .filter((preview) => !this.applyPreview.isApplying(preview.id))
-      .map(toConsoleApproval);
-    // approval.agentType 이 kind→agentType 매핑으로 채워져 AWAITING_APPROVAL 파생에 사용된다.
-    const openApprovalAgentTypes = new Set(
-      approvals
-        .map((approval) => approval.agentType)
-        .filter((agentType): agentType is string => agentType !== null),
-    );
-    // agentType → 최신 종료 결과. 예전에는 실패 여부만 Set 으로 들고 있어 성공을 표현할
-    // 방법이 없었고, 그래서 이 경로는 COMPLETED 를 한 번도 만들지 못했다(deriveAgentState 의
-    // 완료 분기가 도달 불가였다). 결과적으로 앱을 껐다 켜면 방금 완료한 에이전트가
-    // "대기중" 으로 되살아나고 요약의 완료 수가 늘 0 이었다 — SSE 로는 완료가 오는데
-    // 스냅샷으로 덮이면 사라지던 불일치.
-    const latestFinishedByAgentType = new Map(
-      recentlyFinished.map((run) => [run.agentType, run] as const),
-    );
+    const [inputs, succeededToday] = await Promise.all([
+      this.readAgentStateInputs(now),
+      this.countDoneToday(),
+    ]);
     // 오늘 성공 건수. 집계에 없는 agentType 은 오늘 한 건도 못 끝냈다는 뜻이라 0 이다.
     const succeededTodayByAgentType = new Map(
       succeededToday.map((row) => [row.agentType, row.succeeded] as const),
     );
+    const { freshActiveRuns, approvals } = inputs;
 
     const agents: ConsoleAgent[] = AGENT_REGISTRY.map((entry) => {
-      const latestFinished =
-        latestFinishedByAgentType.get(entry.agentType) ?? null;
-      const state = deriveAgentState({
-        hasOpenApproval: openApprovalAgentTypes.has(entry.agentType),
-        hasActiveRun: activeAgentTypes.has(entry.agentType),
-        latestFinishedStatus: latestFinished?.status ?? null,
-        isIntegrationBlocked: false,
-        isQueuedWaiting: false,
+      const { state, bubble, latestFinished } = this.agentStateOf({
+        agentType: entry.agentType,
+        inputs,
       });
       const contract = AGENT_CONTRACTS[entry.agentType];
-      const activeRun = latestActiveRunByAgentType.get(entry.agentType);
-      const bubble =
-        state === ConsoleAgentState.IN_PROGRESS && activeRun !== undefined
-          ? bubbleForActiveRun(activeRun)
-          : bubbleForState(state);
       return {
         agentType: entry.agentType,
         displayName: entry.displayName,
@@ -187,6 +158,127 @@ export class ConsoleReadService {
       serverTime: now.toISOString(),
       housekeeping: await this.readHousekeeping(),
     };
+  }
+
+  /**
+   * `state.changed` 이벤트의 상태를 스냅샷과 같은 집계로 바꿔 낸다.
+   *
+   * 발행자(`AgentRunService`)는 런 한 건의 결과만 안다 — 같은 담당자의 다른 런이 아직
+   * 돌거나 승인 카드가 열려 있어도 "완료" 를 보낸다. 화면 상태는 그 사람 전체의 집계라
+   * 이벤트와 30초 스냅샷이 갈렸다. 스트림 길목에서 한 번 다시 계산하면 둘이 같은 함수를
+   * 지나므로 갈릴 수 없다. 상태가 같아도 문구는 집계 값으로 바꾼다 — 같은 담당자의 런이
+   * 거의 동시에 시작되면 먼저 시작한 런의 알림이 늦게 나가, 발행자 문구가 최신 런과 달라진다.
+   *
+   * 조회가 실패하거나 `STATE_AGGREGATE_TIMEOUT_MS` 를 넘기면 원래 이벤트를 보낸다 — 앱의
+   * 런·승인 가드와 다음 스냅샷이 정정한다.
+   */
+  async aggregateStateEvent(event: ConsoleEvent): Promise<ConsoleEvent> {
+    if (event.type !== 'state.changed') {
+      return event;
+    }
+    try {
+      const inputs = await this.readAgentStateInputsWithin(
+        STATE_AGGREGATE_TIMEOUT_MS,
+      );
+      const { state, bubble } = this.agentStateOf({
+        agentType: event.agentType,
+        inputs,
+      });
+      return { ...event, state, bubble };
+    } catch (error) {
+      this.logger.warn(
+        `state.changed 집계 실패 — 원래 이벤트를 보낸다 (${event.agentType}): ${String(error)}`,
+      );
+      return event;
+    }
+  }
+
+  // rxjs `timeout` 은 조회가 먼저 끝나면 타이머를 스스로 정리한다.
+  private readAgentStateInputsWithin(
+    timeoutMs: number,
+  ): Promise<AgentStateInputs> {
+    const inputs$ = from(this.readAgentStateInputs(new Date())).pipe(
+      timeout(timeoutMs),
+    );
+    return firstValueFrom(inputs$);
+  }
+
+  // 상태 파생에 필요한 조회를 한 번에 모은다. 스냅샷과 이벤트 집계가 이 함수를 같이 쓴다.
+  private async readAgentStateInputs(now: Date): Promise<AgentStateInputs> {
+    const [activeRuns, openPreviews, recentlyFinished] = await Promise.all([
+      this.agentRunService.findActiveRuns(),
+      this.findAllOpenPreviews.execute({ now }),
+      this.agentRunService.findRecentlyFinishedRuns({
+        withinMinutes: FINISHED_SNAPSHOT_WINDOW_MINUTES,
+      }),
+    ]);
+
+    // run-sweeper(주 1회)가 정리하기 전이라도, 좀비 임계를 넘긴 IN_PROGRESS 는 활성에서 제외한다.
+    // (앱 크래시로 고착된 런이 스윕 주기까지 최대 6일 "일하는 중" 으로 오표시되던 것을 즉시 교정.)
+    const staleCutoffMs = now.getTime() - STALE_RUN_THRESHOLD_MINUTES * 60_000;
+    const freshActiveRuns = activeRuns.filter(
+      (run) => run.startedAt.getTime() >= staleCutoffMs,
+    );
+
+    const latestActiveRunByAgentType = new Map<string, ActiveRunSnapshot>();
+    for (const run of freshActiveRuns) {
+      const latestRun = latestActiveRunByAgentType.get(run.agentType);
+      if (latestRun === undefined || run.startedAt > latestRun.startedAt) {
+        latestActiveRunByAgentType.set(run.agentType, run);
+      }
+    }
+
+    // kind→agentType 매핑으로 승인 카드를 담당 에이전트에 연결한다(Phase 4 보완).
+    //
+    // **반영이 돌고 있는 카드는 뺀다.** 이 목록이 뜻하는 바는 "지금 누를 수 있는 승인" 인데,
+    // 이미 눌려 실행 중인 것은 누를 수 없다(다시 누르면 ALREADY_APPLYING 으로 막힌다).
+    // DB 만으로는 그 구분이 안 된다 — status 는 applier 가 끝날 때까지 PENDING 이고 그
+    // 구간이 실측 30분을 넘는다. 걸러내지 않으면 30초 스냅샷 재동기화가 이미 누른 카드를
+    // 되돌려 놓고, 사용자는 그것을 "안 눌렸다" 로 읽어 다시 누른다.
+    // 실패해서 PENDING 으로 남으면 락이 풀리므로 다음 스냅샷에 자연히 돌아온다(= 재시도 가능).
+    const approvals: ConsoleApproval[] = openPreviews
+      .filter((preview) => !this.applyPreview.isApplying(preview.id))
+      .map(toConsoleApproval);
+    // approval.agentType 이 kind→agentType 매핑으로 채워져 AWAITING_APPROVAL 파생에 사용된다.
+    const openApprovalAgentTypes = new Set(
+      approvals
+        .map((approval) => approval.agentType)
+        .filter((agentType): agentType is string => agentType !== null),
+    );
+    // agentType → 최신 종료 결과. 예전에는 실패 여부만 Set 으로 들고 있어 성공을 표현할
+    // 방법이 없었고, 그래서 이 경로는 COMPLETED 를 한 번도 만들지 못했다(deriveAgentState 의
+    // 완료 분기가 도달 불가였다). 결과적으로 앱을 껐다 켜면 방금 완료한 에이전트가
+    // "대기중" 으로 되살아나고 요약의 완료 수가 늘 0 이었다 — SSE 로는 완료가 오는데
+    // 스냅샷으로 덮이면 사라지던 불일치.
+    const latestFinishedByAgentType = new Map(
+      recentlyFinished.map((run) => [run.agentType, run] as const),
+    );
+
+    return {
+      freshActiveRuns,
+      latestActiveRunByAgentType,
+      approvals,
+      openApprovalAgentTypes,
+      latestFinishedByAgentType,
+    };
+  }
+
+  private agentStateOf({ agentType, inputs }: AgentStateQuery): AgentStateView {
+    const latestFinished =
+      inputs.latestFinishedByAgentType.get(agentType) ?? null;
+    const activeRun = inputs.latestActiveRunByAgentType.get(agentType);
+    const state = deriveAgentState({
+      hasOpenApproval: inputs.openApprovalAgentTypes.has(agentType),
+      hasActiveRun: activeRun !== undefined,
+      latestFinishedStatus: latestFinished?.status ?? null,
+      isIntegrationBlocked: false,
+      isQueuedWaiting: false,
+    });
+    // 진행 중이면 무슨 일을 하는지(`#495 리뷰 중`)를, 아니면 상태 문구를 싣는다.
+    if (state === ConsoleAgentState.IN_PROGRESS && activeRun !== undefined) {
+      return { state, bubble: bubbleForActiveRun(activeRun), latestFinished };
+    }
+    return { state, bubble: bubbleForState(state), latestFinished };
   }
 
   // 청소 실태는 화면의 장식이지 관제의 본체가 아니다. 위 Promise.all 에 끼우면 이 조회
