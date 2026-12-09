@@ -44,7 +44,11 @@ import {
   PREVIEW_KIND,
   PreviewAction,
 } from '../../../preview-gate/domain/preview-action.type';
-import { buildAstroPost, extractPostSlug } from '../domain/astro-post';
+import {
+  buildAstroPost,
+  extractPostSlug,
+  REVIEW_CATEGORY_ID,
+} from '../domain/astro-post';
 import { BlogException } from '../domain/blog.exception';
 import {
   BlogGithubPublishPayload,
@@ -66,6 +70,7 @@ import { liftLegacyHeadings } from '../domain/legacy-heading';
 import {
   isPublicSourceDraft,
   selectAnonymizeSystemPrompt,
+  WEB_SOURCE_TYPE,
 } from '../domain/prompt/blog-anonymize.prompt';
 import {
   EditedBlogDraft,
@@ -598,7 +603,12 @@ export class PublishNotionDraftUsecase {
       pageId: target.pageId,
       body: structured.markdown,
       // 편집 단계가 고른 분류. 모르는 값이면 파서가 비워 두고 프론트매터에서 생략된다.
-      ...(edited.category ? { category: edited.category } : {}),
+      // 조사 출처(오늘의 공부·웹) 초안은 주제와 무관하게 review 로 묶는다.
+      ...(isResearchSourceType(target.sourceType)
+        ? { category: REVIEW_CATEGORY_ID }
+        : edited.category
+          ? { category: edited.category }
+          : {}),
     });
     const hits = scanForbiddenTerms(
       // frontmatter title/description은 모델 body와 별도 입력이므로 함께 검사하지 않으면
@@ -1493,3 +1503,7 @@ const isAnonymizedBlogDraft = (
     draft.body.trim().length > 0
   );
 };
+
+// 남의 기술을 읽고 쓴 조사 글이 나오는 출처. 공개 PR 은 공개여도 직접 한 작업이라 빠진다.
+const isResearchSourceType = (sourceType: string): boolean =>
+  [STUDY_DEEPDIVE_SOURCE_TYPE, WEB_SOURCE_TYPE].includes(sourceType.trim());
