@@ -111,7 +111,8 @@ MEDIA_NAMES = (
     ("techcrunch.com", "TechCrunch"),
 )
 
-_SUMMARY_PATTERN = re.compile(r"^(.*?)\s*\[원문\]\((https?://[^)\s]+)\)\s*$")
+# 요약 줄 끝의 발행일(` · 12/6`)은 아침신문 프롬프트가 붙인다. 없어도 맞는다.
+_SUMMARY_PATTERN = re.compile(r"^(.*?)\s*\[원문\]\((https?://[^)\s]+)\)\s*(?:·\s*\d{1,2}/\d{1,2})?\s*$")
 _TOOL_TITLE_PATTERN = re.compile(r"^(\d+)\.\s*(.+)$")
 _TOOL_BULLET_PATTERN = re.compile(r"^[-•·]\s*(뭔가요|왜 볼 만한가|출처)\s*:\s*(.+)$")
 _LEADING_DECORATION = re.compile(r"^[^0-9A-Za-z가-힣]+")
@@ -379,7 +380,7 @@ def self_check() -> None:
         "## Prompt\n### AI/LLM — 글로벌 동향\n1. [x] 고르지 않은 후보\n   https://not-chosen.example/x\n"
         "## Response\n\n🌐 **AI/LLM — 글로벌 동향**\n\n"
         "**OpenHands·Snowflake, 에이전트 환경에서 모델 후학습 지원**\n"
-        "개발자는 오픈 모델을 후학습할 수 있다. [원문](https://www.openhands.dev/blog/post)\n\n"
+        "개발자는 오픈 모델을 후학습할 수 있다. [원문](https://www.openhands.dev/blog/post) · 12/6\n\n"
         "**같은 기사 재등장**\n중복. [원문](https://www.openhands.dev/blog/post)\n\n"
         "💻 **개발 — 프론트·백엔드·인프라·언어**\n\n"
         "**개발자 70%가 Rust 를 원한다**\n설문 결과 TypeScript 다음으로 높았다. [원문](https://news.hada.io/topic?id=1)\n\n"

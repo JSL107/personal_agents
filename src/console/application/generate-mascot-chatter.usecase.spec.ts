@@ -661,6 +661,39 @@ describe('GenerateMascotChatterUsecase', () => {
     expect(request.systemPrompt).toContain('끝난 일');
   });
 
+  // PR #1101 — 한 마디가 PR 번호·오류 원문을 빼고 말하므로, 되물을 때 쓸 근거를 기억에 남긴다.
+  it('끝난 작업을 보고 만든 한 마디는 그 작업 줄과 오류 원문까지 함께 기억한다', async () => {
+    runs.findFinishedRunsSince.mockResolvedValue([
+      {
+        runId: 1,
+        agentType: AgentType.CODE_REVIEWER,
+        triggerType: 'SLACK_COMMAND_REVIEW_PR',
+        status: 'FAILED',
+        endedAt: new Date(),
+        summary: 'PR #1079 조회 실패: other side closed',
+      },
+    ]);
+    modelRouter.route.mockResolvedValueOnce(
+      completion(
+        JSON.stringify({
+          line: '코드 리뷰가 내용을 못 불러왔어, 하아?',
+          suggestionIndex: null,
+          asks: false,
+        }),
+      ),
+    );
+
+    const result = await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'EVENTS',
+    });
+    expect(await usecase.confirmShown(result.chatterId!)).toBe(true);
+
+    const remembered = memory.appendTurn.mock.calls[0][1].text as string;
+    expect(remembered).toContain('[이 한 마디를 만들 때 본 작업: [끝난 일] ');
+    expect(remembered).toContain('PR #1079 조회 실패: other side closed');
+  });
+
   it('RETURN은 120자를 허용하고 121자는 INVALID_LINE으로 처리한다', async () => {
     modelRouter.route.mockResolvedValueOnce(
       completion(

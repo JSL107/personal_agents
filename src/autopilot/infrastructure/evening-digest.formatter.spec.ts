@@ -1,6 +1,7 @@
 import {
   EveningDigestInput,
   formatEveningDigest,
+  formatEveningDoneDetail,
 } from './evening-digest.formatter';
 
 const base = (
@@ -31,12 +32,14 @@ describe('formatEveningDigest', () => {
             url: null,
             detail: null,
             outsideMorningList: false,
+            project: '노션',
           },
           {
             title: '학교 관리자 화면',
             url: null,
             detail: null,
             outsideMorningList: false,
+            project: 'sbe-web',
           },
         ],
         extraMergedPrCount: 0,
@@ -44,20 +47,23 @@ describe('formatEveningDigest', () => {
           {
             title: '알림 설정 화면 고치기',
             url: null,
-            detail: '2일째, 충돌 있음',
+            detail: '충돌 풀기',
             outsideMorningList: false,
+            project: 'sbe-web',
           },
           {
             title: '공지 첨부파일 저장 오류',
             url: null,
-            detail: '8일째, 남 기다림',
+            detail: '답 기다림',
             outsideMorningList: false,
+            project: 'sbe-web',
           },
           {
             title: '상벌점 입장 링크',
             url: null,
-            detail: '6일째, 남 기다림',
+            detail: '답 기다림',
             outsideMorningList: false,
+            project: 'sbe-web',
           },
         ],
         ratio: { done: 2, total: 3 },
@@ -69,9 +75,11 @@ describe('formatEveningDigest', () => {
         backlog: { myTurn: 1, waiting: 2, unknown: 0 },
       },
     } as EveningDigestInput);
-    expect(text).toContain('*한 일*\n• 작업 현황 정리\n• 학교 관리자 화면');
     expect(text).toContain(
-      '*못 한 일*\n• 알림 설정 화면 고치기 (2일째, 충돌 있음)\n• 공지 첨부파일 저장 오류 (8일째, 남 기다림)\n• 상벌점 입장 링크 (6일째, 남 기다림)',
+      '*한 일 2건* (전체 목록은 댓글에)\n• 노션 1건: 작업 현황 정리\n• sbe-web 1건: 학교 관리자 화면',
+    );
+    expect(text).toContain(
+      '*못 한 일*\n• 알림 설정 화면 고치기 → 충돌 풀기\n• 공지 첨부파일 저장 오류 → 답 기다림\n• 상벌점 입장 링크 → 답 기다림',
     );
     expect(text).toContain(
       '*숫자로 보면*\n• 아침 할 일 3개 중 2개 끝냄 (67%)\n• 남을 기다린 일 2개, 가장 긴 것은 리뷰 요청 후 3일째 답 없음\n• 밀린 일 3개: 내 차례 1개, 남 기다림 2개, 확인 못 함 0개',
@@ -79,67 +87,139 @@ describe('formatEveningDigest', () => {
     expect(text).not.toContain('• PR 4건 머지');
   });
   const doneSummary = (
-    done: { title: string; outsideMorningList: boolean }[],
+    done: { title: string; outsideMorningList: boolean; project?: string }[],
   ): NonNullable<EveningDigestInput['todoSummary']> => ({
     loadFailed: false,
     hasMorningList: true,
-    done: done.map((line) => ({ ...line, url: null, detail: null })),
+    done: done.map((line) => ({
+      project: 'repo-a',
+      ...line,
+      url: null,
+      detail: null,
+    })),
     extraMergedPrCount: 0,
     notDone: [],
     ratio: null,
     waiting: null,
     backlog: null,
   });
-  it('한 일은 다섯 줄로 접고 남은 PR 수를 덧붙인다', () => {
+  it('한 일은 저장소별로 묶어 건수와 첫 제목만 쓰고 머지 PR 줄이 먼저 온다', () => {
+    const projects = ['a', 'a', 'a', 'b', 'b', 'c'];
     const text = formatEveningDigest({
       ...base(),
       todoSummary: {
         ...doneSummary(
-          Array.from({ length: 6 }, (_, index) => ({
+          projects.map((project, index) => ({
             title: `업무 ${index + 1}`,
             outsideMorningList: false,
+            project,
           })),
         ),
         extraMergedPrCount: 2,
       },
     });
-    expect(text).not.toContain('업무 6');
     expect(text).toContain(
-      '*한 일*\n• 할 일과 연결 안 된 머지 PR 2건\n• 업무 1',
+      '*한 일 6건* (전체 목록은 댓글에)\n• 할 일과 연결 안 된 머지 PR 2건\n• a 3건: 업무 1 외\n• b 2건: 업무 4 외\n• c 1건: 업무 6',
     );
-    expect(text).toContain('• 업무 5\n• 외 1개');
+    expect(text).not.toContain('업무 2');
   });
-  it('아침 목록 밖 일은 줄마다 꼬리 대신 소제목 한 줄 아래에 모은다', () => {
+  it('묶음은 건수 많은 순으로 4개까지만 쓰고 나머지는 그 밖에 N건으로 접는다', () => {
+    const projects = ['p1', 'p1', 'p1', 'p2', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    const text = formatEveningDigest({
+      ...base(),
+      todoSummary: doneSummary(
+        projects.map((project, index) => ({
+          title: `업무 ${index + 1}`,
+          outsideMorningList: false,
+          project,
+        })),
+      ),
+    });
+    expect(text).toContain(
+      '*한 일 9건* (전체 목록은 댓글에)\n• p1 3건: 업무 1 외\n• p2 2건: 업무 4 외\n• p3 1건: 업무 6\n• p4 1건: 업무 7\n• 그 밖에 2건',
+    );
+    expect(text).not.toContain('p5');
+    expect(text).not.toContain('p6');
+  });
+  it('묶음이 4개 이하면 그 밖에 줄을 내지 않고 PR 조회 실패도 맨 앞에 알린다', () => {
+    const text = formatEveningDigest({
+      ...base(),
+      mergedPrCount: null,
+      todoSummary: doneSummary([
+        { title: '안 1', outsideMorningList: false },
+        { title: '밖 1', outsideMorningList: true, project: 'repo-b' },
+      ]),
+    });
+    expect(text).toContain(
+      '*한 일 2건* (전체 목록은 댓글에)\n• 머지한 PR을 확인하지 못했어요\n• repo-a 1건: 안 1\n• repo-b 1건: 밖 1',
+    );
+    expect(text).not.toContain('그 밖에');
+    expect(text).not.toContain('아침 목록 밖');
+  });
+  it('이름 표에 있는 저장소는 사람이 읽는 이름으로, 없는 저장소는 그대로 쓴다', () => {
     const text = formatEveningDigest({
       ...base(),
       todoSummary: doneSummary([
+        {
+          title: '알림 정리',
+          outsideMorningList: false,
+          project: 'sbe-spinoff-workspace',
+        },
+        { title: '새 일', outsideMorningList: false, project: 'new-repo' },
+      ]),
+    });
+    expect(text).toContain('• 상벌점·스핀오프 1건: 알림 정리');
+    expect(text).toContain('• new-repo 1건: 새 일');
+  });
+});
+
+describe('formatEveningDoneDetail', () => {
+  const summaryOf = (
+    done: { title: string; outsideMorningList: boolean }[],
+    overrides: Partial<NonNullable<EveningDigestInput['todoSummary']>> = {},
+  ): NonNullable<EveningDigestInput['todoSummary']> => ({
+    loadFailed: false,
+    hasMorningList: true,
+    done: done.map((line) => ({
+      ...line,
+      project: 'repo-a',
+      url: null,
+      detail: null,
+    })),
+    extraMergedPrCount: 0,
+    notDone: [],
+    ratio: null,
+    waiting: null,
+    backlog: null,
+    ...overrides,
+  });
+  it('아침 목록 밖 일은 줄마다 꼬리 대신 소제목 한 줄 아래에 모은다', () => {
+    const text = formatEveningDoneDetail(
+      summaryOf([
         { title: '밖 1', outsideMorningList: true },
         { title: '안 1', outsideMorningList: false },
         { title: '밖 2', outsideMorningList: true },
       ]),
-    });
-    expect(text).toContain('*한 일*\n• 안 1\n_아침 목록 밖_\n• 밖 1\n• 밖 2');
+    );
+    expect(text).toBe('*한 일 전체*\n• 안 1\n_아침 목록 밖_\n• 밖 1\n• 밖 2');
     expect(text).not.toContain('(아침 목록 밖)');
   });
   it('한 일이 전부 아침 목록 밖이면 소제목은 한 번만 나온다', () => {
-    const text = formatEveningDigest({
-      ...base(),
-      todoSummary: doneSummary(
+    const text = formatEveningDoneDetail(
+      summaryOf(
         Array.from({ length: 5 }, (_, index) => ({
           title: `밖 ${index + 1}`,
           outsideMorningList: true,
         })),
       ),
-    });
+    );
     expect(text.split('아침 목록 밖')).toHaveLength(2);
-    expect(text).toContain('*한 일*\n_아침 목록 밖_\n• 밖 1');
+    expect(text).toContain('*한 일 전체*\n_아침 목록 밖_\n• 밖 1');
   });
-  it('넘친 줄과 PR 조회 실패가 있어도 소제목 아래에는 목록 밖 일만 온다', () => {
-    const text = formatEveningDigest({
-      ...base(),
-      mergedPrCount: null,
-      todoSummary: doneSummary([
-        ...Array.from({ length: 3 }, (_, index) => ({
+  it('전체 목록은 줄 수를 자르지 않는다', () => {
+    const text = formatEveningDoneDetail(
+      summaryOf([
+        ...Array.from({ length: 5 }, (_, index) => ({
           title: `안 ${index + 1}`,
           outsideMorningList: false,
         })),
@@ -148,25 +228,25 @@ describe('formatEveningDigest', () => {
           outsideMorningList: true,
         })),
       ]),
-    });
-    expect(text).toContain(
-      '*한 일*\n• 머지한 PR을 확인하지 못했어요\n• 안 1\n• 안 2\n• 안 3\n_아침 목록 밖_\n• 밖 1\n• 밖 2\n• 외 2개',
     );
+    expect(text).toContain('• 안 5\n_아침 목록 밖_\n• 밖 1');
+    expect(text).toContain('• 밖 4');
+    expect(text).not.toContain('• 외 ');
   });
-  it('잘린 줄에만 목록 밖 일이 있으면 소제목을 내지 않는다', () => {
-    const text = formatEveningDigest({
-      ...base(),
-      todoSummary: doneSummary([
-        ...Array.from({ length: 5 }, (_, index) => ({
-          title: `안 ${index + 1}`,
-          outsideMorningList: false,
-        })),
-        { title: '밖 1', outsideMorningList: true },
-      ]),
-    });
-    expect(text).not.toContain('아침 목록 밖');
-    expect(text).toContain('• 안 5\n• 외 1개');
+  it('한 일이 없거나 조회에 실패하면 빈 문자열이다', () => {
+    expect(formatEveningDoneDetail(undefined)).toBe('');
+    expect(formatEveningDoneDetail(summaryOf([]))).toBe('');
+    expect(
+      formatEveningDoneDetail(
+        summaryOf([{ title: '안 1', outsideMorningList: false }], {
+          loadFailed: true,
+        }),
+      ),
+    ).toBe('');
   });
+});
+
+describe('formatEveningDigest (조회 실패·회고)', () => {
   it('조회 실패면 기존 PR 줄을 복원하고 목록 숫자를 쓰지 않는다', () => {
     const text = formatEveningDigest({
       ...base(),

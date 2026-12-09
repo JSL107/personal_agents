@@ -29,6 +29,8 @@ export interface ResolvedTurn {
   reason: AuthorTurnReason | null;
   observed: boolean;
   wait: ReviewWaitDescription | null;
+  // 남 차례일 때 답을 기다리는 리뷰어(GitHub 로그인·팀 slug). 모르면 비어 있다.
+  reviewers?: string[];
 }
 interface ResolveWorkTurnsInput {
   items: ScheduleItemRecord[];
@@ -167,6 +169,11 @@ export class ResolveWorkTurnsUsecase {
           reason: '리뷰 대기',
           observed: true,
           wait,
+          reviewers: [
+            ...new Set(
+              itemSignals.flatMap((signal) => signal?.pendingReviewers ?? []),
+            ),
+          ],
         });
       } else {
         result.set(id, { ...unknown(true), wait: quiet });

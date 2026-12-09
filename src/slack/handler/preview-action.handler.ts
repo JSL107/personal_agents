@@ -9,7 +9,7 @@ import {
   extractActionValue,
 } from '../bolt/action-body.parser';
 import { SlackHandler } from '../domain/port/slack-handler.port';
-import { toReadableSlackArgs } from '../format/message-blocks.builder';
+import { buildResolvedPreviewBlocks } from '../format/preview-message.builder';
 import { toUserFacingErrorMessage } from './slack-handler.helper';
 
 // PO-2 Preview Gate — apply / cancel 버튼 클릭 처리.
@@ -38,10 +38,17 @@ export class PreviewActionHandler implements SlackHandler {
           previewId,
           slackUserId,
         });
+        // 카드 갱신(SlackPreviewCardUpdater)과 같은 블록으로 덮어쓴다. 이 응답이 나중에 도착해
+        // 최종 화면이 되는데, 따로 "✅ 적용 완료: " 를 붙이면 결과 줄의 ✅ 와 겹쳐 두 번 찍혔다.
         await respond({
           response_type: 'ephemeral',
           replace_original: true,
-          ...toReadableSlackArgs(`✅ 적용 완료: ${resultText}`),
+          text: resultText,
+          blocks: buildResolvedPreviewBlocks({
+            state: 'APPLIED',
+            bodyText: resultText,
+            previewId,
+          }) as never,
         });
       } catch (error: unknown) {
         // 카드를 덮어쓰지 않는다. 실패하면 usecase 가 카드를 버튼 있는 APPLY_FAILED 로 되살려 두는데,

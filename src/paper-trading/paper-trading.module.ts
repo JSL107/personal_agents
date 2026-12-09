@@ -68,6 +68,8 @@ import { PaperTradingPrismaRepository } from './infrastructure/paper-trading.pri
     FillPendingOrdersUsecase,
     ScoreRecommendationsUsecase,
     BuildPaperReportImageUsecase,
+    // 스킬쟁이 주간 리포트도 같은 HTML→PNG 렌더러로 표를 그린다.
+    REPORT_RENDERER_PORT,
     PaperTradeDispatcher,
   ],
 })

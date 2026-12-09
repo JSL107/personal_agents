@@ -154,16 +154,14 @@ describe('BuildMorningTodosUsecase', () => {
           },
         ],
         [3, { turn: 'MY_TURN', reason: '승인됨', observed: true, wait: null }],
-        [
-          2,
-          { turn: 'MY_TURN', reason: '충돌 있음', observed: true, wait: null },
-        ],
+        [2, { turn: 'MY_TURN', reason: '승인됨', observed: true, wait: null }],
         [1, { turn: 'MY_TURN', reason: null, observed: true, wait: null }],
       ]),
     );
 
     const result = await usecase.execute(input);
 
+    // 같은 사유끼리는 일수 내림차순·id 오름차순, 사유를 모르면 맨 뒤.
     expect(result.today.map((line) => line.title)).toEqual([
       '내 차례 빠른 번호',
       '내 차례 늦은 번호',
@@ -171,7 +169,7 @@ describe('BuildMorningTodosUsecase', () => {
     ]);
     expect(result.today.map((line) => line.dayCount)).toEqual([5, 5, 1]);
     expect(result.today.map((line) => line.detail)).toEqual([
-      '충돌 있음',
+      '승인됨',
       '승인됨',
       null,
     ]);
@@ -181,6 +179,8 @@ describe('BuildMorningTodosUsecase', () => {
         url: null,
         dayCount: 6,
         detail: '20일째 움직임 없음',
+        reason: null,
+        waitingOn: [],
       },
     ]);
   });
@@ -458,5 +458,115 @@ describe('BuildMorningTodosUsecase', () => {
     const result = await usecase.execute(input);
 
     expect(result.loadFailed).toBe(false);
+  });
+
+  it('내 차례는 끝내기 쉬운 순으로 세우되 저장하는 turn 은 그대로 둔다', async () => {
+    const { usecase, repository, resolve, dailyTodoRepository } = createDeps();
+    const inProgress = (id: number, title: string) =>
+      buildScheduleItemRecord({
+        id,
+        title,
+        status: ScheduleStatus.IN_PROGRESS,
+      });
+    repository.findUndated.mockResolvedValue([
+      inProgress(1, 'CI 실패 PR'),
+      inProgress(2, '승인된 PR'),
+      inProgress(3, '드래프트 PR'),
+      inProgress(4, '리뷰 기다리는 PR'),
+      inProgress(5, '멈춘 PR'),
+    ]);
+    resolve.execute.mockResolvedValue(
+      new Map([
+        [1, { turn: 'MY_TURN', reason: 'CI 실패', observed: true, wait: null }],
+        [2, { turn: 'MY_TURN', reason: '승인됨', observed: true, wait: null }],
+        [
+          3,
+          { turn: 'MY_TURN', reason: '드래프트', observed: true, wait: null },
+        ],
+        [
+          4,
+          {
+            turn: 'WAITING_OTHERS',
+            reason: null,
+            observed: true,
+            wait: null,
+            reviewers: ['kim'],
+          },
+        ],
+        [
+          5,
+          {
+            turn: 'MY_TURN',
+            reason: '충돌 있음',
+            observed: true,
+            wait: { label: '20일째 움직임 없음', days: 20 },
+          },
+        ],
+      ]),
+    );
+
+    const result = await usecase.execute(input);
+
+    expect(result.today.map((line) => line.title)).toEqual([
+      '승인된 PR',
+      '드래프트 PR',
+      'CI 실패 PR',
+    ]);
+    expect(result.today.map((line) => line.reason)).toEqual([
+      '승인됨',
+      '드래프트',
+      'CI 실패',
+    ]);
+    expect(result.waiting[0].waitingOn).toEqual(['kim']);
+    const saved = dailyTodoRepository.replaceForDate.mock.calls[0][0].entries;
+    expect(
+      saved.map(
+        (entry: { scheduleItemId: number; turn: string; position: number }) => [
+          entry.scheduleItemId,
+          entry.turn,
+          entry.position,
+        ],
+      ),
+    ).toEqual([
+      [2, 'MY_TURN', 0],
+      [3, 'MY_TURN', 1],
+      [1, 'MY_TURN', 2],
+      [4, 'WAITING_OTHERS', 3],
+      [5, 'STALLED', 4],
+    ]);
+  });
+
+  it('브랜치별 PR 쌍은 한 줄로 보이되 저장은 두 건 그대로 한다', async () => {
+    const { usecase, repository, resolve, dailyTodoRepository } = createDeps();
+    const pullRequest = (id: number, number: number, shortTitle: string) =>
+      buildScheduleItemRecord({
+        id,
+        title: `[api] fix: 쿠폰 적용 ${number}`,
+        shortTitle,
+        shortTitleBasis: `[api] fix: 쿠폰 적용 ${number}`,
+        status: ScheduleStatus.IN_PROGRESS,
+        source: ScheduleSource.GITHUB_PR,
+        sourceKey: `https://github.com/acme/api/pull/${number}`,
+      });
+    repository.findUndated.mockResolvedValue([
+      pullRequest(1, 1604, '방과후 쿠폰 적용(개발)'),
+      pullRequest(2, 1603, '방과후 쿠폰 적용'),
+    ]);
+    resolve.execute.mockResolvedValue(
+      new Map([
+        [1, { turn: 'MY_TURN', reason: '승인됨', observed: true, wait: null }],
+        [2, { turn: 'MY_TURN', reason: '승인됨', observed: true, wait: null }],
+      ]),
+    );
+
+    const result = await usecase.execute(input);
+
+    expect(result.today.map((line) => line.title)).toEqual([
+      '방과후 쿠폰 적용(개발)',
+    ]);
+    const saved = dailyTodoRepository.replaceForDate.mock.calls[0][0].entries;
+    expect(
+      saved.map((entry: { scheduleItemId: number }) => entry.scheduleItemId),
+    ).toEqual([1, 2]);
   });
 });

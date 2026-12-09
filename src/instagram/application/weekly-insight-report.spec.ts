@@ -2,6 +2,7 @@ import {
   FirstLineType,
   InsightMetrics,
   InsightSnapshot,
+  ReelExperimentArm,
   ReelFeatures,
   SnapshotError,
   SnapshotWindow,
@@ -77,7 +78,29 @@ const snapshot = (
   ...patch,
 });
 
-const week = { weekStartKst: '2026-11-09', weekEndKst: '2026-11-15', now: NOW };
+const week = {
+  weekStartKst: '2026-11-09',
+  weekEndKst: '2026-11-15',
+  now: NOW,
+  experimentLine: '자동 실험: 동결 중(v4)',
+};
+
+const reportOf = (
+  posts: InstagramPost[],
+  snapshots: InsightSnapshot[],
+  patch: Partial<typeof week> = {},
+) => {
+  const report = formatWeeklyInsightReport({
+    ...week,
+    ...patch,
+    posts,
+    snapshots,
+  });
+  if (!report) {
+    throw new Error('report is null');
+  }
+  return report;
+};
 
 describe('formatWeeklyInsightReport', () => {
   it('지난주 게시가 없으면 null', () => {
@@ -87,233 +110,274 @@ describe('formatWeeklyInsightReport', () => {
     ).toBeNull();
   });
 
-  it('머리줄에 기간과 그 주 팔로워 증감을 적는다', () => {
+  it('첫 줄에 기간·목표 대비·그 주 팔로워 증감을 적는다', () => {
     const reel = post();
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [reel],
-      snapshots: [
+    const { summaryText } = reportOf(
+      [reel],
+      [
         snapshot(reel, {
           snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
-          capturedAt: new Date('2026-11-10T01:20:00Z'),
-          followersCount: 2,
-        }),
-        snapshot(reel),
-      ],
-    });
-    expect(text?.split('\n')[0]).toBe(
-      '📊 스킬쟁이 주간 리포트 (11/09~11/15) · 팔로워 2 → 5 (+3)',
-    );
-  });
-
-  it('영상 줄은 가장 늦은 창 값을 쓰고 없는 지표는 - 로 적는다', () => {
-    const reel = post();
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [reel],
-      snapshots: [snapshot(reel, { metrics: metrics({ shares: null }) })],
-    });
-    expect(text).toContain(
-      '11/09 「이제 비교할 수 있어요 · 버그를 먼저 찾아 줘요」 52초 2꼭지 질문형/결과형 wave',
-    );
-    expect(text).toContain(
-      '  7일 조회 210 · 도달 180 · 스킵 72% · 평균 4.4초 · 공유 - · 저장 0',
-    );
-  });
-
-  it('7일 값이 아직 없으면 그 창을 쓰고 미수집이라고 적는다', () => {
-    const reel = post({ publishedAt: new Date('2026-11-15T01:00:00Z') });
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [reel],
-      snapshots: [
+          capturedAt: new Date('2026-11-08T14:00:00Z'),
+          followersCount: 1,
+        }), // 주 시작 전
         snapshot(reel, {
           snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
-          ageMinutes: 1480,
+          capturedAt: new Date('2026-11-10T01:00:00Z'),
+          followersCount: 3,
+        }),
+        snapshot(reel, {
+          capturedAt: new Date('2026-11-16T00:20:00Z'),
+          followersCount: 5,
+          metrics: metrics({ reach: 520 }),
         }),
       ],
-    });
-    expect(text).toContain('  24시간 조회 210');
-    expect(text).toContain('(7일 값 미수집)');
-    expect(text).not.toContain('늦게 수집');
+    );
+    expect(summaryText.split('\n')[0]).toBe(
+      '📊 스킬쟁이 지난주(11/9~11/15): 최근 1편 중 도달 500+ 1편 (목표 3편) · 팔로워 5명 (+2)',
+    );
   });
 
-  // 수집은 매시 20분에 돈다. 창이 열린 뒤 첫 회차까지는 1시간 안이라 그만큼은 늦음이 아니다.
-  it('창이 열린 지 2시간 넘어 찍힌 값은 몇 시간 늦었는지 적는다', () => {
+  it('도달 최고·최저 편을 한 줄씩, 그 아래 첫 줄 비교와 실험 상태를 적는다 (본문 5줄 이하)', () => {
+    const best = post({ title: '많이 본 편' });
+    const worst = post({ title: '적게 본 편' });
+    const middle = post();
+    const { summaryText } = reportOf(
+      [best, worst, middle],
+      [
+        snapshot(best, { metrics: metrics({ reach: 300 }) }),
+        snapshot(worst, { metrics: metrics({ reach: 12, skipRate: 90.2 }) }),
+        snapshot(middle),
+      ],
+    );
+    const lines = summaryText.split('\n');
+    expect(lines.slice(1)).toEqual([
+      '• 도달 최고: 11/9 「많이 본 편」 300명 · 스킵 72%',
+      '• 도달 최저: 11/9 「적게 본 편」 12명 · 스킵 90%',
+      '• 첫 줄 스킵(7일 값): 질문형 3편 72% vs 상황형 0편',
+      '• 자동 실험: 동결 중(v4)',
+    ]);
+  });
+
+  it('도달 값이 한 편뿐이면 최저를 싣지 않고, 하나도 없으면 아직이라고 적는다', () => {
+    const only = post();
+    expect(reportOf([only], [snapshot(only)]).summaryText).not.toContain(
+      '도달 최저',
+    );
+    expect(reportOf([post()], []).summaryText).toContain(
+      '• 아직 숫자가 모이지 않았어요',
+    );
+  });
+
+  it('실험 상태가 비어 있으면 그 줄을 뺀다', () => {
     const reel = post();
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [reel],
-      snapshots: [snapshot(reel, { ageMinutes: 10080 + 300 })],
-    });
-    expect(text).toContain('저장 0 (5시간 늦게 수집)');
+    expect(
+      reportOf([reel], [], { experimentLine: '' }).summaryText,
+    ).not.toContain('자동 실험');
   });
 
-  it('누적 비교 머리줄에 늦게 찍힌 7일 값의 편수를 적는다', () => {
-    const reels = [post(), post(), post()];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: reels,
-      snapshots: reels.map((target, index) =>
-        snapshot(target, { ageMinutes: index === 0 ? 10080 + 600 : 10100 }),
-      ),
+  it('편별 표는 가장 늦은 창 값과 그 기준을 쓰고, 없는 지표는 비워 둔다', () => {
+    const late = post();
+    const fresh = post();
+    const waiting = post();
+    const { table, detailText } = reportOf(
+      [late, fresh, waiting],
+      [
+        snapshot(late, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
+          metrics: metrics({ views: 1 }),
+        }),
+        snapshot(late, {
+          snapshotWindow: SnapshotWindow.AFTER_3_DAYS,
+          ageMinutes: 4330,
+          metrics: metrics({ views: 2, reach: 210 }),
+        }),
+        snapshot(fresh, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
+          metrics: metrics({ reach: 49, skipRate: null, saved: null }),
+        }),
+      ],
+    );
+    expect(table.reels[0]).toMatchObject({
+      views: 2,
+      reach: 210,
+      basis: '3일 뒤',
+      note: '퍼짐',
     });
-    expect(text).toContain('[누적 비교 · 7일 값 기준 · 3편 · 늦게 수집 1편]');
+    expect(table.reels[1]).toMatchObject({
+      reach: 49,
+      skipRate: null,
+      saved: null,
+      basis: '24시간 뒤',
+      note: '노출 적음',
+    });
+    expect(table.reels[2]).toMatchObject({
+      views: null,
+      basis: '수집 전',
+      note: '',
+    });
+    expect(detailText).toContain(
+      '조회 2 · 도달 210 · 스킵 72% · 공유 1 · 저장 0 (3일 뒤 · 퍼짐)',
+    );
+    expect(detailText).toContain(
+      '스킵 - · 공유 1 · 저장 - (24시간 뒤 · 노출 적음)',
+    );
   });
 
-  it('스토리 상태를 한 줄로 센다', () => {
-    const stories = [
-      post({ field: InstagramPostField.STORY, reelKey: '2026-11-09/story' }),
-      post({ field: InstagramPostField.STORY, reelKey: '2026-11-10/story' }),
-      post({ field: InstagramPostField.STORY, mediaId: null }),
-      post({ field: InstagramPostField.STORY }),
-      post({
-        field: InstagramPostField.STORY,
-        publishedAt: new Date('2026-11-15T10:00:00Z'),
+  it('편별 표에 형식 정책 버전을 싣고, 배정 기록이 없는 예전 영상은 - 로 둔다', () => {
+    const assigned = post({
+      features: features({
+        experiment: {
+          policyVersion: 4,
+          source: 'file',
+          experimentId: null,
+          knob: null,
+          arm: ReelExperimentArm.CHAMPION,
+          values: {},
+          realized: true,
+          checks: {},
+        },
       }),
-    ];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [post(), ...stories],
-      snapshots: [
-        snapshot(stories[0], {
+    });
+    const legacy = post();
+    const { table, detailText } = reportOf([assigned, legacy], []);
+    expect(table.reels.map((row) => row.format)).toEqual(['v4', '-']);
+    expect(detailText).toContain('11/9 v4 「');
+  });
+
+  it('수집이 밀린 값은 창 이름 대신 실제 경과와 늦게 수집이라고 적고, 비교 제목에 그 편수를 센다', () => {
+    const delayed = post();
+    const onTime = post();
+    const { table } = reportOf(
+      [delayed, onTime],
+      [
+        snapshot(delayed, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 4320,
+        }),
+        snapshot(onTime, {
+          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          ageMinutes: 1450,
+        }),
+        snapshot(onTime, { ageMinutes: 10080 + 300 }),
+      ],
+    );
+    expect(table.reels[0].basis).toBe('3일 뒤(늦게 수집)');
+    expect(table.reels[1].basis).toBe('7일 뒤(늦게 수집)');
+    expect(table.comparisonTitle).toBe(
+      '형식별 비교 · 지금까지 7일 값이 쌓인 1편 (그중 1편은 늦게 수집)',
+    );
+  });
+
+  it('스토리 상태를 0 인 칸 없이 한 줄로 센다', () => {
+    const collected = post({ field: InstagramPostField.STORY });
+    const tooFew = post({ field: InstagramPostField.STORY });
+    const noMedia = post({ field: InstagramPostField.STORY, mediaId: null });
+    const { table } = reportOf(
+      [collected, tooFew, noMedia],
+      [
+        snapshot(collected, {
           snapshotWindow: SnapshotWindow.STORY_BEFORE_EXPIRY,
         }),
-        snapshot(stories[1], {
+        snapshot(tooFew, {
           snapshotWindow: SnapshotWindow.STORY_BEFORE_EXPIRY,
           error: SnapshotError.NOT_ENOUGH_VIEWERS,
         }),
       ],
-    });
-    expect(text).toContain(
-      '스토리 5건: 수집 1 · 조회 5 미만 1 · 놓침 1 · mediaId 없음 1 · 수집 대기 1',
+    );
+    expect(table.storyLine).toBe(
+      '스토리 3건: 숫자 받음 1 · 시청 5명 미만이라 숫자 없음 1 · 게시 기록 없음 1',
     );
   });
 
-  it('누적 비교는 7일 값이 있는 version 1 릴스만 묶고 3편 미만은 표본 부족', () => {
+  it('형식 비교는 7일 값이 있는 version 1 릴스만 묶고 3편 미만·유효값 3개 미만은 표본 부족', () => {
     const question = [post(), post(), post()];
-    const number = post({
-      features: features({ firstLineType: FirstLineType.NUMBER }),
+    const statement = post({
+      features: features({
+        firstLineType: FirstLineType.STATEMENT,
+        firstLine: {
+          subtitle: '',
+          speech: '',
+          gesture: 'think',
+          react: 'none',
+        },
+      }),
     });
-    const withoutSevenDay = post();
-    const oldVersion = post({ features: null });
-    const skips = [60, 70, 90];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [...question, number, withoutSevenDay, oldVersion],
-      snapshots: [
-        ...question.map((target, index) =>
-          snapshot(target, {
-            metrics: metrics({
-              skipRate: skips[index],
-              shares: index,
-              reach: index === 2 ? 250 : 100,
-            }),
-          }),
-        ),
-        snapshot(number),
-        snapshot(withoutSevenDay, {
-          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+    const oldVersion = post({ features: features({ version: 0 as never }) });
+    const noSevenDay = post();
+    const { table } = reportOf(
+      [...question, statement, oldVersion, noSevenDay],
+      [
+        snapshot(question[0], {
+          metrics: metrics({ skipRate: 70, reach: null }),
         }),
+        snapshot(question[1], {
+          metrics: metrics({ skipRate: null, reach: 250 }),
+        }),
+        snapshot(question[2], {
+          metrics: metrics({ skipRate: 80, reach: 90 }),
+        }),
+        snapshot(statement),
         snapshot(oldVersion),
+        snapshot(noSevenDay, { snapshotWindow: SnapshotWindow.AFTER_3_DAYS }),
       ],
-    });
-    expect(text).toContain('[누적 비교 · 7일 값 기준 · 4편]');
-    expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 70% · 도달 200+ 1/3편 | 숫자형 n=1 (표본 부족)',
     );
-    expect(text).toContain('길이  45~55초 n=4 스킵 71%');
-    expect(text).toContain('첫 포즈  wave n=4');
+    expect(table.comparisonTitle).toBe(
+      '형식별 비교 · 지금까지 7일 값이 쌓인 4편',
+    );
+    expect(table.comparison.filter((row) => row.axis === '첫 줄')).toEqual([
+      {
+        axis: '첫 줄',
+        label: '질문형',
+        size: 3,
+        skipMedian: null,
+        breakout: '표본 부족',
+      },
+      {
+        axis: '첫 줄',
+        label: '상황형',
+        size: 1,
+        skipMedian: null,
+        breakout: '표본 부족',
+      },
+    ]);
+    expect(
+      table.comparison.find((row) => row.label === '생각하기'),
+    ).toMatchObject({ axis: '첫 포즈', size: 1 });
   });
 
-  it('편수가 3이어도 지표 유효값이 3개 미만이면 그 지표만 표본 부족', () => {
+  it('7일 값이 쌓인 영상이 없으면 비교 표가 비고 제목이 그 사실을 말한다', () => {
+    const { table } = reportOf([post()], []);
+    expect(table.comparison).toEqual([]);
+    expect(table.comparisonTitle).toBe(
+      '형식별 비교 · 7일 값이 쌓인 영상이 아직 없어요',
+    );
+  });
+
+  it('내부 표기와 판단 문장을 쓰지 않는다', () => {
     const reels = [post(), post(), post()];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: reels,
-      snapshots: reels.map((target, index) =>
-        snapshot(target, {
-          metrics: metrics({ skipRate: index === 0 ? 70 : null }),
-        }),
+    const { summaryText, detailText } = reportOf(
+      reels,
+      reels.map((target) =>
+        snapshot(target, { snapshotWindow: SnapshotWindow.AFTER_3_DAYS }),
       ),
-    });
-    expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 (표본 부족) · 도달 200+ 0/3편',
     );
-  });
-
-  it('누적 비교에서 도달이 비어 있는 편은 200+ 분모에서 빼고 3편 미만이면 표본 부족', () => {
-    const reels = [post(), post(), post()];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: reels,
-      snapshots: reels.map((target, index) =>
-        snapshot(target, {
-          metrics: metrics({ reach: index === 0 ? 250 : null }),
-        }),
-      ),
-    });
-    expect(text).toContain(
-      '첫 줄  질문형 n=3 스킵 72% · 도달 200+ (표본 부족)',
-    );
-  });
-
-  it('머리줄 아래에 최근 12편 기준 목표 진척을 적는다', () => {
-    const reels = Array.from({ length: 14 }, (_, index) =>
-      post({ publishedAt: new Date(Date.UTC(2026, 10, 1 + index, 1)) }),
-    );
-    // 가장 오래된 두 편(12편 밖)은 세지 않는다.
-    const reaches = [900, 900, 600, 250, 40, 4, ...Array(8).fill(100)];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: reels,
-      snapshots: reels.map((target, index) =>
-        snapshot(target, { metrics: metrics({ reach: reaches[index] }) }),
-      ),
-    });
-    expect(text?.split('\n')[1]).toBe(
-      '목표 진척 · 최근 12편 중 도달 500+ 1편 (목표 3편) · 200+ 2편 · 50 미만 2편',
-    );
-  });
-
-  it('영상 줄에 시험 통과·노출 이상을 표시한다', () => {
-    const passed = post();
-    const blocked = post();
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [passed, blocked],
-      snapshots: [
-        snapshot(passed, { metrics: metrics({ reach: 200 }) }),
-        snapshot(blocked, { metrics: metrics({ reach: 49 }) }),
-      ],
-    });
-    expect(text).toContain(
-      '도달 200 · 스킵 72% · 평균 4.4초 · 공유 1 · 저장 0 · 시험 통과',
-    );
-    expect(text).toContain(
-      '도달 49 · 스킵 72% · 평균 4.4초 · 공유 1 · 저장 0 · 노출 이상',
-    );
-  });
-
-  it('판단 문장을 쓰지 않는다', () => {
-    const reels = [post(), post(), post()];
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: reels,
-      snapshots: reels.map((target) => snapshot(target)),
-    });
+    const text = `${summaryText}\n${detailText}`;
+    expect(text).not.toMatch(/wave|미수집|mediaId|n=|시험 통과|노출 이상/);
     expect(text).not.toMatch(/낫|좋|추천|권장/);
   });
 
-  it('제목의 Slack 제어 문자를 이스케이프한다', () => {
+  it('제목의 Slack 제어 문자를 요약·글 표에서 이스케이프하고 그림용 표에는 원문을 둔다', () => {
     const reel = post({ title: '<b>&' });
-    const text = formatWeeklyInsightReport({
-      ...week,
-      posts: [reel],
-      snapshots: [],
-    });
-    expect(text).toContain('「&lt;b&gt;&amp;」');
-    expect(text).toContain('  아직 수집 전');
+    const other = post();
+    const report = reportOf(
+      [reel, other],
+      [snapshot(reel), snapshot(other, { metrics: metrics({ reach: 1 }) })],
+    );
+    expect(report.summaryText).toContain('「&lt;b&gt;&amp;」');
+    expect(report.detailText).toContain('「&lt;b&gt;&amp;」');
+    expect(report.table.reels[0].title).toBe('<b>&');
   });
 });
 

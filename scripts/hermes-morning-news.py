@@ -44,7 +44,9 @@ job 프롬프트 사본은 `scripts/hermes-morning-news.prompt.md`(실행 정본
 from __future__ import annotations
 
 import functools
+import gzip
 import html
+import io
 import json
 import os
 import pwd
@@ -254,6 +256,29 @@ def load_threat_scanner() -> Callable[[str], str] | None:
     return _scan_cron_prompt
 
 
+def parse_published(value: object) -> datetime | None:
+    """Tavily(RFC 2822)·AIHOT/GeekNews(ISO 8601) 발행 시각을 aware datetime 으로. 못 읽으면 None."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        parsed = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def is_stale(article: dict, now: datetime | None = None) -> bool:
+    """발행일이 최근 RECENCY_DAYS 일 밖이면 참. Tavily 는 days= 를 줘도 그보다 오래된 기사를 섞어 준다
+    (2026-12-08 실측: 12/3 기사 2건). 발행일을 못 읽는 기사는 그대로 둔다 — 모델에게는 「발행일 미상」으로 보인다."""
+    published = parse_published(article.get("published_date"))
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=RECENCY_DAYS)
+    return published is not None and published < cutoff
+
+
 def normalize_published(value: object) -> str:
     """발행 시각을 KST `YYYY-MM-DD HH:MM` 으로 맞춘다. 해석 못 하면 원문 그대로 둔다.
 
@@ -261,25 +286,11 @@ def normalize_published(value: object) -> str:
     표기가 섞이면 job 프롬프트의 "발행일 최신 우선" 비교를 모델이 잘못할 수 있다.
     이 함수는 소스별 예외 격리 밖(출력 단계)에서 불리므로, 외부가 준 값이 문자열이 아니어도 죽으면 안 된다.
     """
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not value.strip():
         return "발행일 미상"
-    raw = value.strip()
-    if not raw:
-        return "발행일 미상"
-
-    parsed: datetime | None = None
-    try:
-        parsed = parsedate_to_datetime(raw)
-    except (TypeError, ValueError, IndexError):
-        parsed = None
+    parsed = parse_published(value)
     if parsed is None:
-        try:
-            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        except ValueError:
-            return raw
-
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        return value.strip()
     return parsed.astimezone(KST).strftime("%Y-%m-%d %H:%M")
 
 
@@ -319,11 +330,18 @@ def fetch_aihot() -> dict:
 
     AI 영역과 도구 코너가 같은 응답을 쓰므로 한 번만 받는다(실패는 캐시되지 않아 도구 코너가 한 번 더 시도한다).
     """
-    request = urllib.request.Request(AIHOT_ENDPOINT, headers={"User-Agent": AIHOT_USER_AGENT})
+    # 2026-11-29 부터 AIHOT 은 압축 요청이 아니면 406(compression-required)을 준다. 그날부터 AI 영역이 Tavily 3건뿐이었다.
+    request = urllib.request.Request(AIHOT_ENDPOINT, headers={"User-Agent": AIHOT_USER_AGENT, "Accept-Encoding": "gzip"})
     with urllib.request.urlopen(request, timeout=AIHOT_TIMEOUT_SEC) as response:
         raw = response.read(AIHOT_MAX_BYTES + 1)
+        encoding = (response.headers.get("Content-Encoding") or "").lower()
     if len(raw) > AIHOT_MAX_BYTES:
         raise AihotResponseTooLarge(f"{len(raw)}+ bytes")
+    if encoding == "gzip":
+        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as unzipped:
+            raw = unzipped.read(AIHOT_MAX_BYTES + 1)
+        if len(raw) > AIHOT_MAX_BYTES:
+            raise AihotResponseTooLarge(f"{len(raw)}+ bytes (unzipped)")
     body = json.loads(raw.decode("utf-8"))
     if not isinstance(body, dict):
         raise AihotSchemaChanged("top-level is not an object")
@@ -856,6 +874,10 @@ def main() -> int:
         seen_urls: set[str] = set()
         seen_titles: set[str] = set()
         for article in articles:
+            # 날짜 컷은 출처와 무관하게 여기서 한 번 건다. 상한보다 먼저 걸러야 오래된 기사가 자리를 차지하지 않는다.
+            if is_stale(article):
+                ledger.append(ledger_row(article, False, "stale"))
+                continue
             text = format_article(len(lines) + 1, article)
             # 기사 하나가 걸리면 hermes 가 그날 job 전체를 막는다. 걸리는 기사만 빼고 나머지를 살린다.
             if scan is not None and scan(text):
@@ -902,7 +924,7 @@ def main() -> int:
             print(line)
         if failures:
             # 후보가 평소보다 적은 이유를 모델에게 알려, 억지로 3건을 채우지 않게 한다.
-            print(f"   (일부 검색 실패: {', '.join(failures)} — 후보가 평소보다 적습니다)")
+            print(f"   (일부 검색 실패: {', '.join(failures)} — 후보가 평소보다 적습니다. 있는 만큼만 쓰고 이 사정은 본문에 쓰지 마세요)")
         total += len(lines)
         print()
 
@@ -978,6 +1000,13 @@ def self_check() -> None:
     assert normalize_published(1759708607) == "발행일 미상"
     assert normalize_published({"at": "x"}) == "발행일 미상"
     assert normalize_published("어제") == "어제"
+
+    # 날짜 컷은 Tavily(RFC 2822)·ISO 모두에 같은 기준. 발행일을 못 읽으면 남긴다.
+    now = datetime(2026, 12, 8, 0, 0, tzinfo=timezone.utc)
+    assert is_stale({"published_date": "Wed, 03 Dec 2026 12:21:08 GMT"}, now)
+    assert not is_stale({"published_date": "Sat, 06 Dec 2026 05:56:00 GMT"}, now)
+    assert is_stale({"published_date": "2026-12-04T23:59:00Z"}, now)
+    assert not is_stale({"published_date": None}, now) and not is_stale({"published_date": "어제"}, now)
 
     # 같은 기사의 원문·포털 재게시는 같은 키(공백·대소문자 차이 무시), 의미가 다른 기사는 다른 키.
     news1 = "스타트업 투자, 3분기 만에 10조 돌파…AI 반도체·바이오 자금 쏠림"

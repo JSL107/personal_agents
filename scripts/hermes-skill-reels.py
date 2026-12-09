@@ -1285,6 +1285,7 @@ def make_daily(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, noti
                     set_status(row["page_url"], "제작중", (out_dir / "reel.mp4").as_uri())
             done.write_text("{}", encoding="utf-8")
             return {"segments": [field for field, _, _ in segments], "title": saved["title"], "dir": str(out_dir),
+                    "news": [{"title": row["title"], "media": row["media"]} for _, _, row in segments],
                     "duration": saved["duration"], "engine": saved["engine"] + " (상태 기록만 다시 함)",
                     "story": not story_reason, "story_reason": story_reason, "missing": {}}
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -1338,6 +1339,7 @@ def make_daily(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, noti
                 set_status(row["page_url"], "제작중", (out_dir / "reel.mp4").as_uri())
         done.write_text("{}", encoding="utf-8")
         return {"segments": [field for field, _, _ in segments], "title": " · ".join(s["headline"] for _, s, _ in segments),
+                "news": [{"title": row["title"], "media": row["media"]} for _, _, row in segments],
                 "dir": str(out_dir), "duration": timeline["duration"], "engine": timeline["engine"],
                 "story": not story_reason, "story_reason": story_reason, "missing": missing}
     except Exception as error:  # noqa: BLE001 — 단계 이름을 붙여 DM 한 줄로 알린다
@@ -1378,22 +1380,39 @@ def send_dm(text: str) -> None:
 
 
 def report(day: str, result: dict | None, failure: str, housekeeping: list[str]) -> str:
-    lines = [f"스킬쟁이 릴스 {day}"]
-    if result and result.get("skipped"):
-        lines.append(f"· 이미 만들어 둠 ({result['dir']})")
-    elif result:
-        lines.append(f"· {' + '.join(result['segments'])}: {result['title']} ({result['duration']:.0f}초, {result['engine']})")
-        lines.append(f"  {result['dir']}")
+    """사람이 받는 DM. 무엇을 만들었고 다음에 뭘 하면 되는지만 담는다. 엔진·경로·정리 내역은 log_lines 로 로그에만 남긴다."""
+    _, month, date = day.split("-")
+    short_day = f"{int(month)}/{int(date)}"
+    problems = [line for line in housekeeping if "실패" in line]
+    if failure:
+        return "\n".join([f"⚠️ 스킬쟁이 릴스 {short_day} — 못 만들었어요",
+                          f"• 멈춘 곳: {failure}",
+                          f"• 다시 만들기: python3 ~/.hermes/scripts/skill-reels.py --worker --date {day}", *problems])
+    if not result:
+        return "\n".join([f"⚠️ 스킬쟁이 릴스 {short_day} — 결과가 없어요", *problems])
+    if result.get("skipped"):
+        return "\n".join([f"🎬 스킬쟁이 릴스 {short_day} — 오늘 편은 이미 만들어 뒀어요", *problems])
+    lines = [f"🎬 스킬쟁이 릴스 {short_day} — 만들었어요 ({result['duration']:.0f}초)"]
+    lines += [f"• 다룬 뉴스: {news['title']} ({news['media']})" for news in result.get("news", [])]
+    lines.append(f"• 영상 첫마디: \"{result['title']}\"")
+    lines += [f"• {field} 뉴스는 이번엔 못 넣었어요" for field in result["missing"]]
+    if not result["story"]:
+        lines.append("• 스토리 영상은 못 만들었어요 — 릴스만 올라갑니다")
+    lines.append("• 다음: 09시 이후 승인 카드에서 ✅ → 인스타 게시")
+    return "\n".join(lines + problems)
+
+
+def log_lines(result: dict | None, housekeeping: list[str]) -> list[str]:
+    """DM 에서 뺀 디버그 정보. cron 로그(skill-reels.log)에만 남긴다."""
+    lines = list(housekeeping)
+    if result and not result.get("skipped"):
+        lines.append(f"· 엔진 {result['engine']} · {result['dir']}")
         lines += [f"· {field} 꼭지 없음: {reason}" for field, reason in result["missing"].items()]
         if not result["story"]:
             lines.append(f"· 스토리 없음: {result['story_reason']}")
-    if failure:
-        lines.append(f"· 실패 {failure}")
-        lines.append(f"  다시 만들기: python3 ~/.hermes/scripts/skill-reels.py --worker --date {day}")
-    if result and not failure:
-        lines.append("승인 카드는 이대리가 따로 올립니다(09~23시 15분마다 확인). 그 카드의 ✅ 적용을 누르면 인스타에 게시됩니다.")
-    lines.extend(housekeeping)
-    return "\n".join(lines)
+    elif result:
+        lines.append(f"· 이미 만들어 둠 ({result['dir']})")
+    return lines
 
 
 def worker(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, notion: bool = True, dm: bool = True) -> int:
@@ -1419,7 +1438,7 @@ def worker(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, notion: 
     except Exception as error:  # noqa: BLE001
         failure = str(error)
     message = report(day, result, failure, housekeeping)
-    print(message)
+    print("\n".join([message, *log_lines(result, housekeeping)]))
     if dm:
         try:
             send_dm(message)
@@ -1786,12 +1805,20 @@ def self_check() -> None:
     env = child_env({"PATH": "/bin", "SLACK_BOT_TOKEN": "x", "CLAUDE_CODE_OAUTH_TOKEN": "t", "HOME": "/elsewhere"})
     assert env == {"PATH": "/bin", "CLAUDE_CODE_OAUTH_TOKEN": "t", "HOME": str(REAL_HOME)}, env
     assert badge_text("2026-11-04", "AI") == "11월 4일 AI 소식"
-    ok = {"segments": ["AI"], "title": "t", "dir": "x", "duration": 30.0, "engine": "e", "story": False,
-          "story_reason": "렌더 실패", "missing": {"개발": "없음"}}
-    message = report("2026-11-04", ok, "", [])
-    assert "승인 카드는 이대리가 따로 올립니다(09~23시 15분마다 확인). 그 카드의 ✅ 적용을 누르면 인스타에 게시됩니다." in message and "개발 꼭지 없음: 없음" in message
-    assert "스토리 없음: 렌더 실패" in message
-    assert "--worker --date 2026-11-04" in report("2026-11-04", None, "음성: 실패", [])
+    ok = {"segments": ["AI"], "title": "암호화 경고가 나왔어요", "dir": "/x/daily", "duration": 29.3,
+          "engine": "voice clone similarity 0.987", "story": False, "story_reason": "렌더 실패",
+          "missing": {"개발": "없음"}, "news": [{"title": "오픈AI·앤트로픽, 암호화 전환 지지", "media": "bbc.com"}]}
+    message = report("2026-12-08", ok, "", ["· 게시완료 표시 2026-12-07 (1행)", "· 휴지통으로 옮김 2026-11-08"])
+    assert message.splitlines()[0] == "🎬 스킬쟁이 릴스 12/8 — 만들었어요 (29초)", message
+    assert "• 다룬 뉴스: 오픈AI·앤트로픽, 암호화 전환 지지 (bbc.com)" in message
+    assert '• 영상 첫마디: "암호화 경고가 나왔어요"' in message and "• 개발 뉴스는 이번엔 못 넣었어요" in message
+    assert message.splitlines()[-1] == "• 다음: 09시 이후 승인 카드에서 ✅ → 인스타 게시"
+    for internal in ("similarity", "/x/daily", "게시완료 표시", "휴지통", "렌더 실패"):
+        assert internal not in message, internal  # 디버그 정보는 DM 에 싣지 않는다
+    logged = "\n".join(log_lines(ok, ["· 휴지통으로 옮김 2026-11-08"]))
+    assert "similarity 0.987" in logged and "휴지통으로 옮김" in logged and "스토리 없음: 렌더 실패" in logged
+    failed = report("2026-11-04", None, "음성: 실패", [])
+    assert failed.startswith("⚠️ 스킬쟁이 릴스 11/4 — 못 만들었어요") and "--worker --date 2026-11-04" in failed
     assert "· 정리 실패 2026-10-01: 검사" in report("2026-11-04", ok, "", ["· 정리 실패 2026-10-01: 검사"])
     assert node_binary() == "node" or Path(node_binary()).is_file()
 

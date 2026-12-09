@@ -167,6 +167,68 @@ it('정본 카드에 연결된 블로그 문구와 600자로 제한한 근거를
   expect(preview?.payload).toEqual(
     expect.objectContaining({ evidenceExcerpts: [excerpt] }),
   );
+  // 카드에 보이는 쪽은 결론 + 이유 + 이전→바뀐 문장 + 해당 경고뿐이다. 근거 발췌·근거 id 는 싣지 않는다.
+  const lines = preview?.slackText?.split('\n') ?? [];
+  expect(lines[0]).toContain('승인하면 윤문 스킬 규칙을 바꾸는 PR');
+  expect(lines).toContain('왜: reason');
+  expect(lines[2]).toMatch(/^이전: \| A-9 \|/);
+  expect(lines).toContain('바뀐: (규칙 행 삭제)');
+  expect(lines).toContain(
+    '⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.',
+  );
+  expect(lines.length).toBeLessThanOrEqual(5);
+  expect(preview?.slackText).not.toContain('canon:1');
+  expect(preview?.slackText).not.toContain('가가가');
+});
+
+// PR 에는 전문이 커밋된다. 카드에서 자르면 승인자가 못 본 뒷부분이 PR 로 나간다(이대리 리뷰 #1098).
+it('승인 카드는 160자를 넘는 여러 줄 문구도 자르지 않고 전부 보인다', async () => {
+  const longOld = `${'이'.repeat(170)}\n둘째 줄 끝`;
+  const longNew = `${'바'.repeat(170)}\n숨으면 안 되는 끝부분`;
+  const config = { get: jest.fn().mockReturnValue('true') };
+  const research = {
+    execute: jest.fn().mockResolvedValue({
+      output: {
+        proposals: [
+          {
+            target: 'blog',
+            file: 'src/agent/blog/domain/prompt/blog.prompt.ts',
+            oldString: longOld,
+            newString: longNew,
+            targetMetric: 'metric',
+            rationale: '왜'.repeat(200),
+            evidence: [],
+            baseSha: null,
+            ruleIds: [],
+          },
+        ],
+        sources: [],
+        skipped: [],
+        enforcementGaps: [],
+        injectionNotices: [],
+        droppedForBudget: [],
+        processed: {
+          humanizerMaxRunId: null,
+          blogPostIds: [],
+          upstreamHead: null,
+          canonHead: null,
+          arxivIds: [],
+        },
+      },
+      included: [],
+    }),
+  };
+  const task = new HumanizeResearchAutopilotTask(
+    config as unknown as ConfigService,
+    research as unknown as RunHumanizeResearchUsecase,
+  );
+  const slackText = (await task.run()).previews?.[0].slackText ?? '';
+  expect(slackText).toContain(`이전: ${longOld}`);
+  expect(slackText).toContain(`바뀐: ${longNew}`);
+  expect(slackText).toContain('숨으면 안 되는 끝부분');
+  // 설명 줄(왜)만 자른다.
+  expect(slackText).toContain(`왜: ${'왜'.repeat(160)}…`);
+  expect(slackText).toContain('⚠️ 공개 저장소 PR');
 });
 
 it('검사한 두 규칙 ID의 블로그 문구를 모두 경고한다', async () => {

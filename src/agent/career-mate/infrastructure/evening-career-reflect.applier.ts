@@ -159,7 +159,7 @@ export class EveningCareerReflectApplier implements PreviewApplier {
     // 소비돼 다시 누를 수 없으므로, 안 된 것을 됐다고 말하면 사용자가 확인할 방법이 없다.
     return {
       message: portfolioUrl
-        ? `이력서/포트폴리오에 반영했습니다 (${messages.join(', ')})${failedNote} — ${portfolioUrl}`
+        ? `이력서/포트폴리오에 반영했습니다 (${messages.join(', ')}) · <${portfolioUrl}|포트폴리오 보기>${failedNote}`
         : `이력서에 반영했습니다 (${messages.join(', ')})${failedNote}\n⚠️ 포트폴리오 페이지 갱신은 실패했습니다 — 성과는 저장됐으니 다음 회고나 "포트폴리오 정리해줘" 로 반영됩니다.`,
       artifacts: [],
     };

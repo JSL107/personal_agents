@@ -89,6 +89,7 @@ import {
   EveningDigestInput,
   EveningRetroContext,
   formatEveningDigest,
+  formatEveningDoneDetail,
 } from '../evening-digest.formatter';
 import { MorningIncident } from '../morning-digest.formatter';
 
@@ -306,6 +307,11 @@ export class EveningRetroPublishTask implements AutopilotTask {
       incidents: carry.incidents,
     });
 
+    // 본문 「한 일」이 "전체 목록은 댓글에" 라고 가리키는 스레드. 회고가 없거나 실패한 날도 싣는다.
+    const doneText = formatEveningDoneDetail(todoSummary);
+    const doneDetail = doneText
+      ? { detailText: doneText, detailIsOnlyCopy: true }
+      : {};
     // 회고 재료가 하나도 없는 날도 하루를 닫는 신호(투자·넘어가는 것)는 낸다 — 회고만 건너뛴다.
     // 재료의 기준은 KPT 입력 6갈래 그대로다(할 일·세션·PR·worklog·평가·장애). 따로 목록을 두면
     // 열린 PR·장애만 있는 날처럼 입력에는 실리는데 회고는 건너뛰는 어긋남이 생긴다.
@@ -319,6 +325,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
           tryNext: null,
           retroFailure: null,
         }),
+        ...doneDetail,
         ...(pmPlanVerdict.length > 0 ? { runVerdicts: pmPlanVerdict } : {}),
       };
     }
@@ -414,7 +421,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
             : todoSummary.notDone.length,
         },
       )}`;
-      const detailText = [retroText]
+      const detailText = [doneText, retroText]
         .filter((part): part is string => Boolean(part))
         .join('\n\n');
 
@@ -517,6 +524,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
           tryNext: null,
           retroFailure: message.slice(0, 120),
         }),
+        ...doneDetail,
         ...(pmPlanVerdict.length > 0 ? { runVerdicts: pmPlanVerdict } : {}),
       };
     }

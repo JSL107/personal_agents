@@ -25,6 +25,8 @@ export interface WeeklyReportInput {
   // 누적 비교에 쓰므로 지난주 것만이 아니라 게시된 행 전부.
   posts: InstagramPost[];
   snapshots: InsightSnapshot[];
+  // 「자동 실험: 동결 중(v4)」 같은 한 줄. 정책 파일이 없으면 빈 문자열.
+  experimentLine: string;
 }
 
 interface Group {
@@ -89,6 +91,17 @@ const TITLE_LABELS: Record<TitleForm, string> = {
   [TitleForm.QUESTION]: '질문형',
   [TitleForm.STATEMENT]: '서술형',
 };
+// 대본의 손짓 이름(hermes-skill-reels.py GESTURES)을 사람이 읽는 말로.
+const GESTURE_LABELS: Record<string, string> = {
+  idle: '기본 자세',
+  point: '가리키기',
+  point_up: '위 가리키기',
+  wave: '손 흔들기',
+  think: '생각하기',
+  explain: '설명하기',
+  together: '두 손 모으기',
+  laptop: '노트북',
+};
 const LENGTH_BUCKETS = ['<45초', '45~55초', '>55초'];
 const COMPARISON_AXES: ComparisonAxis[] = [
   {
@@ -103,7 +116,8 @@ const COMPARISON_AXES: ComparisonAxis[] = [
   },
   {
     name: '첫 포즈',
-    keyOf: (reel) => reel.features.firstLine.gesture,
+    keyOf: (reel) =>
+      GESTURE_LABELS[reel.features.firstLine.gesture] ?? '기타 포즈',
     order: [],
   },
   {
@@ -113,10 +127,56 @@ const COMPARISON_AXES: ComparisonAxis[] = [
   },
 ];
 
-// 숫자만 보여 준다. "어느 쪽이 낫다" 같은 판단은 사람이 한다(스펙 §4.2).
+export interface WeeklyReelRow {
+  day: string;
+  title: string;
+  // 형식 정책 버전(v3·v4). 배정 기록이 없는 예전 영상은 '-'.
+  format: string;
+  views: number | null;
+  reach: number | null;
+  skipRate: number | null;
+  shares: number | null;
+  saved: number | null;
+  // 몇 시간·며칠 뒤 값인지. 값이 아직 없으면 '수집 전'.
+  basis: string;
+  // 도달 200+ 는 '퍼짐', 50 미만은 '노출 적음'.
+  note: string;
+}
+
+export interface WeeklyComparisonRow {
+  axis: string;
+  label: string;
+  size: number;
+  // 표본이 모자라면 null.
+  skipMedian: number | null;
+  breakout: string;
+}
+
+interface WeeklyComparison {
+  title: string;
+  rows: WeeklyComparisonRow[];
+}
+
+export interface WeeklyInsightTable {
+  range: string;
+  reels: WeeklyReelRow[];
+  storyLine: string | null;
+  comparisonTitle: string;
+  comparison: WeeklyComparisonRow[];
+}
+
+export interface WeeklyInsightReport {
+  // 메인 메시지: 결론 한 줄 + 5줄 이하.
+  summaryText: string;
+  // 그림을 못 만들 때 스레드에 대신 싣는 텍스트 표.
+  detailText: string;
+  table: WeeklyInsightTable;
+}
+
+// 숫자만 보여 준다. "어느 쪽이 낫다" 같은 판단은 사람이 한다(스펙 §4.2). 도달 최고·최저는 숫자 순위다.
 export const formatWeeklyInsightReport = (
   input: WeeklyReportInput,
-): string | null => {
+): WeeklyInsightReport | null => {
   const inWeek = input.posts.filter((post) => isInWeek({ post, input }));
   if (inWeek.length === 0) {
     return null;
@@ -128,23 +188,31 @@ export const formatWeeklyInsightReport = (
   const stories = inWeek.filter(
     (post) => post.field === InstagramPostField.STORY,
   );
-
-  const lines = [
-    headerLine(input),
-    goalLine({ posts: input.posts, byPost }),
-    '',
-    `[지난주 릴스 ${reels.length}편]`,
+  const rows = reels.map((reel) =>
+    reelRow({ post: reel, snapshots: byPost.get(reel.id) ?? [] }),
+  );
+  const comparison = comparisonOf({ posts: input.posts, byPost });
+  const table: WeeklyInsightTable = {
+    range: rangeOf(input),
+    reels: rows,
+    storyLine:
+      stories.length > 0
+        ? storyLine({ stories, byPost, now: input.now })
+        : null,
+    comparisonTitle: comparison.title,
+    comparison: comparison.rows,
+  };
+  const summaryLines = [
+    headerLine({ input, byPost }),
+    ...extremeLines(rows),
+    firstLineComparison(comparison.rows),
+    ...(input.experimentLine ? [`• ${input.experimentLine}`] : []),
   ];
-  for (const reel of reels) {
-    lines.push(
-      ...reelLines({ post: reel, snapshots: byPost.get(reel.id) ?? [] }),
-    );
-  }
-  if (stories.length > 0) {
-    lines.push(storyLine({ stories, byPost, now: input.now }));
-  }
-  lines.push('', ...comparisonLines({ posts: input.posts, byPost }));
-  return lines.join('\n');
+  return {
+    summaryText: summaryLines.join('\n'),
+    detailText: detailTextOf(table),
+    table,
+  };
 };
 
 export const median = (values: number[]): number | null => {
@@ -188,9 +256,23 @@ const groupSnapshots = (
   return byPost;
 };
 
+const rangeOf = (input: WeeklyReportInput): string =>
+  `${shortDate(input.weekStartKst)}~${shortDate(input.weekEndKst)}`;
+
+// 첫 줄 = 이번 주 결론: 목표 대비와 팔로워 변화.
+const headerLine = ({
+  input,
+  byPost,
+}: {
+  input: WeeklyReportInput;
+  byPost: Map<string, InsightSnapshot[]>;
+}): string => {
+  const goal = goalPhrase({ posts: input.posts, byPost });
+  return `📊 스킬쟁이 지난주(${rangeOf(input)}): ${goal} · ${followersPhrase(followerCounts(input))}`;
+};
+
 // 팔로워는 그 주 월요일 0시부터 지금까지 찍힌 스냅숏의 처음과 마지막 값이다.
-const headerLine = (input: WeeklyReportInput): string => {
-  const range = `${shortDate(input.weekStartKst)}~${shortDate(input.weekEndKst)}`;
+const followerCounts = (input: WeeklyReportInput): number[] => {
   const from = kstDayStartOf(input.weekStartKst).getTime();
   const counts: number[] = [];
   const inRange = input.snapshots
@@ -207,8 +289,7 @@ const headerLine = (input: WeeklyReportInput): string => {
       counts.push(snapshot.followersCount);
     }
   }
-  const followers = followersPhrase(counts);
-  return `📊 스킬쟁이 주간 리포트 (${range}) · ${followers}`;
+  return counts;
 };
 
 const followersPhrase = (counts: number[]): string => {
@@ -217,50 +298,105 @@ const followersPhrase = (counts: number[]): string => {
   }
   const first = counts[0];
   const last = counts[counts.length - 1];
-  return `팔로워 ${first} → ${last} (${signed(last - first)})`;
+  return `팔로워 ${last}명 (${signed(last - first)})`;
 };
 
-const reelLines = ({
+const reelRow = ({
   post,
   snapshots,
 }: {
   post: InstagramPost;
   snapshots: InsightSnapshot[];
-}): string[] => {
+}): WeeklyReelRow => {
+  const format = formatVersionOf(post);
   const day = post.publishedAt
     ? shortDate(getKstDateOf(post.publishedAt))
     : '-';
-  const title = `${day} 「${escapeSlackMrkdwn(post.title)}」`;
-  const head = post.features
-    ? `${title} ${describeFeatures(post.features)}`
-    : `${title} (특성 없음)`;
   const latest = latestReelSnapshot(snapshots);
   if (!latest) {
-    return [head, '  아직 수집 전'];
+    return {
+      day,
+      title: post.title,
+      format,
+      views: null,
+      reach: null,
+      skipRate: null,
+      shares: null,
+      saved: null,
+      basis: '수집 전',
+      note: '',
+    };
   }
-  const missingSevenDay =
-    latest.snapshotWindow === SnapshotWindow.AFTER_7_DAYS
-      ? ''
-      : ' (7일 값 미수집)';
-  const metricsLine = `  ${WINDOW_LABELS[latest.snapshotWindow]} ${describeMetrics(latest.metrics)}${reachTag(latest.metrics.reach)}${latePhrase(latest)}${missingSevenDay}`;
-  return [head, metricsLine];
+  const { metrics } = latest;
+  const skipRate = roundOrNull(metrics.skipRate);
+  return {
+    day,
+    title: post.title,
+    format,
+    views: metrics.views,
+    reach: metrics.reach,
+    skipRate,
+    shares: metrics.shares,
+    saved: metrics.saved,
+    basis: basisOf(latest),
+    note: reachNote(metrics.reach),
+  };
 };
 
-const reachTag = (reach: number | null): string => {
+const formatVersionOf = (post: InstagramPost): string => {
+  const version = post.features?.experiment?.policyVersion;
+  if (version === undefined) {
+    return '-';
+  }
+  return `v${version}`;
+};
+
+// 수집이 밀리면 지난 창에도 지금 값이 찍힌다(snapshot-window.policy). 그때는 창 이름 대신 실제 경과를 적는다.
+const basisOf = (snapshot: InsightSnapshot): string => {
+  if (lateMinutesOf(snapshot) === null) {
+    return `${WINDOW_LABELS[snapshot.snapshotWindow]} 뒤`;
+  }
+  const hours = Math.round(snapshot.ageMinutes / 60);
+  const elapsed = hours < 48 ? `${hours}시간` : `${Math.round(hours / 24)}일`;
+  return `${elapsed} 뒤(늦게 수집)`;
+};
+
+const reachNote = (reach: number | null): string => {
   if (reach === null) {
     return '';
   }
   if (reach >= BREAKOUT_REACH) {
-    return ' · 시험 통과';
+    return '퍼짐';
   }
   if (reach < LOW_EXPOSURE_REACH) {
-    return ' · 노출 이상';
+    return '노출 적음';
   }
   return '';
 };
 
+// 도달 최고·최저 편. 도달 값이 있는 편이 둘 미만이면 최저는 싣지 않는다.
+const extremeLines = (rows: WeeklyReelRow[]): string[] => {
+  const measured = rows.filter((row) => row.reach !== null);
+  if (measured.length === 0) {
+    return ['• 아직 숫자가 모이지 않았어요'];
+  }
+  const sorted = [...measured].sort(
+    (left, right) => (right.reach ?? 0) - (left.reach ?? 0),
+  );
+  const lines = [`• 도달 최고: ${rowPhrase(sorted[0])}`];
+  if (sorted.length >= 2) {
+    lines.push(`• 도달 최저: ${rowPhrase(sorted[sorted.length - 1])}`);
+  }
+  return lines;
+};
+
+const rowPhrase = (row: WeeklyReelRow): string => {
+  const skip = row.skipRate === null ? '' : ` · 스킵 ${row.skipRate}%`;
+  return `${row.day} 「${escapeSlackMrkdwn(row.title)}」 ${row.reach}명${skip}`;
+};
+
 // 게시된 릴스 중 값이 하나라도 찍힌 최근 편들의 가장 늦은 창 도달로 센다.
-const goalLine = ({
+const goalPhrase = ({
   posts,
   byPost,
 }: {
@@ -285,42 +421,51 @@ const goalLine = ({
       break;
     }
   }
-  const breakouts = reaches.filter((reach) => reach >= BREAKOUT_REACH).length;
   const goals = reaches.filter((reach) => reach >= GOAL_REACH).length;
-  const lowExposure = reaches.filter(
-    (reach) => reach < LOW_EXPOSURE_REACH,
-  ).length;
-  return `목표 진척 · 최근 ${reaches.length}편 중 도달 ${GOAL_REACH}+ ${goals}편 (목표 ${GOAL_REELS}편) · ${BREAKOUT_REACH}+ ${breakouts}편 · ${LOW_EXPOSURE_REACH} 미만 ${lowExposure}편`;
+  return `최근 ${reaches.length}편 중 도달 ${GOAL_REACH}+ ${goals}편 (목표 ${GOAL_REELS}편)`;
 };
 
-const describeFeatures = (features: ReelFeatures): string => {
-  const firstLineType = FIRST_LINE_LABELS[features.firstLineType];
-  const titleForm = TITLE_LABELS[features.titleForm];
-  const parts = [
-    `${Math.round(features.durationSec)}초`,
-    `${features.segmentFields.length}꼭지`,
-    `${firstLineType}/${titleForm}`,
-    features.firstLine.gesture,
-  ];
-  return parts.join(' ');
+// 7일 값이 쌓인 편끼리 첫 줄 질문형·상황형의 스킵 중앙값을 나란히 놓는다.
+const firstLineComparison = (rows: WeeklyComparisonRow[]): string => {
+  const question = rows.find(
+    (row) =>
+      row.axis === '첫 줄' &&
+      row.label === FIRST_LINE_LABELS[FirstLineType.QUESTION],
+  );
+  const statement = rows.find(
+    (row) =>
+      row.axis === '첫 줄' &&
+      row.label === FIRST_LINE_LABELS[FirstLineType.STATEMENT],
+  );
+  const cell = (row: WeeklyComparisonRow | undefined): string => {
+    if (!row) {
+      return '0편';
+    }
+    if (row.skipMedian === null) {
+      return `${row.size}편(표본 부족)`;
+    }
+    return `${row.size}편 ${row.skipMedian}%`;
+  };
+  return `• 첫 줄 스킵(7일 값): 질문형 ${cell(question)} vs 상황형 ${cell(statement)}`;
 };
 
-const describeMetrics = (metrics: InsightMetrics): string => {
-  const skip =
-    metrics.skipRate === null ? '-' : `${Math.round(metrics.skipRate)}%`;
-  const averageWatch =
-    metrics.avgWatchMs === null
-      ? '-'
-      : `${(metrics.avgWatchMs / 1000).toFixed(1)}초`;
-  const parts = [
-    `조회 ${orDash(metrics.views)}`,
-    `도달 ${orDash(metrics.reach)}`,
-    `스킵 ${skip}`,
-    `평균 ${averageWatch}`,
-    `공유 ${orDash(metrics.shares)}`,
-    `저장 ${orDash(metrics.saved)}`,
-  ];
-  return parts.join(' · ');
+const detailTextOf = (table: WeeklyInsightTable): string => {
+  const reelLines = table.reels.map(
+    (row) =>
+      `${row.day} ${row.format} 「${escapeSlackMrkdwn(row.title)}」 조회 ${orDash(row.views)} · 도달 ${orDash(row.reach)} · 스킵 ${row.skipRate === null ? '-' : `${row.skipRate}%`} · 공유 ${orDash(row.shares)} · 저장 ${orDash(row.saved)} (${row.basis}${row.note ? ` · ${row.note}` : ''})`,
+  );
+  const comparisonLines = table.comparison.map(
+    (row) =>
+      `${row.axis} ${row.label}: ${row.size}편 · 스킵 ${row.skipMedian === null ? '표본 부족' : `${row.skipMedian}%`} · 도달 ${BREAKOUT_REACH}+ ${row.breakout}`,
+  );
+  return [
+    `[지난주 릴스 ${table.reels.length}편]`,
+    ...reelLines,
+    ...(table.storyLine ? [table.storyLine] : []),
+    '',
+    `[${table.comparisonTitle}]`,
+    ...comparisonLines,
+  ].join('\n');
 };
 
 const latestReelSnapshot = (
@@ -360,15 +505,16 @@ const storyLine = ({
     const status = storyStatusOf({ story, snapshot, now });
     counts[status] += 1;
   }
+  // 0 인 칸은 뺀다. 「게시 기록 없음」은 게시 결과에 미디어 번호가 안 남은 경우다.
   const parts = [
-    `수집 ${counts[StoryStatus.COLLECTED]}`,
-    `조회 5 미만 ${counts[StoryStatus.NOT_ENOUGH_VIEWERS]}`,
-    `놓침 ${counts[StoryStatus.MISSED]}`,
-    `mediaId 없음 ${counts[StoryStatus.NO_MEDIA]}`,
-  ];
-  if (counts[StoryStatus.WAITING] > 0) {
-    parts.push(`수집 대기 ${counts[StoryStatus.WAITING]}`);
-  }
+    ['숫자 받음', counts[StoryStatus.COLLECTED]],
+    ['시청 5명 미만이라 숫자 없음', counts[StoryStatus.NOT_ENOUGH_VIEWERS]],
+    ['수집 놓침', counts[StoryStatus.MISSED]],
+    ['게시 기록 없음', counts[StoryStatus.NO_MEDIA]],
+    ['수집 대기', counts[StoryStatus.WAITING]],
+  ]
+    .filter(([, count]) => count !== 0)
+    .map(([label, count]) => `${label} ${count}`);
   return `스토리 ${stories.length}건: ${parts.join(' · ')}`;
 };
 
@@ -402,13 +548,13 @@ const storyStatusOf = ({
   return status;
 };
 
-const comparisonLines = ({
+const comparisonOf = ({
   posts,
   byPost,
 }: {
   posts: InstagramPost[];
   byPost: Map<string, InsightSnapshot[]>;
-}): string[] => {
+}): WeeklyComparison => {
   const comparable: ComparableReel[] = [];
   let lateCount = 0;
   for (const post of posts) {
@@ -430,15 +576,47 @@ const comparisonLines = ({
     }
   }
   if (comparable.length === 0) {
-    return ['[누적 비교] 7일 값까지 쌓인 영상이 아직 없습니다.'];
+    return {
+      title: '형식별 비교 · 7일 값이 쌓인 영상이 아직 없어요',
+      rows: [],
+    };
   }
-  const axisLines = COMPARISON_AXES.map(({ name, keyOf, order }) => {
-    const groups = groupBy({ reels: comparable, keyOf, order });
-    return `${name}  ${describeGroups(groups)}`;
-  });
-  const late = lateCount > 0 ? ` · 늦게 수집 ${lateCount}편` : '';
-  const header = `[누적 비교 · 7일 값 기준 · ${comparable.length}편${late}]`;
-  return [header, ...axisLines];
+  const rows = COMPARISON_AXES.flatMap(({ name, keyOf, order }) =>
+    groupBy({ reels: comparable, keyOf, order }).map((group) =>
+      comparisonRow({ axis: name, group }),
+    ),
+  );
+  return {
+    title: `형식별 비교 · 지금까지 7일 값이 쌓인 ${comparable.length}편${lateCount > 0 ? ` (그중 ${lateCount}편은 늦게 수집)` : ''}`,
+    rows,
+  };
+};
+
+const comparisonRow = ({
+  axis,
+  group,
+}: {
+  axis: string;
+  group: Group;
+}): WeeklyComparisonRow => {
+  if (group.size < MIN_GROUP_SIZE) {
+    return {
+      axis,
+      label: group.label,
+      size: group.size,
+      skipMedian: null,
+      breakout: '표본 부족',
+    };
+  }
+  const skipMedian =
+    group.skipRates.length < MIN_GROUP_SIZE
+      ? null
+      : roundOrNull(median(group.skipRates));
+  const breakout =
+    group.reachSamples < MIN_GROUP_SIZE
+      ? '표본 부족'
+      : `${group.breakouts}/${group.reachSamples}편`;
+  return { axis, label: group.label, size: group.size, skipMedian, breakout };
 };
 
 // order 에 있는 이름은 그 순서로, 없는 이름(포즈)은 편수 많은 순으로 뒤에 붙인다.
@@ -500,39 +678,6 @@ const rankIn = ({
   return index;
 };
 
-const describeGroups = (groups: Group[]): string => {
-  const cells = groups.map((group) => {
-    if (group.size < MIN_GROUP_SIZE) {
-      return `${group.label} n=${group.size} (표본 부족)`;
-    }
-    const skip = describeMedian({
-      values: group.skipRates,
-      format: (value) => `${Math.round(value)}%`,
-    });
-    const breakout =
-      group.reachSamples < MIN_GROUP_SIZE
-        ? '(표본 부족)'
-        : `${group.breakouts}/${group.reachSamples}편`;
-    return `${group.label} n=${group.size} 스킵 ${skip} · 도달 ${BREAKOUT_REACH}+ ${breakout}`;
-  });
-  return cells.join(' | ');
-};
-
-// 편수가 충분해도 Meta 가 지표를 비워 준 영상은 중앙값에서 빠진다. 실제로 계산에 든 값 수로 다시 본다.
-const describeMedian = ({
-  values,
-  format,
-}: {
-  values: number[];
-  format: (value: number) => string;
-}): string => {
-  const value = median(values);
-  if (value === null || values.length < MIN_GROUP_SIZE) {
-    return '(표본 부족)';
-  }
-  return format(value);
-};
-
 const lengthBucket = (seconds: number): string => {
   if (seconds < 45) {
     return LENGTH_BUCKETS[0];
@@ -544,15 +689,10 @@ const lengthBucket = (seconds: number): string => {
 };
 
 const shortDate = (day: string): string =>
-  `${day.slice(5, 7)}/${day.slice(8, 10)}`;
+  `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}`;
 
-const latePhrase = (snapshot: InsightSnapshot): string => {
-  const lateMinutes = lateMinutesOf(snapshot);
-  if (lateMinutes === null) {
-    return '';
-  }
-  return ` (${Math.round(lateMinutes / 60)}시간 늦게 수집)`;
-};
+const roundOrNull = (value: number | null): number | null =>
+  value === null ? null : Math.round(value);
 
 const orDash = (value: number | null): string =>
   value === null ? '-' : String(value);

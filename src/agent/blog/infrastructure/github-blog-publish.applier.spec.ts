@@ -106,6 +106,10 @@ describe('GithubBlogPublishApplier', () => {
     ).toBeLessThan(
       notionClient.updatePageProperties.mock.invocationCallOrder[0],
     );
+    // 결과 한 줄 + 짧은 링크. 커밋 해시·Notion 주소는 싣지 않는다.
+    expect(result.message).toBe(
+      'GitHub 블로그 게시됨 · <https://github.com/JSL107/JSL107.github.io/blob/main/src/content/posts/2026-08-15-test-post.md|보기>',
+    );
     expect(result.artifacts).toEqual([
       {
         type: 'github_file',

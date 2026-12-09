@@ -112,9 +112,9 @@ describe('BuildEveningTodoSummaryUsecase', () => {
       '상벌점 입장 링크',
     ]);
     expect(result.notDone.map((line) => line.detail)).toEqual([
-      '2일째, 충돌 있음',
-      '8일째, 남 기다림',
-      '6일째, 남 기다림',
+      '충돌 풀기',
+      '답 기다림',
+      '답 기다림',
     ]);
   });
 
@@ -394,5 +394,95 @@ describe('BuildEveningTodoSummaryUsecase', () => {
 
     expect(first.done.map((line) => line.title)).toEqual(['자정 전']);
     expect(second.done.map((line) => line.title)).toEqual(['자정 후']);
+  });
+
+  describe('같은 변경을 base 브랜치마다 낸 PR', () => {
+    const pullRequest = (
+      id: number,
+      number: number,
+      title = '재시작 준비 중 작업 유지',
+    ) =>
+      item(id, title, ScheduleStatus.DONE, {
+        completedAt: now,
+        source: ScheduleSource.GITHUB_PR,
+        sourceKey: `https://github.com/acme/api/pull/${number}`,
+        sourceUrl: `https://github.com/acme/api/pull/${number}`,
+      });
+
+    const listWith = (
+      dailyTodoRepository: ReturnType<typeof createDeps>['dailyTodoRepository'],
+      ids: number[],
+    ) =>
+      dailyTodoRepository.findForDate.mockResolvedValue({
+        status: 'LISTED',
+        entries: ids.map((scheduleItemId, position) => ({
+          scheduleItemId,
+          turn: 'MY_TURN',
+          observed: true,
+          position,
+        })),
+      });
+
+    it('저장소와 제목이 같으면 한 줄로 합치고 아침 목록 안 쪽을 남긴다', async () => {
+      const { usecase, repository, dailyTodoRepository } = createDeps();
+      // 목록 밖(1563)이 먼저 와도 목록 안(1562)으로 바뀌어야 한다.
+      const records = [pullRequest(2, 1563), pullRequest(1, 1562)];
+      repository.findCompletedBetween.mockResolvedValue(records);
+      repository.findById.mockImplementation(async (id: number) =>
+        records.find((record) => record.id === id),
+      );
+      listWith(dailyTodoRepository, [1]);
+
+      const result = await usecase.execute(input);
+
+      expect(result.done).toEqual([
+        expect.objectContaining({
+          title: '재시작 준비 중 작업 유지',
+          project: 'api',
+          outsideMorningList: false,
+          url: 'https://github.com/acme/api/pull/1562',
+        }),
+      ]);
+    });
+
+    it('합쳐도 완료율은 아침 목록 항목 수 그대로 센다', async () => {
+      const { usecase, repository, dailyTodoRepository } = createDeps();
+      const records = [pullRequest(1, 1562), pullRequest(2, 1563)];
+      repository.findCompletedBetween.mockResolvedValue(records);
+      repository.findById.mockImplementation(async (id: number) =>
+        records.find((record) => record.id === id),
+      );
+      listWith(dailyTodoRepository, [1, 2]);
+
+      const result = await usecase.execute(input);
+
+      expect(result.done).toHaveLength(1);
+      expect(result.ratio).toEqual({ done: 2, total: 2 });
+    });
+
+    it('저장소나 제목이 다르면 합치지 않고, 출처로 묶음 이름을 정한다', async () => {
+      const { usecase, repository } = createDeps();
+      repository.findCompletedBetween.mockResolvedValue([
+        pullRequest(1, 1),
+        pullRequest(2, 2, '다른 일'),
+        item(3, '재시작 준비 중 작업 유지', ScheduleStatus.DONE, {
+          completedAt: now,
+          source: ScheduleSource.NOTION_TASK,
+        }),
+        item(4, '손으로 적은 일', ScheduleStatus.DONE, {
+          completedAt: now,
+          source: ScheduleSource.MANUAL,
+        }),
+      ]);
+
+      const result = await usecase.execute(input);
+
+      expect(result.done.map((line) => line.project)).toEqual([
+        'api',
+        'api',
+        '노션',
+        '그 밖의 일',
+      ]);
+    });
   });
 });
