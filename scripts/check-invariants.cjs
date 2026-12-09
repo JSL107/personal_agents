@@ -140,6 +140,20 @@ function checkAutoFlagsDefaultOff(envExample, appConfigSource) {
   return violations;
 }
 
+// PrismaService 를 주입받는 repository 는 파일명에 구현 기술을 드러낸다 (CODE_RULES §4 「Prisma 구현체」).
+// #295·#299 에서 맞춘 뒤 다시 2개가 어긋났다. consumer·signal-source 처럼 repository 가 아닌 파일은 대상이 아니다.
+function checkPrismaRepositoryFileName(files) {
+  const violations = [];
+  for (const file of files) {
+    const base = file.path.split('/').pop();
+    const isRepository = base.endsWith('.repository.ts') && !base.endsWith('.prisma.repository.ts');
+    if (isRepository && /\bPrismaService\b/.test(file.content)) {
+      violations.push(`${file.path}: PrismaService 를 쓰는 repository 는 {domain}.prisma.repository.ts 로 짓는다.`);
+    }
+  }
+  return violations;
+}
+
 function readSrcFiles(root) {
   const files = [];
   const walk = (dir) => {
@@ -171,6 +185,7 @@ function runAllChecks(root) {
     ...checkNoUnsafeRawSql(files),
     ...checkNoCommittedEnv(tracked),
     ...checkAutoFlagsDefaultOff(envExample, appConfig),
+    ...checkPrismaRepositoryFileName(files),
   ];
 }
 
@@ -180,6 +195,7 @@ module.exports = {
   checkNoUnsafeRawSql,
   checkNoCommittedEnv,
   checkAutoFlagsDefaultOff,
+  checkPrismaRepositoryFileName,
   runAllChecks,
 };
 
