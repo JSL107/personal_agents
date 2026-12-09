@@ -15,4 +15,10 @@ describe('configStub', () => {
     expect(config.get('GITHUB_OWNER')).toBe('schoolbell-e');
     expect(config.get('MISSING')).toBeUndefined();
   });
+
+  it('기본값 인자는 무시한다 — 기존 { get: (key) => values[key] } mock 과 같은 동작', () => {
+    const config = configStub();
+
+    expect(config.get('MISSING', 'fallback')).toBeUndefined();
+  });
 });
