@@ -22,15 +22,15 @@ import { AnswerJobQuestionUsecase } from '../application/answer-job-question.use
 import { ListApplicationsUsecase } from '../application/list-applications.usecase';
 import { UpdateApplicationUsecase } from '../application/update-application.usecase';
 import {
-  JOB_APPLICATION_PARSE_SYSTEM_PROMPT,
-  parseJobApplicationIntent,
-} from '../domain/prompt/job-application-parse.prompt';
-import {
   formatAdded,
   formatApplicationList,
   formatHeldJobApplicationWrite,
   formatUpdated,
-} from './job-application.formatter';
+} from '../domain/job-application.formatter';
+import {
+  JOB_APPLICATION_PARSE_SYSTEM_PROMPT,
+  parseJobApplicationIntent,
+} from '../domain/prompt/job-application-parse.prompt';
 
 @Injectable()
 export class JobApplicationDispatcher implements AgentDispatcher {

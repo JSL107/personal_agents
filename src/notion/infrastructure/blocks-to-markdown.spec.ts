@@ -1,5 +1,5 @@
+import { markdownToBlocks } from '../domain/markdown-to-blocks';
 import { blocksToMarkdown } from './blocks-to-markdown';
-import { markdownToBlocks } from './markdown-to-blocks';
 
 describe('blocksToMarkdown', () => {
   it('heading 세 층과 paragraph 을 원본 마크다운 구조로 복원한다', () => {

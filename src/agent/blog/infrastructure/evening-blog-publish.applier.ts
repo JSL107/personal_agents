@@ -9,12 +9,12 @@ import { HumanizeService } from '../../../humanize/application/humanize.service'
 import { humanizeEveningBlogBlocks } from '../../../humanize/application/humanize-evening-blog.adapter';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AgentType } from '../../../model-router/domain/model-router.type';
+import { markdownToBlocks } from '../../../notion/domain/markdown-to-blocks';
 import {
   NOTION_CLIENT_PORT,
   NotionClientPort,
   NotionPlanBlock,
 } from '../../../notion/domain/port/notion-client.port';
-import { markdownToBlocks } from '../../../notion/infrastructure/markdown-to-blocks';
 import { ApplyResult } from '../../../preview-gate/domain/apply-result.type';
 import { PreviewApplier } from '../../../preview-gate/domain/port/preview-applier.port';
 import {

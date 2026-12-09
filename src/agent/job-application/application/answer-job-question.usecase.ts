@@ -12,12 +12,12 @@ import {
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { ConversationTurn } from '../../../router/domain/conversation-memory.type';
 import { PlainDate, plainDateToIso } from '../../vacation/domain/plain-date';
+import { formatApplicationList } from '../domain/job-application.formatter';
 import { APPLICATION_STATUSES } from '../domain/job-application.type';
 import {
   JOB_APPLICATION_REPOSITORY_PORT,
   JobApplicationRepositoryPort,
 } from '../domain/port/job-application.repository.port';
-import { formatApplicationList } from '../infrastructure/job-application.formatter';
 
 interface AnswerJobQuestionCommand {
   slackUserId: string;

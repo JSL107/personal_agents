@@ -6,8 +6,8 @@ import {
   PublishPortfolioSiteResult,
   PublishPortfolioSiteUsecase,
 } from '../../../agent/career-mate/application/publish-portfolio-site.usecase';
+import { formatResumeAudit } from '../../../agent/career-mate/domain/career-mate.formatter';
 import { ResumeAuditResult } from '../../../agent/career-mate/domain/career-mate.type';
-import { formatResumeAudit } from '../../../agent/career-mate/infrastructure/career-mate.formatter';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import {
   AutopilotTask,

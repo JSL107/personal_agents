@@ -12,13 +12,13 @@ import {
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { ConversationTurn } from '../../../router/domain/conversation-memory.type';
 import {
+  formatProfileSummary,
+  formatUnknownCareerMate,
+} from '../domain/career-mate.formatter';
+import {
   CAREER_PROFILE_REPOSITORY_PORT,
   CareerProfileRepositoryPort,
 } from '../domain/port/career-profile.repository.port';
-import {
-  formatProfileSummary,
-  formatUnknownCareerMate,
-} from '../infrastructure/career-mate.formatter';
 
 interface AnswerCareerQuestionCommand {
   slackUserId: string;

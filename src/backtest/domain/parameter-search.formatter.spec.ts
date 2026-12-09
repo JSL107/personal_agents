@@ -1,4 +1,4 @@
-import { WindowOutcome } from '../domain/parameter-search';
+import { WindowOutcome } from './parameter-search';
 import {
   formatParameterSearchReport,
   ParameterSearchReport,

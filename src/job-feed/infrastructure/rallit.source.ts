@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 
+import {
+  JSON_REQUEST_HEADERS,
+  LIST_REQUEST_TIMEOUT_MS,
+} from '../domain/http-constants';
 import { JobSourceId } from '../domain/job-feed.type';
 import {
   JobSourceListResult,
   JobSourcePort,
 } from '../domain/port/job-source.port';
 import { fetchJsonWithRetry } from './fetch-with-retry';
-import {
-  JSON_REQUEST_HEADERS,
-  LIST_REQUEST_TIMEOUT_MS,
-} from './http-constants';
 import { mapRallitList } from './rallit.mapper';
 
 const LIST_ENDPOINT = 'https://www.rallit.com/api/v1/position';

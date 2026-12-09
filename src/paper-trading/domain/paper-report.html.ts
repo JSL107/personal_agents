@@ -1,9 +1,5 @@
 import { utcMidnightOf } from '../../common/util/kst-date.util';
-import {
-  CurveLine,
-  EquityCurveChart,
-  lastValueOf,
-} from '../domain/equity-curve';
+import { CurveLine, EquityCurveChart, lastValueOf } from './equity-curve';
 
 // 슬랙 카드에 그대로 뜨는 폭. 더 넓히면 카드가 줄여서 보여주고, 더 좁히면 x축 날짜가 겹친다.
 //

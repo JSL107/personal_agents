@@ -2,11 +2,11 @@ import { Processor } from '@nestjs/bullmq';
 import { Inject, Logger, Optional } from '@nestjs/common';
 import { Job } from 'bullmq';
 
+import { formatNudge } from '../../agent/job-application/domain/job-application.formatter';
 import {
   JOB_APPLICATION_REPOSITORY_PORT,
   JobApplicationRepositoryPort,
 } from '../../agent/job-application/domain/port/job-application.repository.port';
-import { formatNudge } from '../../agent/job-application/infrastructure/job-application.formatter';
 import {
   plainDateToIso,
   todayInKst,

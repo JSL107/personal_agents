@@ -7,7 +7,7 @@ import {
   summarizeAcrossConditions,
   summarizeCombinations,
   WindowOutcome,
-} from '../domain/parameter-search';
+} from './parameter-search';
 
 export interface SearchWindowSummary {
   window: SearchWindow;

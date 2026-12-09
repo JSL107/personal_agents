@@ -4,7 +4,7 @@ import { plainDateToIso } from '../../vacation/domain/plain-date';
 import {
   ApplicationStatus,
   JobApplicationRecord,
-} from '../domain/job-application.type';
+} from './job-application.type';
 
 // 상태 코드 → 사람이 읽는 한국어 라벨.
 const STATUS_LABEL: Record<ApplicationStatus, string> = {

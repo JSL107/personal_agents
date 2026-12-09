@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { match } from 'ts-pattern';
 
+import { statusLabel } from '../../agent/job-application/domain/job-application.formatter';
 import {
   JOB_APPLICATION_REPOSITORY_PORT,
   JobApplicationRepositoryPort,
 } from '../../agent/job-application/domain/port/job-application.repository.port';
-import { statusLabel } from '../../agent/job-application/infrastructure/job-application.formatter';
 import { ListUsageUsecase } from '../../agent/vacation/application/list-usage.usecase';
 import {
   PlainDate,

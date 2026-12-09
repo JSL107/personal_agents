@@ -8,6 +8,7 @@ import {
   RawJobPosting,
   SourceFetchOutcome,
 } from '../domain/job-feed.type';
+import { JobFeedPermanentError } from '../domain/job-feed-permanent.error';
 import { resolveLocations } from '../domain/location';
 import {
   JOB_POSTING_REPOSITORY_PORT,
@@ -16,7 +17,6 @@ import {
 } from '../domain/port/job-posting.repository.port';
 import { JOB_SOURCES, JobSourcePort } from '../domain/port/job-source.port';
 import { normalizeSkillTags } from '../domain/skill-dictionary';
-import { JobFeedPermanentError } from '../infrastructure/job-feed-permanent.error';
 
 export interface UnmatchedSkillTag {
   tag: string;

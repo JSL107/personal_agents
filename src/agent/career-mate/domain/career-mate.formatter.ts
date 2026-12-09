@@ -7,7 +7,7 @@ import {
   ProfileAccomplishment,
   ReflectPrResult,
   ResumeAuditResult,
-} from '../domain/career-mate.type';
+} from './career-mate.type';
 
 const bulletList = (items: string[]): string[] =>
   items.map((item) => `• ${escapeSlackMrkdwn(item)}`);

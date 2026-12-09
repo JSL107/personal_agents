@@ -13,11 +13,11 @@ import {
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
 import { AgentType } from '../../model-router/domain/model-router.type';
+import { markdownToBlocks } from '../../notion/domain/markdown-to-blocks';
 import {
   NOTION_CLIENT_PORT,
   NotionClientPort,
 } from '../../notion/domain/port/notion-client.port';
-import { markdownToBlocks } from '../../notion/infrastructure/markdown-to-blocks';
 import {
   REPO_CONTEXT_PORT,
   RepoContextPort,

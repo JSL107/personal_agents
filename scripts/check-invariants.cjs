@@ -158,15 +158,6 @@ function checkPrismaRepositoryFileName(files) {
 // 허용 목록은 아직 정리하지 못한 파일과 그 파일이 지금 쓰는 import 경로다. 파일 단위로 허용하면 목록에 든 파일에
 // 새 infrastructure 의존을 더해도 통과하므로 경로 단위로 잡는다. 고쳐서 사라진 경로가 남아 있어도 위반이라 목록은 줄기만 한다.
 const LAYER_IMPORT_ALLOWLIST = {
-  'src/agent/career-mate/application/answer-career-question.usecase.ts': [
-    '../infrastructure/career-mate.formatter',
-  ],
-  'src/agent/career-mate/application/render-portfolio.usecase.ts': [
-    '../infrastructure/career-mate.formatter',
-  ],
-  'src/agent/career-mate/application/render-resume.usecase.ts': [
-    '../infrastructure/career-mate.formatter',
-  ],
   'src/agent/code-reviewer/application/review-pull-request.usecase.ts': [
     '../infrastructure/repo-snapshot',
   ],
@@ -178,9 +169,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../infrastructure/collectors/humanizer-signals.collector',
     '../infrastructure/collectors/review-candidate.collector',
     '../infrastructure/collectors/upstream-rule-diff.collector',
-  ],
-  'src/agent/job-application/application/answer-job-question.usecase.ts': [
-    '../infrastructure/job-application.formatter',
   ],
   'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts': [
     '../../../paper-trading/infrastructure/paper-trading.prisma.repository',
@@ -207,9 +195,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../infrastructure/backtest.prisma.repository',
     '../infrastructure/in-memory-paper-ledger',
   ],
-  'src/backtest/application/robust-parameter-search.ts': [
-    '../infrastructure/parameter-search.formatter',
-  ],
   'src/docs-audit/application/run-docs-audit.usecase.ts': [
     '../infrastructure/codex-docs-judge.adapter',
     '../infrastructure/deterministic-docs.checker',
@@ -221,12 +206,6 @@ const LAYER_IMPORT_ALLOWLIST = {
   ],
   'src/episodic-memory/application/knowledge-lint.service.ts': [
     '../infrastructure/knowledge-lint.prisma.repository',
-  ],
-  'src/job-feed/application/collect-job-postings.usecase.ts': [
-    '../infrastructure/job-feed-permanent.error',
-  ],
-  'src/job-feed/application/fetch-posting-detail.usecase.ts': [
-    '../infrastructure/http-constants',
   ],
   'src/local-sessions/application/local-session.service.ts': [
     '../infrastructure/claude-session.reader',
@@ -245,7 +224,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../infrastructure/paper-trading.prisma.repository',
   ],
   'src/paper-trading/application/build-paper-report-image.usecase.ts': [
-    '../infrastructure/paper-report.html',
     '../infrastructure/paper-trading.prisma.repository',
   ],
   'src/paper-trading/application/evaluate-paper-account.usecase.ts': [
@@ -310,9 +288,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../../market-data/infrastructure/krx/krx-delisting.client',
     '../../market-data/infrastructure/krx/krx-listing.client',
     '../../market-data/infrastructure/market-data.prisma.repository',
-  ],
-  'src/study-brief-cron/application/expand-study-brief.usecase.ts': [
-    '../../notion/infrastructure/markdown-to-blocks',
   ],
 };
 

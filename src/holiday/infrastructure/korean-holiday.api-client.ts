@@ -10,7 +10,7 @@ const ENDPOINT =
   'https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo';
 
 // Node 의 fetch 에는 기본 타임아웃이 없다. 없으면 공공 API 가 느린 날 워커가 그대로 매달린다
-// (`job-feed/infrastructure/http-constants.ts` 와 같은 이유). 한 달치 조회라 응답이 작다.
+// (`job-feed/domain/http-constants.ts` 와 같은 이유). 한 달치 조회라 응답이 작다.
 const REQUEST_TIMEOUT_MS = 10_000;
 
 // 한 달에 공휴일이 이보다 많을 수 없다. 기본값(10)을 그대로 두면 연휴가 긴 달에서 잘린다.

@@ -1,8 +1,4 @@
 import {
-  CareerProfileData,
-  ResumeAuditResult,
-} from '../domain/career-mate.type';
-import {
   buildPortfolioBlocks,
   buildResumeBlocks,
   formatCalibrationReport,
@@ -14,6 +10,7 @@ import {
   formatResumeAudit,
   formatUnknownCareerMate,
 } from './career-mate.formatter';
+import { CareerProfileData, ResumeAuditResult } from './career-mate.type';
 
 const GAP = {
   fitSummary: '핵심 부합 <b>강점</b>',

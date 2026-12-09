@@ -1,7 +1,4 @@
-import {
-  NotionPlanBlock,
-  NotionRichText,
-} from '../domain/port/notion-client.port';
+import { NotionPlanBlock, NotionRichText } from './port/notion-client.port';
 
 const RICH_TEXT_LIMIT = 2_000;
 const SUPPORTED_CODE_LANGUAGES = new Set([
