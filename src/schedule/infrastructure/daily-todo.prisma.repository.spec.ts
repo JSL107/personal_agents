@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DailyTodoPrismaRepository } from './daily-todo.prisma.repository';
 
@@ -71,7 +72,7 @@ describe('DailyTodoPrismaRepository', () => {
         callback: (transaction: unknown) => Promise<unknown>,
       ) => callback(client),
     };
-    return new DailyTodoPrismaRepository(client as unknown as PrismaService);
+    return new DailyTodoPrismaRepository(stubOf<PrismaService>(client));
   };
   const entry = {
     scheduleItemId: 1,

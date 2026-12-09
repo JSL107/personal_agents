@@ -1,6 +1,7 @@
 import { DomainException } from '../../common/exception/domain.exception';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { getActiveAgentRunId } from '../../common/llm/active-agent-run.context';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../../console/application/console-event-bus.service';
 import { ConsoleAgentState } from '../../console/domain/console.type';
 import { AgentType } from '../../model-router/domain/model-router.type';
@@ -879,16 +880,17 @@ describe('AgentRunService', () => {
 
   describe('콘솔 이벤트 emit', () => {
     const buildBus = () =>
-      ({ publish: jest.fn(), stream: jest.fn() }) as unknown as jest.Mocked<
-        Pick<ConsoleEventBus, 'publish' | 'stream'>
-      >;
+      stubOf<jest.Mocked<Pick<ConsoleEventBus, 'publish' | 'stream'>>>({
+        publish: jest.fn(),
+        stream: jest.fn(),
+      });
 
     it('성공 시 run.started→state.changed(IN_PROGRESS)→run.finished→state.changed(COMPLETED) 순 발행', async () => {
       const bus = buildBus();
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       await serviceWithBus.execute({
@@ -930,7 +932,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       repository.begin.mockImplementation(async (input) => ({
@@ -978,7 +980,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
       repository.begin.mockResolvedValue({ id: 42 });
 
@@ -1006,7 +1008,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
       const runOnce = () =>
         serviceWithBus.execute({
@@ -1042,7 +1044,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       await serviceWithBus.execute({
@@ -1068,7 +1070,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       await serviceWithBus.execute({
@@ -1092,7 +1094,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       await expect(
@@ -1159,7 +1161,7 @@ describe('AgentRunService', () => {
       const serviceWithBus = new AgentRunService(
         repository,
         undefined,
-        bus as unknown as ConsoleEventBus,
+        stubOf<ConsoleEventBus>(bus),
       );
 
       const count = await serviceWithBus.sweepZombies({ olderThanMinutes: 30 });

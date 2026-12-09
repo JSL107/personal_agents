@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { ScheduleException } from '../domain/schedule.exception';
 import { ScheduleCategory, ScheduleSource } from '../domain/schedule.type';
@@ -13,14 +14,14 @@ describe('SyncClaudeScheduleUsecase', () => {
   const upsertClaudeSchedule = jest.fn();
   const deleteClaudeSchedule = jest.fn();
   const deleteClaudeSession = jest.fn();
-  const repository = {
+  const repository = stubOf<ScheduleRepositoryPort>({
     upsertClaudeSchedule,
     deleteClaudeSchedule,
     deleteClaudeSession,
-  } as unknown as ScheduleRepositoryPort;
-  const configService = {
+  });
+  const configService = stubOf<ConfigService>({
     get: jest.fn().mockReturnValue('schoolbell-e'),
-  } as unknown as ConfigService;
+  });
   const usecase = new SyncClaudeScheduleUsecase(repository, configService);
 
   beforeEach(() => {

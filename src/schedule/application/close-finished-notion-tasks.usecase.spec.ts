@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotionWorkspace } from '../../notion/domain/notion.type';
 import {
   NotionClientPort,
@@ -29,18 +30,18 @@ const item = buildScheduleItemRecord({
   status: ScheduleStatus.OPEN,
 });
 const createUsecase = () => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<ScheduleRepositoryPort>>({
     findBySource: jest.fn().mockResolvedValue([item]),
     recordEventAndTransition: jest.fn().mockResolvedValue('DUPLICATE'),
-  } as unknown as jest.Mocked<ScheduleRepositoryPort>;
-  const notion = {
+  });
+  const notion = stubOf<jest.Mocked<NotionClientPort>>({
     getPageStatus: jest.fn().mockResolvedValue({
       properties: { 상태: '완료' },
       archived: false,
       inTrash: false,
       lastEditedTime: '2026-11-03T09:00:00Z',
     }),
-  } as unknown as jest.Mocked<NotionClientPort>;
+  });
   return {
     repository,
     notion,

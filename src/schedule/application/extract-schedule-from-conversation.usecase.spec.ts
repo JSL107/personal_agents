@@ -1,4 +1,5 @@
 import { wrapUntrustedInput } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AUTO_POST_LABEL } from '../../router/domain/auto-post-turn';
 import { ExtractScheduleFromConversationUsecase } from './extract-schedule-from-conversation.usecase';
@@ -11,9 +12,11 @@ const input = {
 
 describe('ExtractScheduleFromConversationUsecase', () => {
   const route = jest.fn();
-  const usecase = new ExtractScheduleFromConversationUsecase({
-    route,
-  } as unknown as ModelRouterUsecase);
+  const usecase = new ExtractScheduleFromConversationUsecase(
+    stubOf<ModelRouterUsecase>({
+      route,
+    }),
+  );
   beforeEach(() => route.mockReset());
   it.each([
     [{ title: '일정', dueDate: '2026-02-30', memo: '원인' }, '없는 날짜'],

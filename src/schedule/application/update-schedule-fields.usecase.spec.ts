@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { ScheduleStatus } from '../domain/schedule.type';
 import { UpdateScheduleFieldsUsecase } from './update-schedule-fields.usecase';
@@ -20,10 +21,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
     isHoliday: false,
   };
   it('기존 마감 시각을 바꿀 때 끈 알림을 다시 만들지 않는다', async () => {
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findById: jest.fn().mockResolvedValue(found),
       updateFields: jest.fn().mockResolvedValue(found),
-    } as unknown as ScheduleRepositoryPort;
+    });
     await new UpdateScheduleFieldsUsecase(repository).execute({
       id: 1,
       slackUserId: 'U1',
@@ -41,10 +42,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
     try {
       const manualRemindAt = new Date('2026-11-06T02:00:00Z');
       const record = { ...found, dueTime: null, remindAt: manualRemindAt };
-      const repository = {
+      const repository = stubOf<ScheduleRepositoryPort>({
         findById: jest.fn().mockResolvedValue(record),
         updateFields: jest.fn().mockResolvedValue(record),
-      } as unknown as ScheduleRepositoryPort;
+      });
       await new UpdateScheduleFieldsUsecase(repository).execute({
         id: 1,
         slackUserId: 'U1',
@@ -62,10 +63,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
     try {
       const manualRemindAt = new Date('2026-11-05T02:00:00Z');
       const record = { ...found, dueTime: null, remindAt: manualRemindAt };
-      const repository = {
+      const repository = stubOf<ScheduleRepositoryPort>({
         findById: jest.fn().mockResolvedValue(record),
         updateFields: jest.fn().mockResolvedValue(record),
-      } as unknown as ScheduleRepositoryPort;
+      });
       await new UpdateScheduleFieldsUsecase(repository).execute({
         id: 1,
         slackUserId: 'U1',
@@ -82,10 +83,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-11-04T00:00:00Z'));
     try {
       const record = { ...found, dueTime: null };
-      const repository = {
+      const repository = stubOf<ScheduleRepositoryPort>({
         findById: jest.fn().mockResolvedValue(record),
         updateFields: jest.fn().mockResolvedValue(record),
-      } as unknown as ScheduleRepositoryPort;
+      });
       await new UpdateScheduleFieldsUsecase(repository).execute({
         id: 1,
         slackUserId: 'U1',
@@ -118,10 +119,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-11-04T00:00:00Z'));
       try {
         const record = { ...found, dueTime: null };
-        const repository = {
+        const repository = stubOf<ScheduleRepositoryPort>({
           findById: jest.fn().mockResolvedValue(record),
           updateFields: jest.fn().mockResolvedValue(record),
-        } as unknown as ScheduleRepositoryPort;
+        });
         await new UpdateScheduleFieldsUsecase(repository).execute({
           id: 1,
           slackUserId: 'U1',
@@ -139,10 +140,10 @@ describe('UpdateScheduleFieldsUsecase', () => {
     },
   );
   it('시작일이 마감일보다 늦으면 거부한다', async () => {
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findById: jest.fn().mockResolvedValue(found),
       updateFields: jest.fn(),
-    } as unknown as ScheduleRepositoryPort;
+    });
     await expect(
       new UpdateScheduleFieldsUsecase(repository).execute({
         id: 1,
@@ -162,10 +163,10 @@ describe('날짜 스냅샷 조건부 필드 수정', () => {
       startDate: null,
       dueTime: '09:00',
     };
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findById: jest.fn().mockResolvedValue(found),
       updateFields: jest.fn().mockResolvedValue(found),
-    } as unknown as ScheduleRepositoryPort;
+    });
     await new UpdateScheduleFieldsUsecase(repository).execute({
       id: 1,
       slackUserId: 'U1',
@@ -186,10 +187,10 @@ describe('날짜 스냅샷 조건부 필드 수정', () => {
       startDate: null,
       dueTime: '09:00',
     };
-    const repository = {
+    const repository = stubOf<ScheduleRepositoryPort>({
       findById: jest.fn().mockResolvedValue(found),
       updateFields: jest.fn().mockResolvedValue(null),
-    } as unknown as ScheduleRepositoryPort;
+    });
     await expect(
       new UpdateScheduleFieldsUsecase(repository).execute({
         id: 1,

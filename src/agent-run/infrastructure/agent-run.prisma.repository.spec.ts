@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentRunStatus } from '../domain/agent-run.type';
 import {
@@ -37,9 +38,9 @@ describe('AgentRunPrismaRepository.sweepZombies', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-07-21T00:00:00.000Z'));
     const updateMany = jest.fn().mockResolvedValue({ count: 3 });
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { updateMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.sweepZombies({ olderThanMinutes: 30 });
@@ -66,9 +67,9 @@ describe('AgentRunPrismaRepository.failInProgressRuns', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-09-15T00:00:00.000Z'));
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { updateMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.failInProgressRuns({
@@ -96,9 +97,11 @@ describe('AgentRunPrismaRepository.failInProgressRuns', () => {
 
   it('id 가 없으면 질의하지 않는다', async () => {
     const updateMany = jest.fn();
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { updateMany },
+      }),
+    );
 
     await expect(
       repository.failInProgressRuns({ ids: [], output: {} }),
@@ -116,7 +119,7 @@ describe('AgentRunPrismaRepository.findFailedRunsSince', () => {
     findMany: jest.Mock;
   } => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = { agentRun: { findMany } } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ agentRun: { findMany } });
     return {
       repository: new AgentRunPrismaRepository(prismaMock),
       findMany,
@@ -168,7 +171,7 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
     const groupBy = jest
       .fn()
       .mockResolvedValue([{ agentType: 'PM', _count: { _all: 2 } }]);
-    const prismaMock = { agentRun: { groupBy } } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ agentRun: { groupBy } });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.aggregateRetryCounts({ sinceDays: 30 });
@@ -181,7 +184,7 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
     const groupBy = jest
       .fn()
       .mockResolvedValue([{ agentType: 'BE', _count: { _all: 1 } }]);
-    const prismaMock = { agentRun: { groupBy } } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ agentRun: { groupBy } });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.aggregateSweptCounts({ sinceDays: 30 });
@@ -199,7 +202,7 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
     const groupBy = jest
       .fn()
       .mockResolvedValue([{ agentType: 'HUMANIZER', _count: { _all: 66 } }]);
-    const prismaMock = { agentRun: { groupBy } } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ agentRun: { groupBy } });
     const repository = new AgentRunPrismaRepository(prismaMock);
     const since = new Date('2026-11-23T00:00:00+09:00');
     const until = new Date('2026-11-30T00:00:00+09:00');
@@ -220,17 +223,19 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
 // repository 의 다른 method 들은 다른 의존성 (raw SQL / aggregate / FTS) 이 많아 spec 분리 가치 낮음 —
 // updateParentId 는 단순 update 라 mock 으로 명확히 검증 가능.
 describe('AgentRunPrismaRepository.begin', () => {
-  const baseInput = {
+  const baseInput = stubOf<Parameters<AgentRunPrismaRepository['begin']>[0]>({
     agentType: 'WORK_REVIEWER',
     triggerType: 'SLACK_MESSAGE',
     inputSnapshot: {},
-  } as unknown as Parameters<AgentRunPrismaRepository['begin']>[0];
+  });
 
   it('parentId 를 행을 만드는 순간 함께 적는다', async () => {
     const create = jest.fn().mockResolvedValue({ id: 7 });
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { create },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { create },
+      }),
+    );
 
     await expect(
       repository.begin({ ...baseInput, parentId: 3 }),
@@ -248,9 +253,11 @@ describe('AgentRunPrismaRepository.begin', () => {
       .fn()
       .mockRejectedValueOnce(fkError)
       .mockResolvedValueOnce({ id: 8 });
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { create },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { create },
+      }),
+    );
 
     // 부모 없이 만들었다는 사실을 돌려준다 — 시작 알림이 저장 안 된 계보를 그리지 않게.
     await expect(
@@ -262,9 +269,11 @@ describe('AgentRunPrismaRepository.begin', () => {
 
   it('그 외 오류는 그대로 던진다', async () => {
     const create = jest.fn().mockRejectedValue(new Error('db down'));
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { create },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { create },
+      }),
+    );
 
     await expect(
       repository.begin({ ...baseInput, parentId: 3 }),
@@ -279,9 +288,9 @@ describe('AgentRunPrismaRepository.updateParentId', () => {
     update: jest.Mock;
   } => {
     const update = jest.fn().mockResolvedValue(undefined);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { update },
-    } as unknown as PrismaService;
+    });
     return { repo: new AgentRunPrismaRepository(prismaMock), update };
   };
 
@@ -354,9 +363,9 @@ describe('AgentRunPrismaRepository.findActiveRuns', () => {
       },
     ];
     const findMany = jest.fn().mockResolvedValue(rows);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findActiveRuns();
@@ -382,9 +391,9 @@ describe('AgentRunPrismaRepository.findRecentSucceededRuns', () => {
     findMany: jest.Mock;
   } => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     return { repository: new AgentRunPrismaRepository(prismaMock), findMany };
   };
 
@@ -496,9 +505,9 @@ describe('AgentRunPrismaRepository.findRecentFailedRuns', () => {
     findMany: jest.Mock;
   } => {
     const findMany = jest.fn().mockResolvedValue(rows);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     return { repository: new AgentRunPrismaRepository(prismaMock), findMany };
   };
 
@@ -601,7 +610,7 @@ describe('AgentRunPrismaRepository.findChainFromRoot — V3 chain audit walk', (
     }>,
   ): { repo: AgentRunPrismaRepository; queryRaw: jest.Mock } => {
     const queryRaw = jest.fn().mockResolvedValue(queryResult);
-    const prismaMock = { $queryRaw: queryRaw } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ $queryRaw: queryRaw });
     return { repo: new AgentRunPrismaRepository(prismaMock), queryRaw };
   };
 
@@ -702,9 +711,9 @@ describe('AgentRunPrismaRepository.findChainRootsInWindow', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-07-22T00:00:00.000Z'));
     const findMany = jest.fn().mockResolvedValue([{ id: 42 }, { id: 7 }]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findChainRootsInWindow({
@@ -728,9 +737,9 @@ describe('AgentRunPrismaRepository.findChainRootsInWindow', () => {
 
   it('뿌리가 없으면 빈 배열', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     await expect(
@@ -748,9 +757,9 @@ describe('AgentRunPrismaRepository.findRecentlyFinishedRuns', () => {
       { agentType: 'PM', status: 'FAILED', id: 11 },
       { agentType: 'BE', status: 'SUCCEEDED', id: 12 },
     ]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findRecentlyFinishedRuns({
@@ -780,9 +789,9 @@ describe('AgentRunPrismaRepository.findRecentlyFinishedRuns', () => {
       { agentType: 'PM', status: 'IN_PROGRESS', id: 21 },
       { agentType: 'BE', status: 'SUCCEEDED', id: 22 },
     ]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findRecentlyFinishedRuns({
@@ -817,7 +826,7 @@ describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
         summary: null,
       },
     ]);
-    const prismaMock = { $queryRaw: queryRaw } as unknown as PrismaService;
+    const prismaMock = stubOf<PrismaService>({ $queryRaw: queryRaw });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findFinishedRunsSince({ since, limit: 30 });
@@ -857,9 +866,9 @@ describe('AgentRunPrismaRepository.findLatestSweepReview', () => {
     row: unknown,
   ): { repository: AgentRunPrismaRepository } => {
     const findFirst = jest.fn().mockResolvedValue(row);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findFirst },
-    } as unknown as PrismaService;
+    });
     return { repository: new AgentRunPrismaRepository(prismaMock) };
   };
 
@@ -940,9 +949,9 @@ describe('AgentRunPrismaRepository.countUnsuccessfulSweepReviews', () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-08-03T01:00:00.000Z'));
     const count = jest.fn().mockResolvedValue(2);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { count },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.countUnsuccessfulSweepReviews({
@@ -977,9 +986,9 @@ describe('AgentRunPrismaRepository.findAllRunsForLedger', () => {
       },
     ];
     const findMany = jest.fn().mockResolvedValue(rows);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       agentRun: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new AgentRunPrismaRepository(prismaMock);
 
     const result = await repository.findAllRunsForLedger();
@@ -1000,9 +1009,11 @@ describe('AgentRunPrismaRepository.findAllRunsForLedger', () => {
 describe('AgentRunPrismaRepository 콘솔 대시보드 조회', () => {
   it('findRunsStartedSince 는 시작 시각으로 자르고 집계용 3필드만 읽는다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { findMany },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { findMany },
+      }),
+    );
     const since = new Date('2026-09-22T15:00:00.000Z');
 
     await repository.findRunsStartedSince({ since });
@@ -1025,9 +1036,11 @@ describe('AgentRunPrismaRepository 콘솔 대시보드 조회', () => {
       { ...base, id: 2, inputSnapshot: { pullNumber: 1 } },
       { ...base, id: 1, inputSnapshot: ['배열'] },
     ]);
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { findMany },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { findMany },
+      }),
+    );
 
     const result = await repository.findLatestRuns({ limit: 8 });
 
@@ -1046,9 +1059,11 @@ describe('AgentRunPrismaRepository 콘솔 대시보드 조회', () => {
 
   it('findLatestRuns 는 (startedAt, id) 커서보다 오래된 행만 읽는다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new AgentRunPrismaRepository({
-      agentRun: { findMany },
-    } as unknown as PrismaService);
+    const repository = new AgentRunPrismaRepository(
+      stubOf<PrismaService>({
+        agentRun: { findMany },
+      }),
+    );
     const startedAt = new Date('2026-10-06T02:00:00.000Z');
 
     await repository.findLatestRuns({

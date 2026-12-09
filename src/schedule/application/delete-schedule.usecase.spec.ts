@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import {
   ScheduleItemRecord,
@@ -26,14 +27,14 @@ const found: ScheduleItemRecord = {
 const createRepository = (
   record: ScheduleItemRecord | null,
 ): ScheduleRepositoryPort =>
-  ({
+  stubOf<ScheduleRepositoryPort>({
     save: jest.fn(),
     findByDateRange: jest.fn(),
     findById: jest.fn().mockResolvedValue(record),
     updateStatus: jest.fn(),
     markAsHoliday: jest.fn(),
     deleteById: jest.fn().mockResolvedValue(undefined),
-  }) as unknown as ScheduleRepositoryPort;
+  });
 
 describe('DeleteScheduleUsecase', () => {
   it('있는 항목이면 지운다', async () => {

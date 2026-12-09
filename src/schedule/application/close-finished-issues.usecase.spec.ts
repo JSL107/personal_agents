@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { AUTO_COMPLETE_CHECK_MAX } from '../domain/daily-todo.constant';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
@@ -20,14 +21,14 @@ const issue = (id: number, status = ScheduleStatus.OPEN) =>
   });
 
 const createUsecase = (items = [issue(1)]) => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<ScheduleRepositoryPort>>({
     findBySource: jest.fn().mockResolvedValue(items),
     recordEventAndTransition: jest
       .fn()
       .mockResolvedValue({ item: issue(1), transitioned: true }),
     transition: jest.fn(),
-  } as unknown as jest.Mocked<ScheduleRepositoryPort>;
-  const github = {
+  });
+  const github = stubOf<jest.Mocked<GithubClientPort>>({
     getItemLifecycle: jest.fn().mockResolvedValue({
       state: 'closed',
       closedAt: '2026-11-03T09:00:00.000Z',
@@ -35,7 +36,7 @@ const createUsecase = (items = [issue(1)]) => {
       mergedAt: null,
       isPullRequest: false,
     }),
-  } as unknown as jest.Mocked<GithubClientPort>;
+  });
   return {
     usecase: new CloseFinishedIssuesUsecase(repository, github),
     repository,

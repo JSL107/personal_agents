@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ScheduleActor } from '../domain/schedule.repository.type';
 import {
@@ -13,9 +14,11 @@ import { SchedulePrismaRepository } from './schedule.prisma.repository';
 // `gte: undefined` 를 알아서 빼 준다는 동작에 기대고 있었다면 이 테스트가 그것을 못 박는다.
 describe('SchedulePrismaRepository.findByDateRange', () => {
   const buildRepository = (findMany: jest.Mock): SchedulePrismaRepository => {
-    return new SchedulePrismaRepository({
-      scheduleItem: { findMany },
-    } as unknown as PrismaService);
+    return new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany },
+      }),
+    );
   };
 
   it('from 을 생략하면 하한(gte)을 아예 걸지 않는다', async () => {
@@ -80,9 +83,11 @@ describe('SchedulePrismaRepository Claude 예약', () => {
       category: ScheduleCategory.WORK,
       source: ScheduleSource.CLAUDE_CLOUD,
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { upsert },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { upsert },
+      }),
+    );
 
     await repository.upsertClaudeSchedule({
       slackUserId: 'U1',
@@ -101,9 +106,11 @@ describe('SchedulePrismaRepository Claude 예약', () => {
 
   it('세션 접두사의 패턴 문자를 리터럴로 처리해 삭제 범위를 제한한다', async () => {
     const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { deleteMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { deleteMany },
+      }),
+    );
 
     await repository.deleteClaudeSession({
       slackUserId: 'U1',
@@ -152,9 +159,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
       shortTitle: '짧은 업무',
       shortTitleBasis: '업무',
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findUnique },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findUnique },
+      }),
+    );
 
     await expect(repository.findById(1)).resolves.toEqual(
       expect.objectContaining({
@@ -166,9 +175,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('현재 제목이 기준 제목일 때만 짧은 이름을 저장한다', async () => {
     const updateMany = jest.fn().mockResolvedValueOnce({ count: 1 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { updateMany },
+      }),
+    );
 
     await expect(
       repository.updateShortTitle({
@@ -185,9 +196,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('제목이 바뀌어 조건부 갱신이 실패하면 false를 돌려준다', async () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { updateMany },
+      }),
+    );
 
     await expect(
       repository.updateShortTitle({
@@ -215,7 +228,7 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const result = await repository.transition({
       id: 1,
@@ -270,7 +283,7 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const result = await repository.recordEventAndTransition({
       event: {
@@ -297,9 +310,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('사건과 함께 잘못된 완료 시각을 받으면 트랜잭션 전에 거부한다', async () => {
     const transaction = jest.fn();
-    const repository = new SchedulePrismaRepository({
-      $transaction: transaction,
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        $transaction: transaction,
+      }),
+    );
     await expect(
       repository.recordEventAndTransition({
         event: {
@@ -335,9 +350,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
             item.completedAt < where.completedAt.lt,
         ),
       );
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany },
+      }),
+    );
     const found = await repository.findCompletedBetween({
       slackUserId: 'U1',
       from,
@@ -353,9 +370,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('소유자의 미완 업무를 기한 제한 없이 읽는다', async () => {
     const findMany = jest.fn().mockResolvedValue([row]);
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany },
+      }),
+    );
     const found = await repository.findUnfinished({ slackUserId: 'U1' });
     expect(findMany.mock.calls[0][0].where).toEqual({
       slackUserId: 'U1',
@@ -366,9 +385,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('월 추적 조회는 시작일과 마감일 중 하나가 범위에 들면 돌려준다', async () => {
     const findMany = jest.fn().mockResolvedValue([row]);
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany },
+      }),
+    );
     const from = new Date('2026-11-01T00:00:00Z');
     const to = new Date('2026-11-30T00:00:00Z');
     await repository.findTrackingMonth({ slackUserId: 'U1', from, to });
@@ -383,9 +404,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('기한 없는 조회는 미완 상태만 가져온다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany },
+      }),
+    );
     await repository.findUndated('U1');
     expect(findMany.mock.calls[0][0].where).toEqual({
       slackUserId: 'U1',
@@ -405,7 +428,7 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const result = await repository.transition({
       id: 1,
@@ -434,7 +457,7 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.transition({
       id: 1,
@@ -459,9 +482,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
 
   it('중복 수집 P2002는 DUPLICATE로 반환한다', async () => {
     const create = jest.fn().mockRejectedValue({ code: 'P2002' });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { create },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { create },
+      }),
+    );
     const result = await repository.createCollected({
       slackUserId: 'U1',
       title: '업무',
@@ -479,9 +504,11 @@ describe('SchedulePrismaRepository 업무 트래킹', () => {
       .fn()
       .mockResolvedValue([{ ...row, remindAt: date, status: 'OPEN' }]);
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany, updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany, updateMany },
+      }),
+    );
     const result = await repository.claimDueReminders({
       now: date,
       ownerId: 'U1',
@@ -505,9 +532,11 @@ describe('알림 선점 시점 재검증', () => {
   it('초안은 같은 선점이며 아직 미발송·초안 없는 연락만 저장한다', async () => {
     const claimAt = new Date('2026-11-04T05:00:00Z');
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: { updateMany },
+      }),
+    );
     expect(
       await repository.saveFollowUpDraft({ id: 8, claimAt, draft: '초안' }),
     ).toBe(true);
@@ -541,12 +570,14 @@ describe('알림 선점 시점 재검증', () => {
       draft: null,
       deliveryClaimedAt: null,
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: {
-        findFirst: jest.fn().mockResolvedValue(found),
-        update,
-      },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: {
+          findFirst: jest.fn().mockResolvedValue(found),
+          update,
+        },
+      }),
+    );
     await repository.updateFollowUp({
       id: 8,
       slackUserId: 'U1',
@@ -560,9 +591,11 @@ describe('알림 선점 시점 재검증', () => {
     const now = new Date('2026-11-05T05:00:00Z');
     const findMany = jest.fn().mockResolvedValue([{ id: 1 }]);
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findMany, updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findMany, updateMany },
+      }),
+    );
     await repository.claimDueReminders({ now, ownerId: 'U1' });
     expect(updateMany.mock.calls[0][0].where.remindAt).toEqual({ lte: now });
   });
@@ -583,9 +616,11 @@ describe('수동 일정 생성 타임라인', () => {
       isHoliday: false,
       category: 'WORK',
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { create },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { create },
+      }),
+    );
     const result = await repository.save({
       slackUserId: 'U1',
       title: '회의',
@@ -608,9 +643,11 @@ describe('수동 일정 생성 타임라인', () => {
       completedAt: null,
       isHoliday: false,
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { create },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { create },
+      }),
+    );
     await repository.save({
       slackUserId: 'U1',
       title: '업무',
@@ -625,9 +662,11 @@ describe('연락할 일 선점 시점 재검증', () => {
     const now = new Date('2026-11-05T05:00:00Z');
     const findMany = jest.fn().mockResolvedValue([{ id: 1 }]);
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: { findMany, updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: { findMany, updateMany },
+      }),
+    );
     await repository.claimDueFollowUps({ now, ownerId: 'U1' });
     const where = updateMany.mock.calls[0][0].where;
     expect(findMany.mock.calls[0][0].where.sentAt).toBeNull();
@@ -666,7 +705,7 @@ describe('건너뜀 복구', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.transition({
       id: 1,
@@ -694,7 +733,7 @@ describe('발송 표식의 이벤트 중복', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     expect(
       await repository.markFollowUpNotified({
@@ -730,7 +769,7 @@ describe('상태와 필드의 동시 변경', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.transition({
       id: 1,
@@ -765,12 +804,14 @@ describe('연락할 일 발송 표시', () => {
       deliveryClaimedAt: null,
     };
     const update = jest.fn().mockResolvedValue(found);
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: {
-        findFirst: jest.fn().mockResolvedValue(found),
-        update,
-      },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: {
+          findFirst: jest.fn().mockResolvedValue(found),
+          update,
+        },
+      }),
+    );
     await repository.updateFollowUp({
       id: 1,
       slackUserId: 'U1',
@@ -796,7 +837,7 @@ describe('오래된 선점의 발송 표식', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     expect(
       await repository.markReminded({ id: 1, now, claimAt, reminderAt }),
@@ -825,12 +866,14 @@ describe('연락할 일 초안 무효화', () => {
       deliveryClaimedAt: null,
     };
     const update = jest.fn().mockResolvedValue(found);
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: {
-        findFirst: jest.fn().mockResolvedValue(found),
-        update,
-      },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: {
+          findFirst: jest.fn().mockResolvedValue(found),
+          update,
+        },
+      }),
+    );
     await repository.updateFollowUp({
       id: 1,
       slackUserId: 'U1',
@@ -852,9 +895,11 @@ describe('필드 수정 날짜 CAS', () => {
       .mockResolvedValue({ id: 1, slackUserId: 'U1', remindAt: null });
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
     const findUnique = jest.fn();
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findFirst, updateMany, findUnique },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findFirst, updateMany, findUnique },
+      }),
+    );
     const result = await repository.updateFields({
       id: 1,
       slackUserId: 'U1',
@@ -884,10 +929,12 @@ describe('필드 수정 날짜 CAS', () => {
       scheduleItem: { findUnique, updateMany },
       scheduleEvent: { create },
     };
-    const repository = new SchedulePrismaRepository({
-      $transaction: (callback: (value: unknown) => Promise<unknown>) =>
-        callback(client),
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        $transaction: (callback: (value: unknown) => Promise<unknown>) =>
+          callback(client),
+      }),
+    );
     const result = await repository.transition({
       id: 1,
       slackUserId: 'U1',
@@ -938,7 +985,7 @@ describe('리뷰 1회차 저장소 회귀', () => {
           callback(prisma),
       };
       const repository = new SchedulePrismaRepository(
-        prisma as unknown as PrismaService,
+        stubOf<PrismaService>(prisma),
       );
       await repository.transition({
         id: 1,
@@ -971,10 +1018,12 @@ describe('리뷰 1회차 저장소 회귀', () => {
             Promise.resolve({ id: 2, ...data }),
           );
         const findFirst = jest.fn().mockResolvedValue({ id: 1, status });
-        const repository = new SchedulePrismaRepository({
-          scheduleItem: { findFirst },
-          scheduleFollowUp: { create },
-        } as unknown as PrismaService);
+        const repository = new SchedulePrismaRepository(
+          stubOf<PrismaService>({
+            scheduleItem: { findFirst },
+            scheduleFollowUp: { create },
+          }),
+        );
         await repository.addFollowUp({
           scheduleItemId: 1,
           slackUserId: 'U1',
@@ -999,9 +1048,11 @@ describe('리뷰 1회차 저장소 회귀', () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const findFirst = jest.fn().mockResolvedValue(row);
     const findUnique = jest.fn().mockResolvedValue(row);
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findFirst, findUnique, updateMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findFirst, findUnique, updateMany },
+      }),
+    );
     await repository.updateFields({
       id: 1,
       slackUserId: 'U1',
@@ -1025,7 +1076,7 @@ describe('리뷰 1회차 저장소 회귀', () => {
         callback(prisma),
     };
     const repository = new SchedulePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.transition({
       id: 1,
@@ -1047,16 +1098,16 @@ describe('미발송 연락 일괄 집계', () => {
     const groupBy = jest
       .fn()
       .mockResolvedValue([{ scheduleItemId: 1, _count: { _all: 2 } }]);
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: { groupBy },
-    } as unknown as PrismaService);
-    const actual = await (
-      repository as unknown as {
-        countPendingFollowUps(input: {
-          scheduleItemIds: number[];
-        }): Promise<Map<number, number>>;
-      }
-    ).countPendingFollowUps({ scheduleItemIds: [1, 2] });
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: { groupBy },
+      }),
+    );
+    const actual = await stubOf<{
+      countPendingFollowUps(input: {
+        scheduleItemIds: number[];
+      }): Promise<Map<number, number>>;
+    }>(repository).countPendingFollowUps({ scheduleItemIds: [1, 2] });
     expect(actual.get(1)).toBe(2);
     expect(groupBy).toHaveBeenCalledWith({
       by: ['scheduleItemId'],
@@ -1098,9 +1149,11 @@ describe('보냄 표시가 된 연락', () => {
       followUps: [followUp, { ...followUp, id: 9, sentAt: null }],
       events: [],
     });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: { findFirst },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: { findFirst },
+      }),
+    );
 
     const detail = await repository.findDetail({ id: 1, slackUserId: 'U1' });
     expect(detail?.pendingFollowUpCount).toBe(1);
@@ -1110,9 +1163,11 @@ describe('보냄 표시가 된 연락', () => {
 describe('집계와 연락 시각 경계', () => {
   it('빈 업무 ID 목록은 groupBy를 호출하지 않는다', async () => {
     const groupBy = jest.fn();
-    const repository = new SchedulePrismaRepository({
-      scheduleFollowUp: { groupBy },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleFollowUp: { groupBy },
+      }),
+    );
     expect(
       await repository.countPendingFollowUps({ scheduleItemIds: [] }),
     ).toEqual(new Map());
@@ -1123,12 +1178,14 @@ describe('집계와 연락 시각 경계', () => {
     const create = jest
       .fn()
       .mockImplementation(({ data }) => Promise.resolve({ id: 2, ...data }));
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: {
-        findFirst: jest.fn().mockResolvedValue({ id: 1, status: 'DONE' }),
-      },
-      scheduleFollowUp: { create },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: {
+          findFirst: jest.fn().mockResolvedValue({ id: 1, status: 'DONE' }),
+        },
+        scheduleFollowUp: { create },
+      }),
+    );
     await repository.addFollowUp({
       scheduleItemId: 1,
       slackUserId: 'U1',
@@ -1141,9 +1198,11 @@ describe('집계와 연락 시각 경계', () => {
   });
   it('중복 위반이 아닌 저장 오류는 삼키지 않는다', async () => {
     const error = new Error('database unavailable');
-    const repository = new SchedulePrismaRepository({
-      scheduleEvent: { create: jest.fn().mockRejectedValue(error) },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleEvent: { create: jest.fn().mockRejectedValue(error) },
+      }),
+    );
     await expect(
       repository.addEvent({
         scheduleItemId: 1,
@@ -1163,13 +1222,15 @@ describe('알림 시각 미변경', () => {
       remindAt: new Date('2026-11-05T05:00:00Z'),
     };
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: {
-        findFirst: jest.fn().mockResolvedValue(found),
-        findUnique: jest.fn().mockResolvedValue(found),
-        updateMany,
-      },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: {
+          findFirst: jest.fn().mockResolvedValue(found),
+          findUnique: jest.fn().mockResolvedValue(found),
+          updateMany,
+        },
+      }),
+    );
     await repository.updateFields({
       id: 1,
       slackUserId: 'U1',
@@ -1187,12 +1248,14 @@ describe('자동 알림 동시 수정 보호', () => {
   it('자동 알림 저장 시에만 기존 알림 없음 조건을 적용한다', async () => {
     const record = { id: 1, slackUserId: 'U1', remindAt: null };
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const repository = new SchedulePrismaRepository({
-      scheduleItem: {
-        findFirst: jest.fn().mockResolvedValue(record),
-        updateMany,
-      },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleItem: {
+          findFirst: jest.fn().mockResolvedValue(record),
+          updateMany,
+        },
+      }),
+    );
     const result = await repository.updateFields({
       id: 1,
       slackUserId: 'U1',
@@ -1283,9 +1346,11 @@ describe('PR 이벤트와 상태 전이의 원자성', () => {
         throw error;
       }
     });
-    const repository = new SchedulePrismaRepository({
-      $transaction: transaction,
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        $transaction: transaction,
+      }),
+    );
 
     await expect(repository.recordEventAndTransition(input)).rejects.toThrow(
       error,
@@ -1305,9 +1370,11 @@ describe('PR 이벤트와 상태 전이의 원자성', () => {
     const transaction = jest
       .fn()
       .mockImplementation(async (callback) => callback(client));
-    const repository = new SchedulePrismaRepository({
-      $transaction: transaction,
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        $transaction: transaction,
+      }),
+    );
 
     await expect(repository.recordEventAndTransition(input)).resolves.toBe(
       'DUPLICATE',
@@ -1330,11 +1397,13 @@ describe('PR 이벤트와 상태 전이의 원자성', () => {
         updateMany: jest.fn().mockRejectedValue(error),
       },
     };
-    const repository = new SchedulePrismaRepository({
-      $transaction: jest
-        .fn()
-        .mockImplementation(async (callback) => callback(client)),
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        $transaction: jest
+          .fn()
+          .mockImplementation(async (callback) => callback(client)),
+      }),
+    );
 
     await expect(repository.recordEventAndTransition(input)).rejects.toBe(
       error,
@@ -1354,9 +1423,11 @@ describe('SchedulePrismaRepository.findOpenLinkedPullRequestUrls', () => {
       { scheduleItemId: 2, kind: 'PR_LINKED', payload: { url: first } },
       { scheduleItemId: 2, kind: 'PR_LINKED', payload: {} },
     ]);
-    const repository = new SchedulePrismaRepository({
-      scheduleEvent: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleEvent: { findMany },
+      }),
+    );
     await expect(
       repository.findOpenLinkedPullRequestUrls([1, 2]),
     ).resolves.toEqual(
@@ -1384,9 +1455,11 @@ describe('SchedulePrismaRepository.findMergedPullRequestUrls', () => {
         { payload: { url: 'https://github.com/acme/app/pull/2' } },
         { payload: { other: 'ignored' } },
       ]);
-    const repository = new SchedulePrismaRepository({
-      scheduleEvent: { findMany },
-    } as unknown as PrismaService);
+    const repository = new SchedulePrismaRepository(
+      stubOf<PrismaService>({
+        scheduleEvent: { findMany },
+      }),
+    );
 
     await expect(repository.findMergedPullRequestUrls([1, 2])).resolves.toEqual(
       new Set([

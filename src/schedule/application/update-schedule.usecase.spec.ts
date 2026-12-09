@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleStatus } from '../domain/schedule.type';
 import { UpdateScheduleUsecase } from './update-schedule.usecase';
 import { UpdateScheduleFieldsUsecase } from './update-schedule-fields.usecase';
@@ -14,8 +15,8 @@ describe('UpdateScheduleUsecase', () => {
     };
     const updateStatus = { execute: jest.fn().mockResolvedValue(item) };
     const usecase = new UpdateScheduleUsecase(
-      updateFields as unknown as UpdateScheduleFieldsUsecase,
-      updateStatus as unknown as UpdateScheduleStatusUsecase,
+      stubOf<UpdateScheduleFieldsUsecase>(updateFields),
+      stubOf<UpdateScheduleStatusUsecase>(updateStatus),
     );
     return { usecase, updateFields, updateStatus, item };
   };

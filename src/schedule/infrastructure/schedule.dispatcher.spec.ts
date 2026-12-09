@@ -1,6 +1,5 @@
-import { ConfigService } from '@nestjs/config';
-
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { formatNeedsDate } from '../../slack/format/schedule.formatter';
 import { AnswerScheduleQuestionUsecase } from '../application/answer-schedule-question.usecase';
@@ -38,9 +37,7 @@ class ScheduleDispatcher extends ProductionScheduleDispatcher {
       extractSchedule,
       manageSchedule,
       repository,
-      new ScheduleCategoryResolver({
-        get: () => undefined,
-      } as unknown as ConfigService),
+      new ScheduleCategoryResolver(configStub()),
     );
   }
 }
@@ -61,11 +58,11 @@ const createUsecase = (): RegisterScheduleUsecase => {
   const executeMany = jest.fn(async (inputs: unknown[]) =>
     Promise.all(inputs.map((input) => execute(input))),
   );
-  return { execute, executeMany } as unknown as RegisterScheduleUsecase;
+  return stubOf<RegisterScheduleUsecase>({ execute, executeMany });
 };
 
 const createAnswer = (): AnswerScheduleQuestionUsecase =>
-  ({
+  stubOf<AnswerScheduleQuestionUsecase>({
     execute: jest.fn().mockResolvedValue({
       agentRunId: 61,
       modelUsed: 'codex-cli',
@@ -74,7 +71,7 @@ const createAnswer = (): AnswerScheduleQuestionUsecase =>
         usedFallback: false,
       },
     }),
-  }) as unknown as AnswerScheduleQuestionUsecase;
+  });
 
 // execute 는 run 결과를 그대로 돌려준다 — 등록 회차의 원장 기록 여부는 호출 인자로 확인한다.
 const createAgentRunService = () => ({

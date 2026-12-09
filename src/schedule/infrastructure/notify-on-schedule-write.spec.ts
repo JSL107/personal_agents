@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleRepositoryPort } from '../domain/port/schedule.repository.port';
 import { notifyOnScheduleWrite } from './notify-on-schedule-write';
 
@@ -5,7 +6,7 @@ describe('notifyOnScheduleWrite', () => {
   const build = (
     overrides: Partial<Record<keyof ScheduleRepositoryPort, jest.Mock>>,
   ) => {
-    const repository = overrides as unknown as ScheduleRepositoryPort;
+    const repository = stubOf<ScheduleRepositoryPort>(overrides);
     const onChanged = jest.fn();
     return {
       wrapped: notifyOnScheduleWrite({ repository, onChanged }),

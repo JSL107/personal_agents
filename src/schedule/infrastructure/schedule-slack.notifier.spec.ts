@@ -1,5 +1,6 @@
 import { retryPolicies, WebClient } from '@slack/web-api';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScheduleItemRecord, ScheduleStatus } from '../domain/schedule.type';
 import { buildScheduleItemRecord } from '../domain/schedule-item.fixture';
 import {
@@ -27,9 +28,11 @@ describe('ScheduleSlackNotifier', () => {
 
   it('등록한 소유자에게 DM 으로 보낸다 — 문구에 콘솔에서 들어왔음이 드러난다', async () => {
     const postMessage = jest.fn().mockResolvedValue({ ok: true });
-    const notifier = new ScheduleSlackNotifier({
-      chat: { postMessage },
-    } as unknown as WebClient);
+    const notifier = new ScheduleSlackNotifier(
+      stubOf<WebClient>({
+        chat: { postMessage },
+      }),
+    );
 
     await notifier.notifyRegistered(record);
 
@@ -52,9 +55,11 @@ describe('ScheduleSlackNotifier', () => {
 
   it('postMessage 실패를 삼킨다 — 발송 실패가 등록 응답을 실패로 만들지 않는다', async () => {
     const postMessage = jest.fn().mockRejectedValue(new Error('rate limited'));
-    const notifier = new ScheduleSlackNotifier({
-      chat: { postMessage },
-    } as unknown as WebClient);
+    const notifier = new ScheduleSlackNotifier(
+      stubOf<WebClient>({
+        chat: { postMessage },
+      }),
+    );
 
     await expect(notifier.notifyRegistered(record)).resolves.toBeUndefined();
   });
@@ -69,7 +74,7 @@ describe('ScheduleSlackNotifier', () => {
     const client = new WebClient('xoxb-test', SCHEDULE_SLACK_CLIENT_OPTIONS);
     // `retryConfig` 는 private 이라 타입으로는 안 보이지만 런타임에는 그대로 있다. 옵션을
     // 넘겼는지가 아니라 **클라이언트가 무엇을 물었는지** 를 봐야 이 단언이 힘을 갖는다.
-    const applied = client as unknown as { retryConfig: { retries?: number } };
+    const applied = stubOf<{ retryConfig: { retries?: number } }>(client);
 
     expect(retryPolicies.tenRetriesInAboutThirtyMinutes.retries).toBe(10);
     expect(applied.retryConfig.retries ?? 10).toBeLessThan(10);

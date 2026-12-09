@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { DeleteScheduleUsecase } from '../application/delete-schedule.usecase';
 import { ListSchedulesUsecase } from '../application/list-schedules.usecase';
 import { RegisterConsoleScheduleUsecase } from '../application/register-console-schedule.usecase';
@@ -77,13 +78,13 @@ describe('ScheduleConsoleController', () => {
       withCategories: jest.fn().mockImplementation((items) => items),
     };
     const controller = new ScheduleConsoleController(
-      listSchedules as unknown as ListSchedulesUsecase,
-      registerSchedule as unknown as RegisterConsoleScheduleUsecase,
-      deleteSchedule as unknown as DeleteScheduleUsecase,
-      configService as unknown as ConfigService,
-      updateSchedule as unknown as UpdateScheduleUsecase,
-      followUp as unknown as ScheduleFollowUpUsecase,
-      categoryResolver as unknown as ScheduleCategoryResolver,
+      stubOf<ListSchedulesUsecase>(listSchedules),
+      stubOf<RegisterConsoleScheduleUsecase>(registerSchedule),
+      stubOf<DeleteScheduleUsecase>(deleteSchedule),
+      stubOf<ConfigService>(configService),
+      stubOf<UpdateScheduleUsecase>(updateSchedule),
+      stubOf<ScheduleFollowUpUsecase>(followUp),
+      stubOf<ScheduleCategoryResolver>(categoryResolver),
     );
     return {
       controller,
