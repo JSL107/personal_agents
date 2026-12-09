@@ -714,6 +714,83 @@ describe('NotionApiClient', () => {
     ]);
   });
 
+  it('초안이 100건을 넘으면 limit 까지 next_cursor 를 따라간다', async () => {
+    const buildDraft = (id: string): Record<string, unknown> => ({
+      object: 'page',
+      id,
+      url: `https://notion.so/${id}`,
+      created_time: '2026-12-08T00:00:00.000Z',
+      properties: {},
+    });
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({
+        results: Array.from({ length: 100 }, (_, index) =>
+          buildDraft(`old-${index}`),
+        ),
+        has_more: true,
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        results: [buildDraft('newest')],
+        has_more: false,
+        next_cursor: null,
+      });
+    const adapter = new NotionApiClient(
+      { databases: { query } } as unknown as Client,
+      buildConfig({}),
+    );
+
+    const pages = await adapter.queryDraftPages({
+      databaseId: 'BLOG_DATABASE',
+      statusPropertyName: '상태',
+      statusValue: '초안',
+      limit: 500,
+    });
+
+    expect(query).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ page_size: 100 }),
+    );
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ page_size: 100, start_cursor: 'cursor-2' }),
+    );
+    expect(pages).toHaveLength(101);
+    expect(pages.at(-1)?.pageId).toBe('newest');
+  });
+
+  it('limit 에 닿으면 다음 페이지가 있어도 더 묻지 않는다', async () => {
+    const query = jest.fn().mockResolvedValue({
+      results: [],
+      has_more: true,
+      next_cursor: 'cursor-2',
+    });
+    query.mockResolvedValueOnce({
+      results: Array.from({ length: 2 }, (_, index) => ({
+        object: 'page',
+        id: `draft-${index}`,
+        url: '',
+        properties: {},
+      })),
+      has_more: true,
+      next_cursor: 'cursor-2',
+    });
+    const adapter = new NotionApiClient(
+      { databases: { query } } as unknown as Client,
+      buildConfig({}),
+    );
+
+    await adapter.queryDraftPages({
+      databaseId: 'BLOG_DATABASE',
+      statusPropertyName: '상태',
+      statusValue: '초안',
+      limit: 2,
+    });
+
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   const buildPagedList = (lastPage: number): jest.Mock =>
     jest.fn().mockImplementation(({ start_cursor }) => {
       const pageNumber = start_cursor

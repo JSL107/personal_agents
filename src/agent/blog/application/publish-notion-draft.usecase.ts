@@ -124,8 +124,9 @@ const draftPriority = (sourceType: string): number =>
 // 초안 조회 상한. 기본 20건은 아래 우선순위 정렬을 무력화한다 — Notion 이 created_time
 // 오름차순으로 오래된 것부터 주므로, 큐가 20건을 넘으면 그날 만든 '오늘의 공부' 초안이 목록에
 // 아예 실려 오지 않고 새치기가 조용히 사라진다(실측 큐 16건, 매일 1건씩 늘어난다).
-// Notion page_size 상한이 100이라 큐가 그보다 커지면 같은 문제가 재발한다.
-const DRAFT_QUERY_LIMIT = 100;
+// 어댑터가 100건 단위로 next_cursor 를 따라가므로 상한은 큐 전체를 덮을 만큼 둔다
+// (2026-12-09 실측 큐 104건 — 100건에서 끊겨 최근 초안 4건이 후보에서 빠졌다).
+const DRAFT_QUERY_LIMIT = 500;
 
 // 편집 단계가 '발행 가능' 으로 판정한 결과만 골라낸 타입. 파라미터 타입을 인라인으로 쓰지 않는다.
 type PublishableBlogDraft = Extract<EditedBlogDraft, { publishable: true }>;
