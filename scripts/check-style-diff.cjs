@@ -101,7 +101,7 @@ const STYLE_RULES = [
   {
     id: 'nested-ternary',
     severity: Severity.ERROR,
-    // return 밖(변수·인자·템플릿)의 중첩도 잡는다 — 읽기 어려운 건 자리와 무관하다. 갈래 안 함수 본문은 별개 식이라 뺀다.
+    // return 밖(변수·인자·템플릿)의 중첩도 잡는다(CODE_RULES §1-1 하위 항목). 갈래 안 함수 본문은 별개 식이라 뺀다.
     selector:
       'ConditionalExpression > ConditionalExpression, ConditionalExpression > TemplateLiteral ConditionalExpression:not(ConditionalExpression > TemplateLiteral :function ConditionalExpression)',
     message:

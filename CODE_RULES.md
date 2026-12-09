@@ -12,6 +12,7 @@
      - ❌ `` return fields.length > 0 ? ` (${fields.join(', ')})` : ''; ``
      - ✅ `if (fields.length === 0) { return ''; }` → `const detail = fields.join(', ');` → `` return ` (${detail})`; ``
    - 갈래가 값 참조뿐인 삼항(`return trimmed.length > 0 ? trimmed : null;`)은 허용한다.
+   - 삼항 안에 삼항을 넣지 않는다 — return 밖(변수·인자·템플릿 안)에서도 같다. if·early return 이나 `ts-pattern` 의 `match` 로 푼다(`check:style` 의 `nested-ternary` 가 추가된 줄에서 막는다).
    - 이 기준 이전에 쓴 코드에 같은 모양이 남아 있다(2026-11-06 기준 약 17곳). 일부러 찾아 고치지 않고, 그 함수를 손댈 때 함께 고친다.
 2. 기본은 `const` 기반 화살표 함수를 사용한다.
 3. 단, `function` 선언이 더 읽기 쉽거나(재귀, 호이스팅, 명확한 의도 표현) 구조상 유리하면 `function`을 사용한다.
