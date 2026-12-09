@@ -3111,6 +3111,48 @@ describe('AutopilotOrchestrator', () => {
     expect(onDelivered).toHaveBeenCalledTimes(1);
   });
 
+  it('이미지 업로드가 실패하면 task 가 준 대체 글을 스레드에 올린다', async () => {
+    const task = {
+      id: 'weekly-summary',
+      run: jest.fn().mockResolvedValue({
+        skip: false,
+        summaryText: '요약',
+        detailImage: {
+          png: Buffer.from('x'),
+          filename: 'table.png',
+          title: '표',
+          fallbackText: '편별 표 글',
+        },
+      }),
+    };
+    const postMessage = jest.fn().mockResolvedValue({ ts: '111.222' });
+    const slackNotifier = {
+      postMessage,
+      postPreviewMessage: jest.fn(),
+      uploadImage: jest.fn().mockRejectedValue(new Error('upload failed')),
+    };
+    const orchestrator = new AutopilotOrchestrator(
+      [task] as never,
+      slackNotifier as never,
+      {
+        acquireOnce: jest.fn().mockResolvedValue(true),
+        isDone: jest.fn().mockResolvedValue(false),
+      } as never,
+      { execute: jest.fn() } as never,
+      { attachSlackMessage: jest.fn() } as never,
+    );
+
+    await orchestrator.runGroup('weekly-summary', [T0_ENTRY], 'U1', 'C1');
+
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'C1',
+        text: '편별 표 글',
+        threadTs: '111.222',
+      }),
+    );
+  });
+
   describe('발송 경로', () => {
     const makeOrchestrator = (
       tasks: ReturnType<typeof makeTask>[],

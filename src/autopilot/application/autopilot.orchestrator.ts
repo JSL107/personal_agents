@@ -681,6 +681,13 @@ export class AutopilotOrchestrator {
                   this.logger.warn(
                     `Autopilot[${groupKey}] 스레드 이미지 업로드 실패 (요약·상세 발송 유지): ${message}`,
                   );
+                  await this.postImageFallback({
+                    groupKey,
+                    taskId: item.taskId,
+                    target: resolved,
+                    threadTs: threadRootTs,
+                    text: item.image.fallbackText,
+                  });
                 }
               }
               // 판정 버튼은 그 task 의 상세 바로 뒤, 다음 task 의 상세·승인 카드 앞에 둔다. 10-01 에는 상세에
@@ -887,6 +894,40 @@ export class AutopilotOrchestrator {
     this.logger.log(
       `Autopilot[${groupKey}] — 발송 완료 ${targets.length}건 (${entries.length} task, preview ${previews.length})`,
     );
+  }
+
+  // 스레드 그림 업로드가 실패했을 때 task 가 준 대체 글을 같은 스레드에 올린다. 이것마저 실패하면
+  // 로그만 남긴다 — 요약은 이미 나갔고 그림·대체 글은 후처리(onDelivered)의 근거가 아니다.
+  private async postImageFallback({
+    groupKey,
+    taskId,
+    target,
+    threadTs,
+    text,
+  }: {
+    groupKey: string;
+    taskId: string;
+    target: string;
+    threadTs: string;
+    text: string | undefined;
+  }): Promise<void> {
+    if (!text) {
+      return;
+    }
+    try {
+      await this.slackNotifier.postMessage({
+        kind: `autopilot:${groupKey}`,
+        itemKinds: [taskId],
+        target,
+        text,
+        threadTs,
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `Autopilot[${groupKey}] 그림 대체 글 발송도 실패: ${message}`,
+      );
+    }
   }
 
   // THREAD_UNDER_GROUP 대상이면 그날 부모 그룹 본문의 ts. 조회가 실패하면 undefined — 채널 본문으로
