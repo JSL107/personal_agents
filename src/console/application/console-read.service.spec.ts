@@ -577,16 +577,28 @@ describe('ConsoleReadService', () => {
       });
     });
 
-    it('집계가 이벤트와 같으면 발행자가 실은 문구를 그대로 둔다', async () => {
-      agentRunService.findActiveRuns.mockResolvedValue([activePmRun]);
-      const started = {
+    // 거의 동시에 시작한 두 런 중 먼저 시작한 런의 알림이 늦게 나가는 경우. 상태는 같아도
+    // 문구는 스냅샷이 고르는 최신 런의 것이어야 한다.
+    it('상태가 같아도 문구는 최신 활성 런의 것을 보낸다', async () => {
+      agentRunService.findActiveRuns.mockResolvedValue([
+        {
+          ...activePmRun,
+          id: 12,
+          triggerType: 'SLACK_COMMAND_TODAY',
+          startedAt: new Date(Date.now() - 120_000),
+        },
+        activePmRun,
+      ]);
+      const lateStartEvent = {
         type: 'state.changed' as const,
         agentType: 'PM',
         state: ConsoleAgentState.IN_PROGRESS,
-        bubble: '발행자가 만든 문구',
+        bubble: '먼저 시작한 런의 문구',
       };
 
-      await expect(service.aggregateStateEvent(started)).resolves.toBe(started);
+      const event = await service.aggregateStateEvent(lateStartEvent);
+
+      expect(event).toEqual({ ...lateStartEvent, bubble: '아침 계획 짜는 중' });
     });
 
     it('조회가 실패하면 원래 이벤트를 보낸다 — 스트림을 끊지 않는다', async () => {

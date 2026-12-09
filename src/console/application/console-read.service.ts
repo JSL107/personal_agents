@@ -166,7 +166,8 @@ export class ConsoleReadService {
    * 발행자(`AgentRunService`)는 런 한 건의 결과만 안다 — 같은 담당자의 다른 런이 아직
    * 돌거나 승인 카드가 열려 있어도 "완료" 를 보낸다. 화면 상태는 그 사람 전체의 집계라
    * 이벤트와 30초 스냅샷이 갈렸다. 스트림 길목에서 한 번 다시 계산하면 둘이 같은 함수를
-   * 지나므로 갈릴 수 없다. 집계 상태가 이벤트와 같으면 발행자가 실은 문구를 그대로 둔다.
+   * 지나므로 갈릴 수 없다. 상태가 같아도 문구는 집계 값으로 바꾼다 — 같은 담당자의 런이
+   * 거의 동시에 시작되면 먼저 시작한 런의 알림이 늦게 나가, 발행자 문구가 최신 런과 달라진다.
    *
    * 조회가 실패하거나 `STATE_AGGREGATE_TIMEOUT_MS` 를 넘기면 원래 이벤트를 보낸다 — 앱의
    * 런·승인 가드와 다음 스냅샷이 정정한다.
@@ -183,9 +184,6 @@ export class ConsoleReadService {
         agentType: event.agentType,
         inputs,
       });
-      if (state === event.state) {
-        return event;
-      }
       return { ...event, state, bubble };
     } catch (error) {
       this.logger.warn(
