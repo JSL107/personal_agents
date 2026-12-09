@@ -113,6 +113,8 @@ export type ReelExperiment = {
   values: Record<string, boolean | string | number>;
   realized: boolean;
   checks: Record<string, number | null>;
+  // 대본 프롬프트 버전(hermes-skill-reels.py SCRIPT_PROMPT_VERSION). 2026-12-09 이전 편에는 없다.
+  scriptPromptVersion?: number;
 };
 
 export enum ReelExperimentArm {

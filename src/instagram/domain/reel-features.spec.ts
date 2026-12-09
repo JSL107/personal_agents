@@ -128,6 +128,35 @@ describe('extractReelFeatures', () => {
     expect(broken).not.toHaveProperty('experiment');
   });
 
+  it('배정의 대본 프롬프트 버전을 실험 기록과 함께 옮기고, 숫자가 아니면 기록을 뺀다', () => {
+    const experiment = {
+      policyVersion: 5,
+      source: 'file',
+      experimentId: null,
+      knob: null,
+      arm: ReelExperimentArm.CHAMPION,
+      values: { early_card: true },
+      realized: true,
+      checks: { firstCardSec: 1.2 },
+      scriptPromptVersion: 2,
+    };
+    expect(
+      extractReelFeatures({
+        script: { ...dailyScript, experiment },
+        folderField: 'daily',
+      })?.experiment?.scriptPromptVersion,
+    ).toBe(2);
+    expect(
+      extractReelFeatures({
+        script: {
+          ...dailyScript,
+          experiment: { ...experiment, scriptPromptVersion: '2' },
+        },
+        folderField: 'daily',
+      }),
+    ).not.toHaveProperty('experiment');
+  });
+
   it.each([
     ['구성도 그리다 로고 찾다 지친 적 있죠?', FirstLineType.QUESTION],
     ['시험 성공률이 10.2~37.4%p 낮아요', FirstLineType.NUMBER],

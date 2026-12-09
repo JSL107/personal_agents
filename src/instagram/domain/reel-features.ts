@@ -17,6 +17,7 @@ const EXPERIMENT_PATTERN = {
   values: P.record(P.string, P.union(P.boolean, P.string, P.number)),
   realized: P.boolean,
   checks: P.record(P.string, P.union(P.number, null)),
+  scriptPromptVersion: P.optional(P.number),
 };
 
 // DB 의 features Json 을 읽을 때 쓰는 모양 검사. 다른 버전이거나 모양이 다르면 아직 없는 것으로 본다.
