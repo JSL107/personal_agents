@@ -1,8 +1,14 @@
 import {
+  foldRetroItems,
+  recheckRetroText,
+  RetroColumn,
+} from '../../agent/blog/domain/prompt/evening-kpt.prompt';
+import {
   EveningRetroReflection,
   EveningRetroResult,
   normalizeReflectionColumn,
   REFLECTION_COLUMNS,
+  RetroItem,
 } from '../../agent/blog/domain/prompt/evening-retro.prompt';
 import { CalibrationResultData } from '../../agent/career-mate/domain/career-mate.type';
 import { MetaOutput } from '../../agent/ceo/domain/ceo.type';
@@ -300,12 +306,27 @@ export const humanizeEveningRetro = async (
   humanizer: HumanizeService,
 ): Promise<EveningRetroResult> => {
   const fields: Record<string, string> = {};
-  // 채워진 칸만 넘긴다. 빈 칸을 빈 문자열로 넣으면 윤문기가 무언가를 채워 돌려줄 수 있고,
-  // 그러면 모델이 비워 둔 칸이 윤문 단계에서 되살아난다.
-  for (const { key } of REFLECTION_COLUMNS) {
-    const column = result.retrospective[key];
-    if (column) {
-      fields[`retrospective.${key}`] = column;
+  const items = result.retrospective.items;
+  if (items) {
+    // 항목이 있으면 항목 문장만 윤문하고 칸 문자열은 다시 접는다. carryOver 는 코드가 만든
+    // 할 일 제목 목록이라 윤문 대상이 아니다.
+    items.keep.forEach((item, index) => {
+      fields[`retrospective.keep.${index}`] = item.text;
+    });
+    items.problem.forEach((item, index) => {
+      fields[`retrospective.problem.${index}`] = item.text;
+      if (item.tryNext) {
+        fields[`retrospective.tryNext.${index}`] = item.tryNext;
+      }
+    });
+  } else {
+    // 채워진 칸만 넘긴다. 빈 칸을 빈 문자열로 넣으면 윤문기가 무언가를 채워 돌려줄 수 있고,
+    // 그러면 모델이 비워 둔 칸이 윤문 단계에서 되살아난다.
+    for (const { key } of REFLECTION_COLUMNS) {
+      const column = result.retrospective[key];
+      if (column) {
+        fields[`retrospective.${key}`] = column;
+      }
     }
   }
   flattenArray(
@@ -326,16 +347,72 @@ export const humanizeEveningRetro = async (
 
   const humanized = await humanizer.humanize(fields);
 
-  const retrospective: EveningRetroReflection = { ...result.retrospective };
-  for (const { key } of REFLECTION_COLUMNS) {
-    if (retrospective[key] === undefined) {
-      continue;
+  // 윤문 결과가 비었거나, 윤문이 문장을 바꿔 근거 인용과 멀어졌거나 「기록 없음」 같은 모양이 되면
+  // 원문을 쓴다. 회고 항목은 윤문 전에 검증을 통과한 문장이라 윤문 뒤에도 같은 검사를 건다.
+  const pickItemText = ({
+    key,
+    column,
+    item,
+  }: {
+    key: string;
+    column: RetroColumn;
+    item: RetroItem;
+  }): string => {
+    const candidate = normalizeReflectionColumn(humanized[key]);
+    if (!candidate) {
+      return item.text;
     }
-    // 윤문기가 빈 문자열·공백을 돌려주면 그 칸은 원본을 유지한다. 빈 칸이 되살아나는 것은
-    // 위 루프가 채워진 칸만 넘겨서 막고, 여기서는 채워진 칸이 윤문 때문에 비는 것을 막는다.
-    retrospective[key] =
-      normalizeReflectionColumn(humanized[`retrospective.${key}`]) ??
-      retrospective[key];
+    const rejected = recheckRetroText({
+      column,
+      text: candidate,
+      quote: item.quote,
+    });
+    return rejected ? item.text : candidate;
+  };
+  const pickTryNext = ({ key, original }: { key: string; original: string }) =>
+    normalizeReflectionColumn(humanized[key]) ?? original;
+  const retrospective: EveningRetroReflection = items
+    ? {
+        ...result.retrospective,
+        ...foldRetroItems({
+          keep: items.keep.map((item, index) => ({
+            ...item,
+            text: pickItemText({
+              key: `retrospective.keep.${index}`,
+              column: RetroColumn.KEEP,
+              item,
+            }),
+          })),
+          problem: items.problem.map((item, index) => ({
+            ...item,
+            text: pickItemText({
+              key: `retrospective.problem.${index}`,
+              column: RetroColumn.PROBLEM,
+              item,
+            }),
+            ...(item.tryNext
+              ? {
+                  tryNext: pickTryNext({
+                    key: `retrospective.tryNext.${index}`,
+                    original: item.tryNext,
+                  }),
+                }
+              : {}),
+          })),
+        }),
+      }
+    : { ...result.retrospective };
+  if (!items) {
+    for (const { key } of REFLECTION_COLUMNS) {
+      if (retrospective[key] === undefined) {
+        continue;
+      }
+      // 윤문기가 빈 문자열·공백을 돌려주면 그 칸은 원본을 유지한다. 빈 칸이 되살아나는 것은
+      // 위 루프가 채워진 칸만 넘겨서 막고, 여기서는 채워진 칸이 윤문 때문에 비는 것을 막는다.
+      retrospective[key] =
+        normalizeReflectionColumn(humanized[`retrospective.${key}`]) ??
+        retrospective[key];
+    }
   }
 
   return {

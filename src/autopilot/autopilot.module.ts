@@ -31,6 +31,7 @@ import { HumanizeModule } from '../humanize/humanize.module';
 import { IdeaTriageModule } from '../idea-triage/idea-triage.module';
 import { InstagramModule } from '../instagram/instagram.module';
 import { JobFeedModule } from '../job-feed/job-feed.module';
+import { LocalSessionsModule } from '../local-sessions/local-sessions.module';
 import {
   MARKET_DATA_PORT,
   MarketDataPort,
@@ -132,6 +133,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     ParamTuneLedgerModule,
     BullModule.registerQueue({ name: AUTOPILOT_CRON_QUEUE }),
     GithubModule,
+    LocalSessionsModule,
     AiToolWeeklyModule,
     BlogModule,
     HumanizeResearchModule,

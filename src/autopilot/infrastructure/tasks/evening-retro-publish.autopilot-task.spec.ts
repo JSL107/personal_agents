@@ -1,3 +1,4 @@
+import { EVENING_KPT_SYSTEM_PROMPT } from '../../../agent/blog/domain/prompt/evening-kpt.prompt';
 import { DailyPlan } from '../../../agent/pm/domain/pm-agent.type';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { AgentType } from '../../../model-router/domain/model-router.type';
@@ -53,6 +54,35 @@ const RETRO_RESPONSE = {
   provider: 'CHATGPT',
 };
 
+// KPT 회고 응답. 기본은 근거가 없어 두 칸 모두 비운 날이다.
+const KPT_EMPTY_RESPONSE = {
+  text: JSON.stringify({ keep: [], problem: [] }),
+  modelUsed: 'gpt',
+  provider: 'CHATGPT',
+};
+
+const kptResponse = (body: unknown) => ({
+  text: JSON.stringify(body),
+  modelUsed: 'gpt',
+  provider: 'CHATGPT',
+});
+
+// KPT 항목의 인용이 실제로 들어 있는 worklog. 인용이 입력에 없으면 코드가 항목을 버린다.
+const WORKLOG_TEXT =
+  '첨부 누락을 재현한 뒤 원인을 고쳤다. 배포 검사가 실패해 변경을 되돌렸다.';
+const WORKLOG_RUNS = [{ id: 1, output: WORKLOG_TEXT, endedAt: new Date() }];
+const KEEP_ITEM = {
+  text: '재현부터 하고 원인을 고쳤다.',
+  source: 'worklog',
+  quote: '첨부 누락을 재현한 뒤 원인을 고쳤다',
+};
+const PROBLEM_ITEM = {
+  text: '배포 검사가 실패해 변경을 되돌렸다.',
+  source: 'worklog',
+  quote: '배포 검사가 실패해 변경을 되돌렸다',
+  tryNext: '내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
+};
+
 const PR_ITEM = {
   repo: 'acme-corp/acme-api-v5',
   number: 864,
@@ -88,7 +118,23 @@ const makeTask = (opts: {
     endedAt: Date;
     triggerType: TriggerType;
   }[];
+  // 블로그 후보 호출의 응답.
   routeResult?: { text: string; modelUsed: string; provider: string };
+  // KPT 회고 호출의 응답.
+  kptResult?: { text: string; modelUsed: string; provider: string };
+  kptError?: Error;
+  sessions?: {
+    source: 'claude' | 'codex';
+    sessionId: string;
+    repo: string;
+    branch: string | null;
+    title: string | null;
+    pullRequests: string[];
+    firstPrompt: string;
+    lastPrompt: string | null;
+    lastReply: string | null;
+    lastActivityAt: Date;
+  }[];
   humanized?: Record<string, string>;
   openPreviews?: { slackUserId: string }[];
   incidents?: { label: string; openedAt: Date }[];
@@ -168,8 +214,21 @@ const makeTask = (opts: {
       ),
   };
 
+  // 회고(KPT)와 블로그 후보는 시스템 프롬프트로 가른다 — 둘은 나란히 불린다.
   const modelRouter = {
-    route: jest.fn().mockResolvedValue(opts.routeResult ?? RETRO_RESPONSE),
+    route: jest
+      .fn()
+      .mockImplementation((args: { request: { systemPrompt?: string } }) => {
+        if (args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT) {
+          return opts.kptError
+            ? Promise.reject(opts.kptError)
+            : Promise.resolve(opts.kptResult ?? KPT_EMPTY_RESPONSE);
+        }
+        return Promise.resolve(opts.routeResult ?? RETRO_RESPONSE);
+      }),
+  };
+  const workSessionDigestService = {
+    listSinceAsync: jest.fn().mockResolvedValue(opts.sessions ?? []),
   };
 
   // 기본은 통과(입력 그대로 반환) — 실패해도 원본을 돌려주는 실제 best-effort 계약과 같다.
@@ -247,6 +306,7 @@ const makeTask = (opts: {
     digestRepository as never,
     buildMorningTodos as never,
     buildEveningSummary as never,
+    workSessionDigestService as never,
   );
 
   return {
@@ -258,6 +318,7 @@ const makeTask = (opts: {
     humanizeService,
     buildMorningTodos,
     buildEveningSummary,
+    workSessionDigestService,
   };
 };
 
@@ -305,6 +366,10 @@ describe('EveningRetroPublishTask', () => {
       '*한 일 1건* (전체 목록은 댓글에)\n• 노션 1건: 작업 완료',
     );
     expect(result.detailText).toContain('*한 일 전체*\n• 작업 완료');
+    // 스레드 순서는 「한 일 전체」 다음 회고다 — 본문이 "전체 목록은 댓글에" 로 먼저 가리킨다.
+    expect(result.detailText?.indexOf('*한 일 전체*')).toBeLessThan(
+      result.detailText?.indexOf('오늘의 회고') ?? -1,
+    );
     expect(modelRouter.route).toHaveBeenCalled();
     expect(modelRouter.route.mock.calls[0][0].request.prompt).toContain(
       '작업 완료',
@@ -533,8 +598,9 @@ describe('EveningRetroPublishTask', () => {
     };
 
     // 회고·후보 이유는 스레드(회고 전문)에 있다.
-    expect(result.detailText).toContain('회사 실무');
-    expect(result.detailText).toContain('실제 PR 근거가 충분하다.');
+    expect(result.previews?.[0].previewText).toContain('회사 실무');
+    // 후보는 승인 카드가 맡는다 — 회고 스레드에는 싣지 않는다.
+    expect(result.detailText).not.toContain('실제 PR 근거가 충분하다.');
     // 카드는 첫 줄만으로 판단되게 점수·제목·근거만 싣고, 쓸 가치·개요는 싣지 않는다.
     expect(blogPreview?.previewText.split('\n')[0]).toContain(
       '근거 회사 실무 acme-api-v5#864',
@@ -697,7 +763,7 @@ describe('EveningRetroPublishTask', () => {
     expect(careerPreview?.slackText).not.toContain('• a&b');
   });
 
-  it('(i) 저녁 회고 LLM 호출은 기존 1회만 수행한다', async () => {
+  it('(i) 회고(KPT)와 블로그 후보를 각각 한 번씩, 다른 프롬프트로 부른다', async () => {
     const { task, modelRouter } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: [],
@@ -707,7 +773,20 @@ describe('EveningRetroPublishTask', () => {
 
     await task.run(CTX);
 
-    expect(modelRouter.route).toHaveBeenCalledTimes(1);
+    expect(modelRouter.route).toHaveBeenCalledTimes(2);
+    const systemPrompts = (modelRouter.route as jest.Mock).mock.calls.map(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt,
+    );
+    expect(systemPrompts).toContain(EVENING_KPT_SYSTEM_PROMPT);
+    expect(new Set(systemPrompts).size).toBe(2);
+    // 계약 머리말(retrospective·candidates·prNotes 를 내라)은 조립된 최종 산출물의 규격이라
+    // 나눠 부르는 두 호출에는 붙이지 않는다 — 붙으면 각 호출의 JSON 스키마와 충돌한다.
+    for (const [args] of (modelRouter.route as jest.Mock).mock.calls) {
+      expect(args).toEqual(
+        expect.objectContaining({ noContractPreamble: true }),
+      );
+    }
   });
 
   it('(j) PERSONAL_REPOS 미설정이어도 author owner repository 를 개인 프로젝트로 표시한다', async () => {
@@ -744,7 +823,7 @@ describe('EveningRetroPublishTask', () => {
       (preview) => preview.kind === PREVIEW_KIND.EVENING_CAREER_REFLECT,
     );
 
-    expect(result.detailText).toContain('개인 프로젝트(이대리)');
+    expect(result.previews?.[0].previewText).toContain('개인 프로젝트(이대리)');
     expect(careerPreview?.previewText).toContain('• 회사 실무:');
     expect(careerPreview?.previewText).toContain('|acme-api-v5#864>');
     expect(careerPreview?.previewText).toContain('• 개인 프로젝트(이대리):');
@@ -794,14 +873,15 @@ describe('EveningRetroPublishTask', () => {
     expect(result.summaryText).not.toContain('⚠️');
   });
 
-  it('(n) 회고 문단·후보 이유를 윤문한 결과로 요약을 만든다 (모델 원문 그대로 내보내지 않는다)', async () => {
+  it('(n) 회고 항목·후보 이유를 윤문한 결과로 요약을 만든다 (모델 원문 그대로 내보내지 않는다)', async () => {
     const { task, humanizeService } = makeTask({
       prs: [PR_ITEM],
-      worklogRuns: [],
+      worklogRuns: WORKLOG_RUNS,
       dailyEvalRuns: [],
       routeResult: RETRO_RESPONSE,
+      kptResult: kptResponse({ keep: [KEEP_ITEM], problem: [] }),
       humanized: {
-        'retrospective.keep': '윤문된 회고',
+        'retrospective.keep.0': '첨부 누락을 먼저 재현했다(윤문)',
         'candidates.title.0': '윤문된 제목',
         'candidates.reason.0': '윤문된 이유',
         'prNotes.note.0': '윤문된 PR 노트',
@@ -818,205 +898,277 @@ describe('EveningRetroPublishTask', () => {
       'candidates.reason.0',
       'candidates.title.0',
       'prNotes.note.0',
-      'retrospective.keep',
+      'retrospective.keep.0',
     ]);
-    expect(result.detailText).toContain('윤문된 회고');
-    expect(result.detailText).toContain('윤문된 제목');
-    expect(result.detailText).toContain('윤문된 이유');
-    expect(result.detailText).not.toContain('실제 PR 근거가 충분하다.');
-  });
-
-  it('(o) 후보가 상위 정원을 넘으면 요약엔 3건만 세우고 전체는 스레드로 내린다', async () => {
-    const manyCandidates = {
-      text: JSON.stringify({
-        retrospective: { keep: 'r' },
-        candidates: [95, 90, 85, 80].map((score) => ({
-          title: `제목${score}`,
-          keywords: ['k'],
-          blogValueScore: score,
-          reason: '이유',
-          sourceRefs: ['acme-corp/acme-api-v5#864'],
-          outline: [],
-        })),
-        prNotes: [],
-      }),
-      modelUsed: 'gpt',
-      provider: 'CHATGPT',
-    };
-    const { task } = makeTask({
-      prs: [PR_ITEM],
-      worklogRuns: [],
-      dailyEvalRuns: [],
-      routeResult: manyCandidates,
-    });
-
-    const result = await task.run(CTX);
-
-    // 메인은 마감 한 통이라 후보가 없다. 회고 전문(스레드)에 상위 3건과 전체 목록이 함께 있다.
-    expect(result.summaryText).not.toContain('제목95');
-    expect(result.detailText).toContain('제목95');
-    expect(result.detailText).toContain('4건 중 상위 3건');
-    expect(result.detailText).toContain('제목80');
-    expect(result.detailText).toContain('발행 후보 전체: 4건');
-  });
-
-  it('(o-2) 긴 이유는 문장 한복판이 아니라 문장 경계에서 끊는다', async () => {
-    const longReason = {
-      text: JSON.stringify({
-        retrospective: { keep: 'r' },
-        candidates: [
-          {
-            title: '제목',
-            keywords: [],
-            blogValueScore: 90,
-            // 첫 문장 25자 + 뒤 세 문장 → 합계가 80자 상한을 넘겨 자르기가 걸린다.
-            reason:
-              '계획서를 실적으로 재서술하던 문제를 바로잡았다. 계획과 실적도 분리했다. 성과 평가의 신뢰성과 증거 설계를 함께 다뤄 블로그 가치가 높다. 자동화된 평가의 근거 설계를 설명할 수 있다.',
-            sourceRefs: ['acme-corp/acme-api-v5#864'],
-            outline: [],
-          },
-        ],
-        prNotes: [],
-      }),
-      modelUsed: 'gpt',
-      provider: 'CHATGPT',
-    };
-    const { task } = makeTask({
-      prs: [PR_ITEM],
-      worklogRuns: [],
-      dailyEvalRuns: [],
-      routeResult: longReason,
-    });
-
-    const result = await task.run(CTX);
-
-    expect(result.detailText).toContain(
-      '계획서를 실적으로 재서술하던 문제를 바로잡았다. …',
-    );
-    // 문장 중간에서 잘려 뜻이 끊기면 안 된다 — 뒷 문장은 통째로 후보 상세에 있다.
-    expect(result.summaryText).not.toContain('블로그 가치가 높다');
-    expect(result.detailText).toContain(
-      '자동화된 평가의 근거 설계를 설명할 수 있다.',
+    expect(result.detailText).toContain('첨부 누락을 먼저 재현했다(윤문)');
+    expect(result.previews?.[0].previewText).toContain('윤문된 제목');
+    expect(result.previews?.[0].slackText).toContain('윤문된 이유');
+    expect(result.previews?.[0].slackText).not.toContain(
+      '실제 PR 근거가 충분하다.',
     );
   });
 
-  it('(p) 회고에서 빠진 것이 하나도 없으면 후보 상세를 덧붙이지 않는다 (본문 반복 방지)', async () => {
-    const nothingHidden = {
-      text: JSON.stringify({
-        retrospective: { keep: 'r' },
-        candidates: [
-          {
-            title: '제목',
-            keywords: [],
-            blogValueScore: 90,
-            reason: '짧은 이유',
-            sourceRefs: ['acme-corp/acme-api-v5#864'],
-            outline: [],
-          },
-        ],
-        prNotes: [],
-      }),
-      modelUsed: 'gpt',
-      provider: 'CHATGPT',
-    };
-    const { task } = makeTask({
+  it('(p) 회고 스레드에는 KPT 만 싣고 블로그 후보는 최고점 1건만 승인 카드로 낸다', async () => {
+    const candidate = (title: string, blogValueScore: number) => ({
+      title,
+      keywords: ['k'],
+      blogValueScore,
+      reason: `${title} 이유`,
+      sourceRefs: ['acme-corp/acme-api-v5#864'],
+      outline: [],
+    });
+    const { task, agentRunService } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: [],
       dailyEvalRuns: [],
-      routeResult: nothingHidden,
+      routeResult: {
+        ...RETRO_RESPONSE,
+        text: JSON.stringify({
+          candidates: [candidate('제목90', 90), candidate('제목80', 80)],
+          prNotes: [],
+        }),
+      },
     });
 
     const result = await task.run(CTX);
 
-    // 스레드는 회고 전문 하나뿐이다 — 같은 후보를 상세로 한 번 더 늘어놓지 않는다.
     expect(result.detailText).toContain('오늘의 회고');
-    expect(result.detailText).not.toContain('발행 후보 전체');
+    expect(result.detailText).not.toContain('제목90');
+    expect(result.detailText).not.toContain('발행 후보');
+    const blogCards = (result.previews ?? []).filter(
+      (preview) => preview.kind === PREVIEW_KIND.EVENING_BLOG_PUBLISH,
+    );
+    expect(blogCards).toHaveLength(1);
+    expect(blogCards[0].previewText).toContain('제목90');
+    // 2위 이하 후보는 원장에만 남는다.
+    const outcome = await (agentRunService.execute as jest.Mock).mock.results[0]
+      .value;
+    expect(outcome.result.candidates).toHaveLength(2);
   });
 
   // 메인 줄에서 키워드를 뺐으므로 스레드가 유일한 표시 위치다. 후보가 적고 이유도 짧다는
   // 이유로 스레드를 건너뛰면 키워드가 보고 어디에도 남지 않는다.
-  it('(p-2) 후보가 적고 이유가 짧아도 키워드가 있으면 스레드를 만든다', async () => {
+  // 빈 칸을 숨기면 "오늘 문제가 없었다" 와 "그런 칸이 원래 없다" 가 화면에서 같아진다.
+  // 그러면 모델이 없는 문제를 지어내기 시작해도 사람이 알아챌 표면이 사라진다.
+  it('(q) 항목마다 출처를 달고, 문제 아래에 그 문제의 내일 행동을 붙인다', async () => {
+    const { task } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      dailyEvalRuns: [],
+      kptResult: kptResponse({ keep: [KEEP_ITEM], problem: [PROBLEM_ITEM] }),
+    });
+
+    const result = await task.run(CTX);
+
+    expect(result.detailText).toContain(
+      '*유지*\n• 재현부터 하고 원인을 고쳤다. _(worklog)_',
+    );
+    expect(result.detailText).toContain(
+      '*문제 → 내일 할 것*\n• 배포 검사가 실패해 변경을 되돌렸다. _(worklog)_\n   ↳ 내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
+    );
+    // 빈 칸을 「없음」 으로 찍던 옛 형식은 쓰지 않는다.
+    expect(result.detailText).not.toContain('*유지* 없음');
+  });
+
+  it('(q-1) 인용이 입력에 없는 항목과 「기록 없음」 문제는 코드가 버린다', async () => {
+    const { task, agentRunService } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      dailyEvalRuns: [],
+      kptResult: kptResponse({
+        keep: [{ ...KEEP_ITEM, quote: '입력 어디에도 없는 문장입니다' }],
+        problem: [{ ...PROBLEM_ITEM, text: '배포 결과가 기록되지 않았다.' }],
+      }),
+    });
+
+    const result = await task.run(CTX);
+
+    expect(result.detailText).toContain('_오늘은 회고할 사건이 적었음_');
+    expect(result.detailText).not.toContain('재현부터');
+    expect(result.detailText).not.toContain('기록되지 않았다');
+    // 버린 항목은 이유와 함께 원장에 남는다.
+    const outcome = await (agentRunService.execute as jest.Mock).mock.results[0]
+      .value;
+    expect(outcome.result.retroDropped).toEqual([
+      expect.objectContaining({ column: 'keep', reason: 'quote_not_found' }),
+      expect.objectContaining({
+        column: 'problem',
+        reason: 'absence_is_not_problem',
+      }),
+    ]);
+  });
+
+  it('(q-3) 미완은 KPT 밖에서 개수만 알리고, 아침 계획이 읽을 미완 칸은 코드가 채운다', async () => {
+    const { task, buildEveningSummary, agentRunService } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      dailyEvalRuns: [],
+    });
+    buildEveningSummary.execute.mockResolvedValue({
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [
+        {
+          title: '쿠폰 동시 신청',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+        },
+        {
+          title: '문자 링크 차단',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+        },
+      ],
+      ratio: { done: 0, total: 2 },
+      waiting: null,
+      backlog: null,
+    });
+
+    const result = await task.run(CTX);
+
+    expect(result.detailText).toContain(
+      '➡️ 내일로 넘긴 일 2개는 아침 목록이 이어받습니다.',
+    );
+    const outcome = await (agentRunService.execute as jest.Mock).mock.results[0]
+      .value;
+    expect(outcome.result.retrospective.carryOver).toBe(
+      '쿠폰 동시 신청\n문자 링크 차단',
+    );
+  });
+
+  it('(q-4) 할 일의 detail(마감 메시지용 다음 행동 제안)은 회고 입력에 싣지 않는다', async () => {
+    const { task, buildEveningSummary, modelRouter } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      dailyEvalRuns: [],
+    });
+    buildEveningSummary.execute.mockResolvedValue({
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [
+        {
+          title: '쿠폰 동시 신청',
+          url: null,
+          detail: '→ 리뷰 요청 보내기',
+          outsideMorningList: false,
+        },
+      ],
+      ratio: { done: 0, total: 1 },
+      waiting: null,
+      backlog: null,
+    });
+
+    await task.run(CTX);
+
+    const kptCall = (modelRouter.route as jest.Mock).mock.calls.find(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+    );
+    const prompt: string = kptCall[0].request.prompt;
+    expect(prompt).toContain('- 못 끝냄: 쿠폰 동시 신청');
+    expect(prompt).not.toContain('리뷰 요청 보내기');
+  });
+
+  it('(q-5) 열린 PR 만 있는 날도 회고를 돌린다 — 회고 입력에 실리는 출처면 재료다', async () => {
+    const { task, modelRouter } = makeTask({
+      prs: [],
+      openPrs: [{ ...PR_ITEM, number: 611, title: '아직 안 끝난 작업' }],
+      worklogRuns: [],
+      dailyEvalRuns: [],
+    });
+
+    const result = await task.run(CTX);
+
+    const systemPrompts = (modelRouter.route as jest.Mock).mock.calls.map(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt,
+    );
+    expect(systemPrompts).toContain(EVENING_KPT_SYSTEM_PROMPT);
+    expect(result.detailText).toContain('오늘의 회고');
+  });
+
+  it('(q-2) 모델이 형식을 어기면 읽지 못했다고 밝히고, 검증 안 된 원문은 싣지 않는다', async () => {
     const { task } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: [],
       dailyEvalRuns: [],
       routeResult: RETRO_RESPONSE,
-    });
-
-    const result = await task.run(CTX);
-
-    // 키워드는 `제목 — 키워드` 꼴로만 붙는다. 한 글자 'k' 를 그대로 찾으면 다른 문구에
-    // 우연히 걸리므로 접미사 형태로 대조한다.
-    expect(result.summaryText).not.toContain(': k');
-    expect(result.detailText).toContain(': k');
-  });
-
-  // 빈 칸을 숨기면 "오늘 문제가 없었다" 와 "그런 칸이 원래 없다" 가 화면에서 같아진다.
-  // 그러면 모델이 없는 문제를 지어내기 시작해도 사람이 알아챌 표면이 사라진다.
-  it('(q) 채워진 칸만 있어도 네 칸을 모두 찍고 빈 칸은 「없음」 으로 남긴다', async () => {
-    const { task } = makeTask({
-      prs: [PR_ITEM],
-      worklogRuns: [],
-      dailyEvalRuns: [],
-      routeResult: {
-        ...RETRO_RESPONSE,
-        text: JSON.stringify({
-          ...JSON.parse(RETRO_RESPONSE.text),
-          retrospective: { problem: '확인 없이 결론을 썼다' },
-        }),
-      },
-    });
-
-    const result = await task.run(CTX);
-
-    expect(result.detailText).toContain('*문제* 확인 없이 결론을 썼다');
-    expect(result.detailText).toContain('*유지* 없음');
-    expect(result.detailText).toContain('*개선* 없음');
-    expect(result.detailText).toContain('*미완* 없음');
-  });
-
-  it('(q-2) 모델이 형식을 어기면 「없음」 네 줄 대신 읽지 못했다고 밝힌다', async () => {
-    const { task } = makeTask({
-      prs: [PR_ITEM],
-      worklogRuns: [],
-      dailyEvalRuns: [],
-      routeResult: {
-        ...RETRO_RESPONSE,
-        text: JSON.stringify({
-          ...JSON.parse(RETRO_RESPONSE.text),
-          retrospective: '옛 평문 회고',
-        }),
-      },
+      kptResult: { ...KPT_EMPTY_RESPONSE, text: '옛 평문 회고' },
     });
 
     const result = await task.run(CTX);
 
     expect(result.detailText).toContain('회고를 읽지 못했습니다');
-    expect(result.detailText).not.toContain('*유지* 없음');
-    // 형식만 어겼을 뿐 읽을 수 있는 회고라면 내용까지 버리지 않는다.
-    expect(result.detailText).toContain('옛 평문 회고');
+    expect(result.detailText).not.toContain('옛 평문 회고');
     // 회고를 못 읽어도 그날의 발행 후보는 살아남아야 한다.
     expect(result.previews?.length).toBeGreaterThan(0);
   });
 
-  it('(r) 열린 PR 을 carryOver 근거로 프롬프트에 넘긴다', async () => {
+  it('(r) 회고 프롬프트는 하루 전체 출처를 섹션으로 나눠 싣는다 — PR 은 그중 하나다', async () => {
     const openPr = { ...PR_ITEM, number: 611, title: '아직 안 끝난 작업' };
-    const { task, modelRouter, githubClient } = makeTask({
-      prs: [PR_ITEM],
-      openPrs: [openPr],
-      worklogRuns: [],
-      dailyEvalRuns: [],
-      routeResult: RETRO_RESPONSE,
-    });
+    const { task, modelRouter, githubClient, workSessionDigestService } =
+      makeTask({
+        prs: [PR_ITEM],
+        openPrs: [openPr],
+        worklogRuns: WORKLOG_RUNS,
+        dailyEvalRuns: [],
+        routeResult: RETRO_RESPONSE,
+        sessions: [
+          {
+            source: 'claude',
+            sessionId: 's1',
+            repo: 'sbe-api-v5',
+            branch: 'main',
+            title: '[개발] 첨부 누락 재현',
+            pullRequests: [],
+            firstPrompt: '재현해줘',
+            lastPrompt: null,
+            lastReply: '재현했습니다',
+            lastActivityAt: new Date('2026-07-03T05:00:00.000Z'),
+          },
+          {
+            // 다음 날 세션 — 늦게 회수된 회차에 섞이면 안 된다.
+            source: 'claude',
+            sessionId: 's2',
+            repo: 'other',
+            branch: null,
+            title: '[개발] 다음 날 작업',
+            pullRequests: [],
+            firstPrompt: '내일 일',
+            lastPrompt: null,
+            lastReply: null,
+            lastActivityAt: new Date('2026-07-04T05:00:00.000Z'),
+          },
+        ],
+      });
 
     await task.run(CTX);
 
     expect(githubClient.listAuthorOpenPullRequests).toHaveBeenCalled();
-    const [call] = (modelRouter.route as jest.Mock).mock.calls;
-    expect(call[0].request.prompt).toContain(
-      '## 아직 열려 있는 내 PR (오늘 업데이트)',
+    expect(workSessionDigestService.listSinceAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        since: new Date('2026-07-02T15:00:00.000Z'),
+        slackUserId: 'U1',
+      }),
     );
-    expect(call[0].request.prompt).toContain('아직 안 끝난 작업');
+    const kptCall = (modelRouter.route as jest.Mock).mock.calls.find(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+    );
+    const prompt: string = kptCall[0].request.prompt;
+    expect(prompt).toContain('[source=session]');
+    expect(prompt).toContain('[개발] 첨부 누락 재현');
+    expect(prompt).not.toContain('[개발] 다음 날 작업');
+    expect(prompt).toContain('[source=pr]');
+    expect(prompt).toContain('열려 있음');
+    expect(prompt).toContain('아직 안 끝난 작업');
+    expect(prompt).toContain(WORKLOG_TEXT);
   });
 
   it('(r-2) 열린 PR 조회가 깨져도 회고는 계속 돈다', async () => {
@@ -1072,15 +1224,9 @@ describe('EveningRetroPublishTask', () => {
     it('(s-1) 문제 칸이 차 있으면 두 축을 모두 낸다', async () => {
       const { task } = makeTask({
         prs: [PR_ITEM],
-        worklogRuns: [],
+        worklogRuns: WORKLOG_RUNS,
         dailyEvalRuns: [],
-        routeResult: {
-          ...RETRO_RESPONSE,
-          text: JSON.stringify({
-            ...JSON.parse(RETRO_RESPONSE.text),
-            retrospective: { problem: '확인 없이 결론을 썼다' },
-          }),
-        },
+        kptResult: kptResponse({ keep: [], problem: [PROBLEM_ITEM] }),
       });
 
       const result = await task.run(CTX);
@@ -1089,7 +1235,7 @@ describe('EveningRetroPublishTask', () => {
         {
           agentRunId: 1,
           facets: ['retro_problem', 'overall'],
-          quote: '확인 없이 결론을 썼다',
+          quote: '배포 검사가 실패해 변경을 되돌렸다.',
         },
       ]);
     });
@@ -1097,22 +1243,39 @@ describe('EveningRetroPublishTask', () => {
     it('(s-1b) 인용은 윤문 뒤 화면에 나간 문장이다 (원장의 모델 원문이 아니다)', async () => {
       const { task } = makeTask({
         prs: [PR_ITEM],
-        worklogRuns: [],
+        worklogRuns: WORKLOG_RUNS,
         dailyEvalRuns: [],
-        routeResult: {
-          ...RETRO_RESPONSE,
-          text: JSON.stringify({
-            ...JSON.parse(RETRO_RESPONSE.text),
-            retrospective: { problem: '확인 없이 결론을 썼다' },
-          }),
+        kptResult: kptResponse({ keep: [], problem: [PROBLEM_ITEM] }),
+        humanized: {
+          'retrospective.problem.0': '배포 검사 실패로 변경을 되돌렸다(윤문).',
         },
-        humanized: { 'retrospective.problem': '윤문된 문제 문장' },
       });
 
       const result = await task.run(CTX);
 
-      expect(result.detailText).toContain('윤문된 문제 문장');
-      expect(result.runVerdicts?.[0].quote).toBe('윤문된 문제 문장');
+      expect(result.detailText).toContain(
+        '배포 검사 실패로 변경을 되돌렸다(윤문).',
+      );
+      expect(result.runVerdicts?.[0].quote).toBe(
+        '배포 검사 실패로 변경을 되돌렸다(윤문).',
+      );
+    });
+
+    it('(s-1c) 윤문이 문장을 「기록 없음」 모양으로 바꾸면 윤문 전 문장을 낸다', async () => {
+      const { task } = makeTask({
+        prs: [PR_ITEM],
+        worklogRuns: WORKLOG_RUNS,
+        dailyEvalRuns: [],
+        kptResult: kptResponse({ keep: [], problem: [PROBLEM_ITEM] }),
+        humanized: {
+          'retrospective.problem.0': '배포 검사 결과가 기록되지 않았다.',
+        },
+      });
+
+      const result = await task.run(CTX);
+
+      expect(result.detailText).not.toContain('기록되지 않았다');
+      expect(result.runVerdicts?.[0].quote).toBe(PROBLEM_ITEM.text);
     });
 
     it('(s-2) 문제 칸이 비면 회고 전체 축만 낸다', async () => {
@@ -1370,17 +1533,24 @@ describe('EveningRetroPublishTask', () => {
     it('(t-1) 결과·투자·넘어가는 것을 한 줄씩 싣고, 회고 전문은 스레드의 유일한 사본이다', async () => {
       const { task } = makeTask({
         prs: [PR_ITEM],
-        worklogRuns: [],
         dailyEvalRuns: [],
-        routeResult: {
-          ...RETRO_RESPONSE,
-          text: JSON.stringify({
-            ...JSON.parse(RETRO_RESPONSE.text),
-            retrospective: {
-              keep: '자연어 오실행 방지 가드를 넣었다. 이어서 정리했다.',
+        worklogRuns: [
+          {
+            id: 1,
+            output: '자연어 오실행 방지 가드를 넣었다',
+            endedAt: new Date(),
+          },
+        ],
+        kptResult: kptResponse({
+          keep: [
+            {
+              text: '자연어 오실행 방지 가드를 넣었다. 이어서 정리했다.',
+              source: 'worklog',
+              quote: '자연어 오실행 방지 가드를 넣었다',
             },
-          }),
-        },
+          ],
+          problem: [],
+        }),
         paperReturns: [
           { accountName: 'LONG_TERM', returnRate: '-0.0612' },
           { accountName: 'SWING', returnRate: '1.2' },

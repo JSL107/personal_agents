@@ -419,8 +419,8 @@ export const AGENT_CONTRACTS: Record<AgentType, AgentContract> = {
     department: Department.EVALUATION,
     job: '하루를 회고해 발행 초안을 만든다',
     // 2026-08-24 실측: 성공 실행 14/14 전건.
-    // `skipPreamble` 을 켜지 않는다 — 세 키를 모델에게 직접 요구하는 프롬프트가 이미 있다
-    // (`evening-retro.prompt.ts`). 머리말이 같은 스키마를 되짚어 주는 셈이라 안전하다.
+    // 회고(KPT)와 블로그 후보를 나눠 부르므로 두 호출은 `noContractPreamble` 로 머리말을 끈다
+    // (`evening-retro-publish.autopilot-task.ts`). 세 키는 task 가 조립한 최종 산출물의 검수 기준이다.
     deliverableFields: ['prNotes', 'candidates', 'retrospective'],
     requireEvidence: false,
   },

@@ -2,22 +2,32 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
-  buildEveningRetroPrompt,
-  EVENING_RETRO_SYSTEM_PROMPT,
+  buildEveningKptPrompt,
+  EVENING_KPT_SYSTEM_PROMPT,
+  EveningKptSections,
+  parseEveningKptOutput,
+  RetroDroppedItem,
+} from '../../../agent/blog/domain/prompt/evening-kpt.prompt';
+import {
+  buildEveningBlogCandidatesPrompt,
+  EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT,
+  EveningBlogCandidatesResult,
   EveningBlogSourcePr,
   EveningPrInput,
-  EveningRetroCandidate,
   EveningRetroReflection,
   EveningRetroResult,
   formatRetroContext,
-  parseEveningRetroOutput,
-  REFLECTION_COLUMNS,
+  formatRetroPrSection,
+  parseEveningBlogCandidatesOutput,
+  RETRO_SOURCE_LABEL,
+  RetroItem,
 } from '../../../agent/blog/domain/prompt/evening-retro.prompt';
 import { groupPrRefsByRepo } from '../../../agent/career-mate/domain/group-pr-refs';
 import { formatPmPlanQuote } from '../../../agent/pm/domain/pm-plan-quote';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { RunVerdictFacet } from '../../../agent-run/domain/run-verdict';
+import { wrapUntrustedInput } from '../../../common/llm/untrusted-input.util';
 import {
   countKstDaysBetween,
   getKstDateOf,
@@ -36,12 +46,21 @@ import {
 } from '../../../github/domain/port/github-client.port';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { humanizeEveningRetro } from '../../../humanize/application/humanize-report.adapter';
+import { WorkSessionDigestService } from '../../../local-sessions/application/work-session-digest.service';
+import {
+  formatWorkSessionsOverview,
+  WORK_SESSION_OVERVIEW_MAX_FILES,
+  WorkSessionDigest,
+} from '../../../local-sessions/domain/work-session-digest';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { toIncidentLabel } from '../../../notification/domain/autopilot-task-display-name';
 import { FindAllOpenPreviewsUsecase } from '../../../preview-gate/application/find-all-open-previews.usecase';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
-import { BuildEveningTodoSummaryUsecase } from '../../../schedule/application/build-evening-todo-summary.usecase';
+import {
+  BuildEveningTodoSummaryUsecase,
+  EveningTodoSummary,
+} from '../../../schedule/application/build-evening-todo-summary.usecase';
 import { BuildMorningTodosUsecase } from '../../../schedule/application/build-morning-todos.usecase';
 import { normalizeGithubPullRequestUrl } from '../../../schedule/domain/github-source-url';
 import {
@@ -79,12 +98,12 @@ const RETRO_PR_LIMIT = 20;
 const INCIDENT_SEEN_WINDOW_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// 아침 계획이 실린 발송의 원장 좌표 — 오케스트레이터가 그룹 본문을 `autopilot:<그룹>` 으로 남긴다.
-// 메인 메시지에 세울 후보 수. 나머지는 스레드 댓글로 내린다 — 후보를 전부 본문에 펼치면
-// 한 화면을 넘겨 정작 회고 문단이 밀려난다.
-const SUMMARY_CANDIDATE_LIMIT = 3;
-const REASON_PREVIEW_MAX_CHARS = 80;
 const PR_TITLE_PREVIEW_MAX_CHARS = 60;
+
+// 원장에 남기는 회고 결과 — 코드가 버린 모델 항목까지 남겨, 필터가 너무 세거나 약한지 사후에 본다.
+interface EveningRetroLedgerOutput extends EveningRetroResult {
+  retroDropped: RetroDroppedItem[];
+}
 
 interface TopPickPayload {
   title: string;
@@ -123,6 +142,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
     private readonly digestRepository: DailyDigestRepositoryPort,
     private readonly buildMorningTodos: BuildMorningTodosUsecase,
     private readonly buildEveningSummary: BuildEveningTodoSummaryUsecase,
+    private readonly workSessionDigestService: WorkSessionDigestService,
   ) {}
 
   async run({
@@ -271,17 +291,32 @@ export class EveningRetroPublishTask implements AutopilotTask {
             openPrFetchFailed,
           ));
 
+    // KPT 회고의 입력 — 하루 전체. PR 은 여러 출처 중 하나다(2026-12 사용자 피드백 "PR 만 준다").
+    const kptSections = this.buildKptSections({
+      todoSummary,
+      workSessions: await this.workSessionDigestService.listSinceAsync({
+        since: dayStart,
+        slackUserId: ownerSlackUserId,
+        maxFiles: WORK_SESSION_OVERVIEW_MAX_FILES,
+      }),
+      dayEnd: new Date(dayStart.getTime() + DAY_MS),
+      mergedPrs,
+      openPrs,
+      worklogText,
+      dailyEvalText,
+      incidents: carry.incidents,
+    });
+
     // 본문 「한 일」이 "전체 목록은 댓글에" 라고 가리키는 스레드. 회고가 없거나 실패한 날도 싣는다.
     const doneText = formatEveningDoneDetail(todoSummary);
     const doneDetail = doneText
       ? { detailText: doneText, detailIsOnlyCopy: true }
       : {};
     // 회고 재료가 하나도 없는 날도 하루를 닫는 신호(투자·넘어가는 것)는 낸다 — 회고만 건너뛴다.
-    const hasRetroMaterial =
-      mergedPrs.length > 0 || Boolean(worklogText) || Boolean(dailyEvalText);
-    const hasTodoFacts =
-      todoSummary.done.length > 0 || todoSummary.notDone.length > 0;
-    if (!hasRetroMaterial && !hasTodoFacts) {
+    // 재료의 기준은 KPT 입력 6갈래 그대로다(할 일·세션·PR·worklog·평가·장애). 따로 목록을 두면
+    // 열린 PR·장애만 있는 날처럼 입력에는 실리는데 회고는 건너뛰는 어긋남이 생긴다.
+    const hasRetroMaterial = Object.values(kptSections).some(Boolean);
+    if (!hasRetroMaterial) {
       return {
         skip: false,
         summaryText: buildDigest({
@@ -318,32 +353,37 @@ export class EveningRetroPublishTask implements AutopilotTask {
           hasDailyEval: dailyEvalText !== null,
         },
         run: async () => {
-          const todoFacts = todoSummary.loadFailed
-            ? null
-            : JSON.stringify({
-                done: todoSummary.done,
-                notDone: todoSummary.notDone,
-                ratio: todoSummary.ratio,
-                waiting: todoSummary.waiting,
-                backlog: todoSummary.backlog,
-              });
-          const completion = await this.modelRouter.route({
-            agentType: AgentType.EVENING_RETRO,
-            request: {
-              prompt: buildEveningRetroPrompt({
-                mergedPrs,
-                openPrs,
-                worklogText,
-                dailyEvalText,
-                todoFacts,
-              }),
-              systemPrompt: EVENING_RETRO_SYSTEM_PROMPT,
-            },
+          // 회고와 블로그 후보는 서로의 출력을 쓰지 않아 나란히 부른다. 블로그 후보가 실패해도
+          // 회고는 나가야 한다 — 후보 쪽만 비우고 이유를 로그로 남긴다.
+          const [kptCompletion, candidates] = await Promise.all([
+            this.modelRouter.route({
+              agentType: AgentType.EVENING_RETRO,
+              request: {
+                prompt: buildEveningKptPrompt(kptSections),
+                systemPrompt: EVENING_KPT_SYSTEM_PROMPT,
+              },
+              // EVENING_RETRO 계약 머리말은 조립된 최종 산출물(retrospective·candidates·prNotes)의
+              // 규격이다. 나눠 부르는 두 호출에 붙이면 각자의 JSON 스키마와 충돌한다.
+              noContractPreamble: true,
+            }),
+            this.generateBlogCandidates({ mergedPrs, worklogText }),
+          ]);
+          const { reflection, dropped } = parseEveningKptOutput({
+            text: kptCompletion.text,
+            sections: kptSections,
           });
-          const parsedOutput = parseEveningRetroOutput(completion.text);
+          const carryOver = this.formatCarryOver(todoSummary);
+          const parsedOutput: EveningRetroLedgerOutput = {
+            retrospective: carryOver
+              ? { ...reflection, carryOver }
+              : reflection,
+            ...candidates,
+            // 코드가 버린 모델 항목 — 필터가 너무 세거나 약한지 원장에서 사후에 본다.
+            retroDropped: dropped,
+          };
           return {
             result: parsedOutput,
-            modelUsed: completion.modelUsed,
+            modelUsed: kptCompletion.modelUsed,
             output: parsedOutput,
           };
         },
@@ -356,13 +396,6 @@ export class EveningRetroPublishTask implements AutopilotTask {
         this.humanizeService,
       );
 
-      const summaryCandidates = parsed.candidates.slice(
-        0,
-        SUMMARY_CANDIDATE_LIMIT,
-      );
-      const scoreLines = summaryCandidates
-        .map((candidate) => this.formatCandidateLine(candidate, authorLogin))
-        .join('\n');
       // 채널에는 마감 한 통만 남기고, 회고 전문(KPT·발행 후보)은 스레드로 내린다
       // (docs/superpowers/plans/2026-10-08-daily-message-direction.md §3-2). 판정 버튼은 스레드
       // 첫 댓글이고 판정 대상 문장을 인용으로 싣으므로, 회고가 스레드로 가도 무엇을 판정하는지 보인다.
@@ -378,16 +411,17 @@ export class EveningRetroPublishTask implements AutopilotTask {
           : parsed.retrospective.tryNext?.trim() || null,
         retroFailure: null,
       });
+      // 스레드에는 KPT 만 싣는다. 블로그 후보는 아래 승인 카드(최고점 1건)가 맡고, 나머지 후보는
+      // 원장(outcome.result.candidates)에만 남는다 — 회고와 후보가 섞여 메시지가 길었다(2026-12 결정).
       const retroText = `🌙 *오늘의 회고 ${firedAtKst}*\n\n${this.formatReflectionText(
-        parsed.retrospective,
-      )}\n\n${this.formatCandidateHeading(
-        parsed.candidates.length,
-      )}\n${scoreLines || '_후보 없음_'}`;
-      const detailText = [
-        doneText,
-        retroText,
-        this.buildCandidateDetailText(parsed.candidates, authorLogin),
-      ]
+        {
+          reflection: parsed.retrospective,
+          carryOverCount: todoSummary.loadFailed
+            ? 0
+            : todoSummary.notDone.length,
+        },
+      )}`;
+      const detailText = [doneText, retroText]
         .filter((part): part is string => Boolean(part))
         .join('\n\n');
 
@@ -497,27 +531,181 @@ export class EveningRetroPublishTask implements AutopilotTask {
   }
 
   /**
-   * KPT 회고 네 칸 — 빈 칸도 「없음」 으로 찍는다.
+   * KPT 회고 — 항목마다 출처를 달고, 문제 아래에 그 문제의 내일 행동을 붙인다.
    *
-   * 빈 칸을 숨기면 "오늘 문제가 없었다" 와 "그런 칸이 원래 없다" 가 화면에서 같아진다. 그러면
-   * 모델이 없는 문제를 지어내기 시작해도 사람이 알아챌 표면이 사라진다. 이 네 줄이 억지 채움을
-   * 감시하는 유일한 장치라, 짧아지는 것보다 보이는 것을 택한다.
-   *
-   * 판정은 사람이 한다 — 칸이 찼다는 사실만으로는 지어낸 것인지 실제로 아쉬웠던 것인지 갈리지
-   * 않는다(개발하는 날 아쉬운 점이 하나도 없는 쪽이 오히려 드물다). 도입 후 7 영업일의 problem
-   * 칸을 사용자가 직접 읽고 지어냄이 3건 이상이면 problem 칸을 걷어낸다.
+   * 빈 칸은 「없음」 으로 찍지 않는다. 근거 검증을 통과한 항목만 남으므로 칸이 비는 것은 정상이고,
+   * 둘 다 비면 한 줄로 그 사실만 알린다. 미완은 KPT 밖으로 빼 개수만 적는다 — 목록은 아침이 이어받는다.
    */
-  private formatReflectionText(reflection: EveningRetroReflection): string {
+  private formatReflectionText({
+    reflection,
+    carryOverCount,
+  }: {
+    reflection: EveningRetroReflection;
+    carryOverCount: number;
+  }): string {
+    const carryLine =
+      carryOverCount > 0
+        ? `➡️ 내일로 넘긴 일 ${carryOverCount}개는 아침 목록이 이어받습니다.`
+        : null;
     if (reflection.malformed) {
-      const notice =
-        '_⚠️ 회고를 읽지 못했습니다(모델이 형식을 어겼습니다). 아래 후보는 정상입니다._';
-      // 형식만 틀렸을 뿐 읽을 수 있는 회고라면 그대로 보여준다. 칸으로 나뉘지 않았다는
-      // 사실은 위 줄이 이미 알리므로, 내용까지 버릴 이유가 없다.
-      return reflection.rawText ? `${notice}\n${reflection.rawText}` : notice;
+      const malformedLines = [
+        '_⚠️ 회고를 읽지 못했습니다(모델이 형식을 어겼습니다)._',
+        carryLine,
+      ].filter((line): line is string => line !== null);
+      return malformedLines.join('\n');
     }
-    return REFLECTION_COLUMNS.map(
-      ({ key, label }) => `*${label}* ${reflection[key] ?? '없음'}`,
-    ).join('\n');
+    const keep = reflection.items?.keep ?? [];
+    const problem = reflection.items?.problem ?? [];
+    const sourceTag = (item: RetroItem): string =>
+      ` _(${RETRO_SOURCE_LABEL[item.source]})_`;
+    const sections: string[] = [];
+    if (keep.length === 0 && problem.length === 0) {
+      sections.push('_오늘은 회고할 사건이 적었음_');
+    }
+    if (keep.length > 0) {
+      sections.push(
+        [
+          '*유지*',
+          ...keep.map((item) => `• ${item.text}${sourceTag(item)}`),
+        ].join('\n'),
+      );
+    }
+    if (problem.length > 0) {
+      sections.push(
+        [
+          '*문제 → 내일 할 것*',
+          ...problem.flatMap((item) => [
+            `• ${item.text}${sourceTag(item)}`,
+            ...(item.tryNext ? [`   ↳ ${item.tryNext}`] : []),
+          ]),
+        ].join('\n'),
+      );
+    }
+    if (carryLine) {
+      sections.push(carryLine);
+    }
+    return sections.join('\n\n');
+  }
+
+  /**
+   * KPT 회고 입력 섹션. 비어 있는 출처는 키를 빼서, 모델이 "(입력 없음)" 섹션을 근거로 고르면
+   * 코드가 `empty_source` 로 버리게 한다.
+   */
+  private buildKptSections(input: {
+    todoSummary: EveningTodoSummary;
+    workSessions: WorkSessionDigest[];
+    dayEnd: Date;
+    mergedPrs: EveningPrInput[];
+    openPrs: EveningPrInput[];
+    worklogText: string | null;
+    dailyEvalText: string | null;
+    incidents: MorningIncident[];
+  }): EveningKptSections {
+    const sections: EveningKptSections = {};
+    const todo = this.formatTodoSection(input.todoSummary);
+    if (todo) {
+      sections.todo = todo;
+    }
+    // 늦게 회수된 회차가 다음 날 세션을 섞지 않게 예정일 끝에서 자른다.
+    const session = formatWorkSessionsOverview(
+      input.workSessions.filter(
+        (workSession) => workSession.lastActivityAt < input.dayEnd,
+      ),
+    );
+    if (session) {
+      sections.session = session;
+    }
+    const pr = formatRetroPrSection({
+      mergedPrs: input.mergedPrs,
+      openPrs: input.openPrs,
+    });
+    if (pr) {
+      sections.pr = pr;
+    }
+    // worklog·daily-eval 은 이대리 워커가 만든 우리 산출물이라 경계를 씌우지 않는다.
+    if (input.worklogText) {
+      sections.worklog = input.worklogText;
+    }
+    if (input.dailyEvalText) {
+      sections.eval = input.dailyEvalText;
+    }
+    if (input.incidents.length > 0) {
+      sections.incident = input.incidents
+        .map(
+          (incident) =>
+            `- ${incident.label}${incident.dayCount ? ` (${incident.dayCount}일째)` : ''}`,
+        )
+        .join('\n');
+    }
+    return sections;
+  }
+
+  // 할 일 제목은 GitHub·Notion 에서 온 남의 문자열이라 경계 안에 둔다.
+  private formatTodoSection(summary: EveningTodoSummary): string | null {
+    if (summary.loadFailed) {
+      return null;
+    }
+    // detail 은 싣지 않는다 — 마감 메시지용 다음 행동 제안("→ 리뷰 요청 보내기")이라, 회고 입력에
+    // 들어가면 모델이 "리뷰 요청을 보내지 않았다" 같은 사건으로 오인한다. 제목과 목록 안팎만 사실이다.
+    const describe = (line: EveningTodoSummary['done'][number]): string =>
+      line.outsideMorningList ? `${line.title} (아침 목록 밖)` : line.title;
+    const lines = [
+      ...summary.done.map((line) => `- 끝냄: ${describe(line)}`),
+      ...summary.notDone.map((line) => `- 못 끝냄: ${describe(line)}`),
+    ];
+    if (lines.length === 0) {
+      return null;
+    }
+    const header = summary.ratio
+      ? `아침 목록 ${summary.ratio.total}건 중 끝낸 일 ${summary.ratio.done}건`
+      : null;
+    const waiting = summary.waiting
+      ? `남의 차례로 기다리는 일 ${summary.waiting.count}건${summary.waiting.longest ? ` (가장 오래: ${summary.waiting.longest})` : ''}`
+      : null;
+    const parts = [header, waiting, wrapUntrustedInput(lines.join('\n'))];
+    const filledParts = parts.filter((part): part is string => part !== null);
+    return filledParts.join('\n');
+  }
+
+  /**
+   * 「미완」 칸 — 모델이 아니라 아침 목록의 못 끝낸 일에서 코드가 만든다. 아침 계획(PM)이
+   * 이 칸을 다음 날 1차 재료로 읽으므로 제목을 그대로 싣는다.
+   */
+  private formatCarryOver(summary: EveningTodoSummary): string | undefined {
+    if (summary.loadFailed || summary.notDone.length === 0) {
+      return undefined;
+    }
+    const titles = summary.notDone.map((line) => line.title);
+    return titles.join('\n');
+  }
+
+  private async generateBlogCandidates({
+    mergedPrs,
+    worklogText,
+  }: {
+    mergedPrs: EveningPrInput[];
+    worklogText: string | null;
+  }): Promise<EveningBlogCandidatesResult> {
+    const empty: EveningBlogCandidatesResult = { candidates: [], prNotes: [] };
+    // 후보의 재료(머지 PR·worklog)가 둘 다 없으면 부르지 않는다.
+    if (mergedPrs.length === 0 && !worklogText) {
+      return empty;
+    }
+    try {
+      const completion = await this.modelRouter.route({
+        agentType: AgentType.EVENING_RETRO,
+        request: {
+          prompt: buildEveningBlogCandidatesPrompt({ mergedPrs, worklogText }),
+          systemPrompt: EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT,
+        },
+        noContractPreamble: true,
+      });
+      return parseEveningBlogCandidatesOutput(completion.text);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`블로그 후보 생성 실패 — 후보 없이 진행: ${message}`);
+      return empty;
+    }
   }
 
   // 마감 한 줄의 투자·넘어감 재료. 하나가 실패해도 마감 메시지는 나가야 한다 — 실패한 줄만 빠진다.
@@ -716,89 +904,6 @@ export class EveningRetroPublishTask implements AutopilotTask {
       return repositories;
     }
     return [];
-  }
-
-  /** 메인 메시지 후보 줄 — 점수·제목·근거만. 키워드는 스레드로 내린다(영문 나열이 줄을 밀어낸다). */
-  private formatCandidateLine(
-    candidate: EveningRetroCandidate,
-    authorLogin: string | undefined,
-  ): string {
-    const sourceLabel = this.formatSourceRefsLabel(
-      candidate.sourceRefs,
-      authorLogin,
-    );
-    const sourceRefsText = this.formatSourceRefsText(candidate.sourceRefs);
-    const reason = this.summarizeReason(candidate.reason);
-
-    return `• *${candidate.blogValueScore}점* ${candidate.title}\n    ${sourceLabel} · ${sourceRefsText} · ${reason}`;
-  }
-
-  /**
-   * 메인 메시지용 이유 — 길면 **문장 경계**에서 끊는다.
-   *
-   * 글자 수로만 자르면 "…블로그와" 처럼 문장 한복판이 잘려 무슨 말인지 알 수 없다.
-   * 윤문을 거친 뒤 문장이 짧아져(실측 평균 34자) 첫 문장만으로도 요지가 선다.
-   * 첫 문장 자체가 상한을 넘는 예외에서만 기존 글자 수 자르기로 떨어진다.
-   */
-  private summarizeReason(reason: string): string {
-    if (reason.length <= REASON_PREVIEW_MAX_CHARS) {
-      return reason;
-    }
-    // 산출물은 '~다.' 로 끝나는 문어체다(윤문 프롬프트가 구어 반말을 금지).
-    const firstSentenceEnd = reason.indexOf('다. ');
-    if (
-      firstSentenceEnd > 0 &&
-      firstSentenceEnd + 2 <= REASON_PREVIEW_MAX_CHARS
-    ) {
-      return `${reason.slice(0, firstSentenceEnd + 2)} …`;
-    }
-    return this.truncateText(reason, REASON_PREVIEW_MAX_CHARS);
-  }
-
-  private formatCandidateHeading(totalCount: number): string {
-    if (totalCount <= SUMMARY_CANDIDATE_LIMIT) {
-      return '*발행 후보(가치 점수)*';
-    }
-    return `*발행 후보(가치 점수)*: ${totalCount}건 중 상위 ${SUMMARY_CANDIDATE_LIMIT}건 (전체는 스레드에)`;
-  }
-
-  /**
-   * 스레드 댓글 본문 — 후보 전체를 키워드·이유 전문과 함께 싣는다.
-   *
-   * 메인 메시지는 상위 몇 건만, 이유도 잘라서, 키워드는 아예 빼고 보여준다. 그래서
-   * **메인에서 빠진 것이 하나라도 있으면** 스레드를 만든다. 특히 키워드는 메인에 자리가
-   * 없으니(영문 나열이 줄을 밀어낸다) 여기가 유일한 표시 위치다 — 이 조건을 빼면 후보가
-   * 적고 이유가 짧은 날 키워드가 보고 어디에도 남지 않는다.
-   *
-   * 빠진 게 하나도 없을 때만 만들지 않는다(undefined → orchestrator 가 스레드 생략).
-   */
-  private buildCandidateDetailText(
-    candidates: EveningRetroCandidate[],
-    authorLogin: string | undefined,
-  ): string | undefined {
-    const hasHiddenCandidate = candidates.length > SUMMARY_CANDIDATE_LIMIT;
-    const hasTruncatedReason = candidates.some(
-      (candidate) => candidate.reason.length > REASON_PREVIEW_MAX_CHARS,
-    );
-    const hasKeyword = candidates.some(
-      (candidate) => candidate.keywords.length > 0,
-    );
-    if (!hasHiddenCandidate && !hasTruncatedReason && !hasKeyword) {
-      return undefined;
-    }
-
-    const lines = candidates.map((candidate) => {
-      const sourceLabel = this.formatSourceRefsLabel(
-        candidate.sourceRefs,
-        authorLogin,
-      );
-      const sourceRefsText = this.formatSourceRefsText(candidate.sourceRefs);
-      const keywordsText = candidate.keywords.join(', ');
-      const keywordSuffix = keywordsText ? `: ${keywordsText}` : '';
-      return `• (${candidate.blogValueScore}점) ${candidate.title}${keywordSuffix}\n    ${sourceLabel} · ${sourceRefsText}\n    ${candidate.reason}`;
-    });
-
-    return `*발행 후보 전체: ${candidates.length}건*\n${lines.join('\n')}`;
   }
 
   private formatGroupedPrRefs(pullRequests: EveningPrInput[]): string {
