@@ -155,61 +155,171 @@ function checkPrismaRepositoryFileName(files) {
 }
 
 // application·domain 은 infrastructure 를 import 하지 않는다 (CODE_RULES §1-7 의존 방향, #297).
-// 허용 목록은 아직 정리하지 못한 파일이다. 고친 파일이 목록에 남아 있어도 위반으로 잡아 목록이 줄기만 하게 한다.
-const LAYER_IMPORT_ALLOWLIST = [
-  'src/agent/career-mate/application/answer-career-question.usecase.ts',
-  'src/agent/career-mate/application/render-portfolio.usecase.ts',
-  'src/agent/career-mate/application/render-resume.usecase.ts',
-  'src/agent/code-reviewer/application/review-pull-request.usecase.ts',
-  'src/agent/humanize-research/application/run-humanize-research.usecase.ts',
-  'src/agent/job-application/application/answer-job-question.usecase.ts',
-  'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts',
-  'src/agent/stock/application/sync-holdings.usecase.ts',
-  'src/agent/vacation/application/answer-vacation-question.usecase.ts',
-  'src/agent/vacation/application/calculate-balance.usecase.ts',
-  'src/agent/vacation/application/cancel-leave.usecase.ts',
-  'src/agent/vacation/application/list-usage.usecase.ts',
-  'src/agent/vacation/application/register-leave.usecase.ts',
-  'src/backtest/application/replay-backtest.usecase.ts',
-  'src/backtest/application/robust-parameter-search.ts',
-  'src/docs-audit/application/run-docs-audit.usecase.ts',
-  'src/episodic-memory/application/episodic-memory.service.ts',
-  'src/episodic-memory/application/knowledge-lint.service.ts',
-  'src/job-feed/application/collect-job-postings.usecase.ts',
-  'src/job-feed/application/fetch-posting-detail.usecase.ts',
-  'src/local-sessions/application/local-session.service.ts',
-  'src/local-sessions/application/work-session-digest.service.ts',
-  'src/paper-trading/application/apply-corporate-action.usecase.ts',
-  'src/paper-trading/application/apply-exit-band.usecase.ts',
-  'src/paper-trading/application/apply-intraday-stop.usecase.ts',
-  'src/paper-trading/application/build-paper-report-image.usecase.ts',
-  'src/paper-trading/application/evaluate-paper-account.usecase.ts',
-  'src/paper-trading/application/fill-pending-orders.usecase.ts',
-  'src/paper-trading/application/get-paper-trading-status.usecase.ts',
-  'src/paper-trading/application/liquidate-delisted-positions.usecase.ts',
-  'src/paper-trading/application/open-paper-account.usecase.ts',
-  'src/paper-trading/application/record-paper-trade.usecase.ts',
-  'src/paper-trading/application/score-recommendations.usecase.ts',
-  'src/pr-review-loop/application/sweep-pr-reviews.usecase.ts',
-  'src/router/application/conversation-lookup.service.ts',
-  'src/run-replay/application/replay-failed-run.usecase.ts',
-  'src/screener/application/backfill-investor-flow.usecase.ts',
-  'src/screener/application/backfill-universe-prices.usecase.ts',
-  'src/screener/application/build-screening-scorecard.usecase.ts',
-  'src/screener/application/collect-benchmark-closes.usecase.ts',
-  'src/screener/application/collect-investor-flow.usecase.ts',
-  'src/screener/application/collect-universe-prices.usecase.ts',
-  'src/screener/application/score-screening-outcomes.usecase.ts',
-  'src/screener/application/screen-universe.usecase.ts',
-  'src/screener/application/sync-universe.usecase.ts',
-  'src/study-brief-cron/application/expand-study-brief.usecase.ts',
-];
+// 허용 목록은 아직 정리하지 못한 파일과 그 파일이 지금 쓰는 import 경로다. 파일 단위로 허용하면 목록에 든 파일에
+// 새 infrastructure 의존을 더해도 통과하므로 경로 단위로 잡는다. 고쳐서 사라진 경로가 남아 있어도 위반이라 목록은 줄기만 한다.
+const LAYER_IMPORT_ALLOWLIST = {
+  'src/agent/career-mate/application/answer-career-question.usecase.ts': [
+    '../infrastructure/career-mate.formatter',
+  ],
+  'src/agent/career-mate/application/render-portfolio.usecase.ts': [
+    '../infrastructure/career-mate.formatter',
+  ],
+  'src/agent/career-mate/application/render-resume.usecase.ts': [
+    '../infrastructure/career-mate.formatter',
+  ],
+  'src/agent/code-reviewer/application/review-pull-request.usecase.ts': [
+    '../infrastructure/repo-snapshot',
+  ],
+  'src/agent/humanize-research/application/run-humanize-research.usecase.ts': [
+    '../infrastructure/canon-check.runner',
+    '../infrastructure/collectors/arxiv-abstract.collector',
+    '../infrastructure/collectors/blog-revision.collector',
+    '../infrastructure/collectors/canon-log.collector',
+    '../infrastructure/collectors/humanizer-signals.collector',
+    '../infrastructure/collectors/review-candidate.collector',
+    '../infrastructure/collectors/upstream-rule-diff.collector',
+  ],
+  'src/agent/job-application/application/answer-job-question.usecase.ts': [
+    '../infrastructure/job-application.formatter',
+  ],
+  'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts': [
+    '../../../paper-trading/infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/agent/stock/application/sync-holdings.usecase.ts': [
+    '../infrastructure/stock-monitor.prisma.repository',
+  ],
+  'src/agent/vacation/application/answer-vacation-question.usecase.ts': [
+    '../infrastructure/leave-usage.prisma.repository',
+  ],
+  'src/agent/vacation/application/calculate-balance.usecase.ts': [
+    '../infrastructure/leave-usage.prisma.repository',
+  ],
+  'src/agent/vacation/application/cancel-leave.usecase.ts': [
+    '../infrastructure/leave-usage.prisma.repository',
+  ],
+  'src/agent/vacation/application/list-usage.usecase.ts': [
+    '../infrastructure/leave-usage.prisma.repository',
+  ],
+  'src/agent/vacation/application/register-leave.usecase.ts': [
+    '../infrastructure/leave-usage.prisma.repository',
+  ],
+  'src/backtest/application/replay-backtest.usecase.ts': [
+    '../infrastructure/backtest.prisma.repository',
+    '../infrastructure/in-memory-paper-ledger',
+  ],
+  'src/backtest/application/robust-parameter-search.ts': [
+    '../infrastructure/parameter-search.formatter',
+  ],
+  'src/docs-audit/application/run-docs-audit.usecase.ts': [
+    '../infrastructure/codex-docs-judge.adapter',
+    '../infrastructure/deterministic-docs.checker',
+    '../infrastructure/docs-revision.applier',
+    '../infrastructure/git-changed-files.provider',
+  ],
+  'src/episodic-memory/application/episodic-memory.service.ts': [
+    '../infrastructure/episodic-memory.prisma.repository',
+  ],
+  'src/episodic-memory/application/knowledge-lint.service.ts': [
+    '../infrastructure/knowledge-lint.prisma.repository',
+  ],
+  'src/job-feed/application/collect-job-postings.usecase.ts': [
+    '../infrastructure/job-feed-permanent.error',
+  ],
+  'src/job-feed/application/fetch-posting-detail.usecase.ts': [
+    '../infrastructure/http-constants',
+  ],
+  'src/local-sessions/application/local-session.service.ts': [
+    '../infrastructure/claude-session.reader',
+    '../infrastructure/codex-session.reader',
+  ],
+  'src/local-sessions/application/work-session-digest.service.ts': [
+    '../infrastructure/work-session-transcript.reader',
+  ],
+  'src/paper-trading/application/apply-corporate-action.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/apply-exit-band.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/apply-intraday-stop.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/build-paper-report-image.usecase.ts': [
+    '../infrastructure/paper-report.html',
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/evaluate-paper-account.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/fill-pending-orders.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/get-paper-trading-status.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/liquidate-delisted-positions.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/open-paper-account.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/record-paper-trade.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/paper-trading/application/score-recommendations.usecase.ts': [
+    '../infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/pr-review-loop/application/sweep-pr-reviews.usecase.ts': [
+    '../../agent/code-reviewer/infrastructure/repo-snapshot',
+  ],
+  'src/router/application/conversation-lookup.service.ts': [
+    '../../model-router/infrastructure/cli-process.util',
+    '../infrastructure/local-repo-snapshot.service',
+  ],
+  'src/run-replay/application/replay-failed-run.usecase.ts': [
+    '../../paper-trading/infrastructure/paper-trading.prisma.repository',
+  ],
+  'src/screener/application/backfill-investor-flow.usecase.ts': [
+    '../../market-data/infrastructure/market-data.prisma.repository',
+    '../../market-data/infrastructure/naver/naver-investor-flow.client',
+  ],
+  'src/screener/application/backfill-universe-prices.usecase.ts': [
+    '../../market-data/infrastructure/market-data.prisma.repository',
+  ],
+  'src/screener/application/build-screening-scorecard.usecase.ts': [
+    '../infrastructure/screening-history.prisma.repository',
+  ],
+  'src/screener/application/collect-benchmark-closes.usecase.ts': [
+    '../../market-data/infrastructure/benchmark.prisma.repository',
+  ],
+  'src/screener/application/collect-investor-flow.usecase.ts': [
+    '../../market-data/infrastructure/market-data.prisma.repository',
+    '../../market-data/infrastructure/naver/naver-investor-flow.client',
+  ],
+  'src/screener/application/collect-universe-prices.usecase.ts': [
+    '../../market-data/infrastructure/market-data.prisma.repository',
+  ],
+  'src/screener/application/score-screening-outcomes.usecase.ts': [
+    '../infrastructure/screening-history.prisma.repository',
+  ],
+  'src/screener/application/screen-universe.usecase.ts': [
+    '../../market-data/infrastructure/market-data.prisma.repository',
+    '../infrastructure/screening-history.prisma.repository',
+  ],
+  'src/screener/application/sync-universe.usecase.ts': [
+    '../../market-data/infrastructure/krx/krx-delisting.client',
+    '../../market-data/infrastructure/krx/krx-listing.client',
+    '../../market-data/infrastructure/market-data.prisma.repository',
+  ],
+  'src/study-brief-cron/application/expand-study-brief.usecase.ts': [
+    '../../notion/infrastructure/markdown-to-blocks',
+  ],
+};
 
-const INFRASTRUCTURE_IMPORT = /from\s+['"](?:\.\.\/)+(?:[\w-]+\/)*infrastructure(?:\/[^'"]*)?['"]/;
+const INFRASTRUCTURE_IMPORT = /from\s+['"]((?:\.\.\/)+(?:[\w-]+\/)*infrastructure(?:\/[^'"]*)?)['"]/g;
 
 function checkLayerImports(files, allowlist = LAYER_IMPORT_ALLOWLIST) {
   const violations = [];
-  const allowed = new Set(allowlist);
   const seen = new Set();
   for (const file of files) {
     const isInnerLayer = /\/(application|domain)\//.test(file.path) && !file.path.endsWith('.spec.ts');
@@ -217,15 +327,20 @@ function checkLayerImports(files, allowlist = LAYER_IMPORT_ALLOWLIST) {
       continue;
     }
     seen.add(file.path);
-    const imports = INFRASTRUCTURE_IMPORT.test(file.content);
-    if (imports && !allowed.has(file.path)) {
-      violations.push(`${file.path}: application·domain 은 infrastructure 를 import 하지 않는다 — domain/port 를 거친다 (CODE_RULES §1-7).`);
+    const allowed = new Set(allowlist[file.path] || []);
+    const imported = new Set([...file.content.matchAll(INFRASTRUCTURE_IMPORT)].map((match) => match[1]));
+    for (const specifier of imported) {
+      if (!allowed.has(specifier)) {
+        violations.push(`${file.path}: application·domain 은 infrastructure 를 import 하지 않는다 — domain/port 를 거친다 (CODE_RULES §1-7): ${specifier}`);
+      }
     }
-    if (!imports && allowed.has(file.path)) {
-      violations.push(`${file.path}: 더 이상 infrastructure 를 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.`);
+    for (const specifier of allowed) {
+      if (!imported.has(specifier)) {
+        violations.push(`${file.path}: 더 이상 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다: ${specifier}`);
+      }
     }
   }
-  for (const listed of allowed) {
+  for (const listed of Object.keys(allowlist)) {
     if (!seen.has(listed)) {
       violations.push(`${listed}: 없는 파일이다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.`);
     }

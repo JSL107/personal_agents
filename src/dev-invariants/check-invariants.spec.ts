@@ -141,7 +141,7 @@ describe('check-invariants 순수 함수', () => {
           content: infra('../domain/infrastructure-like'),
         },
       ],
-      ['src/a/application/listed.ts'],
+      { 'src/a/application/listed.ts': ['../infrastructure/x.adapter'] },
     );
     expect(violations.map((line: string) => line.split(':')[0])).toEqual([
       'src/a/application/same.ts',
@@ -150,7 +150,25 @@ describe('check-invariants 순수 함수', () => {
     ]);
   });
 
-  it('고쳤거나 사라진 파일이 허용 목록에 남아 있으면 잡는다', () => {
+  it('허용 목록 파일이라도 목록에 없는 infrastructure import 를 새로 더하면 잡는다', () => {
+    const violations = checks.checkLayerImports(
+      [
+        {
+          path: 'src/a/application/listed.ts',
+          content: [
+            "import { X } from '../infrastructure/x.adapter';",
+            "import { Y } from '../../b/infrastructure/y.client';",
+          ].join('\n'),
+        },
+      ],
+      { 'src/a/application/listed.ts': ['../infrastructure/x.adapter'] },
+    );
+    expect(violations).toEqual([
+      'src/a/application/listed.ts: application·domain 은 infrastructure 를 import 하지 않는다 — domain/port 를 거친다 (CODE_RULES §1-7): ../../b/infrastructure/y.client',
+    ]);
+  });
+
+  it('고쳐서 사라진 import 나 파일이 허용 목록에 남아 있으면 잡는다', () => {
     const violations = checks.checkLayerImports(
       [
         {
@@ -158,10 +176,13 @@ describe('check-invariants 순수 함수', () => {
           content: "import { X } from '../domain/x';",
         },
       ],
-      ['src/a/application/fixed.ts', 'src/a/application/gone.ts'],
+      {
+        'src/a/application/fixed.ts': ['../infrastructure/x.adapter'],
+        'src/a/application/gone.ts': ['../infrastructure/y'],
+      },
     );
     expect(violations).toEqual([
-      'src/a/application/fixed.ts: 더 이상 infrastructure 를 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.',
+      'src/a/application/fixed.ts: 더 이상 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다: ../infrastructure/x.adapter',
       'src/a/application/gone.ts: 없는 파일이다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.',
     ]);
   });
