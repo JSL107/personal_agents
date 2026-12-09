@@ -170,7 +170,7 @@ const STYLE_RULES = [
     severity: Severity.WARN,
     // 화살표 함수의 짧은 본문은 암묵적 return 이라 `return c ? a : b` 와 같은 모양이다(CODE_RULES §1-1).
     // #1067~#1113 47개 머지에서 9건 나왔고 owner 지적은 0건이라 오류가 아니라 경고로 둔다.
-    // `error instanceof Error ? error.message : String(error)` 관용구는 ternary-call-branch 처럼 뺀다.
+    // instanceof 로 타입을 좁히는 삼항은 ternary-call-branch 처럼 전부 뺀다(`error instanceof Error ? error.message : String(error)` 등).
     selector:
       "ArrowFunctionExpression > ConditionalExpression.body:not([test.operator='instanceof'])",
     message:
