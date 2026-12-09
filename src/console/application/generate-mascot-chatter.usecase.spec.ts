@@ -18,7 +18,6 @@ import { ConversationMemoryService } from '../../router/application/conversation
 import { ConsoleTodoKind } from '../domain/briefing.type';
 import { CONSOLE_CHANNEL_ID } from '../domain/console-conversation.constant';
 import { BuildPresidentBriefingUsecase } from './build-president-briefing.usecase';
-import { ConsoleReadService } from './console-read.service';
 import { GenerateMascotChatterUsecase } from './generate-mascot-chatter.usecase';
 import { SuggestNextWorkUsecase } from './suggest-next-work.usecase';
 
@@ -49,7 +48,6 @@ describe('GenerateMascotChatterUsecase', () => {
   let briefing: { execute: jest.Mock };
   let suggestions: { execute: jest.Mock };
   let runs: { findFinishedRunsSince: jest.Mock; findActiveRuns: jest.Mock };
-  let consoleRead: { getSnapshot: jest.Mock };
   let memory: {
     buildKey: jest.Mock;
     getRecentTurns: jest.Mock;
@@ -89,11 +87,6 @@ describe('GenerateMascotChatterUsecase', () => {
       findFinishedRunsSince: jest.fn().mockResolvedValue([]),
       findActiveRuns: jest.fn().mockResolvedValue([]),
     };
-    consoleRead = {
-      getSnapshot: jest.fn().mockResolvedValue({
-        agents: [{ agentType: AgentType.PM, displayName: '기획 담당' }],
-      }),
-    };
     memory = {
       buildKey: jest.fn().mockReturnValue(MEMORY_KEY),
       getRecentTurns: jest.fn().mockResolvedValue([]),
@@ -116,7 +109,6 @@ describe('GenerateMascotChatterUsecase', () => {
         { provide: SuggestNextWorkUsecase, useValue: suggestions },
         { provide: ModelRouterUsecase, useValue: modelRouter },
         { provide: AgentRunService, useValue: runs },
-        { provide: ConsoleReadService, useValue: consoleRead },
       ],
     }).compile();
     usecase = moduleRef.get(GenerateMascotChatterUsecase);
@@ -655,7 +647,7 @@ describe('GenerateMascotChatterUsecase', () => {
     const untrusted = request.prompt
       .split(UNTRUSTED_INPUT_START)[1]
       .split(UNTRUSTED_INPUT_END)[0];
-    expect(untrusted).toContain('[끝난 일] 기획 담당 성공');
+    expect(untrusted).toContain('[끝난 일] 오늘 계획 성공');
     expect(untrusted).toContain('요약6');
     expect(untrusted).not.toContain('요약7');
     expect(request.systemPrompt).toContain('끝난 일');

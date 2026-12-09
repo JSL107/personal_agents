@@ -83,7 +83,7 @@ export const AGENT_REGISTRY: readonly AgentRegistryEntry[] = [
     agentType: AgentType.PO_SHADOW,
     displayName: 'PO Shadow',
     nickname: '박보좌',
-    taskLabel: '계획 대비 점검',
+    taskLabel: 'PO 피드백',
     slashCommands: ['/po-shadow'],
     usecasePath:
       'src/agent/po-shadow/application/generate-po-shadow.usecase.ts',
