@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ReplayReplyRunner } from '../format/replay-reply.runner';
 import { RetryRunHandler } from './retry-run.handler';
 
@@ -40,11 +41,11 @@ describe('RetryRunHandler CODE_REVIEWER', () => {
       new ReplayReplyRunner({} as never),
     );
     const callbacks = new Map<string, RetryCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: RetryCallback) =>
         callbacks.set(name, callback),
       ),
-    } as unknown as App;
+    });
     handler.register(app);
     const respond = jest.fn().mockResolvedValue(undefined);
 

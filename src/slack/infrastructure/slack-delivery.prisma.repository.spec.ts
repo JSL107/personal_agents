@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecordSlackDeliveryInput } from '../domain/port/slack-delivery.repository.port';
 import { SlackDeliveryPrismaRepository } from './slack-delivery.prisma.repository';
@@ -6,9 +7,11 @@ describe('SlackDeliveryPrismaRepository', () => {
   const create = jest.fn();
   const updateMany = jest.fn();
   const findMany = jest.fn();
-  const repository = new SlackDeliveryPrismaRepository({
-    slackDelivery: { create, updateMany, findMany },
-  } as unknown as PrismaService);
+  const repository = new SlackDeliveryPrismaRepository(
+    stubOf<PrismaService>({
+      slackDelivery: { create, updateMany, findMany },
+    }),
+  );
 
   beforeEach(() => {
     create.mockReset();

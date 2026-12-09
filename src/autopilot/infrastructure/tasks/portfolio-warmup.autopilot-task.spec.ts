@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PortfolioWarmupAutopilotTask } from './portfolio-warmup.autopilot-task';
 
 const context = { ownerSlackUserId: 'U1', firedAtKst: '2026-08-18' };
@@ -10,12 +11,12 @@ const SITE_URL = 'https://portfolio.example.com';
 const createFixture = (siteUrl: string | undefined) => {
   const config = { get: jest.fn().mockReturnValue(siteUrl) };
   return {
-    task: new PortfolioWarmupAutopilotTask(config as unknown as ConfigService),
+    task: new PortfolioWarmupAutopilotTask(stubOf<ConfigService>(config)),
   };
 };
 
 const mockFetch = (impl: jest.Mock): jest.Mock => {
-  global.fetch = impl as unknown as typeof fetch;
+  global.fetch = stubOf<typeof fetch>(impl);
   return impl;
 };
 

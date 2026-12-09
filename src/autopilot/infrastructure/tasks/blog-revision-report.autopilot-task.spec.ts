@@ -4,6 +4,7 @@ import {
   AgentRunService,
   ExecuteAgentRunInput,
 } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AutopilotTaskResult } from '../../domain/autopilot-task.port';
 import { BlogRevisionReportAutopilotTask } from './blog-revision-report.autopilot-task';
 
@@ -32,9 +33,9 @@ describe('BlogRevisionReportAutopilotTask 원장', () => {
     },
   );
   const task = new BlogRevisionReportAutopilotTask(
-    measure as unknown as MeasureBlogRevisionUsecase,
-    { execute } as unknown as AgentRunService,
-    extract as unknown as ExtractRevisionConventionsUsecase,
+    stubOf<MeasureBlogRevisionUsecase>(measure),
+    stubOf<AgentRunService>({ execute }),
+    stubOf<ExtractRevisionConventionsUsecase>(extract),
   );
   beforeEach(() => {
     jest.clearAllMocks();

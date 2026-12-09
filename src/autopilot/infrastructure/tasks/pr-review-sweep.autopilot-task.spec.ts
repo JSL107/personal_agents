@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HarvestReviewSignalsUsecase } from '../../../pr-review-loop/application/harvest-review-signals.usecase';
 import { SweepPrReviewsUsecase } from '../../../pr-review-loop/application/sweep-pr-reviews.usecase';
 import { PrReviewSweepAutopilotTask } from './pr-review-sweep.autopilot-task';
@@ -28,8 +29,8 @@ describe('PrReviewSweepAutopilotTask', () => {
     };
     sweepUsecase = { execute: jest.fn() };
     task = new PrReviewSweepAutopilotTask(
-      harvestUsecase as unknown as HarvestReviewSignalsUsecase,
-      sweepUsecase as unknown as SweepPrReviewsUsecase,
+      stubOf<HarvestReviewSignalsUsecase>(harvestUsecase),
+      stubOf<SweepPrReviewsUsecase>(sweepUsecase),
     );
   });
 

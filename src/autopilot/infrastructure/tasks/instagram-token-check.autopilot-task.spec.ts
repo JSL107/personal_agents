@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { InstagramException } from '../../../instagram/domain/instagram.exception';
 import { InstagramErrorCode } from '../../../instagram/domain/instagram-error-code.enum';
 import {
@@ -9,7 +10,7 @@ import { InstagramTokenCheckAutopilotTask } from './instagram-token-check.autopi
 const now = new Date('2026-11-05T00:00:00Z');
 
 const buildGraph = (overrides: Partial<PageTokenDebug> = {}): MetaGraphPort =>
-  ({
+  stubOf<MetaGraphPort>({
     isConfigured: jest.fn().mockReturnValue(true),
     debugPageToken: jest.fn().mockResolvedValue({
       isValid: true,
@@ -18,7 +19,7 @@ const buildGraph = (overrides: Partial<PageTokenDebug> = {}): MetaGraphPort =>
       scopes: ['instagram_content_publish', 'instagram_manage_insights'],
       ...overrides,
     }),
-  }) as unknown as MetaGraphPort;
+  });
 
 describe('InstagramTokenCheckAutopilotTask', () => {
   beforeEach(() => jest.useFakeTimers().setSystemTime(now));

@@ -3,6 +3,7 @@ import { App } from '@slack/bolt';
 
 import { HandleGoalAnswerUsecase } from '../../agent/po-shadow/application/handle-goal-answer.usecase';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
@@ -62,51 +63,51 @@ const buildHandler = (
 ): RouterMessageHandler => {
   const conversationalReply =
     options.conversationalReply ??
-    ({
+    stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('mock 자연어 응답'),
-    } as unknown as ConversationalReplyUsecase);
+    });
   const conversationMemory =
     options.conversationMemory ?? new ConversationMemoryService();
   const findLatestPendingPreview =
     options.findLatestPendingPreview ??
-    ({
+    stubOf<FindLatestPendingPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(null),
-    } as unknown as FindLatestPendingPreviewUsecase);
+    });
   const applyPreviewUsecase =
     options.applyPreviewUsecase ??
-    ({
+    stubOf<ApplyPreviewUsecase>({
       execute: jest.fn().mockResolvedValue({ preview: null, resultText: '' }),
-    } as unknown as ApplyPreviewUsecase);
+    });
   const cancelPreviewUsecase =
     options.cancelPreviewUsecase ??
-    ({
+    stubOf<CancelPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(null),
-    } as unknown as CancelPreviewUsecase);
+    });
   const deliveryRepository =
     options.deliveryRepository ??
-    ({
+    stubOf<SlackDeliveryRepositoryPort>({
       incrementReplyCount: jest.fn().mockResolvedValue(0),
-    } as unknown as SlackDeliveryRepositoryPort);
+    });
   return new RouterMessageHandler(
     idaeriRouter,
     conversationMemory,
     conversationalReply,
     findLatestPendingPreview,
     options.findAnswerablePreview ??
-      ({
+      stubOf<FindAnswerablePreviewUsecase>({
         execute: jest.fn().mockResolvedValue({ status: 'NONE' }),
-      } as unknown as FindAnswerablePreviewUsecase),
+      }),
     options.recordPreviewThread ??
-      ({
+      stubOf<RecordPreviewThreadUsecase>({
         execute: jest.fn().mockResolvedValue(undefined),
-      } as unknown as RecordPreviewThreadUsecase),
+      }),
     applyPreviewUsecase,
     cancelPreviewUsecase,
     options.handleGoalAnswer ??
-      ({
+      stubOf<HandleGoalAnswerUsecase>({
         execute: jest.fn().mockResolvedValue(null),
         findOpenQuestionCard: jest.fn().mockResolvedValue(undefined),
-      } as unknown as HandleGoalAnswerUsecase),
+      }),
     deliveryRepository,
     options.mentionReceiptRepository ?? {
       recordReceived: jest.fn().mockResolvedValue(undefined),
@@ -114,27 +115,27 @@ const buildHandler = (
       recordFinalReply: jest.fn().mockResolvedValue(undefined),
     },
     options.conversationReader ??
-      ({
+      stubOf<SlackConversationReader>({
         read: jest.fn().mockResolvedValue(null),
         selfBotId: jest.fn().mockResolvedValue('B_IDAERI'),
-      } as unknown as SlackConversationReader),
+      }),
     options.imageDownloader ??
-      ({
+      stubOf<SlackImageDownloader>({
         download: jest.fn().mockResolvedValue({
           images: [],
           failedCount: 0,
           dispose: jest.fn().mockResolvedValue(undefined),
         }),
-      } as unknown as SlackImageDownloader),
+      }),
     options.answerFortuneQuestion ??
-      ({
+      stubOf<AnswerFortuneQuestionUsecase>({
         answer: jest.fn().mockResolvedValue(null),
-      } as unknown as AnswerFortuneQuestionUsecase),
-    {
+      }),
+    stubOf<ConfigService>({
       get: jest.fn((key: string) =>
         key === 'PICKLE_BOT_USER_ID' ? options.pickleBotUserId : undefined,
       ),
-    } as unknown as ConfigService,
+    }),
   );
 };
 
@@ -212,11 +213,11 @@ const buildAppMock = (): {
   getHandler: (type: 'app_mention' | 'message') => EventHandler;
 } => {
   const captured = new Map<string, EventHandler>();
-  const app = {
+  const app = stubOf<App>({
     event: jest.fn((type: string, handler: EventHandler) => {
       captured.set(type, handler);
     }),
-  } as unknown as App;
+  });
   return {
     app,
     getHandler: (type) => {
@@ -265,7 +266,7 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
         .mockResolvedValue({ replyText: '목표 카드', previewId: 'p1' }),
     };
     buildHandler(router, {
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     const { say } = await invokeHandler(getHandler('message'), {
       type: 'message',
@@ -299,7 +300,7 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
       execute: jest.fn().mockResolvedValue({ replyText: '목표 카드' }),
     };
     buildHandler(router, {
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     const say = jest.fn().mockRejectedValue(slackPlatformError('rate_limited'));
     const client = {
@@ -328,7 +329,7 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
     const router = { dispatch: jest.fn().mockResolvedValue(dispatchResult) };
     const handleGoalAnswer = { execute: jest.fn() };
     buildHandler(router, {
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     await invokeHandler(getHandler('app_mention'), {
       type: 'app_mention',
@@ -368,17 +369,16 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
       findOpenQuestionCard: jest.fn().mockResolvedValue({ card: null }),
     };
     buildHandler(router, {
-      findLatestPendingPreview: {
+      findLatestPendingPreview: stubOf<FindLatestPendingPreviewUsecase>({
         execute: jest.fn().mockResolvedValue(
           buildPendingPreview({
             id: 'close-card',
             kind: PREVIEW_KIND.PRODUCT_GOAL,
           }),
         ),
-      } as unknown as FindLatestPendingPreviewUsecase,
-      applyPreviewUsecase:
-        applyPreviewUsecase as unknown as ApplyPreviewUsecase,
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      }),
+      applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     await invokeHandler(getHandler('message'), {
       type: 'message',
@@ -410,12 +410,11 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
     };
     buildHandler(router, {
       // 같은 자리에 다른 카드가 없으면 DM 의 "응" 은 열린 목표 질문 카드에 적용한다.
-      findAnswerablePreview: {
+      findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
         execute: jest.fn().mockResolvedValue({ status: 'NONE' }),
-      } as unknown as FindAnswerablePreviewUsecase,
-      applyPreviewUsecase:
-        applyPreviewUsecase as unknown as ApplyPreviewUsecase,
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      }),
+      applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     await invokeHandler(getHandler('message'), {
       type: 'message',
@@ -439,7 +438,7 @@ describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
       execute: jest.fn().mockRejectedValue(new Error('DB unavailable')),
     };
     buildHandler(router, {
-      handleGoalAnswer: handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
     }).register(app);
     await invokeHandler(getHandler('message'), {
       type: 'message',
@@ -683,7 +682,7 @@ describe('RouterMessageHandler — app_mention', () => {
       { dispatch },
       {
         recordPreviewThread:
-          recordPreviewThread as unknown as RecordPreviewThreadUsecase,
+          stubOf<RecordPreviewThreadUsecase>(recordPreviewThread),
       },
     ).register(app);
     const say = jest
@@ -931,7 +930,7 @@ describe('RouterMessageHandler — app_mention', () => {
       { dispatch },
       {
         conversationMemory,
-        conversationalReply: { reply } as unknown as ConversationalReplyUsecase,
+        conversationalReply: stubOf<ConversationalReplyUsecase>({ reply }),
       },
     ).register(app);
     const replies = jest.fn().mockResolvedValue({
@@ -950,11 +949,13 @@ describe('RouterMessageHandler — app_mention', () => {
       },
       conversations: { replies },
     };
-    const handler = getHandler('app_mention') as unknown as (args: {
-      event: Record<string, unknown>;
-      say: jest.Mock;
-      client: unknown;
-    }) => Promise<void>;
+    const handler = stubOf<
+      (args: {
+        event: Record<string, unknown>;
+        say: jest.Mock;
+        client: unknown;
+      }) => Promise<void>
+    >(getHandler('app_mention'));
     const event = {
       type: 'app_mention',
       user: 'U_USER',
@@ -1057,9 +1058,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('안녕하세요! 무엇을 도와드릴까요?'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, { conversationalReply }).register(app);
 
     const { say } = await invokeHandler(getHandler('app_mention'), {
@@ -1114,9 +1115,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('방향을 바꿔볼게요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, {
       conversationMemory,
       conversationalReply,
@@ -1168,9 +1169,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('어떤 PR을 볼까요?'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, {
       conversationMemory,
       conversationalReply,
@@ -1226,9 +1227,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('링크를 알려주시겠어요?'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, {
       conversationMemory,
       conversationalReply,
@@ -1289,9 +1290,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('한 번 더 확인할게요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, {
       conversationMemory,
       conversationalReply,
@@ -1339,9 +1340,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('원하는 걸 알려주세요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, {
       conversationMemory,
       conversationalReply,
@@ -1406,9 +1407,9 @@ describe('RouterMessageHandler — app_mention', () => {
         }),
       ),
     };
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('네 안녕하세요'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     buildHandler(idaeriRouter, { conversationalReply }).register(app);
 
     const { client } = await invokeHandler(getHandler('app_mention'), {
@@ -1552,9 +1553,9 @@ describe('RouterMessageHandler — message (DM)', () => {
           status: DomainStatus.BAD_REQUEST,
         }),
       );
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('아직 쓰고 있어요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     const { app, getHandler } = buildAppMock();
     buildHandler(
       { dispatch },
@@ -1625,9 +1626,9 @@ describe('RouterMessageHandler — message (DM)', () => {
         formattedText: '📝 블로그 초안 작성을 시작했어요.',
       } satisfies DispatchResult)
       .mockRejectedValue(unknown());
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('아직 쓰고 있어요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     const conversationMemory = new ConversationMemoryService();
     const { app, getHandler } = buildAppMock();
     buildHandler(
@@ -1653,11 +1654,13 @@ describe('RouterMessageHandler — message (DM)', () => {
         }),
       },
     };
-    const invoke = getHandler('message') as unknown as (args: {
-      event: Record<string, unknown>;
-      say: jest.Mock;
-      client: unknown;
-    }) => Promise<void>;
+    const invoke = stubOf<
+      (args: {
+        event: Record<string, unknown>;
+        say: jest.Mock;
+        client: unknown;
+      }) => Promise<void>
+    >(getHandler('message'));
 
     await invoke({
       event: {
@@ -1752,19 +1755,21 @@ describe('RouterMessageHandler — message (DM)', () => {
         status: DomainStatus.BAD_REQUEST,
       }),
     );
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('아직 쓰고 있어요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     const { app, getHandler } = buildAppMock();
     buildHandler(
       { dispatch },
       { conversationMemory, conversationalReply },
     ).register(app);
-    const invoke = getHandler('message') as unknown as (args: {
-      event: Record<string, unknown>;
-      say: jest.Mock;
-      client: unknown;
-    }) => Promise<void>;
+    const invoke = stubOf<
+      (args: {
+        event: Record<string, unknown>;
+        say: jest.Mock;
+        client: unknown;
+      }) => Promise<void>
+    >(getHandler('message'));
 
     await invoke({
       event: {
@@ -1867,19 +1872,21 @@ describe('RouterMessageHandler — message (DM)', () => {
         status: DomainStatus.BAD_REQUEST,
       }),
     );
-    const conversationalReply = {
+    const conversationalReply = stubOf<ConversationalReplyUsecase>({
       reply: jest.fn().mockResolvedValue('확인해 볼게요.'),
-    } as unknown as ConversationalReplyUsecase;
+    });
     const { app, getHandler } = buildAppMock();
     buildHandler(
       { dispatch },
       { conversationMemory, conversationalReply },
     ).register(app);
-    const invoke = getHandler('message') as unknown as (args: {
-      event: Record<string, unknown>;
-      say: jest.Mock;
-      client: unknown;
-    }) => Promise<void>;
+    const invoke = stubOf<
+      (args: {
+        event: Record<string, unknown>;
+        say: jest.Mock;
+        client: unknown;
+      }) => Promise<void>
+    >(getHandler('message'));
     const roots: Record<string, string> = {
       [A_TS]: 'A 블로그 써줘',
       [B_TS]: 'B 블로그 써줘',
@@ -2033,11 +2040,14 @@ describe('RouterMessageHandler — message (DM)', () => {
       },
       conversations: { replies },
     };
-    const invoke = handler as unknown as (args: {
-      event: Record<string, unknown>;
-      say: jest.Mock;
-      client: unknown;
-    }) => Promise<void>;
+    const invoke =
+      stubOf<
+        (args: {
+          event: Record<string, unknown>;
+          say: jest.Mock;
+          client: unknown;
+        }) => Promise<void>
+      >(handler);
 
     await invoke({
       event: {
@@ -2226,10 +2236,10 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
       },
     ).register(app);
 
@@ -2264,12 +2274,12 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
         cancelPreviewUsecase:
-          cancelPreviewUsecase as unknown as CancelPreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+          stubOf<CancelPreviewUsecase>(cancelPreviewUsecase),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
       },
     ).register(app);
 
@@ -2303,10 +2313,10 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
       },
     ).register(app);
 
@@ -2347,10 +2357,10 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
       },
     ).register(app);
 
@@ -2392,10 +2402,10 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
       },
     ).register(app);
 
@@ -2436,12 +2446,11 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
-        handleGoalAnswer:
-          handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
+        handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
       },
     ).register(app);
 
@@ -2481,14 +2490,13 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview:
-          findAnswerablePreview as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>(
+          findAnswerablePreview,
+        ),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
         cancelPreviewUsecase:
-          cancelPreviewUsecase as unknown as CancelPreviewUsecase,
-        handleGoalAnswer:
-          handleGoalAnswer as unknown as HandleGoalAnswerUsecase,
+          stubOf<CancelPreviewUsecase>(cancelPreviewUsecase),
+        handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(handleGoalAnswer),
       },
     ).register(app);
 
@@ -2524,13 +2532,12 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       { dispatch },
       {
         conversationMemory,
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest.fn().mockResolvedValue({ status: 'AMBIGUOUS' }),
-        } as unknown as FindAnswerablePreviewUsecase,
-        applyPreviewUsecase:
-          applyPreviewUsecase as unknown as ApplyPreviewUsecase,
+        }),
+        applyPreviewUsecase: stubOf<ApplyPreviewUsecase>(applyPreviewUsecase),
         cancelPreviewUsecase:
-          cancelPreviewUsecase as unknown as CancelPreviewUsecase,
+          stubOf<CancelPreviewUsecase>(cancelPreviewUsecase),
       },
     ).register(app);
 
@@ -2575,7 +2582,7 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       { dispatch },
       {
         recordPreviewThread:
-          recordPreviewThread as unknown as RecordPreviewThreadUsecase,
+          stubOf<RecordPreviewThreadUsecase>(recordPreviewThread),
       },
     ).register(app);
 
@@ -2611,7 +2618,7 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       { dispatch },
       {
         recordPreviewThread:
-          recordPreviewThread as unknown as RecordPreviewThreadUsecase,
+          stubOf<RecordPreviewThreadUsecase>(recordPreviewThread),
       },
     ).register(app);
 
@@ -2634,18 +2641,18 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     const dispatch = jest.fn();
     const idaeriRouter: IdaeriRouterPort = { dispatch };
     const pending = buildPendingPreview();
-    const findAnswerablePreview = {
+    const findAnswerablePreview = stubOf<FindAnswerablePreviewUsecase>({
       execute: jest.fn().mockResolvedValue({ status: 'ONE', preview: pending }),
-    } as unknown as FindAnswerablePreviewUsecase;
-    const applyPreviewUsecase = {
+    });
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn().mockResolvedValue({
         preview: pending,
         resultText: '✅ Notion 페이지에 적재 완료',
       }),
-    } as unknown as ApplyPreviewUsecase;
-    const cancelPreviewUsecase = {
+    });
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as CancelPreviewUsecase;
+    });
 
     buildHandler(idaeriRouter, {
       findAnswerablePreview,
@@ -2680,25 +2687,25 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     const pending = buildPendingPreview({
       kind: PREVIEW_KIND.PM_WRITE_BACK,
     });
-    const applyPreviewUsecase = {
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn().mockResolvedValue({
         preview: pending,
         resultText: '🚀 BE 작업 실행 완료: 2/2건 성공',
       }),
-    } as unknown as ApplyPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest
             .fn()
             .mockResolvedValue({ status: 'ONE', preview: pending }),
-        } as unknown as FindAnswerablePreviewUsecase,
+        }),
         applyPreviewUsecase,
-        cancelPreviewUsecase: {
+        cancelPreviewUsecase: stubOf<CancelPreviewUsecase>({
           execute: jest.fn(),
-        } as unknown as CancelPreviewUsecase,
+        }),
       },
     ).register(app);
 
@@ -2732,24 +2739,24 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       modelUsed: 'codex-cli',
       formattedText: '재분배 결과',
     });
-    const applyPreviewUsecase = {
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as ApplyPreviewUsecase;
-    const cancelPreviewUsecase = {
+    });
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as CancelPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest.fn().mockResolvedValue({
             status: 'ONE',
             preview: buildPendingPreview({
               kind: PREVIEW_KIND.PM_WRITE_BACK,
             }),
           }),
-        } as unknown as FindAnswerablePreviewUsecase,
+        }),
         applyPreviewUsecase,
         cancelPreviewUsecase,
       },
@@ -2769,21 +2776,21 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
     const { app, getHandler } = buildAppMock();
     const dispatch = jest.fn();
     const pending = buildPendingPreview();
-    const cancelPreviewUsecase = {
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(pending),
-    } as unknown as CancelPreviewUsecase;
-    const applyPreviewUsecase = {
+    });
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as ApplyPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest
             .fn()
             .mockResolvedValue({ status: 'ONE', preview: pending }),
-        } as unknown as FindAnswerablePreviewUsecase,
+        }),
         applyPreviewUsecase,
         cancelPreviewUsecase,
       },
@@ -2819,16 +2826,16 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       modelUsed: 'mock',
       formattedText: 'mock body',
     });
-    const applyPreviewUsecase = {
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as ApplyPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest.fn().mockResolvedValue({ status: 'NONE' }),
-        } as unknown as FindAnswerablePreviewUsecase,
+        }),
         applyPreviewUsecase,
       },
     ).register(app);
@@ -2851,22 +2858,22 @@ describe('RouterMessageHandler — 자연어 Y/N preview 인터셉트', () => {
       modelUsed: 'mock',
       formattedText: 'mock body',
     });
-    const applyPreviewUsecase = {
+    const applyPreviewUsecase = stubOf<ApplyPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as ApplyPreviewUsecase;
-    const cancelPreviewUsecase = {
+    });
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as CancelPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findAnswerablePreview: {
+        findAnswerablePreview: stubOf<FindAnswerablePreviewUsecase>({
           execute: jest.fn().mockResolvedValue({
             status: 'ONE',
             preview: buildPendingPreview(),
           }),
-        } as unknown as FindAnswerablePreviewUsecase,
+        }),
         applyPreviewUsecase,
         cancelPreviewUsecase,
       },
@@ -2910,12 +2917,12 @@ describe('RouterMessageHandler — 갭 분석 주제선택 인터셉트', () => 
         ],
       },
     });
-    const findLatestPendingPreview = {
+    const findLatestPendingPreview = stubOf<FindLatestPendingPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(pending),
-    } as unknown as FindLatestPendingPreviewUsecase;
-    const cancelPreviewUsecase = {
+    });
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn().mockResolvedValue(pending),
-    } as unknown as CancelPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
@@ -2953,21 +2960,21 @@ describe('RouterMessageHandler — 갭 분석 주제선택 인터셉트', () => 
       modelUsed: 'mock',
       formattedText: 'mock body',
     });
-    const cancelPreviewUsecase = {
+    const cancelPreviewUsecase = stubOf<CancelPreviewUsecase>({
       execute: jest.fn(),
-    } as unknown as CancelPreviewUsecase;
+    });
 
     buildHandler(
       { dispatch },
       {
-        findLatestPendingPreview: {
+        findLatestPendingPreview: stubOf<FindLatestPendingPreviewUsecase>({
           execute: jest.fn().mockResolvedValue(
             buildPendingPreview({
               kind: PREVIEW_KIND.CAREER_JD_GAP_BLOG,
               payload: { topics: [{ title: 'A', rationale: 'r' }] },
             }),
           ),
-        } as unknown as FindLatestPendingPreviewUsecase,
+        }),
         cancelPreviewUsecase,
       },
     ).register(app);
@@ -3001,9 +3008,9 @@ describe('RouterMessageHandler — 원장 답글 집계', () => {
     buildHandler(
       { dispatch },
       {
-        deliveryRepository: {
+        deliveryRepository: stubOf<SlackDeliveryRepositoryPort>({
           incrementReplyCount,
-        } as unknown as SlackDeliveryRepositoryPort,
+        }),
       },
     ).register(app);
     return { getHandler, incrementReplyCount, dispatch };
@@ -3309,13 +3316,13 @@ describe('RouterMessageHandler — Slack 대화 기록과 사진', () => {
     buildHandler(
       { dispatch },
       {
-        conversationalReply: { reply } as unknown as ConversationalReplyUsecase,
+        conversationalReply: stubOf<ConversationalReplyUsecase>({ reply }),
         conversationMemory: memory,
-        conversationReader: {
+        conversationReader: stubOf<SlackConversationReader>({
           read,
           selfBotId,
-        } as unknown as SlackConversationReader,
-        imageDownloader: { download } as unknown as SlackImageDownloader,
+        }),
+        imageDownloader: stubOf<SlackImageDownloader>({ download }),
       },
     ).register(app);
     return {
@@ -3489,10 +3496,10 @@ describe('RouterMessageHandler — Slack 대화 기록과 사진', () => {
     buildHandler(
       { dispatch: jest.fn() },
       {
-        handleGoalAnswer: {
+        handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>({
           execute: jest.fn().mockResolvedValue({ replyText: '목표 카드' }),
-        } as unknown as HandleGoalAnswerUsecase,
-        conversationReader: { read } as unknown as SlackConversationReader,
+        }),
+        conversationReader: stubOf<SlackConversationReader>({ read }),
       },
     ).register(app);
     await invokeHandler(
@@ -3682,18 +3689,18 @@ describe('RouterMessageHandler — 운세 DM 스레드 대화', () => {
     buildHandler(
       { dispatch },
       {
-        conversationReader: {
+        conversationReader: stubOf<SlackConversationReader>({
           read,
           selfBotId: jest.fn().mockResolvedValue('B_IDAERI'),
-        } as unknown as SlackConversationReader,
-        answerFortuneQuestion: {
+        }),
+        answerFortuneQuestion: stubOf<AnswerFortuneQuestionUsecase>({
           answer: answerMock,
-        } as unknown as AnswerFortuneQuestionUsecase,
+        }),
       },
     ).register(app);
     return { getHandler, dispatch, answer: answerMock };
   };
-  const threadReply = {
+  const threadReply = stubOf<MessageEvent>({
     type: 'message',
     user: 'U_USER',
     channel: 'D_DM',
@@ -3701,7 +3708,7 @@ describe('RouterMessageHandler — 운세 DM 스레드 대화', () => {
     ts: '1730000000.000400',
     thread_ts: fortuneTs,
     text: '저녁엔 뭐 하면 좋아?',
-  } as unknown as MessageEvent;
+  });
 
   it('이 봇이 보낸 운세 DM 스레드의 질문은 운세 대화로 답하고 라우터로 넘기지 않는다', async () => {
     const testCase = setup();
@@ -3750,10 +3757,13 @@ describe('RouterMessageHandler — 운세 DM 스레드 대화', () => {
   it('스레드가 아닌 DM 은 운세 대화로 보지 않는다', async () => {
     const testCase = setup();
 
-    await invokeHandler(testCase.getHandler('message'), {
-      ...threadReply,
-      thread_ts: undefined,
-    } as unknown as MessageEvent);
+    await invokeHandler(
+      testCase.getHandler('message'),
+      stubOf<MessageEvent>({
+        ...threadReply,
+        thread_ts: undefined,
+      }),
+    );
 
     expect(testCase.answer).not.toHaveBeenCalled();
     expect(testCase.dispatch).toHaveBeenCalledTimes(1);

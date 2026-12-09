@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { CollectBenchmarkClosesUsecase } from '../../../screener/application/collect-benchmark-closes.usecase';
 import { CollectInvestorFlowUsecase } from '../../../screener/application/collect-investor-flow.usecase';
@@ -67,12 +68,12 @@ const createFixture = (enabled = 'true') => {
 
   return {
     task: new UniverseSweepAutopilotTask(
-      syncUniverse as unknown as SyncUniverseUsecase,
-      collectPrices as unknown as CollectUniversePricesUsecase,
-      collectBenchmark as unknown as CollectBenchmarkClosesUsecase,
-      collectInvestorFlow as unknown as CollectInvestorFlowUsecase,
-      config as unknown as ConfigService,
-      agentRun as unknown as AgentRunService,
+      stubOf<SyncUniverseUsecase>(syncUniverse),
+      stubOf<CollectUniversePricesUsecase>(collectPrices),
+      stubOf<CollectBenchmarkClosesUsecase>(collectBenchmark),
+      stubOf<CollectInvestorFlowUsecase>(collectInvestorFlow),
+      stubOf<ConfigService>(config),
+      stubOf<AgentRunService>(agentRun),
     ),
     syncUniverse,
     collectPrices,

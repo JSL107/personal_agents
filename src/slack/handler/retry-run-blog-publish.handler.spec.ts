@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { HumanizeService } from '../../humanize/application/humanize.service';
 import { ReplayFailedRunUsecase } from '../../run-replay/application/replay-failed-run.usecase';
 import { ReplayInFlightLock } from '../../run-replay/application/replay-in-flight.lock';
@@ -59,11 +60,11 @@ describe('RetryRunHandler BLOG_PUBLISH', () => {
       new ReplayReplyRunner({} as HumanizeService),
     );
     const callbacks = new Map<string, RetryCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: RetryCallback) => {
         callbacks.set(name, callback);
       }),
-    } as unknown as App;
+    });
     handler.register(app);
     const ack = jest.fn();
     const respond = jest.fn();

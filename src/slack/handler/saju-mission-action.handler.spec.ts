@@ -1,5 +1,6 @@
 import { App } from '@slack/bolt';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { AnswerMissionUsecase } from '../../saju-fortune-cron/application/answer-mission.usecase';
 import { BuildCardCollectionUsecase } from '../../saju-fortune-cron/application/build-card-collection.usecase';
 import { SajuMissionAction } from '../../saju-fortune-cron/application/saju-mission-check.formatter';
@@ -32,11 +33,11 @@ const lastSectionTextOf = ({ update }: { update: jest.Mock }): string =>
 
 const buildHarness = () => {
   const handlers = new Map<string, ActionHandler>();
-  const app = {
+  const app = stubOf<App>({
     action: jest.fn((actionId: string, handler: ActionHandler) => {
       handlers.set(actionId, handler);
     }),
-  } as unknown as App;
+  });
   // 저장소는 실제처럼 마지막 답을 기억한다 — 겹친 클릭에서 "마지막 저장값" 을 확인하려고.
   const stored: { result?: MissionResult } = {};
   const repository = {
@@ -62,12 +63,12 @@ const buildHarness = () => {
     renderCards: jest.fn().mockResolvedValue(Buffer.from('collage')),
   };
   // 유스케이스는 실제 것을 쓴다 — 저장소·렌더러만 흉내 내 핸들러와 유스케이스 흐름을 함께 본다.
-  const fortuneDays = repository as unknown as SajuFortuneDayRepositoryPort;
+  const fortuneDays = stubOf<SajuFortuneDayRepositoryPort>(repository);
   new SajuMissionActionHandler(
     new AnswerMissionUsecase(fortuneDays),
     new BuildCardCollectionUsecase(
       fortuneDays,
-      renderer as unknown as CardCollagePort,
+      stubOf<CardCollagePort>(renderer),
     ),
   ).register(app);
   const ack = jest.fn().mockResolvedValue(undefined);

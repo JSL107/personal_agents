@@ -1,6 +1,7 @@
 import { App } from '@slack/bolt';
 
 import { AgentRunVerdictRepositoryPort } from '../../agent-run/domain/port/agent-run-verdict.repository.port';
+import { stubOf } from '../../common/testing/stub.helper';
 import { buildRunVerdictBlocks } from '../format/run-verdict-message.builder';
 import { RunVerdictActionHandler } from './run-verdict-action.handler';
 
@@ -13,11 +14,11 @@ type ActionHandler = (args: {
 
 const buildAppMock = (): { app: App; getHandler: () => ActionHandler } => {
   let captured: ActionHandler | undefined;
-  const app = {
+  const app = stubOf<App>({
     action: jest.fn((_constraint: unknown, handler: ActionHandler) => {
       captured = handler;
     }),
-  } as unknown as App;
+  });
   return {
     app,
     getHandler: () => {

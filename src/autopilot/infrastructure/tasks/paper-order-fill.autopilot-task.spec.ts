@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import {
   FillPendingOrdersResult,
@@ -25,7 +26,7 @@ const makeTask = (
   holidays: string[] = [],
 ): PaperOrderFillAutopilotTask =>
   new PaperOrderFillAutopilotTask(
-    {
+    stubOf<FillPendingOrdersUsecase>({
       execute: jest.fn().mockResolvedValue({
         window: 'TRADING',
         // 2026-08-19(수) 09:30 KST — 체결 회차의 첫 시각.
@@ -39,7 +40,7 @@ const makeTask = (
         bulkExpired: 0,
         ...result,
       }),
-    } as unknown as FillPendingOrdersUsecase,
+    }),
     { load: jest.fn().mockResolvedValue(holidayCalendarOf(holidays)) },
   );
 

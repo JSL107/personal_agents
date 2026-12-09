@@ -1,12 +1,15 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MentionReceiptPrismaRepository } from './mention-receipt.prisma.repository';
 
 describe('MentionReceiptPrismaRepository', () => {
   const createMany = jest.fn().mockResolvedValue({ count: 1 });
   const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-  const repository = new MentionReceiptPrismaRepository({
-    mentionReceipt: { createMany, updateMany },
-  } as unknown as PrismaService);
+  const repository = new MentionReceiptPrismaRepository(
+    stubOf<PrismaService>({
+      mentionReceipt: { createMany, updateMany },
+    }),
+  );
   const ref = { channelId: 'C1', messageTs: '111.222' };
 
   it('같은 메시지가 다시 와도 첫 수신 행만 남긴다', async () => {

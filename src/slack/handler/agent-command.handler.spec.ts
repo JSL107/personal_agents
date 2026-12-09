@@ -1,6 +1,7 @@
 import { App } from '@slack/bolt';
 
 import { PullRequestReview } from '../../agent/code-reviewer/domain/code-reviewer.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentCommandHandler } from './agent-command.handler';
 
 type CommandCallback = (args: {
@@ -12,11 +13,11 @@ type CommandCallback = (args: {
 describe('AgentCommandHandler', () => {
   it('빈 임팩트 요청에는 줄표 없는 쉬운 사용법을 알린다', async () => {
     const callbacks = new Map<string, CommandCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: CommandCallback) => {
         callbacks.set(name, callback);
       }),
-    } as unknown as App;
+    });
     new AgentCommandHandler(
       {} as never,
       {} as never,
@@ -54,11 +55,11 @@ describe('AgentCommandHandler', () => {
       agentRunId: 19,
     });
     const callbacks = new Map<string, CommandCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: CommandCallback) => {
         callbacks.set(name, callback);
       }),
-    } as unknown as App;
+    });
     const handler = new AgentCommandHandler(
       {} as never,
       {} as never,
@@ -102,11 +103,11 @@ describe('AgentCommandHandler', () => {
     const execute = jest.fn().mockResolvedValue(outcome);
     const respond = jest.fn().mockResolvedValue(undefined);
     const callbacks = new Map<string, CommandCallback>();
-    const app = {
+    const app = stubOf<App>({
       command: jest.fn((name: string, callback: CommandCallback) =>
         callbacks.set(name, callback),
       ),
-    } as unknown as App;
+    });
     new AgentCommandHandler(
       {} as never,
       {} as never,

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { DraftFollowUpMessageUsecase } from '../../../schedule/application/draft-follow-up-message.usecase';
 import {
   plainDateToUtcDate,
@@ -68,9 +69,9 @@ describe('ScheduleReminderAutopilotTask', () => {
   const configService = { get: jest.fn() };
   const makeTask = () =>
     new ScheduleReminderAutopilotTask(
-      repository as unknown as ScheduleRepositoryPort,
-      draftUsecase as unknown as DraftFollowUpMessageUsecase,
-      configService as unknown as ConfigService,
+      stubOf<ScheduleRepositoryPort>(repository),
+      stubOf<DraftFollowUpMessageUsecase>(draftUsecase),
+      stubOf<ConfigService>(configService),
     );
 
   beforeEach(() => {
