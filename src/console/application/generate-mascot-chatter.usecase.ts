@@ -74,6 +74,7 @@ interface PendingChatter {
   chatterId: string;
   line: string;
   todoLines: string[];
+  runLines: string[];
   candidates: readonly WorkSuggestion[];
   conversationKey: string | null;
   createdAtMs: number;
@@ -151,6 +152,7 @@ export class GenerateMascotChatterUsecase {
         text: withChatterSource({
           line: pending.line,
           todoLines: pending.todoLines,
+          runLines: pending.runLines,
           candidates: pending.candidates,
         }),
         agentType: null,
@@ -272,6 +274,7 @@ export class GenerateMascotChatterUsecase {
       chatterId,
       line,
       todoLines: context.todoLines,
+      runLines: runContext.lines,
       candidates: context.candidates,
       conversationKey: context.conversationKey,
       createdAtMs: Date.now(),
@@ -459,18 +462,25 @@ const CANDIDATE_SOURCE_LABEL = '이 한 마디를 만들 때 본 제안 후보';
 // 대화 답변이 그 출처를 몰라 사과만 한다(2026-11-06 run 11773 할 일, 2026-11-17 "32일째인 Art Job Feed" 제안).
 // 실제로 고른 근거라는 보장은 없으므로 "본 할 일·본 제안 후보" 로만 적는다. 모델은 index 없이 문장으로만 후보를
 // 꺼내기도 해서 고른 후보만 남기면 빠진다. 기억은 화면에 다시 보이지 않고 프롬프트에만 쓰인다.
+// 끝난·진행 중 작업도 남긴다 — 한 마디는 PR 번호·오류 원문을 빼고 말하므로, 되물으면 이 줄이 유일한 근거다.
+// 대화 답변의 실행 기록 조회는 최근 10건뿐이라 금방 밀려난다(conversation-lookup.service.ts RECENT_LIMIT).
 const withChatterSource = ({
   line,
   todoLines,
+  runLines,
   candidates,
 }: {
   line: string;
   todoLines: readonly string[];
+  runLines: readonly string[];
   candidates: readonly WorkSuggestion[];
 }): string => {
   const sources = [line];
   if (todoLines.length > 0) {
     sources.push(`[이 한 마디를 만들 때 본 할 일: ${todoLines.join(' / ')}]`);
+  }
+  if (runLines.length > 0) {
+    sources.push(`[이 한 마디를 만들 때 본 작업: ${runLines.join(' / ')}]`);
   }
   if (candidates.length > 0) {
     const candidateLines = candidates.map(
