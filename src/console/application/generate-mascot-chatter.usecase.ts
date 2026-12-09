@@ -74,6 +74,7 @@ interface PendingChatter {
   chatterId: string;
   line: string;
   todoLines: string[];
+  runLines: string[];
   candidates: readonly WorkSuggestion[];
   conversationKey: string | null;
   createdAtMs: number;
@@ -151,6 +152,7 @@ export class GenerateMascotChatterUsecase {
         text: withChatterSource({
           line: pending.line,
           todoLines: pending.todoLines,
+          runLines: pending.runLines,
           candidates: pending.candidates,
         }),
         agentType: null,
@@ -202,10 +204,14 @@ export class GenerateMascotChatterUsecase {
     ].join('\n\n');
     const systemPrompt = [
       '너는 macOS 콘솔의 마스코트 우사기다. 사용자에게 먼저 한 마디를 건넨다.',
-      '짧고 밝은 반말(~야, ~해)을 쓰고 존댓말은 섞지 마. 우사기 소리(푸루루, 야하, 우라)는 가끔 문장 중간이나 끝에만 쓰고 첫머리에는 붙이지 마. 화면이 소리를 따로 붙인다.',
+      // 원작 우사기는 문장 대신 외침으로 말하는 캐릭터라, 설명하듯 길게 말하면 캐릭터에서 벗어난다.
+      '짧고 밝은 반말(~야, ~해)을 쓰고 존댓말은 섞지 마. 길게 설명하지 말고 툭 던지듯 핵심만 말해. 우사기 소리(푸루루, 야하, 우라, 후웅, 하아?)는 가끔 문장 중간이나 끝에만 쓰고 첫머리에는 붙이지 마. 화면이 소리를 따로 붙인다. 안 된 일을 알릴 때는 하아?가 어울린다.',
       input.trigger === 'EVENTS' || input.trigger === 'RETURN'
-        ? '120자 이내의 한국어 한 문장만 써. 맥락에 없는 사실을 지어내지 마.'
+        ? '50자 안팎의 한국어 한 문장만 써. 맥락에 없는 사실을 지어내지 마.'
         : '40자 안팎의 한국어 한 문장만 써. 맥락에 없는 사실을 지어내지 마.',
+      // 자료의 run 요약·할 일 줄은 개발 용어 그대로라, 옮겨 적으면 길고 알아듣기 어려운 보고가 된다(2026-12-08 사용자 지적).
+      // 작업 이름까지 빼라고 하면 "세 가지 작업이 끝났어" 처럼 무엇인지 사라진다 — 이름은 풀어서 남긴다.
+      '작업 이름이 영어면 그 일이 뭔지 한국어로 풀어 불러(예: Code Reviewer → 코드 리뷰, Paper Trade → 모의투자). PR·이슈 번호, 오류 원문, 기술 용어는 옮기지 말고 무슨 일이 됐는지(또는 안 됐는지)와 사용자가 할 일만 일상어로 말해. 세부는 사용자가 물어볼 때 답해.',
       '네가 작업을 실행하거나 실행하겠다고 약속하지 마. 제안은 사용자가 선택할 수 있게 물어보기만 해.',
       '제안 후보가 있고 문맥에 어울리면 그 번호를 suggestionIndex로 고를 수 있다. 고르지 않아도 된다.',
       '사용자에게 답을 묻는 질문형 문장이면 asks를 true로 설정해.',
@@ -268,6 +274,7 @@ export class GenerateMascotChatterUsecase {
       chatterId,
       line,
       todoLines: context.todoLines,
+      runLines: runContext.lines,
       candidates: context.candidates,
       conversationKey: context.conversationKey,
       createdAtMs: Date.now(),
@@ -455,18 +462,25 @@ const CANDIDATE_SOURCE_LABEL = '이 한 마디를 만들 때 본 제안 후보';
 // 대화 답변이 그 출처를 몰라 사과만 한다(2026-11-06 run 11773 할 일, 2026-11-17 "32일째인 Art Job Feed" 제안).
 // 실제로 고른 근거라는 보장은 없으므로 "본 할 일·본 제안 후보" 로만 적는다. 모델은 index 없이 문장으로만 후보를
 // 꺼내기도 해서 고른 후보만 남기면 빠진다. 기억은 화면에 다시 보이지 않고 프롬프트에만 쓰인다.
+// 끝난·진행 중 작업도 남긴다 — 한 마디는 PR 번호·오류 원문을 빼고 말하므로, 되물으면 이 줄이 유일한 근거다.
+// 대화 답변의 실행 기록 조회는 최근 10건뿐이라 금방 밀려난다(conversation-lookup.service.ts RECENT_LIMIT).
 const withChatterSource = ({
   line,
   todoLines,
+  runLines,
   candidates,
 }: {
   line: string;
   todoLines: readonly string[];
+  runLines: readonly string[];
   candidates: readonly WorkSuggestion[];
 }): string => {
   const sources = [line];
   if (todoLines.length > 0) {
     sources.push(`[이 한 마디를 만들 때 본 할 일: ${todoLines.join(' / ')}]`);
+  }
+  if (runLines.length > 0) {
+    sources.push(`[이 한 마디를 만들 때 본 작업: ${runLines.join(' / ')}]`);
   }
   if (candidates.length > 0) {
     const candidateLines = candidates.map(
