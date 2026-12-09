@@ -148,13 +148,33 @@ const STYLE_RULES = [
       'return 자리에서 계산·분기·조건 결합을 하지 않는다 — if·early return 이나 이름 붙인 const 로 받은 뒤 return (CODE_RULES §1-1)',
   },
   {
+    id: 'type-assertion-escape',
+    severity: Severity.ERROR,
+    // 타입 검사를 통째로 끄는 단언 — owner 가 #1098 `as never` 를 지적했다. 운영 코드에 0건이라 오류로 둔다.
+    // 일반 단언(`as T`·`as unknown as T`)은 신뢰 경계 파싱·Prisma JSON 에 정당한 쓰임이 있어 아래 경고로 남긴다.
+    selector: 'TSAsExpression[typeAnnotation.type=/^TS(Never|Any)Keyword$/]',
+    message:
+      'as never·as any 로 타입 검사를 끄지 않는다 — 실제 타입을 맞추거나 좁히기 함수로 푼다',
+  },
+  {
     id: 'type-assertion',
     severity: Severity.WARN,
-    // `as unknown as T` 는 한 번만 센다.
+    // `as unknown as T` 는 한 번만 센다. `as never`·`as any` 는 type-assertion-escape 가 잡는다.
     selector:
-      "TSAsExpression:not([typeAnnotation.typeName.name='const']):not(TSAsExpression > TSAsExpression.expression), TSTypeAssertion",
+      "TSAsExpression:not([typeAnnotation.typeName.name='const']):not([typeAnnotation.type=/^TS(Never|Any)Keyword$/]):not(TSAsExpression > TSAsExpression.expression), TSTypeAssertion",
     message:
       '타입 단언(as)이 꼭 필요한지 — 타입 선언·enum·좁히기 함수로 풀 수 있으면 단언을 없앤다',
+  },
+  {
+    id: 'arrow-body-ternary',
+    severity: Severity.WARN,
+    // 화살표 함수의 짧은 본문은 암묵적 return 이라 `return c ? a : b` 와 같은 모양이다(CODE_RULES §1-1).
+    // #1067~#1113 47개 머지에서 9건 나왔고 owner 지적은 0건이라 오류가 아니라 경고로 둔다.
+    // `error instanceof Error ? error.message : String(error)` 관용구는 ternary-call-branch 처럼 뺀다.
+    selector:
+      "ArrowFunctionExpression > ConditionalExpression.body:not([test.operator='instanceof'])",
+    message:
+      '화살표 함수 본문을 삼항으로 끝내지 않는다 — 블록 본문의 if·early return 으로 (CODE_RULES §1-1)',
   },
   {
     id: 'ternary-call-branch',

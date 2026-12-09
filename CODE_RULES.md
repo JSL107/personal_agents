@@ -15,6 +15,7 @@
      - ❌ `return isCompanyTag ? '' : tag;` → ✅ `if (isCompanyTag) { return ''; }` → `return tag;`
      - ❌ `return id !== undefined && id !== '' && text.startsWith(id);` → ✅ `if (!id) { return false; }` → `return text.startsWith(id);`
      - 예외: `reduce` 콜백의 누산 계산(`return count + 1`)과 `??` 기본값(`return found ?? null`)은 허용한다 — 누산값이 이미 이름이고, `??` 는 판정이 아니라 값 채우기다.
+     - 화살표 함수의 짧은 본문(`(value) => value === null ? '-' : String(value)`)도 암묵적 return 이라 같은 모양이다. `check:style` 의 `arrow-body-ternary` 가 경고한다(`instanceof` 로 오류 메시지를 고르는 관용구는 제외). 비교 하나만 돌려주는 술어(`return a === b`)는 단일 표현식이라 허용한다.
    - 삼항 안에 삼항을 넣지 않는다 — return 밖(변수·인자·템플릿 안)에서도 같다. if·early return 이나 `ts-pattern` 의 `match` 로 푼다(`check:style` 의 `nested-ternary` 가 추가된 줄에서 막는다).
    - 이 기준 이전에 쓴 코드에 같은 모양이 남아 있다(2026-11-06 기준 약 17곳). 일부러 찾아 고치지 않고, 그 함수를 손댈 때 함께 고친다.
 2. 기본은 `const` 기반 화살표 함수를 사용한다.
@@ -60,6 +61,7 @@
 ## 3) TypeScript/NestJS 규칙 (SHOULD)
 
 1. `any` 사용은 금지에 가깝게 관리하고, 불가피할 때만 범위를 최소화한다.
+   - `as any`·`as never` 로 타입 검사를 끄지 않는다(`check:style` 의 `type-assertion-escape` 가 막는다). 그 밖의 단언(`as T`·`as unknown as T`)은 경고만 한다 — 외부 입력 파싱·Prisma JSON 필드처럼 정당한 쓰임이 있다.
 2. DTO/Request 입력 검증은 명시적으로 수행한다(형식, 범위, 필수값).
 3. 예외는 도메인/애플리케이션 의미를 담은 커스텀 예외로 던지고, 응답 변환은 전역 레벨에서 일괄 처리한다.
 4. `Promise` 반환 함수는 `async/await` 스타일을 일관되게 유지한다.
@@ -96,7 +98,7 @@
 
     단, `ExceptionFilter.catch(exception, host)`·`NestInterceptor.intercept(context, next)` 처럼 프레임워크 인터페이스가 인자 순서(Positional Arguments)를 강제하는 경우와 `map`·`sort` 등에 넘기는 콜백은 예외로 한다.
 
-> **PR 전 스타일 검사**: `pnpm check:style`(`pnpm verify` 에 포함)이 이번 브랜치에서 추가된 줄만 대상으로 §1-1·§1-9·§3-7·§3-8·§3-11 의 모양을 찾는다. 오류 등급은 실패, 경고 등급은 출력만 한다. 규칙 목록은 `scripts/check-style-diff.cjs` 의 `STYLE_RULES` 가 정본이다.
+> **PR 전 스타일 검사**: `pnpm check:style`(`pnpm verify` 에 포함)이 이번 브랜치에서 추가된 줄만 대상으로 §1-1·§1-9·§3-1·§3-7·§3-8·§3-11 의 모양을 찾는다. 오류 등급은 실패, 경고 등급은 출력만 한다. 규칙 목록은 `scripts/check-style-diff.cjs` 의 `STYLE_RULES` 가 정본이다.
 
 12. 함수/메서드가 값을 반환한다면 원칙적으로 반환 타입을 명시해 인터페이스(계약)를 명확히 한다.
     - **명시 대상**: `Promise<AgentRunOutcome<T>>`, `Promise<ApiResponse<T>>`, `Promise<DTO>` 등 **사용자 정의 복합 타입(Custom Type)** 반환.
