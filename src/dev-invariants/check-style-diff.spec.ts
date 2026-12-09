@@ -142,6 +142,28 @@ describe('check-style-diff', () => {
     expect(await lintRules({ source })).toEqual([]);
   });
 
+  // 실례: #1102 evening-retro-publish.autopilot-task.ts:656, #409 stock-monitor.formatter.ts:276.
+  it('삼항 안의 삼항은 갈래에 직접 있든 템플릿 갈래 안에 있든 잡는다 (CODE_RULES §1-1)', async () => {
+    expect(
+      await lintRules({ source: "const a = x ? 'p' : y ? 'q' : 'r';" }),
+    ).toContain('nested-ternary');
+    expect(
+      await lintRules({
+        source: "const a = w ? `n${w.l ? ` (${w.l})` : ''}` : null;",
+      }),
+    ).toContain('nested-ternary');
+  });
+
+  it('갈래 안 콜백 본문의 삼항과 이어지지 않은 두 삼항은 중첩으로 보지 않는다', async () => {
+    const source = [
+      "const a = x ? `${xs.map((v) => (v ? 'y' : 'n'))}` : '';",
+      "const b = x ? 'p' : 'q';",
+      "const c = `${y ? 'p' : 'q'}`;",
+    ].join('\n');
+
+    expect(await lintRules({ source })).not.toContain('nested-ternary');
+  });
+
   it('콜백·생성자·프레임워크 메서드의 위치 인자와 instanceof 삼항은 잡지 않는다', async () => {
     const source = [
       'const sorted = [2, 1].sort((a, b) => a - b);',

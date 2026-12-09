@@ -29,6 +29,20 @@ describe('extractTargetRepoRuleSection', () => {
     });
   });
 
+  it('리뷰 절이 없으면 컨벤션 절보다 핵심 원칙 절을 고른다 (이 레포 CODE_RULES.md 실측)', () => {
+    const markdown =
+      '# CODE RULES\n## 1) 핵심 원칙 (MUST)\n1. return 에 복합 연산을 넣지 않는다\n## 4) 네이밍\n### 네이밍 컨벤션\n- kebab-case';
+    expect(extractTargetRepoRuleSection(markdown)).toEqual({
+      heading: '1) 핵심 원칙 (MUST)',
+      body: '1. return 에 복합 연산을 넣지 않는다',
+    });
+    expect(
+      extractTargetRepoRuleSection(
+        '## Core Principles\n- A\n## Conventions\n- B',
+      )?.heading,
+    ).toBe('Core Principles');
+  });
+
   it('리뷰 절이 없으면 컨벤션 절을 고른다', () => {
     const markdown =
       '# AGENTS.md\n## 실데이터(DB) 상황파악\nDB 규칙\n## 컨벤션\n- 응답은 DTO 로 감싼다\n## 개발 명령\nnpm run';

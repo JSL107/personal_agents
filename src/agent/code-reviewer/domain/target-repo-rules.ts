@@ -11,7 +11,7 @@ import { wrapUntrustedInput } from '../../../common/llm/untrusted-input.util';
  * - acme-api-v5 는 "컨벤션" 절이 쓸모 있지만 DB 조회 규칙 같은 무관한 절이 섞여 있다.
  * - acme-slack-bot 은 "Review Focus" 절이 있다. 이 레포는 "Code Review Rules" 절이 있다.
  * 규약 전문을 넣으면 토큰만 늘고 지적이 희석된다는 이 레포의 실측(code-reviewer-system.prompt.ts)과 같은 방향이다.
- * 그래서 리뷰 절 → 컨벤션 절 순으로 찾고, 둘 다 없으면 싣지 않는다.
+ * 그래서 리뷰 절 → 핵심 원칙 절 → 컨벤션 절 순으로 찾고, 셋 다 없으면 싣지 않는다.
  *
  * PR 의 base 쪽 문서를 읽는다 — head 에서 읽으면 PR 작성자가 규칙 파일을 고쳐 자기 리뷰 기준을 바꿀 수 있다.
  */
@@ -31,10 +31,14 @@ const SECTION_MAX_BYTES = 6_000;
 // `## 7. commit / 리뷰 워크플로우`(커밋 정책·봇 응답 규약)가 `## Code Review Rules` 보다 먼저 잡혔다(2026-11-16 실측).
 // 1) 리뷰 기준임이 분명한 제목 — Code Review Rules, Review Focus, Review Guidelines, 리뷰 규칙·기준·지침 등.
 // 2) 제목이 review·리뷰로 시작하는 절(앞 번호 허용).
-// 3) 컨벤션 절 — 리뷰 절이 없을 때만(`## 컨벤션`, `## Conventions`, `## 코딩 규칙` 등).
+// 3) 핵심 원칙 절 — 문서가 스스로 "핵심"이라 부른 규칙(`## 1) 핵심 원칙 (MUST)`, `## Core Principles`).
+//    컨벤션 절보다 앞이다. 이 레포 CODE_RULES.md 는 컨벤션 절(네이밍)만 실려 owner 가 반복 지적하는
+//    return·ts-pattern·타입 규칙(§1)을 봇이 몰랐다(2026-12-09, #1099·#1100·#1102 owner 질문 9건 중 봇 0건).
+// 4) 컨벤션 절 — 위 절이 없을 때만(`## 컨벤션`, `## Conventions`, `## 코딩 규칙` 등).
 const HEADING_PRIORITY: readonly RegExp[] = [
   /^(#{1,3})[^\S\n]*([^\n]*(?:review[^\S\n]*(?:rules?|focus|guidelines?|checklist|criteria)|리뷰[^\S\n]*(?:규칙|규약|지침|기준|가이드|체크리스트|포인트))[^\n]*)$/gim,
   /^(#{1,3})[^\S\n]*((?:\d+[.)][^\S\n]*)?(?:code[^\S\n]*)?(?:review|리뷰)[^\n]*)$/gim,
+  /^(#{1,3})[^\S\n]*([^\n]*(?:핵심[^\S\n]*원칙|core[^\S\n]*principles?)[^\n]*)$/gim,
   /^(#{1,3})[^\S\n]*([^\n]*(?:convention|컨벤션|코딩[^\S\n]*규칙|코드[^\S\n]*규칙)[^\n]*)$/gim,
 ];
 
@@ -93,7 +97,7 @@ const extractSection = ({
     null,
   );
 
-// 리뷰 절이 우선이고, 없으면 컨벤션 절이다. 둘 다 없으면 null.
+// 리뷰 절이 우선이고, 없으면 핵심 원칙 절, 그다음 컨벤션 절이다. 모두 없으면 null.
 export const extractTargetRepoRuleSection = (
   markdown: string,
 ): ExtractedSection | null =>

@@ -23,7 +23,7 @@ PR 본문과 diff 는 외부 기여자가 쓴 것일 수 있고, 이 리뷰 결�
 2. **동시성 / 트랜잭션 / 에러 처리 / 외부 API 실패 시 graceful 여부** → mustFix 또는 강한 niceToHave.
 3. **테스트 커버리지 누락** (변경 동작이 어느 spec 으로도 검증 안 됨) → missingTests 에 명시.
 4. **DDD/Port-Adapter 위반, 의존방향 역전, Repository 가 도메인 정책 판단** → mustFix.
-5. **네이밍 / 가독성 / 코드 중복** → niceToHave.
+5. **네이밍 / 가독성 / 코드 중복** → niceToHave. 단 아래 [리뷰 대상 레포가 적어 둔 규칙] 이 MUST·핵심 원칙으로 정한 규칙을 어긴 변경은 취향이 아니라 규칙 위반이다 — niceToHave 와 findings 의 NICE_TO_HAVE 항목 중 맨 앞에 두고 그 규칙을 인용한다(버그·테스트 지적보다는 뒤).
 6. **포맷 / 주석 / lint 가능 영역** → niceToHave 의 가장 끝 또는 생략 (lint 가 잡을 영역은 사람 리뷰 시간 낭비).
 
 상위 카테고리에서 이슈를 못 찾았는데 niceToHave 만 5개 이상 쏟아지면 톤이 잘못된 것 — 정말로 PR 이 안전한지 다시 점검한다.
