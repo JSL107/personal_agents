@@ -14,13 +14,14 @@
 
 판정 대부분은 PR 본문과 grep 으로 했다. 코드 규칙 항목은 다시 확인했는데, 그 과정에서 OPEN 으로 판정된 #1010 이 이미 해결된 것으로 드러났다. 다른 항목에도 같은 정도의 오차가 있을 수 있으니 착수 전에 코드로 다시 확인한다.
 
-#1114 에서 처리한 코드 규칙 후속(#1046·#295·#299·#776·#1066 승격 판단·#1109 규칙 확장)과 이미 해결된 #1010 은 아래 목록에서 뺐다. 그래서 OPEN 목록은 104건이다.
+#1114 에서 처리한 항목(#1046 이름, #295·#299 파일명 검사, #776 에러 코드 파일명, #1109 규칙 확장·`type-assertion` 승격 판단)과 이미 해결된 #1010 은 아래 목록에서 뺐다. 그래서 OPEN 목록은 104건이다. 규모 칸이 빈 항목은 판정할 때 규모를 적지 않은 것이다.
 
 ## 코드 규칙 관련 OPEN
 
 | 출처 | 항목 | 영역 | 규모 | 근거 |
 |---|---|---|---|---|
 | #297 | application→infrastructure 직접 참조 36곳 | src/**/application | L | 2026-12-09 재측정: infrastructure 를 import 하는 application 파일 46개(spec 제외) |
+| #1066 | spec 의 as unknown as 반복을 spec 헬퍼로 | src/**/*.spec.ts | M | check-style type-assertion 은 WARN 유지, spec 헬퍼 통합 미실시 |
 | #1104 | unknown 허용 기준을 CODE_RULES 에 명시 | CODE_RULES.md + code-reviewer 규칙 주입 | S | CODE_RULES.md 에 unknown 허용 기준 절 없음(grep 1줄만) |
 
 ## 그 밖의 OPEN
@@ -53,32 +54,32 @@
 | #453 | 문서 링크 게이트(예외 처리 정의 필요) | scripts/sync-docs.ts | M | #452와 동일, 게이트 미구현으로 보임 |
 | #461 | 큐 옵션 4종 공통화 | src (queue 등록 모듈) | M | removeOnComplete 20곳 중복(grep) |
 | #473 | PRECONDITION_CHAIN_MAP 중복 합치기 | src/console/domain, src/agent-registry | M | precondition-chain.map.ts 와 agent-contract.ts 에 병존 |
-| #524 | '오늘 거래가 없는 종목 N건' 에 종목명 없음 | S | None | src/autopilot/infrastructure/tasks/paper-intraday-stop.autopilot-task.ts:162 |
-| #525 | HarvestOutcome judged·skipped 카운터를 읽는 코드 없음 | S | None | src/pr-review-loop/application/harvest-review-signals.usecase.ts:108 judged 미사용 |
-| #527 | ISSUE_COMMENT 강등 카드의 학습 누락 | M | None | src/pr-review-loop/application/publish-findings.service.ts:355 github_comment_id null |
-| #527 | 쿼터 중단 시 skipped 이중 계상 | S | None | harvest-review-signals.usecase.ts:175 groups.slice(index) 현재 그룹 포함 |
-| #530 | 미실행 슬롯 계측(굶은 회차가 원장에 행조차 안 남음) | M | None | src/common/queue/worker-options.constant.ts:44-57 주석뿐, 계측 없음 |
-| #531 | createPreview 선행 생성으로 PENDING 행 잔존 | M | None | preview 단위 멱등 가드 후속 주석(preview-gate) |
-| #534 | 미실행 슬롯 계측 / 결정론 큐 분리 / 스윕 4553초 | M | None | #530 항목과 동일, worker-options.constant.ts |
-| #538 | 백업(.bak-*) 파일 자동 정리 | S | None | src/memory-vacuum/infrastructure/memory-store.fs.adapter.ts:67 백업만 생성 |
-| #538 | 색인 동시 쓰기 잠금 | S | None | memory-store.fs.adapter.ts 락 없음 |
-| #552 | episodic_correction 신호원 미구현 | M | None | src/preference-profile/domain/preference-signal.type.ts:4 타입만 있음 |
-| #559 | 성과 무한 누적 병합·보관 정책 | M | None | src/agent/career-mate/domain/prompt/resume-audit.prompt.ts accomplishments 전량 순회 |
-| #586 | graceful drain(진행 중 job 완료 후 종료) | L | None | src/agent-run/interface/interrupt-runs-on-signal.ts 시그널 시 중단 사유만 기록 |
-| #590 | exit≠0 시 stdout JSON result 를 읽어 사유 노출(알람 오진) | S | None | src/model-router/infrastructure/claude-cli.provider.ts:338 stderr 만 사용 |
-| #593 | 채점 코드 4벌 통합 | M | None | 기록 §3-2 소재만 남김, 블로그 채점 4곳 |
-| #599 | PREVIEW_KIND_TO_AGENT 누락 검사가 toBeDefined 로 느슨 | S | None | src/console/application/console-mappers.spec.ts:45 (null 도 통과) |
-| #601 | slack-send.jsonl 파일 로테이션 없음 | S | None | src/slack/format/slack-send-length.recorder.ts:95 appendFileSync 만 사용 |
-| #602 | 런타임 크롭을 빌드 타임으로(SpriteLoader) | L | None | clients/idaeri-console/Sources/IdaeriConsole/SpriteLoader.swift:220 |
-| #604 | 사본 오차 벌림(slack) 제거 | S | None | SpriteLoader.swift 크롭 slack, #616 도 후속으로 유지 |
-| #604 | 메인 스레드 동기 크롭 경로 비동기화·사전 워밍 | M | None | SpriteLoader.swift:115 동기 크롭 |
-| #606 | 어제 이월 항목 링크(rolledOverTasks 가 string[]) | S | None | src/agent/pm/domain/pm-agent.type.ts:52 |
-| #606 | Blocker 줄 133자 문장 길이 지시 PM 프롬프트에 없음 | S | None | src/agent/pm/domain/prompt 에 길이 지시 없음(60자는 회고에만) |
-| #614 | contradicted 가 건수라 같은 수 두 번이면 묻힘 | M | None | src/autopilot/infrastructure/tasks/pr-review-sweep.autopilot-task.ts:142 ⚠️ 주석 유지 |
-| #616 | 런타임 크롭 제거·여백 벌림 제거 | L | None | SpriteLoader.swift:220 (#602·#604 항목과 동일) |
-| #617 | /sync-context 출력에 저녁 회고 추가 | S | None | src/agent/pm/application/sync-context.usecase.ts 에 회고 참조 없음 |
-| #620 | 한국어 인젝션 변형 redactInjectionPhrases | S | None | src/common/llm/untrusted-input.util.ts:25 영어만 |
-| #621 | 한국어 인젝션 변형 | S | None | untrusted-input.util.ts:25 (#620 항목과 동일) |
+| #524 | '오늘 거래가 없는 종목 N건' 에 종목명 없음 | src/autopilot/infrastructure/tasks/paper-intraday-stop.autopilot-task.ts | S | src/autopilot/infrastructure/tasks/paper-intraday-stop.autopilot-task.ts:162 |
+| #525 | HarvestOutcome judged·skipped 카운터를 읽는 코드 없음 | src/pr-review-loop/application/harvest-review-signals.usecase.ts | S | src/pr-review-loop/application/harvest-review-signals.usecase.ts:108 judged 미사용 |
+| #527 | ISSUE_COMMENT 강등 카드의 학습 누락 | src/pr-review-loop/application/publish-findings.service.ts | M | src/pr-review-loop/application/publish-findings.service.ts:355 github_comment_id null |
+| #527 | 쿼터 중단 시 skipped 이중 계상 | harvest-review-signals.usecase.ts | S | harvest-review-signals.usecase.ts:175 groups.slice(index) 현재 그룹 포함 |
+| #530 | 미실행 슬롯 계측(굶은 회차가 원장에 행조차 안 남음) | src/common/queue/worker-options.constant.ts | M | src/common/queue/worker-options.constant.ts:44-57 주석뿐, 계측 없음 |
+| #531 | createPreview 선행 생성으로 PENDING 행 잔존 |  | M | preview 단위 멱등 가드 후속 주석(preview-gate) |
+| #534 | 미실행 슬롯 계측 / 결정론 큐 분리 / 스윕 4553초 |  | M | #530 항목과 동일, worker-options.constant.ts |
+| #538 | 백업(.bak-*) 파일 자동 정리 | src/memory-vacuum/infrastructure/memory-store.fs.adapter.ts | S | src/memory-vacuum/infrastructure/memory-store.fs.adapter.ts:67 백업만 생성 |
+| #538 | 색인 동시 쓰기 잠금 | memory-store.fs.adapter.ts | S | memory-store.fs.adapter.ts 락 없음 |
+| #552 | episodic_correction 신호원 미구현 | src/preference-profile/domain/preference-signal.type.ts | M | src/preference-profile/domain/preference-signal.type.ts:4 타입만 있음 |
+| #559 | 성과 무한 누적 병합·보관 정책 | src/agent/career-mate/domain/prompt/resume-audit.prompt.ts | M | src/agent/career-mate/domain/prompt/resume-audit.prompt.ts accomplishments 전량 순회 |
+| #586 | graceful drain(진행 중 job 완료 후 종료) | src/agent-run/interface/interrupt-runs-on-signal.ts | L | src/agent-run/interface/interrupt-runs-on-signal.ts 시그널 시 중단 사유만 기록 |
+| #590 | exit≠0 시 stdout JSON result 를 읽어 사유 노출(알람 오진) | src/model-router/infrastructure/claude-cli.provider.ts | S | src/model-router/infrastructure/claude-cli.provider.ts:338 stderr 만 사용 |
+| #593 | 채점 코드 4벌 통합 |  | M | 기록 §3-2 소재만 남김, 블로그 채점 4곳 |
+| #599 | PREVIEW_KIND_TO_AGENT 누락 검사가 toBeDefined 로 느슨 | src/console/application/console-mappers.spec.ts | S | src/console/application/console-mappers.spec.ts:45 (null 도 통과) |
+| #601 | slack-send.jsonl 파일 로테이션 없음 | src/slack/format/slack-send-length.recorder.ts | S | src/slack/format/slack-send-length.recorder.ts:95 appendFileSync 만 사용 |
+| #602 | 런타임 크롭을 빌드 타임으로(SpriteLoader) | clients/idaeri-console/Sources/IdaeriConsole/SpriteLoader.swift | L | clients/idaeri-console/Sources/IdaeriConsole/SpriteLoader.swift:220 |
+| #604 | 사본 오차 벌림(slack) 제거 | SpriteLoader.swift | S | SpriteLoader.swift 크롭 slack, #616 도 후속으로 유지 |
+| #604 | 메인 스레드 동기 크롭 경로 비동기화·사전 워밍 | SpriteLoader.swift | M | SpriteLoader.swift:115 동기 크롭 |
+| #606 | 어제 이월 항목 링크(rolledOverTasks 가 string[]) | src/agent/pm/domain/pm-agent.type.ts | S | src/agent/pm/domain/pm-agent.type.ts:52 |
+| #606 | Blocker 줄 133자 문장 길이 지시 PM 프롬프트에 없음 |  | S | src/agent/pm/domain/prompt 에 길이 지시 없음(60자는 회고에만) |
+| #614 | contradicted 가 건수라 같은 수 두 번이면 묻힘 | src/autopilot/infrastructure/tasks/pr-review-sweep.autopilot-task.ts | M | src/autopilot/infrastructure/tasks/pr-review-sweep.autopilot-task.ts:142 ⚠️ 주석 유지 |
+| #616 | 런타임 크롭 제거·여백 벌림 제거 | SpriteLoader.swift | L | SpriteLoader.swift:220 (#602·#604 항목과 동일) |
+| #617 | /sync-context 출력에 저녁 회고 추가 | src/agent/pm/application/sync-context.usecase.ts | S | src/agent/pm/application/sync-context.usecase.ts 에 회고 참조 없음 |
+| #620 | 한국어 인젝션 변형 redactInjectionPhrases | src/common/llm/untrusted-input.util.ts | S | src/common/llm/untrusted-input.util.ts:25 영어만 |
+| #621 | 한국어 인젝션 변형 | untrusted-input.util.ts | S | untrusted-input.util.ts:25 (#620 항목과 동일) |
 | #623 | 보유 종목 업종을 position.ticker.sector 에서 직접 가져오기 | src/agent/paper-recommend | M | generate-paper-recommendation.usecase.ts:306 아직 sectorsByCode 경유 |
 | #625 | 기본 캐릭터 agent-0~19 20장 크기 검사 없음 | clients/idaeri-console CozyAssetCheck.swift | S | CozyAssetCheck.swift:33-69 존재·알파·불투명만, 크기 검사 없음(pose만 :101) |
 | #636 | ApplyPreviewUsecase '2분 창' 주석이 실측(30분)과 불일치 | src/preview-gate/application/apply-preview.usecase.ts | S | apply-preview.usecase.ts:41 주석 그대로 |
@@ -103,7 +104,6 @@
 | #758 | 전역 override form-data·ws 한정화 | package.json overrides | S | package.json:142,155 전역 키 그대로 |
 | #761 | Prisma 7·form-data·ws 한정화 | package.json overrides | S | #758 동일 package.json overrides |
 | #767 | agent_run.contract_score 컬럼명·스키마 주석 변경 | prisma/schema.prisma | S | schema.prisma:34 contract_score 그대로 |
-| #776 | ReplayRejectionCode 파일명 규칙 밖 | src/run-replay/domain/run-replay.type.ts | S | run-replay.type.ts 스펙에 수동 등록 유지 |
 | #810 | 승인 카드 postPreviewMessage slack_delivery 미기록 | src/slack/slack.service.ts | M | slack.service.ts postPreviewMessage 원장 밖, #815도 같은 한계 |
 | #815 | say() 답글 12곳·직접 WebClient 2곳 원장 밖 | src/slack/handler/router-message.handler.ts, schedule-slack.notifier.ts | M | router-message.handler.ts say 경로 slack_delivery 밖 |
 | #826 | mention_receipt 보존 기간 정리 | src/slack/infrastructure/mention-receipt.prisma.repository.ts | S | mention-receipt.prisma.repository.ts 정리 로직 없음(grep) |
