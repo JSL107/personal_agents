@@ -64,6 +64,14 @@ type QueriedDatabaseRow = Awaited<
   ReturnType<Client['databases']['query']>
 >['results'][number];
 
+interface QueryDraftResultsInput {
+  databaseId: string;
+  statusPropertyName: string;
+  statusValue: string;
+  limit: number;
+  startCursor?: string;
+}
+
 interface ToNotionTaskInput {
   page: FullPage;
   databaseId: string;
@@ -276,17 +284,14 @@ export class NotionApiClient implements NotionClientPort {
       summary: this.configService.get<string>('BLOG_NOTION_PROP_SUMMARY'),
     };
     try {
-      const response = await this.client!.databases.query({
-        database_id: databaseId,
-        filter: {
-          property: statusPropertyName,
-          select: { equals: statusValue },
-        },
-        sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
-        page_size: limit,
+      const results = await this.queryDraftResults({
+        databaseId,
+        statusPropertyName,
+        statusValue,
+        limit,
       });
       const pages: NotionDraftPage[] = [];
-      for (const result of response.results) {
+      for (const result of results) {
         if (isFullPage(result)) {
           pages.push(toNotionDraftPage(result, propertyNames));
         }
@@ -298,6 +303,40 @@ export class NotionApiClient implements NotionClientPort {
         `Notion 블로그 초안 DB ${databaseId} 조회 실패`,
       );
     }
+  }
+
+  // Notion 은 한 번에 최대 100건만 준다 — limit 까지 next_cursor 를 따라간다.
+  // 오래된 순 정렬이라 첫 페이지에서 끊으면 가장 최근 초안이 발행 후보에서 빠진다.
+  private async queryDraftResults({
+    databaseId,
+    statusPropertyName,
+    statusValue,
+    limit,
+    startCursor,
+  }: QueryDraftResultsInput): Promise<QueriedDatabaseRow[]> {
+    const response = await this.client!.databases.query({
+      database_id: databaseId,
+      filter: {
+        property: statusPropertyName,
+        select: { equals: statusValue },
+      },
+      sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
+      page_size: Math.min(limit, NOTION_QUERY_PAGE_SIZE),
+      ...(startCursor ? { start_cursor: startCursor } : {}),
+    });
+    const remaining = limit - response.results.length;
+    const nextCursor = response.has_more ? response.next_cursor : null;
+    if (!nextCursor || remaining <= 0) {
+      return response.results;
+    }
+    const rest = await this.queryDraftResults({
+      databaseId,
+      statusPropertyName,
+      statusValue,
+      limit: remaining,
+      startCursor: nextCursor,
+    });
+    return [...response.results, ...rest];
   }
 
   async getPageMarkdown(pageId: string): Promise<string> {

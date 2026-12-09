@@ -714,6 +714,92 @@ describe('NotionApiClient', () => {
     ]);
   });
 
+  it('초안이 100건을 넘으면 limit 까지 next_cursor 를 따라간다', async () => {
+    const buildDraft = (id: string): Record<string, unknown> => ({
+      object: 'page',
+      id,
+      url: `https://notion.so/${id}`,
+      created_time: '2026-12-08T00:00:00.000Z',
+      properties: {},
+    });
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({
+        results: Array.from({ length: 100 }, (_, index) =>
+          buildDraft(`old-${index}`),
+        ),
+        has_more: true,
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        results: [buildDraft('newest')],
+        has_more: false,
+        next_cursor: null,
+      });
+    const adapter = new NotionApiClient(
+      { databases: { query } } as unknown as Client,
+      buildConfig({}),
+    );
+
+    const pages = await adapter.queryDraftPages({
+      databaseId: 'BLOG_DATABASE',
+      statusPropertyName: '상태',
+      statusValue: '초안',
+      limit: 500,
+    });
+
+    expect(query).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ page_size: 100 }),
+    );
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ page_size: 100, start_cursor: 'cursor-2' }),
+    );
+    expect(pages).toHaveLength(101);
+    expect(pages.at(-1)?.pageId).toBe('newest');
+  });
+
+  it('두 번째 페이지에서 limit 에 닿으면 남은 개수만 묻고 멈춘다', async () => {
+    const buildDrafts = (count: number): Record<string, unknown>[] =>
+      Array.from({ length: count }, (_, index) => ({
+        object: 'page',
+        id: `draft-${index}`,
+        url: '',
+        properties: {},
+      }));
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({
+        results: buildDrafts(100),
+        has_more: true,
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        results: buildDrafts(50),
+        has_more: true,
+        next_cursor: 'cursor-3',
+      });
+    const adapter = new NotionApiClient(
+      { databases: { query } } as unknown as Client,
+      buildConfig({}),
+    );
+
+    const pages = await adapter.queryDraftPages({
+      databaseId: 'BLOG_DATABASE',
+      statusPropertyName: '상태',
+      statusValue: '초안',
+      limit: 150,
+    });
+
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ page_size: 50, start_cursor: 'cursor-2' }),
+    );
+    expect(pages).toHaveLength(150);
+  });
+
   const buildPagedList = (lastPage: number): jest.Mock =>
     jest.fn().mockImplementation(({ start_cursor }) => {
       const pageNumber = start_cursor
