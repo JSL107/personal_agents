@@ -233,7 +233,7 @@ CLI latency 10~40초 → Slack 3초 안 ack 강제: 즉시 `ack(body)` → 모�
 
 ## 9. 진행 추적과 메모
 
-- **잔여 판정은 여기부터**: `docs/superpowers/plans/2026-10-23-remaining-work-inventory.md` (최신 재고). 개별 plan 의 체크박스는 완료 후에도 갱신하지 않으므로 잔여 신호가 아니다. `## Review` 헤딩 유무도 신호가 아니다.
+- **잔여 판정은 여기부터**: `docs/superpowers/plans/2026-10-23-remaining-work-inventory.md` (최신 재고)와 `docs/superpowers/plans/2026-12-09-merged-pr-followup-audit.md` (머지 PR 「범위 밖 / 후속」 1,701건 판정 — OPEN·UNSURE 목록, 착수 전 코드로 재확인). 개별 plan 의 체크박스는 완료 후에도 갱신하지 않으므로 잔여 신호가 아니다. `## Review` 헤딩 유무도 신호가 아니다.
 - 완료 작업 로그 `tasks/archive/`, 잔여 꼬리 `tasks/todo.md`, V3 출발점 `docs/superpowers/plans/2026-04-29-v3-roadmap.md`, 최신 결정은 `ls docs/superpowers/plans/` 역순. 신규 plan 은 `docs/superpowers/plans/{YYYY-MM-DD}-{slug}.md` (dated snapshot, 사후 갱신 X).
 - 운영 중 알게 된 항목은 commit message body 에 기록한다 (다른 contributor 도 git log 로 확인 가능). 일회성 임시 노트는 [.claude](./.claude/) 가 아닌 conversation memory 에만.
 - **PM Agent 응답 품질이 떨어지면 가장 먼저 의심할 곳**:
