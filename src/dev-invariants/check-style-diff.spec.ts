@@ -189,6 +189,16 @@ describe('check-style-diff', () => {
     expect(await lintRules({ source })).not.toContain('return-expression');
   });
 
+  // 실례: #1109 이대리 리뷰 — 예외가 누산 아닌 산술과 `??` 갈래 안 조건 결합까지 통과시켰다.
+  it.each([
+    'const n = rows.reduce((total, row) => { return row.price * row.qty; }, 0);',
+    'const f = () => { return (ok && ready) ?? fallback; };',
+    'const f = () => { return found ?? (ok ? x : y); };',
+    'const f = () => { return a ?? b ?? (ok || ready); };',
+  ])('예외 안에 숨은 계산·분기를 잡는다: %s', async (source) => {
+    expect(await lintRules({ source })).toContain('return-expression');
+  });
+
   // 실례: #1102 evening-retro-publish.autopilot-task.ts:656, #409 stock-monitor.formatter.ts:276.
   it('삼항 안의 삼항은 갈래에 직접 있든 템플릿 갈래 안에 있든 잡는다 (CODE_RULES §1-1)', async () => {
     expect(

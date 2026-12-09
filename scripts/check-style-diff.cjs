@@ -140,8 +140,10 @@ const STYLE_RULES = [
     id: 'return-expression',
     severity: Severity.ERROR,
     // 갈래가 값 참조뿐인 삼항·2항 조건 결합도 잡는다(#1094·#1097 owner 지적). 예외: reduce 누산 계산, `??` 기본값.
+    // `??` 자체는 허용하되 그 갈래에 숨은 삼항·조건 결합은 잡는다(`return (a && b) ?? c`).
+    // shortcut: 누산 여부를 「왼쪽이 식별자」로 근사해 `return price * qty`(구조 분해 인자) 같은 비누산 산술은 놓친다, 리뷰에서 나오면 왼쪽 이름과 콜백 첫 인자를 맞대는 커스텀 규칙으로 바꾼다.
     selector:
-      "ReturnStatement > BinaryExpression[operator=/^[-+*\\/%]$/]:not(CallExpression[callee.property.name='reduce'] > :function ReturnStatement > BinaryExpression), ReturnStatement > ConditionalExpression, ReturnStatement > LogicalExpression[operator=/^(&&|\\|\\|)$/], ReturnStatement > ObjectExpression > Property > BinaryExpression.value, ReturnStatement > CallExpression > ObjectExpression > Property > ConditionalExpression.value",
+      "ReturnStatement > BinaryExpression[operator=/^[-+*\\/%]$/]:not(CallExpression[callee.property.name='reduce'] > :function ReturnStatement > BinaryExpression[left.type='Identifier']), ReturnStatement > ConditionalExpression, ReturnStatement > LogicalExpression[operator=/^(&&|\\|\\|)$/], ReturnStatement > LogicalExpression[operator='??'] > :matches(ConditionalExpression, LogicalExpression[operator=/^(&&|\\|\\|)$/]), ReturnStatement > LogicalExpression[operator='??'] > LogicalExpression[operator='??'] > :matches(ConditionalExpression, LogicalExpression[operator=/^(&&|\\|\\|)$/]), ReturnStatement > ObjectExpression > Property > BinaryExpression.value, ReturnStatement > CallExpression > ObjectExpression > Property > ConditionalExpression.value",
     message:
       'return 자리에서 계산·분기·조건 결합을 하지 않는다 — if·early return 이나 이름 붙인 const 로 받은 뒤 return (CODE_RULES §1-1)',
   },
