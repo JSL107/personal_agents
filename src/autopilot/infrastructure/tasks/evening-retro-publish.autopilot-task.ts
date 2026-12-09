@@ -307,14 +307,10 @@ export class EveningRetroPublishTask implements AutopilotTask {
     });
 
     // 회고 재료가 하나도 없는 날도 하루를 닫는 신호(투자·넘어가는 것)는 낸다 — 회고만 건너뛴다.
-    const hasRetroMaterial =
-      mergedPrs.length > 0 ||
-      Boolean(worklogText) ||
-      Boolean(dailyEvalText) ||
-      Boolean(kptSections.session);
-    const hasTodoFacts =
-      todoSummary.done.length > 0 || todoSummary.notDone.length > 0;
-    if (!hasRetroMaterial && !hasTodoFacts) {
+    // 재료의 기준은 KPT 입력 6갈래 그대로다(할 일·세션·PR·worklog·평가·장애). 따로 목록을 두면
+    // 열린 PR·장애만 있는 날처럼 입력에는 실리는데 회고는 건너뛰는 어긋남이 생긴다.
+    const hasRetroMaterial = Object.values(kptSections).some(Boolean);
+    if (!hasRetroMaterial) {
       return {
         skip: false,
         summaryText: buildDigest({
@@ -359,6 +355,9 @@ export class EveningRetroPublishTask implements AutopilotTask {
                 prompt: buildEveningKptPrompt(kptSections),
                 systemPrompt: EVENING_KPT_SYSTEM_PROMPT,
               },
+              // EVENING_RETRO 계약 머리말은 조립된 최종 산출물(retrospective·candidates·prNotes)의
+              // 규격이다. 나눠 부르는 두 호출에 붙이면 각자의 JSON 스키마와 충돌한다.
+              noContractPreamble: true,
             }),
             this.generateBlogCandidates({ mergedPrs, worklogText }),
           ]);
@@ -691,6 +690,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
           prompt: buildEveningBlogCandidatesPrompt({ mergedPrs, worklogText }),
           systemPrompt: EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT,
         },
+        noContractPreamble: true,
       });
       return parseEveningBlogCandidatesOutput(completion.text);
     } catch (error: unknown) {

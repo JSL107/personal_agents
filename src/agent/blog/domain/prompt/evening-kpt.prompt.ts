@@ -1,5 +1,7 @@
 import { READER_WRITING_RULES } from '../../../../common/llm/reader-writing-rules';
 import { UNTRUSTED_INPUT_NOTICE } from '../../../../common/llm/untrusted-input.util';
+import { extractJsonObjectText } from '../../../../common/util/llm-json-extract.util';
+import { isRecord } from '../../../../common/util/type-guard.util';
 import {
   EveningRetroReflection,
   RETRO_SOURCES,
@@ -46,6 +48,8 @@ export enum RetroDropReason {
   UNKNOWN_SOURCE = 'unknown_source',
   EMPTY_SOURCE = 'empty_source',
   QUOTE_NOT_FOUND = 'quote_not_found',
+  UNRELATED_QUOTE = 'unrelated_quote',
+  MISSING_TRY_NEXT = 'missing_try_next',
   ABSENCE_IS_NOT_PROBLEM = 'absence_is_not_problem',
   COMPLETION_RATIO = 'completion_ratio',
   INJECTION_META = 'injection_meta',
@@ -125,23 +129,18 @@ const readString = (value: unknown): string =>
 const toRetroSource = (value: string): RetroSource | undefined =>
   RETRO_SOURCES.find((source) => source === value);
 
-const stripFence = (text: string): string => {
-  const withoutOpening = text.replace(/^```(?:json)?\s*/i, '');
-  const withoutClosing = withoutOpening.replace(/\s*```$/i, '');
-  return withoutClosing.trim();
-};
+// 모델이 내는 최상위 모양. 값은 모델 출력이라 칸마다 parseColumn 이 다시 검증한다.
+interface RawKptOutput {
+  keep?: unknown;
+  problem?: unknown;
+}
 
-const parseJsonObject = (text: string): Record<string, unknown> | null => {
+// 코드펜스·앞뒤 설명이 붙은 응답은 레포 공용 추출기로 걷어낸다. 모델 출력(신뢰 경계)이라 결과는
+// unknown 으로 받고 isRecord 로 좁힌다.
+const parseRawOutput = (text: string): RawKptOutput | null => {
   try {
-    const parsed: unknown = JSON.parse(stripFence(text ?? ''));
-    if (
-      typeof parsed !== 'object' ||
-      parsed === null ||
-      Array.isArray(parsed)
-    ) {
-      return null;
-    }
-    return parsed as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(extractJsonObjectText(text ?? ''));
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -174,10 +173,55 @@ const checkEvidence = ({
   return null;
 };
 
+// 문장과 인용이 글자쌍(bigram)을 하나도 나누지 않으면 그 인용은 이 문장의 근거가 아니다.
+// 의미가 맞는지까지는 못 본다 — 아무 섹션의 실재 문장을 붙여 검사를 통과하는 것만 막는다.
+// 기준선: 2026-11-25~12-08 재현의 실제 항목 18건 중 최소 겹침이 1개였다(「회귀」).
+const MIN_SHARED_BIGRAMS = 1;
+
+const toBigrams = (text: string): Set<string> => {
+  const letters = text.toLowerCase().replace(/[^0-9a-z가-힣]/g, '');
+  const pairs = Array.from(
+    { length: Math.max(letters.length - 1, 0) },
+    (_, index) => letters.slice(index, index + 2),
+  );
+  return new Set(pairs);
+};
+
+const isRelatedToQuote = ({
+  text,
+  quote,
+}: {
+  text: string;
+  quote: string;
+}): boolean => {
+  const quoteBigrams = toBigrams(quote);
+  const shared = [...toBigrams(text)].filter((pair) => quoteBigrams.has(pair));
+  return shared.length >= MIN_SHARED_BIGRAMS;
+};
+
 interface ShapeCheck {
   column: RetroColumn;
   text: string;
 }
+
+export interface RetroTextCheck extends ShapeCheck {
+  quote: string;
+}
+
+/**
+ * 근거 대조를 통과한 뒤의 문장 검사 — 인용과 관련이 있는가, 회고 항목 모양인가.
+ * 윤문이 문장을 바꾼 뒤에도 같은 검사를 다시 건다(`humanize-report.adapter.ts`).
+ */
+export const recheckRetroText = ({
+  column,
+  text,
+  quote,
+}: RetroTextCheck): RetroDropReason | null => {
+  if (!isRelatedToQuote({ text, quote })) {
+    return RetroDropReason.UNRELATED_QUOTE;
+  }
+  return checkShape({ column, text });
+};
 
 /** 문장 모양으로 버릴 이유 — 근거가 맞아도 회고 항목이 아닌 것. */
 const checkShape = ({ column, text }: ShapeCheck): RetroDropReason | null => {
@@ -221,10 +265,16 @@ const parseColumn = ({
         return parsed;
       }
       const source = toRetroSource(readString(entry.source));
+      const quote = readString(entry.quote);
+      const tryNext = readString(entry.tryNext);
+      // 문제 하나에 내일 행동 하나 — 행동이 없는 문제는 회고의 계약을 못 지킨다.
+      const missingTryNext =
+        column === RetroColumn.PROBLEM && tryNext.length === 0;
       const overLimit = parsed.accepted.length >= RETRO_COLUMN_ITEM_LIMIT;
       const reason =
-        checkEvidence({ source, quote: readString(entry.quote), sections }) ??
-        checkShape({ column, text }) ??
+        checkEvidence({ source, quote, sections }) ??
+        recheckRetroText({ column, text, quote }) ??
+        (missingTryNext ? RetroDropReason.MISSING_TRY_NEXT : null) ??
         (overLimit ? RetroDropReason.OVER_LIMIT : null);
       if (reason !== null || source === undefined) {
         parsed.dropped.push({
@@ -234,12 +284,11 @@ const parseColumn = ({
         });
         return parsed;
       }
-      const tryNext = readString(entry.tryNext);
-      const hasTryNext = column === RetroColumn.PROBLEM && tryNext.length > 0;
       parsed.accepted.push({
         text,
         source,
-        ...(hasTryNext ? { tryNext } : {}),
+        quote,
+        ...(column === RetroColumn.PROBLEM ? { tryNext } : {}),
       });
       return parsed;
     },
@@ -292,18 +341,22 @@ export const parseEveningKptOutput = ({
   text: string;
   sections: EveningKptSections;
 }): EveningKptParseResult => {
-  const value = parseJsonObject(text);
-  if (!value) {
+  const value = parseRawOutput(text);
+  // keep·problem 이 둘 다 배열이 아니면 스키마를 어긴 회차다. 평문·배열·문자열은 물론, 다른 지시에
+  // 끌려 `{"retrospective":{...}}` 로 감싸 온 출력도 빈 회고가 아니라 형식 오류로 드러낸다.
+  const hasColumns =
+    Array.isArray(value?.keep) || Array.isArray(value?.problem);
+  if (!hasColumns) {
     return { reflection: { malformed: true }, dropped: [] };
   }
   const keep = parseColumn({
     column: RetroColumn.KEEP,
-    value: value.keep,
+    value: value?.keep,
     sections,
   });
   const problem = parseColumn({
     column: RetroColumn.PROBLEM,
-    value: value.problem,
+    value: value?.problem,
     sections,
   });
   const reflection = foldRetroItems({

@@ -1,9 +1,14 @@
-import { foldRetroItems } from '../../agent/blog/domain/prompt/evening-kpt.prompt';
+import {
+  foldRetroItems,
+  recheckRetroText,
+  RetroColumn,
+} from '../../agent/blog/domain/prompt/evening-kpt.prompt';
 import {
   EveningRetroReflection,
   EveningRetroResult,
   normalizeReflectionColumn,
   REFLECTION_COLUMNS,
+  RetroItem,
 } from '../../agent/blog/domain/prompt/evening-retro.prompt';
 import { CalibrationResultData } from '../../agent/career-mate/domain/career-mate.type';
 import { MetaOutput } from '../../agent/ceo/domain/ceo.type';
@@ -342,8 +347,29 @@ export const humanizeEveningRetro = async (
 
   const humanized = await humanizer.humanize(fields);
 
-  // 윤문기가 빈 문자열·공백을 돌려주면 원본을 유지한다.
-  const pick = ({ key, original }: { key: string; original: string }) =>
+  // 윤문 결과가 비었거나, 윤문이 문장을 바꿔 근거 인용과 멀어졌거나 「기록 없음」 같은 모양이 되면
+  // 원문을 쓴다. 회고 항목은 윤문 전에 검증을 통과한 문장이라 윤문 뒤에도 같은 검사를 건다.
+  const pickItemText = ({
+    key,
+    column,
+    item,
+  }: {
+    key: string;
+    column: RetroColumn;
+    item: RetroItem;
+  }): string => {
+    const candidate = normalizeReflectionColumn(humanized[key]);
+    if (!candidate) {
+      return item.text;
+    }
+    const rejected = recheckRetroText({
+      column,
+      text: candidate,
+      quote: item.quote,
+    });
+    return rejected ? item.text : candidate;
+  };
+  const pickTryNext = ({ key, original }: { key: string; original: string }) =>
     normalizeReflectionColumn(humanized[key]) ?? original;
   const retrospective: EveningRetroReflection = items
     ? {
@@ -351,20 +377,22 @@ export const humanizeEveningRetro = async (
         ...foldRetroItems({
           keep: items.keep.map((item, index) => ({
             ...item,
-            text: pick({
+            text: pickItemText({
               key: `retrospective.keep.${index}`,
-              original: item.text,
+              column: RetroColumn.KEEP,
+              item,
             }),
           })),
           problem: items.problem.map((item, index) => ({
             ...item,
-            text: pick({
+            text: pickItemText({
               key: `retrospective.problem.${index}`,
-              original: item.text,
+              column: RetroColumn.PROBLEM,
+              item,
             }),
             ...(item.tryNext
               ? {
-                  tryNext: pick({
+                  tryNext: pickTryNext({
                     key: `retrospective.tryNext.${index}`,
                     original: item.tryNext,
                   }),

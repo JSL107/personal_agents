@@ -455,11 +455,18 @@ describe('humanizeEveningRetro', () => {
         tryNext: '내일 행동',
         carryOver: '쿠폰 동시 신청',
         items: {
-          keep: [{ text: '유지 문장', source: RetroSource.SESSION }],
+          keep: [
+            {
+              text: '유지 문장',
+              source: RetroSource.SESSION,
+              quote: '유지 문장 원문',
+            },
+          ],
           problem: [
             {
               text: '문제 문장',
               source: RetroSource.TODO,
+              quote: '문제 문장 원문',
               tryNext: '내일 행동',
             },
           ],
@@ -479,11 +486,18 @@ describe('humanizeEveningRetro', () => {
       tryNext: '내일 행동_H',
       carryOver: '쿠폰 동시 신청',
       items: {
-        keep: [{ text: '유지 문장_H', source: RetroSource.SESSION }],
+        keep: [
+          {
+            text: '유지 문장_H',
+            source: RetroSource.SESSION,
+            quote: '유지 문장 원문',
+          },
+        ],
         problem: [
           {
             text: '문제 문장_H',
             source: RetroSource.TODO,
+            quote: '문제 문장 원문',
             tryNext: '내일 행동_H',
           },
         ],

@@ -60,6 +60,8 @@ export const RETRO_SOURCE_LABEL: Record<RetroSource, string> = {
 export interface RetroItem {
   text: string;
   source: RetroSource;
+  // 모델이 근거로 단 원문 인용. 윤문 뒤 문장을 다시 검증할 때도 이 값과 대조한다.
+  quote: string;
   tryNext?: string;
 }
 

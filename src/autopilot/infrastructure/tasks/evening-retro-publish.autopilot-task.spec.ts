@@ -771,6 +771,13 @@ describe('EveningRetroPublishTask', () => {
     );
     expect(systemPrompts).toContain(EVENING_KPT_SYSTEM_PROMPT);
     expect(new Set(systemPrompts).size).toBe(2);
+    // 계약 머리말(retrospective·candidates·prNotes 를 내라)은 조립된 최종 산출물의 규격이라
+    // 나눠 부르는 두 호출에는 붙이지 않는다 — 붙으면 각 호출의 JSON 스키마와 충돌한다.
+    for (const [args] of (modelRouter.route as jest.Mock).mock.calls) {
+      expect(args).toEqual(
+        expect.objectContaining({ noContractPreamble: true }),
+      );
+    }
   });
 
   it('(j) PERSONAL_REPOS 미설정이어도 author owner repository 를 개인 프로젝트로 표시한다', async () => {
@@ -865,7 +872,7 @@ describe('EveningRetroPublishTask', () => {
       routeResult: RETRO_RESPONSE,
       kptResult: kptResponse({ keep: [KEEP_ITEM], problem: [] }),
       humanized: {
-        'retrospective.keep.0': '윤문된 회고',
+        'retrospective.keep.0': '첨부 누락을 먼저 재현했다(윤문)',
         'candidates.title.0': '윤문된 제목',
         'candidates.reason.0': '윤문된 이유',
         'prNotes.note.0': '윤문된 PR 노트',
@@ -884,7 +891,7 @@ describe('EveningRetroPublishTask', () => {
       'prNotes.note.0',
       'retrospective.keep.0',
     ]);
-    expect(result.detailText).toContain('윤문된 회고');
+    expect(result.detailText).toContain('첨부 누락을 먼저 재현했다(윤문)');
     expect(result.previews?.[0].previewText).toContain('윤문된 제목');
     expect(result.previews?.[0].slackText).toContain('윤문된 이유');
     expect(result.previews?.[0].slackText).not.toContain(
@@ -1059,6 +1066,24 @@ describe('EveningRetroPublishTask', () => {
     expect(prompt).not.toContain('리뷰 요청 보내기');
   });
 
+  it('(q-5) 열린 PR 만 있는 날도 회고를 돌린다 — 회고 입력에 실리는 출처면 재료다', async () => {
+    const { task, modelRouter } = makeTask({
+      prs: [],
+      openPrs: [{ ...PR_ITEM, number: 611, title: '아직 안 끝난 작업' }],
+      worklogRuns: [],
+      dailyEvalRuns: [],
+    });
+
+    const result = await task.run(CTX);
+
+    const systemPrompts = (modelRouter.route as jest.Mock).mock.calls.map(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt,
+    );
+    expect(systemPrompts).toContain(EVENING_KPT_SYSTEM_PROMPT);
+    expect(result.detailText).toContain('오늘의 회고');
+  });
+
   it('(q-2) 모델이 형식을 어기면 읽지 못했다고 밝히고, 검증 안 된 원문은 싣지 않는다', async () => {
     const { task } = makeTask({
       prs: [PR_ITEM],
@@ -1212,13 +1237,36 @@ describe('EveningRetroPublishTask', () => {
         worklogRuns: WORKLOG_RUNS,
         dailyEvalRuns: [],
         kptResult: kptResponse({ keep: [], problem: [PROBLEM_ITEM] }),
-        humanized: { 'retrospective.problem.0': '윤문된 문제 문장' },
+        humanized: {
+          'retrospective.problem.0': '배포 검사 실패로 변경을 되돌렸다(윤문).',
+        },
       });
 
       const result = await task.run(CTX);
 
-      expect(result.detailText).toContain('윤문된 문제 문장');
-      expect(result.runVerdicts?.[0].quote).toBe('윤문된 문제 문장');
+      expect(result.detailText).toContain(
+        '배포 검사 실패로 변경을 되돌렸다(윤문).',
+      );
+      expect(result.runVerdicts?.[0].quote).toBe(
+        '배포 검사 실패로 변경을 되돌렸다(윤문).',
+      );
+    });
+
+    it('(s-1c) 윤문이 문장을 「기록 없음」 모양으로 바꾸면 윤문 전 문장을 낸다', async () => {
+      const { task } = makeTask({
+        prs: [PR_ITEM],
+        worklogRuns: WORKLOG_RUNS,
+        dailyEvalRuns: [],
+        kptResult: kptResponse({ keep: [], problem: [PROBLEM_ITEM] }),
+        humanized: {
+          'retrospective.problem.0': '배포 검사 결과가 기록되지 않았다.',
+        },
+      });
+
+      const result = await task.run(CTX);
+
+      expect(result.detailText).not.toContain('기록되지 않았다');
+      expect(result.runVerdicts?.[0].quote).toBe(PROBLEM_ITEM.text);
     });
 
     it('(s-2) 문제 칸이 비면 회고 전체 축만 낸다', async () => {
