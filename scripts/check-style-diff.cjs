@@ -99,6 +99,15 @@ const STYLE_RULES = [
       'return 에 메서드 체이닝 2단계 이상을 쓰지 않는다 — const 로 받은 뒤 return (CODE_RULES §1-1)',
   },
   {
+    id: 'nested-ternary',
+    severity: Severity.ERROR,
+    // return 밖(변수·인자·템플릿)의 중첩도 잡는다 — 읽기 어려운 건 자리와 무관하다. 갈래 안 함수 본문은 별개 식이라 뺀다.
+    selector:
+      'ConditionalExpression > ConditionalExpression, ConditionalExpression > TemplateLiteral ConditionalExpression:not(ConditionalExpression > TemplateLiteral :function ConditionalExpression)',
+    message:
+      '삼항 안에 삼항을 넣지 않는다 — if·early return 이나 ts-pattern match 로 푼다 (CODE_RULES §1-1)',
+  },
+  {
     id: 'let',
     severity: Severity.ERROR,
     selector: "VariableDeclaration[kind='let']",
