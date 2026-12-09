@@ -34,7 +34,7 @@ const SECOND_SUGGESTION = {
   reason: '검토할 PR이 남음',
 };
 
-const CANDIDATE_SOURCE = `[이 한 마디를 만들 때 본 제안 후보: PM(PM) — 오늘 계획을 세울 차례 / 코드 리뷰어(CODE_REVIEWER) — 검토할 PR이 남음]`;
+const CANDIDATE_SOURCE = `[이 한 마디를 만들 때 본 제안 후보: 오늘 계획(PM) — 오늘 계획을 세울 차례 / 코드 리뷰(CODE_REVIEWER) — 검토할 PR이 남음]`;
 
 const completion = (text: string): CompletionResponse => ({
   text,
@@ -281,7 +281,7 @@ describe('GenerateMascotChatterUsecase', () => {
         { text: string },
       ];
       expect(turn.text).toBe(
-        '32일째인 Art Job Feed도 볼까?\n[이 한 마디를 만들 때 본 제안 후보: Art Job Feed(ART_JOB_FEED) — 32일째 안 했어요 (보통 1일마다 하던 일)]',
+        '32일째인 Art Job Feed도 볼까?\n[이 한 마디를 만들 때 본 제안 후보: 원화 공고 관리(ART_JOB_FEED) — 32일째 안 했어요 (보통 1일마다 하던 일)]',
       );
     });
 
@@ -308,7 +308,7 @@ describe('GenerateMascotChatterUsecase', () => {
         trigger: 'IDLE',
       });
 
-      expect(promptOf(0)).toContain('Art Job Feed (ART_JOB_FEED)');
+      expect(promptOf(0)).toContain('원화 공고 관리 (ART_JOB_FEED)');
       expect(promptOf(1)).not.toContain('ART_JOB_FEED');
       expect(suggestions.execute).toHaveBeenCalledTimes(1);
       expect(second.suggestion).toBeNull();
@@ -327,7 +327,7 @@ describe('GenerateMascotChatterUsecase', () => {
 
       await usecase.execute({ declinedAgentTypes: [], trigger: 'IDLE' });
 
-      expect(promptOf(0)).toContain('Art Job Feed (ART_JOB_FEED)');
+      expect(promptOf(0)).toContain('원화 공고 관리 (ART_JOB_FEED)');
     });
   });
 
@@ -723,6 +723,27 @@ describe('GenerateMascotChatterUsecase', () => {
 
     expect(result.reason).toBe('NOTHING_TO_SAY');
     expect(modelRouter.route).not.toHaveBeenCalled();
+  });
+
+  // PR #1106 — 영어 표시명을 넘기면 모델이 매번 다르게 번역했다. Slack 과 같은 이름표를 넘긴다.
+  it('PROGRESS는 2분 넘은 실행을 작업 이름표와 경과 분으로 넘긴다', async () => {
+    runs.findActiveRuns.mockResolvedValue([
+      {
+        agentType: AgentType.PO_SHADOW,
+        startedAt: new Date(Date.now() - 12 * 60_000 - 5_000),
+      },
+    ]);
+
+    await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'PROGRESS',
+    });
+
+    const request = modelRouter.route.mock.calls[0][0].request as {
+      prompt: string;
+    };
+    expect(request.prompt).toContain('[진행 중] PO 피드백 12분째');
+    expect(request.prompt).not.toContain('PO Shadow');
   });
 
   it('끝난 일 조회가 실패하면 말할 거리 없음과 구분해 CONTEXT_FAILED 로 답하고 모델을 부르지 않는다', async () => {

@@ -196,7 +196,7 @@ export class GenerateMascotChatterUsecase {
           '[제안 후보]',
           ...context.candidates.map(
             (candidate, index) =>
-              `${index + 1}. ${candidate.displayName} (${candidate.agentType}): ${candidate.reason}`,
+              `${index + 1}. ${toTaskLabel(candidate.agentType)} (${candidate.agentType}): ${candidate.reason}`,
           ),
         ].join('\n'),
       ),
@@ -471,7 +471,7 @@ const withChatterSource = ({
   if (candidates.length > 0) {
     const candidateLines = candidates.map(
       (candidate) =>
-        `${candidate.displayName}(${candidate.agentType}) — ${candidate.reason}`,
+        `${toTaskLabel(candidate.agentType)}(${candidate.agentType}) — ${candidate.reason}`,
     );
     sources.push(`[${CANDIDATE_SOURCE_LABEL}: ${candidateLines.join(' / ')}]`);
   }
