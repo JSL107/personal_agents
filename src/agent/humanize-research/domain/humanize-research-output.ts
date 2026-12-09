@@ -1,7 +1,10 @@
 import { DomainException } from '../../../common/exception/domain.exception';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
 import { extractJsonObjectText } from '../../../common/util/llm-json-extract.util';
-import { HUMANIZE_RESEARCH_MAX_PROPOSALS } from './humanize-research.constant';
+import {
+  HUMANIZE_RESEARCH_EXAMPLE_MAX_LENGTH,
+  HUMANIZE_RESEARCH_MAX_PROPOSALS,
+} from './humanize-research.constant';
 import {
   ConstrainedProposals,
   EnforcementGap,
@@ -115,7 +118,7 @@ export const constrainResearchProposals = ({
       continue;
     }
     if (isProposal(candidate)) {
-      accepted.push(candidate);
+      accepted.push(withCheckedExample(candidate));
     }
   }
   return { proposals: accepted, skipped };
@@ -218,6 +221,32 @@ const isProposal = (value: unknown): value is HumanizeResearchProposal => {
   const valid =
     textsValid && replacementValid && evidenceValid && changed && targetValid;
   return valid;
+};
+
+// 예문은 표시 전용이라 형태가 어긋나면 제안은 살리고 예문만 버린다. 둘 다 한 줄·상한 이내·서로
+// 다를 때만 남긴다 — 넘친 예문을 잘라 보이면 규칙과 다른 문장을 보여 주게 된다.
+const withCheckedExample = (
+  proposal: HumanizeResearchProposal,
+): HumanizeResearchProposal => {
+  const { exampleBefore, exampleAfter, ...rest } = proposal;
+  const before = normalizeExample(exampleBefore);
+  const after = normalizeExample(exampleAfter);
+  if (before === null || after === null || before === after) {
+    return rest;
+  }
+  return { ...rest, exampleBefore: before, exampleAfter: after };
+};
+
+const normalizeExample = (value: unknown): string | null => {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const text = value.trim();
+  const fits =
+    text.length > 0 &&
+    text.length <= HUMANIZE_RESEARCH_EXAMPLE_MAX_LENGTH &&
+    !/[\r\n]/.test(text);
+  return fits ? text : null;
 };
 
 const isEvidence = (value: unknown): value is string[] => {
