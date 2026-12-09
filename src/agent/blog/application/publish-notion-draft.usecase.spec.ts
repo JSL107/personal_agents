@@ -1698,6 +1698,53 @@ describe('PublishNotionDraftUsecase', () => {
     expect(payload.content).toContain('\ncategory: infra\n');
   });
 
+  it.each(['오늘의 공부', '웹'])(
+    '%s 초안은 편집이 고른 주제 분류 대신 review 로 싣는다',
+    async (sourceType) => {
+      const { usecase, createPreview } = buildUsecase({
+        drafts: [{ ...draft, sourceType }],
+        editText: JSON.stringify({
+          publishable: true,
+          reason: '요지가 분명하다.',
+          title: '공유 DB 정합성',
+          slug: 'shared-db-consistency',
+          category: 'backend',
+          description: '공유 DB 전환에서 배운 점.',
+          body: '## 문제\n\n익명화된 본문을 정리한 결과입니다. 60% 가드를 넘길 만큼 길게 둔다.',
+        }),
+      });
+
+      await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
+
+      const payload = createPreview.execute.mock.calls[0][0].payload as {
+        content: string;
+      };
+      expect(payload.content).toContain('\ncategory: review\n');
+    },
+  );
+
+  it('직접 작업한 초안에 편집이 review 를 고르면 분류 줄을 빼고 발행한다', async () => {
+    const { usecase, createPreview } = buildUsecase({
+      drafts: [{ ...draft, sourceType: 'PR' }],
+      editText: JSON.stringify({
+        publishable: true,
+        reason: '요지가 분명하다.',
+        title: '공유 DB 정합성',
+        slug: 'shared-db-consistency',
+        category: 'review',
+        description: '공유 DB 전환에서 배운 점.',
+        body: '## 문제\n\n익명화된 본문을 정리한 결과입니다. 60% 가드를 넘길 만큼 길게 둔다.',
+      }),
+    });
+
+    await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
+
+    const payload = createPreview.execute.mock.calls[0][0].payload as {
+      content: string;
+    };
+    expect(payload.content).not.toContain('category:');
+  });
+
   it('편집이 모르는 분류를 내면 frontmatter 에서 분류 줄을 빼고 발행한다', async () => {
     const { usecase, createPreview } = buildUsecase({
       editText: JSON.stringify({

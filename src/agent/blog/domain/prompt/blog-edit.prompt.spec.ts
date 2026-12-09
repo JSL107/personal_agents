@@ -6,8 +6,10 @@ import {
 
 // 프롬프트를 섹션별로 가른다. 「덜어낼 것」에 있는 문구와 「덜어내면 안 되는 것」에 있는
 // 문구는 정반대 뜻이라, 전문 검색(`toContain`)으로는 어느 쪽에 있는지 가릴 수 없다.
-const sectionOf = (heading: string): string => {
-  const lines = buildBlogEditSystemPrompt([]).split('\n');
+const sectionOf = (heading: string, ownWork = false): string => {
+  const lines = buildBlogEditSystemPrompt({ conventions: [], ownWork }).split(
+    '\n',
+  );
   const start = lines.indexOf(heading);
   if (start < 0) {
     throw new Error(`프롬프트에 '${heading}' 섹션이 없습니다.`);
@@ -50,10 +52,9 @@ describe('BLOG_EDIT_SYSTEM_PROMPT — 분량 예산', () => {
 
 describe('학습 규칙 섹션', () => {
   it('정리 규칙과 보호 규칙 사이에 같은 불릿 형식으로 싣는다', () => {
-    const prompt = buildBlogEditSystemPrompt([
-      '중복 결론을 덜어낸다.',
-      '도입에서 주제를 밝힌다.',
-    ]);
+    const prompt = buildBlogEditSystemPrompt({
+      conventions: ['중복 결론을 덜어낸다.', '도입에서 주제를 밝힌다.'],
+    });
     const start = prompt.indexOf('## 이 블로그에서 반복된 수정');
     expect(start).toBeGreaterThan(prompt.indexOf('## 정리할 것'));
     expect(start).toBeLessThan(prompt.indexOf('## 절대 건드리지 말 것'));
@@ -64,7 +65,9 @@ describe('학습 규칙 섹션', () => {
   // 규칙은 지난 글의 수정 이력에서 모델이 뽑은 문장이라, 보호 규칙과 어긋나는 지시가 섞여
   // 들어올 수 있다. 어느 쪽이 이기는지 프롬프트 안에 남아 있어야 한다.
   it('보호 규칙이 우선한다는 것을 규칙 앞에 밝힌다', () => {
-    const prompt = buildBlogEditSystemPrompt(['중복 결론을 덜어낸다.']);
+    const prompt = buildBlogEditSystemPrompt({
+      conventions: ['중복 결론을 덜어낸다.'],
+    });
     const notice = prompt.indexOf(
       '「절대 건드리지 말 것」과 어긋나는 항목이 있으면',
     );
@@ -74,7 +77,7 @@ describe('학습 규칙 섹션', () => {
     expect(notice).toBeLessThan(prompt.indexOf('- 중복 결론을 덜어낸다.'));
   });
   it('규칙이 없으면 빈 섹션도 만들지 않는다', () => {
-    expect(buildBlogEditSystemPrompt([])).not.toContain(
+    expect(buildBlogEditSystemPrompt({ conventions: [] })).not.toContain(
       '## 이 블로그에서 반복된 수정',
     );
   });
@@ -84,12 +87,28 @@ describe('BLOG_EDIT_SYSTEM_PROMPT — 맺음과 반복', () => {
   // 실측(2026-10-13): 「맺음은 남는 교훈으로 닫는다」를 따라 23편 중 대부분이 격언 한 줄로 끝났다.
   // 덧붙이지 않고 그 줄을 바꿨다 — 상반된 지시를 아래에 더하면 위 지시가 이긴다.
   it('교훈으로 닫으라는 지시를 남기지 않는다', () => {
-    expect(buildBlogEditSystemPrompt([])).not.toContain(
+    expect(buildBlogEditSystemPrompt({ conventions: [] })).not.toContain(
       '맺음은 남는 교훈으로 닫는다',
     );
     expect(sectionOf('## 정리할 것')).toContain(
-      '맺음은 아직 남은 한계나 다음에 할 일로 닫는다',
+      '맺음은 처음 문제에 대한 답이나 이 글에서만 나올 다음 한 걸음 하나로 닫는다',
     );
+  });
+
+  // 실측(2026-12-09): 「한계나 다음 할 일로 닫는다」를 따라 글 끝이 「~는 확인되지 않아요」 목록으로
+  // 굳었고, 재료 PR 을 「제공된 근거에는」 처럼 남의 문서로 인용하는 꼬리가 11편에 남았다.
+  it('자기 작업을 남의 기록처럼 인용하는 꼬리와 끝의 미확인 목록을 덜어낸다', () => {
+    const trimmed = sectionOf('## 덜어낼 것', true);
+    expect(trimmed).toContain('「제공된 근거에는」');
+    expect(trimmed).toContain('결론을 바꾸는 한 가지만 남긴다');
+    expect(sectionOf('## 정리할 것')).not.toContain('남은 한계와 다음에 할 일');
+  });
+
+  // 조사 글(오늘의 공부·웹)의 재료는 남의 문서라, 꼬리 떼기를 실으면 외부 인용을 내 작업으로 바꾼다(#1107 리뷰).
+  it('본인 작업이 아닌 초안에는 자기 작업 꼬리 떼기를 싣지 않는다', () => {
+    const trimmed = sectionOf('## 덜어낼 것');
+    expect(trimmed).not.toContain('「제공된 근거에는」');
+    expect(trimmed).toContain('결론을 바꾸는 한 가지만 남긴다');
   });
 
   it('끝 절의 재요약과 반복된 범위 안내를 덜어낼 대상으로 둔다', () => {

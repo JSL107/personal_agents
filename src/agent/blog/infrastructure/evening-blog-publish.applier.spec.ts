@@ -299,6 +299,74 @@ describe('EveningBlogPublishApplier', () => {
     });
   });
 
+  it('(e) 코드 펜스는 들여쓰기·빈 줄을 지닌 code 블록 하나가 되고 humanizer 를 거치지 않는다', async () => {
+    modelRouter.route.mockResolvedValue({
+      text: [
+        '첫 문단',
+        '  ```ts',
+        '  if (ready) {',
+        '    run();',
+        '',
+        '    done();',
+        '  }',
+        '  ```',
+        '둘째 문단',
+      ].join('\n'),
+      modelUsed: 'gpt',
+      provider: ModelProviderName.CHATGPT,
+    });
+    humanizer.humanize.mockImplementation(async (fields) => fields);
+    const preview = makePreview({
+      topPick: { title: '제목', keywords: ['k1'] },
+      retroContext: '오늘의 회고',
+      slackUserId: 'U1',
+    });
+
+    await applier.apply(preview);
+
+    expect(humanizer.humanize).toHaveBeenCalledWith(
+      { '0': '첫 문단', '2': '둘째 문단' },
+      { longForm: true, voice: 'personal-blog' },
+    );
+    const { blocks } = notionClient.appendBlocks.mock.calls[0][0];
+    expect(blocks[1]).toMatchObject({
+      type: 'code',
+      language: 'typescript',
+      text: 'if (ready) {\n  run();\n\n  done();\n}',
+    });
+  });
+
+  it('(f) CRLF 줄바꿈이어도 코드 펜스를 code 블록 하나로 묶는다', async () => {
+    modelRouter.route.mockResolvedValue({
+      text: [
+        '첫 문단',
+        '```ts',
+        'if (ready) {',
+        '  run();',
+        '}',
+        '```',
+        '둘째 문단',
+      ].join('\r\n'),
+      modelUsed: 'gpt',
+      provider: ModelProviderName.CHATGPT,
+    });
+    humanizer.humanize.mockImplementation(async (fields) => fields);
+    const preview = makePreview({
+      topPick: { title: '제목', keywords: ['k1'] },
+      retroContext: '오늘의 회고',
+      slackUserId: 'U1',
+    });
+
+    await applier.apply(preview);
+
+    const { blocks } = notionClient.appendBlocks.mock.calls[0][0];
+    expect(blocks).toHaveLength(3);
+    expect(blocks[1]).toMatchObject({
+      type: 'code',
+      text: 'if (ready) {\n  run();\n}',
+    });
+  });
+
   it('(d) payload.topPick 없음 → apply 가 throw 한다', async () => {
     const preview = makePreview({ retroContext: '회고', slackUserId: 'U1' });
 

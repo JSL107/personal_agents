@@ -14,6 +14,7 @@ import {
   NotionClientPort,
   NotionPlanBlock,
 } from '../../../notion/domain/port/notion-client.port';
+import { markdownToBlocks } from '../../../notion/infrastructure/markdown-to-blocks';
 import { ApplyResult } from '../../../preview-gate/domain/apply-result.type';
 import { PreviewApplier } from '../../../preview-gate/domain/port/preview-applier.port';
 import {
@@ -184,19 +185,66 @@ export class EveningBlogPublishApplier implements PreviewApplier {
   }
 
   // 마크다운 본문 줄을 NotionPlanBlock 으로 최소 변환.
-  // 빈 줄은 제외, '#' 계열은 heading/subheading, 나머지는 paragraph.
+  // 빈 줄은 제외, '#' 계열은 heading/subheading, 코드 펜스는 code 블록 하나, 나머지는 paragraph.
+  //
+  // 코드 펜스를 줄마다 paragraph 로 쪼개면 각 줄이 윤문기(LLM)를 따로 거쳐 들여쓰기가 지워지고,
+  // 펜스 안 빈 줄은 아래 빈 줄 제외에 걸려 사라진다. 발행 글 10편의 코드 16개가 이렇게 평탄해졌다.
+  // 목록 안 코드처럼 펜스가 들여쓰기되어 와도 그 들여쓰기만큼 걷어 내 안쪽 상대 들여쓰기는 남긴다.
+  // 닫히지 않은 펜스는 나뉘지 않아 예전처럼 줄 단위로 간다.
   private toBlocks(markdown: string): NotionPlanBlock[] {
-    return markdown
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .map((line): NotionPlanBlock => {
-        if (line.startsWith('## ')) {
-          return { type: 'subheading', text: line.replace(/^## /, '') };
-        }
-        if (line.startsWith('# ')) {
-          return { type: 'heading', text: line.replace(/^# /, '') };
-        }
-        return { type: 'paragraph', text: line };
-      });
+    // CRLF 면 닫는 펜스 줄 끝의 \r 때문에 `$` 가 맞지 않아 코드가 다시 문단으로 쪼개진다.
+    const normalized = markdown.replace(/\r\n?/g, '\n');
+    // 캡처 그룹 하나로 나누므로 홀수 자리가 펜스 구간이다.
+    const parts = normalized.split(FENCED_CODE);
+    const blocks = parts.flatMap((part, index) =>
+      toPartBlocks({ part, isFence: index % 2 === 1 }),
+    );
+    return blocks;
   }
 }
+
+const FENCED_CODE = /(^[ \t]*```.*\n[\s\S]*?^[ \t]*```[ \t]*$)/m;
+
+const leadingSpaces = (line: string): number =>
+  line.length - line.trimStart().length;
+
+const dedentFence = (fenced: string): string => {
+  const lines = fenced.split('\n');
+  const indent = leadingSpaces(lines[0]);
+  const dedented = lines.map((line) =>
+    line.slice(Math.min(indent, leadingSpaces(line))),
+  );
+  const joined = dedented.join('\n');
+  return joined;
+};
+
+const toLineBlock = (line: string): NotionPlanBlock => {
+  if (line.startsWith('## ')) {
+    const text = line.slice('## '.length);
+    return { type: 'subheading', text };
+  }
+  if (line.startsWith('# ')) {
+    const text = line.slice('# '.length);
+    return { type: 'heading', text };
+  }
+  return { type: 'paragraph', text: line };
+};
+
+const toLineBlocks = (markdown: string): NotionPlanBlock[] => {
+  const lines = markdown.split('\n').filter((line) => line.trim().length > 0);
+  const blocks = lines.map(toLineBlock);
+  return blocks;
+};
+
+const toPartBlocks = ({
+  part,
+  isFence,
+}: {
+  part: string;
+  isFence: boolean;
+}): NotionPlanBlock[] => {
+  if (isFence) {
+    return markdownToBlocks(dedentFence(part));
+  }
+  return toLineBlocks(part);
+};

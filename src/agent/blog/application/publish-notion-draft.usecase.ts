@@ -44,7 +44,12 @@ import {
   PREVIEW_KIND,
   PreviewAction,
 } from '../../../preview-gate/domain/preview-action.type';
-import { buildAstroPost, extractPostSlug } from '../domain/astro-post';
+import {
+  BlogCategoryId,
+  buildAstroPost,
+  extractPostSlug,
+  REVIEW_CATEGORY_ID,
+} from '../domain/astro-post';
 import { BlogException } from '../domain/blog.exception';
 import {
   BlogGithubPublishPayload,
@@ -66,6 +71,7 @@ import { liftLegacyHeadings } from '../domain/legacy-heading';
 import {
   isPublicSourceDraft,
   selectAnonymizeSystemPrompt,
+  WEB_SOURCE_TYPE,
 } from '../domain/prompt/blog-anonymize.prompt';
 import {
   EditedBlogDraft,
@@ -598,7 +604,11 @@ export class PublishNotionDraftUsecase {
       pageId: target.pageId,
       body: structured.markdown,
       // 편집 단계가 고른 분류. 모르는 값이면 파서가 비워 두고 프론트매터에서 생략된다.
-      ...(edited.category ? { category: edited.category } : {}),
+      // 조사 출처(오늘의 공부·웹) 초안은 주제와 무관하게 review 로 묶는다.
+      ...toCategoryField({
+        sourceType: target.sourceType,
+        editedCategory: edited.category,
+      }),
     });
     const hits = scanForbiddenTerms(
       // frontmatter title/description은 모델 body와 별도 입력이므로 함께 검사하지 않으면
@@ -1008,9 +1018,10 @@ export class PublishNotionDraftUsecase {
     const completion = await this.modelRouter.route({
       agentType: AgentType.BLOG_PUBLISH,
       request: {
-        systemPrompt: buildBlogEditSystemPrompt(
-          await this.findRevisionConventions(),
-        ),
+        systemPrompt: buildBlogEditSystemPrompt({
+          conventions: await this.findRevisionConventions(),
+          ownWork: !isResearchSourceType(draft.sourceType),
+        }),
         outputSchema: BLOG_EDIT_OUTPUT_SCHEMA,
         prompt: buildBlogEditPrompt({
           title: draft.title,
@@ -1492,4 +1503,29 @@ const isAnonymizedBlogDraft = (
     typeof draft.body === 'string' &&
     draft.body.trim().length > 0
   );
+};
+
+// 남의 기술을 읽고 쓴 조사 글이 나오는 출처. 공개 PR 은 공개여도 직접 한 작업이라 빠진다.
+const isResearchSourceType = (sourceType: string): boolean =>
+  [STUDY_DEEPDIVE_SOURCE_TYPE, WEB_SOURCE_TYPE].includes(sourceType.trim());
+
+interface CategoryField {
+  category?: BlogCategoryId;
+}
+
+const toCategoryField = ({
+  sourceType,
+  editedCategory,
+}: {
+  sourceType: string;
+  editedCategory?: BlogCategoryId;
+}): CategoryField => {
+  if (isResearchSourceType(sourceType)) {
+    return { category: REVIEW_CATEGORY_ID };
+  }
+  // review 는 출처유형으로만 정한다. 편집 모델이 직접 작업한 글에 고르면 모르는 값처럼 뺀다.
+  if (!editedCategory || editedCategory === REVIEW_CATEGORY_ID) {
+    return {};
+  }
+  return { category: editedCategory };
 };

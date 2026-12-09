@@ -6,9 +6,20 @@
  * 옵셔널로 두는 이유는 블로그 스키마도 optional 이기 때문이다: 빠지면 화면에 '미분류' 로
  * 드러나므로, 값 하나 때문에 발행 전체를 막는 것보다 낫다.
  */
-export const BLOG_CATEGORY_IDS = ['backend', 'web', 'infra', 'note'] as const;
+export const BLOG_CATEGORY_IDS = [
+  'backend',
+  'web',
+  'infra',
+  'note',
+  'review',
+] as const;
 
 export type BlogCategoryId = (typeof BLOG_CATEGORY_IDS)[number];
+
+// 문서·스펙을 읽고 내 시스템에 대입해 본 조사 글의 분류. 주제 분류(backend 등)와 축이 다르지만
+// 직접 겪은 사례 글과 섞이면 독자가 둘을 구분할 표지가 없어 분류 자리를 빌린다(2026-12-09 평가:
+// 89편 중 약 절반이 조사 글이고 실측이 거의 없다). 편집 모델에게 고르게 하지 않고 출처유형으로 정한다.
+export const REVIEW_CATEGORY_ID: BlogCategoryId = 'review';
 
 export const isBlogCategoryId = (value: string): value is BlogCategoryId =>
   (BLOG_CATEGORY_IDS as readonly string[]).includes(value);

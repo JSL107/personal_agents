@@ -68,7 +68,9 @@ describe('BLOG_EDIT_OUTPUT_SCHEMA', () => {
     const promptFields = ['title', 'slug', 'category', 'description', 'body'];
 
     for (const field of promptFields) {
-      expect(buildBlogEditSystemPrompt([])).toContain(`"${field}"`);
+      expect(buildBlogEditSystemPrompt({ conventions: [] })).toContain(
+        `"${field}"`,
+      );
       expect(BLOG_EDIT_OUTPUT_SCHEMA.properties).toHaveProperty(field);
       expect(BLOG_EDIT_OUTPUT_SCHEMA.required).toContain(field);
     }
