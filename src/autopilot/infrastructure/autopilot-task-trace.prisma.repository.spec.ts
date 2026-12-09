@@ -1,10 +1,10 @@
 import { PrismaService } from '../../prisma/prisma.service';
-import { PrismaAutopilotTaskTraceRepository } from './prisma-autopilot-task-trace.repository';
+import { AutopilotTaskTracePrismaRepository } from './autopilot-task-trace.prisma.repository';
 
-describe('PrismaAutopilotTaskTraceRepository', () => {
+describe('AutopilotTaskTracePrismaRepository', () => {
   it('입력을 그대로 저장한다', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1 });
-    const repository = new PrismaAutopilotTaskTraceRepository({
+    const repository = new AutopilotTaskTracePrismaRepository({
       autopilotTaskTrace: { create },
     } as unknown as PrismaService);
 
@@ -33,7 +33,7 @@ describe('PrismaAutopilotTaskTraceRepository', () => {
   // 실패하면 "관측만 추가한다"는 전제가 깨진다.
   it('저장이 실패해도 예외를 던지지 않는다', async () => {
     const create = jest.fn().mockRejectedValue(new Error('DB down'));
-    const repository = new PrismaAutopilotTaskTraceRepository({
+    const repository = new AutopilotTaskTracePrismaRepository({
       autopilotTaskTrace: { create },
     } as unknown as PrismaService);
 

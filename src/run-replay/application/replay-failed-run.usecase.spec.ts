@@ -1,8 +1,6 @@
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
-import {
-  REPLAYABLE_AGENT_TYPES,
-  ReplayRejectionCode,
-} from '../domain/run-replay.type';
+import { REPLAYABLE_AGENT_TYPES } from '../domain/run-replay.type';
+import { ReplayRejectionCode } from '../domain/run-replay-error-code.enum';
 import {
   ReplayFailedRunUsecase,
   ReplayPreparation,

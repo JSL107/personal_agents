@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { RunReplayException } from '../../run-replay/domain/run-replay.exception';
-import { ReplayRejectionCode } from '../../run-replay/domain/run-replay.type';
+import { ReplayRejectionCode } from '../../run-replay/domain/run-replay-error-code.enum';
 import { ConsoleWriteService } from './console-write.service';
 
 const OWNER = 'U_OWNER';

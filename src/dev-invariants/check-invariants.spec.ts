@@ -97,4 +97,17 @@ describe('check-invariants 순수 함수', () => {
     );
     expect(violations).toEqual([]);
   });
+
+  it('PrismaService 를 쓰는데 .prisma.repository.ts 가 아닌 repository 를 잡는다', () => {
+    const content = 'constructor(private readonly prisma: PrismaService) {}';
+    const violations = checks.checkPrismaRepositoryFileName([
+      { path: 'src/a/infrastructure/prisma-a.repository.ts', content },
+      { path: 'src/a/infrastructure/a.prisma.repository.ts', content },
+      { path: 'src/a/infrastructure/a.consumer.ts', content },
+      { path: 'src/a/infrastructure/b.repository.ts', content: 'redis' },
+    ]);
+    expect(violations).toEqual([
+      'src/a/infrastructure/prisma-a.repository.ts: PrismaService 를 쓰는 repository 는 {domain}.prisma.repository.ts 로 짓는다.',
+    ]);
+  });
 });

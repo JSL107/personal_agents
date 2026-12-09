@@ -61,7 +61,7 @@ describe('describeQuietPullRequest', () => {
   it('묶인 PR 중 가장 최근 활동으로 일수를 센다', () => {
     expect(
       describeQuietPullRequest({
-        updatedAts: ['2026-06-05T03:00:00Z', '2026-10-01T03:00:00Z'],
+        lastAuthorActivityAts: ['2026-06-05T03:00:00Z', '2026-10-01T03:00:00Z'],
         minDays: 14,
         now,
       }),
@@ -70,7 +70,7 @@ describe('describeQuietPullRequest', () => {
   it('하나라도 최근에 움직였으면 표시하지 않는다', () => {
     expect(
       describeQuietPullRequest({
-        updatedAts: ['2026-06-05T03:00:00Z', '2026-11-08T03:00:00Z'],
+        lastAuthorActivityAts: ['2026-06-05T03:00:00Z', '2026-11-08T03:00:00Z'],
         minDays: 14,
         now,
       }),

@@ -7,8 +7,8 @@ import {
 } from '../domain/port/autopilot-task-trace.port';
 
 @Injectable()
-export class PrismaAutopilotTaskTraceRepository implements AutopilotTaskTracePort {
-  private readonly logger = new Logger(PrismaAutopilotTaskTraceRepository.name);
+export class AutopilotTaskTracePrismaRepository implements AutopilotTaskTracePort {
+  private readonly logger = new Logger(AutopilotTaskTracePrismaRepository.name);
 
   constructor(private readonly prisma: PrismaService) {}
 

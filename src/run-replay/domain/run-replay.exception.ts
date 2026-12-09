@@ -1,6 +1,6 @@
 import { DomainException } from '../../common/exception/domain.exception';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
-import { ReplayRejectionCode } from './run-replay.type';
+import { ReplayRejectionCode } from './run-replay-error-code.enum';
 
 const REJECTION_STATUS: Readonly<Record<ReplayRejectionCode, DomainStatus>> = {
   [ReplayRejectionCode.NOT_FOUND]: DomainStatus.NOT_FOUND,

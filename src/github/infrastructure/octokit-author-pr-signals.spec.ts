@@ -216,7 +216,7 @@ describe('내 마지막 활동 시각', () => {
     expect(query).not.toContain('CROSS_REFERENCED');
     expect(
       describeQuietPullRequest({
-        updatedAts: [signal.lastAuthorActivityAt],
+        lastAuthorActivityAts: [signal.lastAuthorActivityAt],
         minDays: QUIET_PR_DAYS,
         now,
       }),
@@ -243,7 +243,7 @@ describe('내 마지막 활동 시각', () => {
     });
     expect(
       describeQuietPullRequest({
-        updatedAts: [signal.lastAuthorActivityAt],
+        lastAuthorActivityAts: [signal.lastAuthorActivityAt],
         minDays: QUIET_PR_DAYS,
         now,
       }),

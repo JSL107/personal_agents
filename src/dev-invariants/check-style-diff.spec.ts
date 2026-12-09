@@ -73,6 +73,8 @@ describe('check-style-diff', () => {
       'const f = ({ ok }: { ok: boolean }) => { return { s: ok ? 1 : 2 }; };',
     ],
     ['let', 'let count = 0;'],
+    ['type-assertion-escape', 'const blocks = build() as never;'],
+    ['type-assertion-escape', 'const blocks = build() as any;'],
     ['return-expression', 'const f = () => { return ok ? load() : null; };'],
     [
       'return-expression',
@@ -130,6 +132,10 @@ describe('check-style-diff', () => {
       'const r = plans.map((plan) => { return { a: list.find((x) => x.ok) }; });',
     ],
     ['type-assertion', 'const counts = {} as Record<Kind, number>;'],
+    [
+      'arrow-body-ternary',
+      "const label = (value: number | null) => value === null ? '-' : String(value);",
+    ],
   ])('%s 를 경고로 잡는다', async (rule, source) => {
     const ids = await lintRules({ source });
 
@@ -249,5 +255,21 @@ describe('check-style-diff', () => {
     ].join('\n');
 
     expect(await lintRules({ source })).toEqual([]);
+  });
+
+  it('as never 는 type-assertion-escape 한 건으로만 센다', async () => {
+    expect(await lintRules({ source: 'const a = b as never;' })).toEqual([
+      'type-assertion-escape',
+    ]);
+  });
+
+  it('블록 본문 화살표와 삼항이 아닌 짧은 본문은 arrow-body-ternary 로 잡지 않는다', async () => {
+    const source = [
+      'const a = (x: number) => x * 2;',
+      'const b = (x: number) => { const y = x; return y; };',
+      'const c = rows.filter((row) => row.ok && row.visible);',
+    ].join('\n');
+
+    expect(await lintRules({ source })).not.toContain('arrow-body-ternary');
   });
 });

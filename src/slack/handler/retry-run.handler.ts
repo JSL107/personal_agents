@@ -6,7 +6,7 @@ import {
   PreparedReplay,
   ReplayFailedRunUsecase,
 } from '../../run-replay/application/replay-failed-run.usecase';
-import { ReplayRejectionCode } from '../../run-replay/domain/run-replay.type';
+import { ReplayRejectionCode } from '../../run-replay/domain/run-replay-error-code.enum';
 import { SlackHandler } from '../domain/port/slack-handler.port';
 import { toReadableSlackArgs } from '../format/message-blocks.builder';
 import { buildPreviewBlocks } from '../format/preview-message.builder';

@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join, sep } from 'path';
 
-import { ReplayRejectionCode } from '../../run-replay/domain/run-replay.type';
 import { ResponseCode } from './response-code.enum';
 
 // AllExceptionsFilter 는 도메인 errorCode 를 ResponseCode 값으로 찾는다 — 없으면 INTERNAL_SERVER_ERROR 로
@@ -22,11 +21,6 @@ const SHARED_CODES: Readonly<Record<string, readonly string[]>> = {
   [ResponseCode.PARSE_FAILED]: ['CeoErrorCode', 'PoEvalErrorCode'],
 };
 
-// DomainException 을 던지지만 errorCode enum 이 파일명 규칙 밖에 있는 파일 — enum 은 아래에 손으로 올린다.
-const EXCEPTIONS_OUTSIDE_NAMING: ReadonlySet<string> = new Set([
-  'run-replay/domain/run-replay.exception.ts',
-]);
-
 const sourceFiles = readdirSync(SOURCE_ROOT, {
   recursive: true,
   encoding: 'utf8',
@@ -34,18 +28,15 @@ const sourceFiles = readdirSync(SOURCE_ROOT, {
   .map((file) => file.split(sep).join('/'))
   .filter((file) => file.endsWith('.ts') && !file.endsWith('.spec.ts'));
 
-const domainErrorCodes: [string, Record<string, string>][] = [
-  ...sourceFiles
-    .filter((file) => file.endsWith('error-code.enum.ts'))
-    .flatMap((file) =>
-      Object.entries(
-        jest.requireActual<Record<string, Record<string, string>>>(
-          join(SOURCE_ROOT, file),
-        ),
+const domainErrorCodes: [string, Record<string, string>][] = sourceFiles
+  .filter((file) => file.endsWith('error-code.enum.ts'))
+  .flatMap((file) =>
+    Object.entries(
+      jest.requireActual<Record<string, Record<string, string>>>(
+        join(SOURCE_ROOT, file),
       ),
     ),
-  ['ReplayRejectionCode', ReplayRejectionCode],
-];
+  );
 
 const domainValues = domainErrorCodes.flatMap(([, domainErrorCode]) =>
   Object.values(domainErrorCode),
@@ -59,8 +50,7 @@ describe('ResponseCode', () => {
       const source = readFileSync(join(SOURCE_ROOT, file), 'utf8');
       return (
         /extends DomainException\b/.test(source) &&
-        !/error-code\.enum'/.test(source) &&
-        !EXCEPTIONS_OUTSIDE_NAMING.has(file)
+        !/error-code\.enum'/.test(source)
       );
     });
     expect(uncovered).toEqual([]);

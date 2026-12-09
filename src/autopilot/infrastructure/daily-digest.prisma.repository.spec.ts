@@ -1,6 +1,6 @@
-import { PrismaDailyDigestRepository } from './prisma-daily-digest.repository';
+import { DailyDigestPrismaRepository } from './daily-digest.prisma.repository';
 
-describe('PrismaDailyDigestRepository.findNextPaperOrders', () => {
+describe('DailyDigestPrismaRepository.findNextPaperOrders', () => {
   const tradeDate = new Date('2026-07-03T00:00:00.000Z');
 
   it('다음 체결일 하루치만 센다 — 그 뒤 날짜의 대기 주문은 "다음 체결일 예정" 에 넣지 않는다', async () => {
@@ -14,7 +14,7 @@ describe('PrismaDailyDigestRepository.findNextPaperOrders', () => {
         ]),
       },
     };
-    const repository = new PrismaDailyDigestRepository(prisma as never);
+    const repository = new DailyDigestPrismaRepository(prisma as never);
 
     const found = await repository.findNextPaperOrders({ tradeDate });
 
@@ -44,7 +44,7 @@ describe('PrismaDailyDigestRepository.findNextPaperOrders', () => {
         groupBy: jest.fn(),
       },
     };
-    const repository = new PrismaDailyDigestRepository(prisma as never);
+    const repository = new DailyDigestPrismaRepository(prisma as never);
 
     await expect(
       repository.findNextPaperOrders({ tradeDate }),
