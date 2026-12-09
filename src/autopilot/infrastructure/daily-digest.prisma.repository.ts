@@ -8,13 +8,14 @@ import {
 import {
   DailyDigestRepositoryPort,
   DuePaperOrderCount,
+  LatestStudyBrief,
   NextPaperOrders,
   OpenIncidentRow,
   PaperAccountReturn,
 } from '../domain/port/daily-digest.repository.port';
 
 @Injectable()
-export class PrismaDailyDigestRepository implements DailyDigestRepositoryPort {
+export class DailyDigestPrismaRepository implements DailyDigestRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async findOpenIncidents({
@@ -76,7 +77,7 @@ export class PrismaDailyDigestRepository implements DailyDigestRepositoryPort {
     ownerUserId: string;
     since: Date;
     until?: Date;
-  }): Promise<{ topic: string; notionUrl: string | null } | null> {
+  }): Promise<LatestStudyBrief | null> {
     return this.prisma.studyBrief.findFirst({
       where: { ownerUserId, createdAt: { gte: since, lt: until } },
       select: { topic: true, notionUrl: true },

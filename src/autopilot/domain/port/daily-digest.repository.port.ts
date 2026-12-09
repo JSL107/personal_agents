@@ -7,6 +7,11 @@ export interface OpenIncidentRow {
   openedAt: Date;
 }
 
+export interface LatestStudyBrief {
+  topic: string;
+  notionUrl: string | null;
+}
+
 export interface DuePaperOrderCount {
   buyCount: number;
   sellCount: number;
@@ -41,7 +46,7 @@ export interface DailyDigestRepositoryPort {
     ownerUserId: string;
     since: Date;
     until?: Date;
-  }): Promise<{ topic: string; notionUrl: string | null } | null>;
+  }): Promise<LatestStudyBrief | null>;
   // 콘솔 경로로 원장에만 남은 그 task 의 가장 최근 전문.
   findLatestConsoleText(input: {
     itemKind: string;

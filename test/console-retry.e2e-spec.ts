@@ -16,7 +16,7 @@ import { SessionInjectService } from './../src/local-sessions/application/sessio
 import { ApplyPreviewUsecase } from './../src/preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from './../src/preview-gate/application/cancel-preview.usecase';
 import { ReplayFailedRunUsecase } from './../src/run-replay/application/replay-failed-run.usecase';
-import { ReplayRejectionCode } from './../src/run-replay/domain/run-replay.type';
+import { ReplayRejectionCode } from './../src/run-replay/domain/run-replay-error-code.enum';
 
 // 재시도 거절이 앱에 그대로 읽히는 모양(HTTP 상태 + 봉투 message)으로 나가는지 — 앱은
 // 202 만 접수로 보고, 나머지는 message 를 화면에 띄운다(`runRetryOutcome`).

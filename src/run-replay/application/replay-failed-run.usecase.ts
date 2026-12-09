@@ -22,10 +22,8 @@ import {
   PREVIEW_KIND,
   PREVIEW_STATUS,
 } from '../../preview-gate/domain/preview-action.type';
-import {
-  ReplayRejection,
-  ReplayRejectionCode,
-} from '../domain/run-replay.type';
+import { ReplayRejection } from '../domain/run-replay.type';
+import { ReplayRejectionCode } from '../domain/run-replay-error-code.enum';
 import { ReplayInFlightLock } from './replay-in-flight.lock';
 
 type OutcomeOf<Usecase extends { execute: (...args: never[]) => unknown }> =

@@ -65,9 +65,9 @@ import { AUTOPILOT_TASK_TRACE_PORT } from './domain/port/autopilot-task-trace.po
 import { CUJ_LEDGER_READER_PORT } from './domain/port/cuj-ledger.reader.port';
 import { DAILY_DIGEST_REPOSITORY_PORT } from './domain/port/daily-digest.repository.port';
 import { AutopilotConsumer } from './infrastructure/autopilot.consumer';
+import { AutopilotTaskTracePrismaRepository } from './infrastructure/autopilot-task-trace.prisma.repository';
 import { CujLedgerPrismaReader } from './infrastructure/cuj-ledger.prisma.reader';
-import { PrismaAutopilotTaskTraceRepository } from './infrastructure/prisma-autopilot-task-trace.repository';
-import { PrismaDailyDigestRepository } from './infrastructure/prisma-daily-digest.repository';
+import { DailyDigestPrismaRepository } from './infrastructure/daily-digest.prisma.repository';
 import { AiCliEnvApplyAutopilotTask } from './infrastructure/tasks/ai-cli-env-apply.autopilot-task';
 import { AiCliEnvSnapshotAutopilotTask } from './infrastructure/tasks/ai-cli-env-snapshot.autopilot-task';
 import { AiToolWeeklyAutopilotTask } from './infrastructure/tasks/ai-tool-weekly.autopilot-task';
@@ -179,15 +179,15 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     AutopilotConsumer,
     AutopilotOrchestrator,
     SystemWakeGuard,
-    PrismaAutopilotTaskTraceRepository,
+    AutopilotTaskTracePrismaRepository,
     {
       provide: AUTOPILOT_TASK_TRACE_PORT,
-      useExisting: PrismaAutopilotTaskTraceRepository,
+      useExisting: AutopilotTaskTracePrismaRepository,
     },
-    PrismaDailyDigestRepository,
+    DailyDigestPrismaRepository,
     {
       provide: DAILY_DIGEST_REPOSITORY_PORT,
-      useExisting: PrismaDailyDigestRepository,
+      useExisting: DailyDigestPrismaRepository,
     },
     PoEvalAutopilotTask,
     PoShadowAutopilotTask,
