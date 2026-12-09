@@ -6,11 +6,18 @@ import {
   TODAY_TODO_BODY_MAX,
   WAITING_BODY_MAX,
 } from '../../schedule/domain/daily-todo.constant';
+import { nextActionOf, WAIT_ACTION } from '../../schedule/domain/next-action';
+import {
+  DatedScheduleItemRecord,
+  ScheduleSource,
+  ScheduleStatus,
+} from '../../schedule/domain/schedule.type';
 import {
   escapeSlackMrkdwn,
   isSafeHttpUrl,
   sanitizeForSlackLink,
 } from '../../slack/format/mrkdwn.util';
+import { formatScheduleLines } from '../../slack/format/schedule-briefing.formatter';
 import { formatTradeDay } from './paper-number.formatter';
 
 // 아침 한 통 — "할 일" 을 맨 위에, 나머지를 한 줄씩.
@@ -53,6 +60,8 @@ export interface MorningDigestInput {
   planFailure: string | null;
   schedules: string[] | null;
   upcomingSchedules: string[] | null;
+  // 기한이 지난 노션 카드 줄. 본문엔 건수만, 목록은 스레드에.
+  overdueNotionSchedules: string[] | null;
   // 기한 없는 진행 중·새 후보 줄(캘린더 업무 트래킹). 없으면 빈 배열.
   tracking: string[];
   asset: string | null;
@@ -64,6 +73,7 @@ export interface MorningDigestInput {
 // 할 일 줄에 공고 이름을 몇 개까지 적나. 나머지는 "외 N" 으로 접고 목록은 스레드에 있다.
 const MAX_POSTING_NAMES = 2;
 const STUDY_MINUTES = 15;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const countByLabel = (labels: string[]): string =>
   [...new Set(labels)]
@@ -93,16 +103,120 @@ const formatPostingNames = (postings: MorningPosting[]): string => {
   return rest > 0 ? `${names.join(' · ')} 외 ${rest}` : names.join(' · ');
 };
 
-export const formatMorningTodo = (todo: MorningTodoLine): string => {
-  const parts = [
-    ...(todo.dayCount >= 2 ? [`${todo.dayCount}일째`] : []),
-    ...(todo.detail ? [escapeSlackMrkdwn(todo.detail)] : []),
-  ];
-  return `• ${link(todo.title, todo.url)}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`;
+// 「N일째」는 목록에 오른 일수라 마감으로 오독됐다(2026-12-08 피드백) — 일수는 싣지 않는다.
+export const formatMorningTodo = (todo: MorningTodoLine): string =>
+  `• ${link(todo.title, todo.url)}${todo.detail ? ` (${escapeSlackMrkdwn(todo.detail)})` : ''}`;
+
+const actionOf = (todo: MorningTodoLine): string => nextActionOf(todo.reason);
+
+export const formatMorningActionTodo = (todo: MorningTodoLine): string =>
+  `• ${link(todo.title, todo.url)} → ${actionOf(todo)}`;
+
+// 기간을 모를 때 describeReviewWait 가 주는 기본 문구. 「답 기다림」과 같은 말이라 붙이지 않는다.
+const PLAIN_REVIEW_WAIT = '리뷰 대기';
+
+export const formatMorningWaitingTodo = (todo: MorningTodoLine): string => {
+  const who = todo.waitingOn.length
+    ? `${escapeSlackMrkdwn(todo.waitingOn.join('·'))} ${WAIT_ACTION}`
+    : WAIT_ACTION;
+  const since =
+    todo.detail && todo.detail !== PLAIN_REVIEW_WAIT
+      ? ` (${escapeSlackMrkdwn(todo.detail)})`
+      : '';
+  return `• ${link(todo.title, todo.url)} → ${who}${since}`;
 };
 
-export const formatMorningWaitingTodo = (todo: MorningTodoLine): string =>
-  `• ${link(todo.title, todo.url)}${todo.detail ? ` (${escapeSlackMrkdwn(todo.detail)})` : ''}`;
+const AGENT_SOURCES = [
+  ScheduleSource.CLAUDE_SESSION,
+  ScheduleSource.CLAUDE_CLOUD,
+];
+
+export interface MorningScheduleSections {
+  today: string[];
+  upcoming: string[];
+  overdueNotion: string[];
+}
+
+// 「오늘 날짜 잡힌 일」은 사람이 할 일만. 에이전트 예약 점검(🤖)은 사람 일이 아니고, 기한이 지나 방치된
+// 노션 카드는 오늘 할 일이 아니라 정리할 거리라 따로 센다(2026-12-08 실측: 24줄 중 11줄·12줄).
+export const buildMorningScheduleSections = ({
+  items,
+  today,
+  windowEnd,
+}: {
+  items: DatedScheduleItemRecord[];
+  today: Date;
+  windowEnd: Date;
+}): MorningScheduleSections => {
+  const human = items.filter(
+    (item) => !item.source || !AGENT_SOURCES.includes(item.source),
+  );
+  const isOverdueNotion = (item: DatedScheduleItemRecord): boolean =>
+    item.source === ScheduleSource.NOTION_TASK && item.dueDate < today;
+  return {
+    today: formatScheduleLines({
+      items: human.filter((item) => !isOverdueNotion(item)),
+      today,
+    }),
+    overdueNotion: formatScheduleLines({
+      items: human.filter(isOverdueNotion),
+      today,
+    }),
+    upcoming: human
+      .filter(
+        (item) =>
+          (item.status === ScheduleStatus.OPEN ||
+            item.status === ScheduleStatus.IN_PROGRESS) &&
+          !item.isHoliday &&
+          item.dueDate > today &&
+          item.dueDate <= windowEnd,
+      )
+      .map((item) => {
+        const days = Math.round(
+          (item.dueDate.getTime() - today.getTime()) / DAY_MS,
+        );
+        return `• ${formatTradeDay(item.dueDate.toISOString().slice(0, 10))} ${escapeSlackMrkdwn(item.title)} (D-${days})`;
+      }),
+  };
+};
+
+// 본문에 못 실은 것의 전체 목록. 본문 줄이 "목록은 댓글에" 라고 가리키는 곳이다.
+export const formatMorningDetail = (input: MorningDigestInput): string => {
+  const sections = input.todoSections;
+  const overdueNotion = input.overdueNotionSchedules ?? [];
+  return [
+    // 본문은 첫 줄 1건 + 목록 TODAY_TODO_BODY_MAX 건을 보인다. 그보다 많을 때만 전체를 싣는다.
+    ...(sections.today.length > TODAY_TODO_BODY_MAX + 1
+      ? [
+          `*지금 내가 할 것 전체*\n${sections.today.map(formatMorningActionTodo).join('\n')}`,
+        ]
+      : []),
+    ...(sections.waiting.length > WAITING_BODY_MAX
+      ? [
+          `*남 답 기다리는 것 전체*\n${sections.waiting.map(formatMorningWaitingTodo).join('\n')}`,
+        ]
+      : []),
+    ...(sections.stalled.length > 0
+      ? [`*멈춘 일*\n${sections.stalled.map(formatMorningTodo).join('\n')}`]
+      : []),
+    ...(sections.unstarted.length + sections.backlogCount > 0
+      ? [
+          [
+            '*시작 안 한 일*',
+            ...sections.unstarted.map(formatMorningTodo),
+            ...(sections.backlogCount > 0
+              ? [`• 시작 전 백로그 ${sections.backlogCount}건`]
+              : []),
+          ].join('\n'),
+        ]
+      : []),
+    ...(overdueNotion.length > 0
+      ? [
+          `*기한 지난 노션 카드* (완료·기한 변경·삭제 중 하나로 정리)\n${overdueNotion.join('\n')}`,
+        ]
+      : []),
+  ].join('\n\n');
+};
 
 export const formatMorningDigest = (input: MorningDigestInput): string => {
   const incidentLabels = [
@@ -134,28 +248,36 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
         : `공고 ${input.postings.length}`,
     );
   }
-  const header = `☀️ *${formatTradeDay(input.firedAtKst)} 아침*${kinds.length ? ` · ${kinds.join(' · ')}` : ''}`;
   const todoSections = input.todoSections;
+  // 첫 줄 = 결론 + 다음 행동. 끝내기 쉬운 순으로 세웠으니 맨 앞 한 건이 "먼저 할 것" 이다.
+  const first = todoSections.loadFailed ? undefined : todoSections.today[0];
+  const firstAction = first
+    ? ` · 먼저 ${link(first.title, first.url)} → ${actionOf(first)}`
+    : '';
+  const header = `☀️ *${formatTradeDay(input.firedAtKst)} 아침*${firstAction}${kinds.length ? ` · ${kinds.join(' · ')}` : ''}`;
+  // 첫 건은 첫 줄에 있으니 본문은 그다음부터 싣는다 — 같은 일이 두 번 보이지 않게.
+  const nextTodos = todoSections.today.slice(1);
+  const hiddenToday = Math.max(nextTodos.length - TODAY_TODO_BODY_MAX, 0);
+  const unstartedCount =
+    todoSections.unstarted.length + todoSections.backlogCount;
+  // 본문에 못 실은 것은 건수만 한 줄로 모은다 — 목록은 댓글에 있다.
+  const moreTodos = [
+    ...(hiddenToday > 0 ? [`외 ${hiddenToday}개`] : []),
+    ...(todoSections.stalled.length > 0
+      ? [`멈춘 일 ${todoSections.stalled.length}개`]
+      : []),
+    ...(unstartedCount > 0 ? [`시작 안 한 일 ${unstartedCount}개`] : []),
+  ];
   const todos = todoSections.loadFailed
     ? ['• 오늘 할 일을 불러오지 못했어요']
     : [
         ...(todoSections.today.length === 0
-          ? ['• 오늘 할 일이 없어요']
-          : [
-              ...todoSections.today
-                .slice(0, TODAY_TODO_BODY_MAX)
-                .map(formatMorningTodo),
-              ...(todoSections.today.length > TODAY_TODO_BODY_MAX
-                ? [`• 외 ${todoSections.today.length - TODAY_TODO_BODY_MAX}개`]
-                : []),
-            ]),
-        ...(todoSections.stalled.length > 0
-          ? [`• 멈춘 일 ${todoSections.stalled.length}개 (목록은 댓글에)`]
-          : []),
-        ...(todoSections.unstarted.length + todoSections.backlogCount > 0
-          ? [
-              `• 시작 안 한 일 ${todoSections.unstarted.length + todoSections.backlogCount}개 (목록은 댓글에)`,
-            ]
+          ? ['• 지금 내 차례인 일이 없어요']
+          : nextTodos
+              .slice(0, TODAY_TODO_BODY_MAX)
+              .map(formatMorningActionTodo)),
+        ...(moreTodos.length > 0
+          ? [`• ${moreTodos.join(' · ')} (목록은 댓글에)`]
           : []),
       ];
   const waiting = todoSections.loadFailed
@@ -165,9 +287,12 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
           .slice(0, WAITING_BODY_MAX)
           .map(formatMorningWaitingTodo),
         ...(todoSections.waiting.length > WAITING_BODY_MAX
-          ? [`• 외 ${todoSections.waiting.length - WAITING_BODY_MAX}개`]
+          ? [
+              `• 외 ${todoSections.waiting.length - WAITING_BODY_MAX}개 (목록은 댓글에)`,
+            ]
           : []),
       ];
+  const overdueNotionCount = input.overdueNotionSchedules?.length ?? 0;
   const incidents = [
     ...(input.todos === null ? ['• 오늘 계획 생성 실패'] : []),
     ...input.incidents.map(
@@ -207,15 +332,19 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
   }
   const lines = [
     header,
-    '',
-    '*오늘 할 일*',
-    ...todos,
+    ...formatSection(first ? '그다음 할 것' : '지금 내가 할 것', todos),
     ...formatSection(
-      `남 기다리는 일 ${todoSections.waiting.length}개`,
+      `남 답 기다리는 것 ${todoSections.waiting.length}개`,
       waiting,
     ),
     ...formatSection('어제 장애', incidents),
-    ...formatSection('오늘 일정', input.schedules ?? []),
+    ...formatSection('오늘 날짜 잡힌 일', input.schedules ?? []),
+    ...formatSection(
+      '정리 필요',
+      overdueNotionCount > 0
+        ? [`• 기한 지난 노션 카드 ${overdueNotionCount}개 (목록은 댓글에)`]
+        : [],
+    ),
     ...formatSection('다가오는 마감', input.upcomingSchedules ?? []),
     ...formatSection('그 밖에', rest),
   ];

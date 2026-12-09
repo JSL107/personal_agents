@@ -1,8 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { AuthorTurnReason } from '../../github/domain/author-pr-signals.type';
 import { DailyTodoEntryInput, STALLED_TURN } from '../domain/daily-todo.type';
 import { displayTitle } from '../domain/display-title';
+import { easeRank } from '../domain/next-action';
 import {
   DAILY_TODO_REPOSITORY_PORT,
   DailyTodoRepositoryPort,
@@ -11,6 +13,7 @@ import {
   SCHEDULE_REPOSITORY_PORT,
   ScheduleRepositoryPort,
 } from '../domain/port/schedule.repository.port';
+import { keepOnePerWork, projectOf } from '../domain/same-work';
 import {
   ScheduleItemRecord,
   ScheduleSource,
@@ -28,6 +31,10 @@ export interface MorningTodoLine {
   url: string | null;
   dayCount: number;
   detail: string | null;
+  // 내 차례일 때의 PR 상태. 상태를 모르거나 내 차례가 아니면 null.
+  reason: AuthorTurnReason | null;
+  // 남 차례일 때 답을 기다리는 리뷰어. 모르면 빈 배열.
+  waitingOn: string[];
 }
 export interface MorningTodoSections {
   loadFailed: boolean;
@@ -72,10 +79,21 @@ const failed = (): MorningTodoSections => ({
 const DEFAULT_ACTIVE_VALUES = ['진행 중', '진행중', '테스트'];
 const compare = (left: RankedItem, right: RankedItem): number =>
   right.dayCount - left.dayCount || left.item.id - right.item.id;
+const easeOf = ({ resolved }: RankedItem): number => easeRank(resolved.reason);
+const onePerWork = (ranked: RankedItem[]): RankedItem[] =>
+  keepOnePerWork({
+    entries: ranked,
+    labelOf: ({ item }) => ({
+      project: projectOf(item),
+      title: displayTitle(item),
+    }),
+  });
 const line = ({ item, resolved, dayCount }: RankedItem): MorningTodoLine => ({
   title: displayTitle(item),
   url: item.sourceUrl ?? item.linkUrl,
   dayCount,
+  reason: resolved.turn === 'MY_TURN' ? resolved.reason : null,
+  waitingOn: resolved.reviewers ?? [],
   detail:
     resolved.turn === 'WAITING_OTHERS'
       ? (resolved.wait?.label ?? '리뷰 대기')
@@ -202,7 +220,10 @@ export class BuildMorningTodosUsecase {
       const moving = ranked.filter((entry) => !isStalled(entry));
       const mine = moving
         .filter((entry) => entry.resolved.turn === 'MY_TURN')
-        .sort(compare);
+        // 내 차례 일은 끝내기 쉬운 순으로 세운다 — 아침 첫 줄이 "가장 빨리 닫을 수 있는 일" 이 되게.
+        .sort(
+          (left, right) => easeOf(left) - easeOf(right) || compare(left, right),
+        );
       const unknown = moving
         .filter((entry) => entry.resolved.turn === 'UNKNOWN')
         .sort(compare);
@@ -232,9 +253,10 @@ export class BuildMorningTodosUsecase {
         !activeValues.includes(item.sourceStatus);
       const sections: MorningTodoSections = {
         loadFailed: false,
-        today: [...mine, ...unknown].map(line),
-        waiting: waiting.map(line),
-        stalled: stalled.map(stalledLine),
+        // 보이는 줄만 같은 일(브랜치별 PR 쌍)을 하나로 묶는다. 위 entries 는 항목마다 남겨 완료율 분모를 그대로 둔다.
+        today: onePerWork([...mine, ...unknown]).map(line),
+        waiting: onePerWork(waiting).map(line),
+        stalled: onePerWork(stalled).map(stalledLine),
         unstarted: opened
           .filter((item) => !isBacklog(item))
           .map((item) => ({
@@ -242,6 +264,8 @@ export class BuildMorningTodosUsecase {
             url: item.sourceUrl ?? item.linkUrl,
             dayCount: countTrackedDays({ item, now }),
             detail: null,
+            reason: null,
+            waitingOn: [],
           })),
         backlogCount: opened.filter(isBacklog).length,
       };

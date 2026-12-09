@@ -224,6 +224,7 @@ const makeTask = (opts: {
               url: null,
               detail: null,
               outsideMorningList: false,
+              project: '노션',
             },
           ]
         : [],
@@ -299,7 +300,11 @@ describe('EveningRetroPublishTask', () => {
 
   it('업무 사실만 있는 날에도 회고를 돌린다', async () => {
     const { task, modelRouter } = makeTask({ todoDone: true });
-    await task.run(CTX);
+    const result = await task.run(CTX);
+    expect(result.summaryText).toContain(
+      '*한 일 1건* (전체 목록은 댓글에)\n• 노션 1건: 작업 완료',
+    );
+    expect(result.detailText).toContain('*한 일 전체*\n• 작업 완료');
     expect(modelRouter.route).toHaveBeenCalled();
     expect(modelRouter.route.mock.calls[0][0].request.prompt).toContain(
       '작업 완료',

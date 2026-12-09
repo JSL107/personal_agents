@@ -43,19 +43,10 @@ import {
 import { BuildMorningTodosUsecase } from '../../../schedule/application/build-morning-todos.usecase';
 import { ListSchedulesUsecase } from '../../../schedule/application/list-schedules.usecase';
 import {
-  TODAY_TODO_BODY_MAX,
-  WAITING_BODY_MAX,
-} from '../../../schedule/domain/daily-todo.constant';
-import { ScheduleStatus } from '../../../schedule/domain/schedule.type';
-import {
   SLACK_DELIVERY_REPOSITORY,
   SlackDeliveryRepositoryPort,
 } from '../../../slack/domain/port/slack-delivery.repository.port';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
-import {
-  formatScheduleLines,
-  formatTrackingLines,
-} from '../../../slack/format/schedule-briefing.formatter';
+import { formatTrackingLines } from '../../../slack/format/schedule-briefing.formatter';
 import {
   findLastFireBefore,
   resolveTaskCronSchedule,
@@ -81,11 +72,12 @@ import {
   DailyDigestRepositoryPort,
 } from '../../domain/port/daily-digest.repository.port';
 import {
+  buildMorningScheduleSections,
+  formatMorningDetail,
   formatMorningDigest,
-  formatMorningTodo,
-  formatMorningWaitingTodo,
   MorningDigestInput,
   MorningIncident,
+  MorningScheduleSections,
   MorningTodo,
 } from '../morning-digest.formatter';
 import { formatTradeDay } from '../paper-number.formatter';
@@ -103,6 +95,8 @@ const MAXIMUM_HOLDING_AGE_DAYS = 7;
 // 지금 자산이 아니다 — 환율에 상한을 둔 것과 같은 이유로 그때는 줄을 내지 않는다.
 
 // 마감 줄이 내다보는 앞쪽 폭. 이보다 먼 마감은 오늘 아침에 할 일이 아니다.
+// 조회가 실패하면 칸마다 null — 빈 배열(해당 없음)과 구분한다.
+type ScheduleLines = Record<keyof MorningScheduleSections, string[] | null>;
 const UPCOMING_WINDOW_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // 해결 줄 조회 하한을 직전 아침 원장 시각보다 이만큼 당긴다. 원장은 조회 뒤(발송 후)에 쓰이므로 그 사이
@@ -351,6 +345,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       planFailure: plan.failure,
       schedules: schedules.today,
       upcomingSchedules: schedules.upcoming,
+      overdueNotionSchedules: schedules.overdueNotion,
       tracking,
       asset,
       study,
@@ -362,34 +357,11 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       skip: false,
       summaryText: formatMorningDigest(digestInput),
       detailText: [
-        ...(todoSections.today.length > TODAY_TODO_BODY_MAX
-          ? [
-              `*오늘 할 일 전체*\n${todoSections.today.map(formatMorningTodo).join('\n')}`,
-            ]
-          : []),
-        ...(todoSections.waiting.length > WAITING_BODY_MAX
-          ? [
-              `*남 기다리는 일 전체*\n${todoSections.waiting.map(formatMorningWaitingTodo).join('\n')}`,
-            ]
-          : []),
-        ...(todoSections.stalled.length > 0
-          ? [
-              `*멈춘 일*\n${todoSections.stalled.map(formatMorningTodo).join('\n')}`,
-            ]
-          : []),
-        ...(todoSections.unstarted.length + todoSections.backlogCount > 0
-          ? [
-              [
-                '*시작 안 한 일*',
-                ...todoSections.unstarted.map(formatMorningTodo),
-                ...(todoSections.backlogCount > 0
-                  ? [`• 시작 전 백로그 ${todoSections.backlogCount}건`]
-                  : []),
-              ].join('\n'),
-            ]
-          : []),
+        formatMorningDetail(digestInput),
         ...(posting.thread ? [posting.thread] : []),
-      ].join('\n\n'),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       // 할 일 전체와 공고 목록은 스레드에 싣는다. 실패하면 채널에 대신 붙인다(중복 > 유실).
       detailIsOnlyCopy: true,
       // 공고 링크가 스레드에, 계획 링크가 본문에 실린다 — 미리보기가 펼쳐지면 한 줄씩 둔 목적이 묻힌다.
@@ -713,7 +685,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
   private async loadScheduleLines(
     ownerSlackUserId: string,
     firedAtKst: string,
-  ): Promise<{ today: string[] | null; upcoming: string[] | null }> {
+  ): Promise<ScheduleLines> {
     const today = utcMidnightOf(firedAtKst);
     const windowEnd = new Date(today.getTime() + UPCOMING_WINDOW_DAYS * DAY_MS);
     try {
@@ -721,25 +693,10 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
         slackUserId: ownerSlackUserId,
         to: windowEnd,
       });
-      const upcoming = items
-        .filter(
-          (item) =>
-            (item.status === ScheduleStatus.OPEN ||
-              item.status === ScheduleStatus.IN_PROGRESS) &&
-            !item.isHoliday &&
-            item.dueDate > today &&
-            item.dueDate <= windowEnd,
-        )
-        .map((item) => {
-          const days = Math.round(
-            (item.dueDate.getTime() - today.getTime()) / DAY_MS,
-          );
-          return `• ${formatTradeDay(item.dueDate.toISOString().slice(0, 10))} ${escapeSlackMrkdwn(item.title)} (D-${days})`;
-        });
-      return { today: formatScheduleLines({ items, today }), upcoming };
+      return buildMorningScheduleSections({ items, today, windowEnd });
     } catch (error: unknown) {
       this.logger.warn(`마감 줄 생성 실패: ${String(error)}`);
-      return { today: null, upcoming: null };
+      return { today: null, upcoming: null, overdueNotion: null };
     }
   }
 

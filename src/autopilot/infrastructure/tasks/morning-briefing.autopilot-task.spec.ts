@@ -327,7 +327,16 @@ describe('MorningBriefingAutopilotTask', () => {
     const buildMorningTodos = {
       execute: jest.fn().mockResolvedValue({
         loadFailed: false,
-        today: [{ title: '저장소 작업', url: null, dayCount: 2, detail: null }],
+        today: [
+          {
+            title: '저장소 작업',
+            url: null,
+            dayCount: 2,
+            detail: null,
+            reason: null,
+            waitingOn: [],
+          },
+        ],
         waiting: [],
         unstarted: [],
         stalled: [],
@@ -361,7 +370,7 @@ describe('MorningBriefingAutopilotTask', () => {
     expect(buildMorningTodos.execute).toHaveBeenCalledWith(
       expect.objectContaining({ ownerId: 'U1', kstDate: CTX.firedAtKst }),
     );
-    expect(result.summaryText).toContain('• 저장소 작업 (2일째)');
+    expect(result.summaryText).toContain('먼저 저장소 작업 → 이어서 진행');
     expect(result.summaryText).not.toContain('• 작업1');
   });
 
@@ -406,18 +415,29 @@ describe('MorningBriefingAutopilotTask', () => {
   });
 
   it('본문 상한 이내의 오늘·대기 목록은 스레드에 반복하지 않고 시작 안 한 일은 싣는다', async () => {
-    const todo = { title: '오늘 업무', url: null, dayCount: 2, detail: null };
+    const todo = {
+      title: '오늘 업무',
+      url: null,
+      dayCount: 2,
+      detail: null,
+      reason: null,
+      waitingOn: [],
+    };
     const waiting = {
       title: '리뷰 업무',
       url: null,
       dayCount: 3,
       detail: '리뷰 대기',
+      reason: null,
+      waitingOn: [],
     };
     const unstarted = {
       title: '시작 전 업무',
       url: null,
       dayCount: 1,
       detail: null,
+      reason: null,
+      waitingOn: [],
     };
     const task = buildTask(
       { execute: jest.fn().mockRejectedValue(new Error('계획 실패')) },
@@ -440,24 +460,35 @@ describe('MorningBriefingAutopilotTask', () => {
 
     const result = await task.run(CTX);
 
-    expect(result.detailText).not.toContain('*오늘 할 일 전체*');
-    expect(result.detailText).not.toContain('*남 기다리는 일 전체*');
+    expect(result.detailText).not.toContain('*지금 내가 할 것 전체*');
+    expect(result.detailText).not.toContain('*남 답 기다리는 것 전체*');
     expect(result.detailText).toContain('*시작 안 한 일*\n• 시작 전 업무');
   });
 
   it('멈춘 일은 따로 싣고 백로그는 건수 한 줄로 줄인다', async () => {
-    const todo = { title: '오늘 업무', url: null, dayCount: 2, detail: null };
+    const todo = {
+      title: '오늘 업무',
+      url: null,
+      dayCount: 2,
+      detail: null,
+      reason: null,
+      waitingOn: [],
+    };
     const waiting = {
       title: '리뷰 업무',
       url: null,
       dayCount: 3,
       detail: '리뷰 대기',
+      reason: null,
+      waitingOn: [],
     };
     const unstarted = {
       title: '시작 전 업무',
       url: null,
       dayCount: 1,
       detail: null,
+      reason: null,
+      waitingOn: [],
     };
     const task = buildTask(
       { execute: jest.fn().mockRejectedValue(new Error('계획 실패')) },
@@ -477,6 +508,8 @@ describe('MorningBriefingAutopilotTask', () => {
                 url: null,
                 dayCount: 9,
                 detail: '드래프트, 155일째 움직임 없음',
+                reason: null,
+                waitingOn: [],
               },
             ],
             backlogCount: 11,
@@ -568,6 +601,8 @@ describe('MorningBriefingAutopilotTask', () => {
       url: null,
       dayCount: 1,
       detail: '리뷰 대기',
+      reason: null,
+      waitingOn: [],
     }));
     const task = buildTask(
       { execute: jest.fn().mockRejectedValue(new Error('계획 실패')) },
@@ -590,9 +625,9 @@ describe('MorningBriefingAutopilotTask', () => {
 
     const result = await task.run(CTX);
 
-    expect(result.summaryText).toContain('• 외 1개');
-    expect(result.detailText).toContain('*남 기다리는 일 전체*');
-    expect(result.detailText).toContain('• 대기 업무 4 (리뷰 대기)');
+    expect(result.summaryText).toContain('• 외 1개 (목록은 댓글에)');
+    expect(result.detailText).toContain('*남 답 기다리는 것 전체*');
+    expect(result.detailText).toContain('• 대기 업무 4 → 답 기다림');
   });
 
   it('CONSOLE_OWNER가 없으면 저장소 실패만 알리고 PM 실패로 오해하지 않는다', async () => {
@@ -667,7 +702,9 @@ describe('MorningBriefingAutopilotTask', () => {
     // 메인에는 할 일만 싣고 PM 계획 전문은 보내지 않는다.
     expect(out.summaryText).not.toContain('*판단 근거*');
     expect(out.summaryText).toContain('☀️ *6/17(수) 아침*');
-    expect(out.summaryText).toContain('*오늘 할 일*\n• 오늘 할 일이 없어요');
+    expect(out.summaryText).toContain(
+      '*지금 내가 할 것*\n• 지금 내 차례인 일이 없어요',
+    );
     expect(out.detailText).toBe('');
     expect(out.summaryText).not.toContain('codex-cli');
     expect(out.summaryText).not.toContain('run #');
@@ -705,7 +742,9 @@ describe('MorningBriefingAutopilotTask', () => {
       ownerSlackUserId: 'U1',
       firedAtKst: '2026-06-30',
     });
-    expect(result.summaryText).toContain('*오늘 할 일*\n• 오늘 할 일이 없어요');
+    expect(result.summaryText).toContain(
+      '*지금 내가 할 것*\n• 지금 내 차례인 일이 없어요',
+    );
     expect(result.summaryText).not.toContain('• 작업1');
     expect(result.summaryText).not.toContain('*판단 근거*');
     expect(result.summaryText).not.toContain('머지만 남음');
@@ -718,6 +757,8 @@ describe('MorningBriefingAutopilotTask', () => {
       url: null,
       dayCount: 1,
       detail: null,
+      reason: null,
+      waitingOn: [],
     }));
     const task = buildTask(
       {
@@ -772,10 +813,10 @@ describe('MorningBriefingAutopilotTask', () => {
 
     const out = await task.run(CTX);
 
-    expect(out.summaryText).toContain('• 외 1개');
-    expect(out.detailText).toContain('*오늘 할 일 전체*');
-    expect(out.detailText).toContain('• 작업 6');
-    expect(out.detailText!.indexOf('*오늘 할 일 전체*')).toBeLessThan(
+    expect(out.summaryText).toContain('• 외 2개 (목록은 댓글에)');
+    expect(out.detailText).toContain('*지금 내가 할 것 전체*');
+    expect(out.detailText).toContain('• 작업 6 → 이어서 진행');
+    expect(out.detailText!.indexOf('*지금 내가 할 것 전체*')).toBeLessThan(
       out.detailText!.indexOf('*새 백엔드 공고 1건*'),
     );
   });
@@ -799,7 +840,7 @@ describe('MorningBriefingAutopilotTask', () => {
     const out = await task.run(CTX);
 
     expect(out.skip).toBe(false);
-    expect(out.summaryText).toContain('• 오늘 할 일이 없어요');
+    expect(out.summaryText).toContain('• 지금 내 차례인 일이 없어요');
   });
 
   describe('자산 한 줄', () => {
@@ -863,7 +904,7 @@ describe('MorningBriefingAutopilotTask', () => {
     it('자산 조회가 실패해도 본문을 보낸다', async () => {
       const out = await runWith(new Error('DB 끊김'));
       expect(out.skip).toBe(false);
-      expect(out.summaryText).toContain('*오늘 할 일*');
+      expect(out.summaryText).toContain('*지금 내가 할 것*');
       expect(out.summaryText).not.toContain('• 자산:');
     });
     it('할 일이 없는 날에도 자산을 보낸다', async () => {
@@ -873,7 +914,7 @@ describe('MorningBriefingAutopilotTask', () => {
         status: DomainStatus.UNPROCESSABLE_ENTITY,
       });
       const out = await runWith([holding], null, empty);
-      expect(out.summaryText).toContain('• 오늘 할 일이 없어요');
+      expect(out.summaryText).toContain('• 지금 내 차례인 일이 없어요');
       expect(out.summaryText).toContain('• 자산:');
     });
     it('최근 환율로 달러 보유를 환산한다', async () => {
@@ -951,10 +992,12 @@ describe('MorningBriefingAutopilotTask', () => {
 
       const out = await task.run(CTX);
 
-      expect(out.summaryText).toContain('*오늘 일정*\n• 자동차세 (오늘)');
+      expect(out.summaryText).toContain(
+        '*오늘 날짜 잡힌 일*\n• 자동차세 (오늘)',
+      );
     });
 
-    it('7일 안의 열린 마감은 다가오는 마감에, 오늘과 지난 마감은 오늘 일정에 싣는다', async () => {
+    it('7일 안의 열린 마감은 다가오는 마감에, 오늘과 지난 마감은 오늘 날짜 잡힌 일에 싣는다', async () => {
       const task = buildTask(
         { execute: jest.fn().mockResolvedValue(planOutcome) } as never,
         humanized as unknown as HumanizeService,
@@ -988,7 +1031,9 @@ describe('MorningBriefingAutopilotTask', () => {
 
       const out = await task.run(CTX);
 
-      expect(out.summaryText).toContain('*오늘 일정*\n• 자동차세 (오늘)');
+      expect(out.summaryText).toContain(
+        '*오늘 날짜 잡힌 일*\n• 자동차세 (오늘)',
+      );
       expect(out.summaryText).toContain(
         '*다가오는 마감*\n• 6/20(토) 이력서 제출 (D-3)',
       );
@@ -1057,8 +1102,10 @@ describe('MorningBriefingAutopilotTask', () => {
 
       const out = await task.run(CTX);
 
-      expect(out.summaryText).toContain('• 오늘 할 일이 없어요');
-      expect(out.summaryText).toContain('*오늘 일정*\n• 자동차세 (오늘)');
+      expect(out.summaryText).toContain('• 지금 내 차례인 일이 없어요');
+      expect(out.summaryText).toContain(
+        '*오늘 날짜 잡힌 일*\n• 자동차세 (오늘)',
+      );
     });
 
     it('항목이 없으면 마감 줄을 넣지 않는다', async () => {
@@ -1071,7 +1118,7 @@ describe('MorningBriefingAutopilotTask', () => {
 
       const out = await task.run(CTX);
 
-      expect(out.summaryText).not.toContain('*오늘 일정*');
+      expect(out.summaryText).not.toContain('*오늘 날짜 잡힌 일*');
     });
 
     it('기한 없는 진행 줄 없이 만료 전 후보 수만 브리핑에 싣는다', async () => {
@@ -1136,7 +1183,7 @@ describe('MorningBriefingAutopilotTask', () => {
         emptyStockRepository(),
         schedules as never,
       );
-      expect((await task.run(CTX)).summaryText).toContain('*오늘 할 일*');
+      expect((await task.run(CTX)).summaryText).toContain('*지금 내가 할 것*');
     });
 
     // 장식 쿼리 하나가 본체를 죽이면 안 된다 — appendPortfolioValue 와 같은 원칙.
@@ -1153,8 +1200,8 @@ describe('MorningBriefingAutopilotTask', () => {
       const out = await task.run(CTX);
 
       expect(out.skip).toBe(false);
-      expect(out.summaryText).not.toContain('*오늘 일정*');
-      expect(out.summaryText).toContain('*오늘 할 일*');
+      expect(out.summaryText).not.toContain('*오늘 날짜 잡힌 일*');
+      expect(out.summaryText).toContain('*지금 내가 할 것*');
     });
   });
 });
@@ -1257,8 +1304,8 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
       [
         '☀️ *6/17(수) 아침* · 🔴 장애: 모의투자 추천 실패 · ✋ 승인 3 · 공고 1',
         '',
-        '*오늘 할 일*',
-        '• 오늘 할 일이 없어요',
+        '*지금 내가 할 것*',
+        '• 지금 내 차례인 일이 없어요',
         '',
         '*어제 장애*',
         '• 모의투자 추천 실패 (2일째)',
@@ -1283,7 +1330,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     );
   });
 
-  it('승인·공고가 없어도 오늘 할 일은 첫 칸에 있고 선점 후처리는 없다', async () => {
+  it('승인·공고가 없어도 오늘 할 일은 머리줄에 있고 선점 후처리는 없다', async () => {
     const task = buildTask(
       generateDailyPlan(),
       humanize(),
@@ -1300,6 +1347,8 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
                 url: 'https://github.com/o/r/pull/3668',
                 dayCount: 1,
                 detail: null,
+                reason: null,
+                waitingOn: [],
               },
             ],
             waiting: [],
@@ -1313,10 +1362,10 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
 
     const out = await task.run(CTX);
 
-    expect(out.summaryText?.split('\n')[0]).toBe('☀️ *6/17(수) 아침*');
-    expect(out.summaryText).toContain(
-      '*오늘 할 일*\n• <https://github.com/o/r/pull/3668|비속어 필터 검증 근거 기록>',
+    expect(out.summaryText?.split('\n')[0]).toBe(
+      '☀️ *6/17(수) 아침* · 먼저 <https://github.com/o/r/pull/3668|비속어 필터 검증 근거 기록> → 이어서 진행',
     );
+    expect(out.summaryText).not.toContain('*그다음 할 것*');
     expect(out.onDelivered).toBeUndefined();
   });
 
@@ -1419,7 +1468,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     expect(out.summaryText).toContain(
       '*어제 장애*\n• 공고 수집된 적 없음, 수집 설정 확인',
     );
-    expect(out.summaryText).toContain('*오늘 할 일*');
+    expect(out.summaryText).toContain('*지금 내가 할 것*');
   });
 
   it('링크 없는 저장소 제목·장애 라벨도 mrkdwn 으로 해석되지 않게 이스케이프한다', async () => {
@@ -1457,6 +1506,8 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
                 url: null,
                 dayCount: 1,
                 detail: null,
+                reason: null,
+                waitingOn: [],
               },
             ],
             waiting: [],
@@ -1471,7 +1522,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     const out = await task.run(CTX);
 
     expect(out.summaryText).toContain(
-      '*오늘 할 일*\n• &lt;!channel&gt; 확인 &amp; 배포',
+      '먼저 &lt;!channel&gt; 확인 &amp; 배포 → 이어서 진행',
     );
     expect(out.summaryText).toContain('• task &lt;x&gt; 실패 (1일째)');
   });
@@ -1634,7 +1685,9 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     expect(out.summaryText?.split('\n')[0]).toBe(
       '☀️ *6/17(수) 아침* · 🔴 장애: 오늘 계획 생성 실패 · ✋ 승인 1',
     );
-    expect(out.summaryText).toContain('*오늘 할 일*\n• 오늘 할 일이 없어요');
+    expect(out.summaryText).toContain(
+      '*지금 내가 할 것*\n• 지금 내 차례인 일이 없어요',
+    );
     expect(out.summaryText).toContain('• 승인 대기 1장 (경력 반영)');
     expect(out.summaryText).toContain('*어제 장애*\n• 오늘 계획 생성 실패');
     expect(out.summaryText).not.toContain('sk-live-secret');
@@ -1778,7 +1831,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     const out = await task.run(CTX);
 
     expect(out.skip).toBe(false);
-    expect(out.summaryText).toContain('*오늘 할 일*');
-    expect(out.summaryText).toContain('• 오늘 할 일이 없어요');
+    expect(out.summaryText).toContain('*지금 내가 할 것*');
+    expect(out.summaryText).toContain('• 지금 내 차례인 일이 없어요');
   });
 });

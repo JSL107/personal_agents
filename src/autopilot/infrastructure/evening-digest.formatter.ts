@@ -59,6 +59,8 @@ export interface EveningDigestInput
 }
 
 const KEEP_MAX_LENGTH = 60;
+// 본문 「한 일」에 싣는 묶음 수. 나머지는 「그 밖에 N건」 한 줄이다.
+const EVENING_GROUP_MAX = 4;
 
 // 계좌 이름(paper_account.name) → 화면 이름. 모르는 이름은 그대로 보인다.
 export const PAPER_ACCOUNT_LABEL: Record<string, string> = {
@@ -85,7 +87,7 @@ const formatEveningLine = (line: EveningLine): string => {
     line.url && isSafeHttpUrl(line.url)
       ? `<${sanitizeForSlackLink(line.url)}|${sanitizeForSlackLink(line.title)}>`
       : escapeSlackMrkdwn(line.title);
-  return `• ${title}${line.detail ? ` (${escapeSlackMrkdwn(line.detail)})` : ''}`;
+  return `• ${title}${line.detail ? ` → ${escapeSlackMrkdwn(line.detail)}` : ''}`;
 };
 
 const formatEveningLines = (lines: EveningLine[]): string[] => [
@@ -95,21 +97,61 @@ const formatEveningLines = (lines: EveningLine[]): string[] => [
     : []),
 ];
 
-// 아침 목록 안 → 밖 순서로 세우고, 밖은 소제목 한 줄 아래에 모은다. 줄마다 꼬리를 달았더니
-// 목록 밖만 있던 날 모든 줄에 같은 말이 반복됐다(2026-11-05 피드백).
+// 스레드의 「한 일 전체」. 아침 목록 안 → 밖 순서로 세우고, 밖은 소제목 한 줄 아래에 모은다. 줄마다 꼬리를
+// 달았더니 목록 밖만 있던 날 모든 줄에 같은 말이 반복됐다(2026-11-05 피드백).
 const formatDoneLines = (lines: EveningLine[]): string[] => {
   const ordered = [
     ...lines.filter((line) => !line.outsideMorningList),
     ...lines.filter((line) => line.outsideMorningList),
   ];
-  const rendered = formatEveningLines(ordered);
-  const firstOutside = ordered
-    .slice(0, EVENING_LIST_MAX)
-    .findIndex((line) => line.outsideMorningList);
+  const rendered = ordered.map(formatEveningLine);
+  const firstOutside = ordered.findIndex((line) => line.outsideMorningList);
   if (firstOutside >= 0) {
     rendered.splice(firstOutside, 0, '_아침 목록 밖_');
   }
   return rendered;
+};
+
+export const formatEveningDoneDetail = (
+  summary: EveningTodoSummary | undefined,
+): string =>
+  summary && !summary.loadFailed && summary.done.length > 0
+    ? ['*한 일 전체*', ...formatDoneLines(summary.done)].join('\n')
+    : '';
+
+// 저장소 이름 → 사람이 읽는 이름. 표에 없으면 저장소 이름을 그대로 쓴다.
+export const PROJECT_LABEL: Record<string, string> = {
+  'sbe-spinoff-workspace': '상벌점·스핀오프',
+  'sbe-api-v5': '학교종이 서버',
+  'sbe-api-v5-puppeteer': '학교종이 연동',
+  'sbe-slack-bot': '사내 슬랙봇',
+  'growit-recap': '그로잇 연말 영상',
+  personal_agents: '이대리',
+  'humanize-korean': '한글 윤문',
+};
+
+// 본문의 「한 일」은 일(저장소) 단위로 묶어 몇 줄만. 하루 40건을 5건 + 「외 37개」로 자르면 무엇을 했는지
+// 오히려 안 보였다(2026-12-08 피드백). 건수 많은 묶음부터, 나머지 묶음은 건수 한 줄로 접는다.
+const formatDoneGroups = (lines: EveningLine[]): string[] => {
+  const groups = new Map<string, EveningLine[]>();
+  for (const line of lines) {
+    groups.set(line.project, [...(groups.get(line.project) ?? []), line]);
+  }
+  const sorted = [...groups.entries()].sort(
+    ([, left], [, right]) => right.length - left.length,
+  );
+  const restCount = sorted
+    .slice(EVENING_GROUP_MAX)
+    .reduce((total, [, items]) => total + items.length, 0);
+  return [
+    ...sorted
+      .slice(0, EVENING_GROUP_MAX)
+      .map(
+        ([project, items]) =>
+          `• ${escapeSlackMrkdwn(PROJECT_LABEL[project] ?? project)} ${items.length}건: ${escapeSlackMrkdwn(items[0].title)}${items.length > 1 ? ' 외' : ''}`,
+      ),
+    ...(restCount > 0 ? [`• 그 밖에 ${restCount}건`] : []),
+  ];
 };
 
 // 투자 줄은 항목마다 한 줄 — 한 줄에 `·` 로 이어 붙였더니 수익률과 체결 건수가 섞여 읽혔다
@@ -151,7 +193,7 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
           ...(summary.extraMergedPrCount > 0
             ? [`• 할 일과 연결 안 된 머지 PR ${summary.extraMergedPrCount}건`]
             : []),
-          ...formatDoneLines(summary.done),
+          ...formatDoneGroups(summary.done),
         ]
       : [
           input.mergedPrCount === null
@@ -161,7 +203,9 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
   if (doneLines.length > 0 || input.retroFailure) {
     sections.push(
       [
-        '*한 일*',
+        summary && !summary.loadFailed && summary.done.length > 0
+          ? `*한 일 ${summary.done.length}건* (전체 목록은 댓글에)`
+          : '*한 일*',
         ...doneLines,
         ...(input.retroFailure
           ? [
