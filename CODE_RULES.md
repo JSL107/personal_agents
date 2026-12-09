@@ -126,6 +126,13 @@
     export class AgentRunEntity {}
     ```
 
+15. `unknown` 은 **신뢰 경계에서만** 쓰고, 경계에서 한 번에 좁힌 뒤 안쪽에는 명시 타입만 넘긴다(#1102 owner 질문, #1104 후속).
+    - 신뢰 경계: `catch` 의 오류 객체, `JSON.parse` 결과, 모델(LLM) 출력, 외부 API 응답·Slack 이벤트 본문·큐(BullMQ) payload, Prisma JSON 컬럼을 읽은 직후.
+    - `unknown` 을 인자로 받는 함수는 그 값을 검증·변환하는 함수(`parseXxx`·`isXxx`·`readXxx`·`toXxx` 등)뿐이다. 이미 타입을 아는 값을 `unknown` 으로 받거나 넘기지 않는다.
+    - 모양을 모르는 객체는 `as Record<string, unknown>` 으로 단언하지 않고 `isRecord`(`src/common/util/type-guard.util.ts`)로 좁힌다.
+    - ❌ 모델 출력을 `RawKptOutput { keep?: unknown }` 으로 한 번 받고, 칸 검증 함수에서 다시 `as Record<string, unknown>` 으로 단언해 칸마다 `typeof` 로 읽는다(`evening-kpt.prompt.ts`, #1102). → ✅ 경계 함수 하나가 `isRecord` 로 좁히고 칸을 검증해 명시 타입을 돌려준다. 안쪽 함수는 그 타입만 받는다.
+    - 기계 검사는 두지 않는다. 「`unknown` 인자 + 검증 동사가 아닌 이름」으로 재 보니 최근 머지 48건에서 2건뿐이었고 둘 다 이름만 명사형인 변환 함수였으며, 발단인 #1102 는 잡지 못했다(2026-12-09). 리뷰에서 본다.
+
 ---
 
 ## 4) 네이밍/파일 구조 규칙 (MUST)
