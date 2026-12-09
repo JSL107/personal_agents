@@ -154,6 +154,85 @@ function checkPrismaRepositoryFileName(files) {
   return violations;
 }
 
+// application·domain 은 infrastructure 를 import 하지 않는다 (CODE_RULES §1-7 의존 방향, #297).
+// 허용 목록은 아직 정리하지 못한 파일이다. 고친 파일이 목록에 남아 있어도 위반으로 잡아 목록이 줄기만 하게 한다.
+const LAYER_IMPORT_ALLOWLIST = [
+  'src/agent/career-mate/application/answer-career-question.usecase.ts',
+  'src/agent/career-mate/application/render-portfolio.usecase.ts',
+  'src/agent/career-mate/application/render-resume.usecase.ts',
+  'src/agent/code-reviewer/application/review-pull-request.usecase.ts',
+  'src/agent/humanize-research/application/run-humanize-research.usecase.ts',
+  'src/agent/job-application/application/answer-job-question.usecase.ts',
+  'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts',
+  'src/agent/stock/application/sync-holdings.usecase.ts',
+  'src/agent/vacation/application/answer-vacation-question.usecase.ts',
+  'src/agent/vacation/application/calculate-balance.usecase.ts',
+  'src/agent/vacation/application/cancel-leave.usecase.ts',
+  'src/agent/vacation/application/list-usage.usecase.ts',
+  'src/agent/vacation/application/register-leave.usecase.ts',
+  'src/backtest/application/replay-backtest.usecase.ts',
+  'src/backtest/application/robust-parameter-search.ts',
+  'src/docs-audit/application/run-docs-audit.usecase.ts',
+  'src/episodic-memory/application/episodic-memory.service.ts',
+  'src/episodic-memory/application/knowledge-lint.service.ts',
+  'src/job-feed/application/collect-job-postings.usecase.ts',
+  'src/job-feed/application/fetch-posting-detail.usecase.ts',
+  'src/local-sessions/application/local-session.service.ts',
+  'src/local-sessions/application/work-session-digest.service.ts',
+  'src/paper-trading/application/apply-corporate-action.usecase.ts',
+  'src/paper-trading/application/apply-exit-band.usecase.ts',
+  'src/paper-trading/application/apply-intraday-stop.usecase.ts',
+  'src/paper-trading/application/build-paper-report-image.usecase.ts',
+  'src/paper-trading/application/evaluate-paper-account.usecase.ts',
+  'src/paper-trading/application/fill-pending-orders.usecase.ts',
+  'src/paper-trading/application/get-paper-trading-status.usecase.ts',
+  'src/paper-trading/application/liquidate-delisted-positions.usecase.ts',
+  'src/paper-trading/application/open-paper-account.usecase.ts',
+  'src/paper-trading/application/record-paper-trade.usecase.ts',
+  'src/paper-trading/application/score-recommendations.usecase.ts',
+  'src/pr-review-loop/application/sweep-pr-reviews.usecase.ts',
+  'src/router/application/conversation-lookup.service.ts',
+  'src/run-replay/application/replay-failed-run.usecase.ts',
+  'src/screener/application/backfill-investor-flow.usecase.ts',
+  'src/screener/application/backfill-universe-prices.usecase.ts',
+  'src/screener/application/build-screening-scorecard.usecase.ts',
+  'src/screener/application/collect-benchmark-closes.usecase.ts',
+  'src/screener/application/collect-investor-flow.usecase.ts',
+  'src/screener/application/collect-universe-prices.usecase.ts',
+  'src/screener/application/score-screening-outcomes.usecase.ts',
+  'src/screener/application/screen-universe.usecase.ts',
+  'src/screener/application/sync-universe.usecase.ts',
+  'src/study-brief-cron/application/expand-study-brief.usecase.ts',
+];
+
+const INFRASTRUCTURE_IMPORT = /from\s+['"](?:\.\.\/)+(?:[\w-]+\/)*infrastructure(?:\/[^'"]*)?['"]/;
+
+function checkLayerImports(files, allowlist = LAYER_IMPORT_ALLOWLIST) {
+  const violations = [];
+  const allowed = new Set(allowlist);
+  const seen = new Set();
+  for (const file of files) {
+    const isInnerLayer = /\/(application|domain)\//.test(file.path) && !file.path.endsWith('.spec.ts');
+    if (!isInnerLayer) {
+      continue;
+    }
+    seen.add(file.path);
+    const imports = INFRASTRUCTURE_IMPORT.test(file.content);
+    if (imports && !allowed.has(file.path)) {
+      violations.push(`${file.path}: application·domain 은 infrastructure 를 import 하지 않는다 — domain/port 를 거친다 (CODE_RULES §1-7).`);
+    }
+    if (!imports && allowed.has(file.path)) {
+      violations.push(`${file.path}: 더 이상 infrastructure 를 import 하지 않는다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.`);
+    }
+  }
+  for (const listed of allowed) {
+    if (!seen.has(listed)) {
+      violations.push(`${listed}: 없는 파일이다 — LAYER_IMPORT_ALLOWLIST 에서 뺀다.`);
+    }
+  }
+  return violations;
+}
+
 function readSrcFiles(root) {
   const files = [];
   const walk = (dir) => {
@@ -186,6 +265,7 @@ function runAllChecks(root) {
     ...checkNoCommittedEnv(tracked),
     ...checkAutoFlagsDefaultOff(envExample, appConfig),
     ...checkPrismaRepositoryFileName(files),
+    ...checkLayerImports(files),
   ];
 }
 
@@ -196,6 +276,7 @@ module.exports = {
   checkNoCommittedEnv,
   checkAutoFlagsDefaultOff,
   checkPrismaRepositoryFileName,
+  checkLayerImports,
   runAllChecks,
 };
 
