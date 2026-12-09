@@ -13,7 +13,7 @@ import {
   SCHEDULE_REPOSITORY_PORT,
   ScheduleRepositoryPort,
 } from '../domain/port/schedule.repository.port';
-import { keepOnePerWork, projectOf } from '../domain/same-work';
+import { keepOnePerWork } from '../domain/same-work';
 import {
   ScheduleItemRecord,
   ScheduleSource,
@@ -83,10 +83,7 @@ const easeOf = ({ resolved }: RankedItem): number => easeRank(resolved.reason);
 const onePerWork = (ranked: RankedItem[]): RankedItem[] =>
   keepOnePerWork({
     entries: ranked,
-    labelOf: ({ item }) => ({
-      project: projectOf(item),
-      title: displayTitle(item),
-    }),
+    itemOf: ({ item }) => item,
   });
 const line = ({ item, resolved, dayCount }: RankedItem): MorningTodoLine => ({
   title: displayTitle(item),

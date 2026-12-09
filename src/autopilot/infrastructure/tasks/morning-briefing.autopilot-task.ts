@@ -95,8 +95,6 @@ const MAXIMUM_HOLDING_AGE_DAYS = 7;
 // 지금 자산이 아니다 — 환율에 상한을 둔 것과 같은 이유로 그때는 줄을 내지 않는다.
 
 // 마감 줄이 내다보는 앞쪽 폭. 이보다 먼 마감은 오늘 아침에 할 일이 아니다.
-// 조회가 실패하면 칸마다 null — 빈 배열(해당 없음)과 구분한다.
-type ScheduleLines = Record<keyof MorningScheduleSections, string[] | null>;
 const UPCOMING_WINDOW_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // 해결 줄 조회 하한을 직전 아침 원장 시각보다 이만큼 당긴다. 원장은 조회 뒤(발송 후)에 쓰이므로 그 사이
@@ -343,9 +341,9 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       todos: plan.todos,
       todoSections,
       planFailure: plan.failure,
-      schedules: schedules.today,
-      upcomingSchedules: schedules.upcoming,
-      overdueNotionSchedules: schedules.overdueNotion,
+      schedules: schedules?.today ?? null,
+      upcomingSchedules: schedules?.upcoming ?? null,
+      overdueNotionSchedules: schedules?.overdueNotion ?? null,
       tracking,
       asset,
       study,
@@ -685,7 +683,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
   private async loadScheduleLines(
     ownerSlackUserId: string,
     firedAtKst: string,
-  ): Promise<ScheduleLines> {
+  ): Promise<MorningScheduleSections | null> {
     const today = utcMidnightOf(firedAtKst);
     const windowEnd = new Date(today.getTime() + UPCOMING_WINDOW_DAYS * DAY_MS);
     try {
@@ -696,7 +694,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       return buildMorningScheduleSections({ items, today, windowEnd });
     } catch (error: unknown) {
       this.logger.warn(`마감 줄 생성 실패: ${String(error)}`);
-      return { today: null, upcoming: null, overdueNotion: null };
+      return null;
     }
   }
 

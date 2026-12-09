@@ -105,14 +105,12 @@ const line = ({
   project: projectOf(item),
 });
 
-// 아침 목록 안에 든 쪽이 있으면 그쪽을 남긴다 — 「아침 목록 밖」으로 잘못 분류되지 않게.
-const dedupeDone = (lines: EveningLine[]): EveningLine[] =>
-  keepOnePerWork({
-    entries: lines,
-    labelOf: (entry) => entry,
-    prefers: ({ current, kept }) =>
-      kept.outsideMorningList && !current.outsideMorningList,
-  });
+const notDoneAction = (resolved: ResolvedTurn): string => {
+  if (resolved.turn === 'WAITING_OTHERS') {
+    return WAIT_ACTION;
+  }
+  return nextActionOf(resolved.reason);
+};
 
 const turnRank = (resolved: ResolvedTurn): number => {
   switch (resolved.turn) {
@@ -186,14 +184,14 @@ export class BuildEveningTodoSummaryUsecase {
       const hasMorningList = list?.status === 'LISTED';
       const entries = hasMorningList ? list.entries : [];
       const listedIds = new Set(entries.map((entry) => entry.scheduleItemId));
-      const done = dedupeDone(
-        completed.map((item) =>
-          line({
-            item,
-            outsideMorningList: hasMorningList && !listedIds.has(item.id),
-          }),
-        ),
-      );
+      const isOutside = (item: ScheduleItemRecord): boolean =>
+        hasMorningList && !listedIds.has(item.id);
+      // 브랜치별 PR 쌍은 한 줄로. 아침 목록 안에 든 쪽을 남겨 「아침 목록 밖」으로 잘못 분류되지 않게 한다.
+      const done = keepOnePerWork({
+        entries: completed,
+        itemOf: (item) => item,
+        prefers: ({ current, kept }) => isOutside(kept) && !isOutside(current),
+      }).map((item) => line({ item, outsideMorningList: isOutside(item) }));
       const mergedForDoneItems =
         await this.repository.findMergedPullRequestUrls(
           completed.map((item) => item.id),
@@ -313,10 +311,7 @@ export class BuildEveningTodoSummaryUsecase {
     // 아침과 같은 다음 행동 문장. 「N일째」는 목록에 오른 날수라 마감으로 오독돼 싣지 않는다(2026-12-08 피드백).
     const notDone = ranked.map(({ item, resolved }) => ({
       ...line({ item, outsideMorningList: false }),
-      detail:
-        resolved.turn === 'WAITING_OTHERS'
-          ? WAIT_ACTION
-          : nextActionOf(resolved.reason),
+      detail: notDoneAction(resolved),
     }));
     return {
       loadFailed: false,

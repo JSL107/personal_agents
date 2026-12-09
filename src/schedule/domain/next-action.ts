@@ -30,6 +30,8 @@ const EASE_ORDER: AuthorTurnReason[] = [
 ];
 
 export const easeRank = (reason: AuthorTurnReason | null): number => {
-  const index = reason === null ? -1 : EASE_ORDER.indexOf(reason);
-  return index === -1 ? EASE_ORDER.length : index;
+  if (reason === null || !EASE_ORDER.includes(reason)) {
+    return EASE_ORDER.length;
+  }
+  return EASE_ORDER.indexOf(reason);
 };

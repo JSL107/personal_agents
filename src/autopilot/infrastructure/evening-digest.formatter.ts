@@ -112,12 +112,20 @@ const formatDoneLines = (lines: EveningLine[]): string[] => {
   return rendered;
 };
 
+const hasDoneLines = (
+  summary: EveningTodoSummary | undefined,
+): summary is EveningTodoSummary =>
+  summary !== undefined && !summary.loadFailed && summary.done.length > 0;
+
 export const formatEveningDoneDetail = (
   summary: EveningTodoSummary | undefined,
-): string =>
-  summary && !summary.loadFailed && summary.done.length > 0
-    ? ['*한 일 전체*', ...formatDoneLines(summary.done)].join('\n')
-    : '';
+): string => {
+  if (!hasDoneLines(summary)) {
+    return '';
+  }
+  const detail = ['*한 일 전체*', ...formatDoneLines(summary.done)].join('\n');
+  return detail;
+};
 
 // 저장소 이름 → 사람이 읽는 이름. 표에 없으면 저장소 이름을 그대로 쓴다.
 export const PROJECT_LABEL: Record<string, string> = {
@@ -203,7 +211,7 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
   if (doneLines.length > 0 || input.retroFailure) {
     sections.push(
       [
-        summary && !summary.loadFailed && summary.done.length > 0
+        hasDoneLines(summary)
           ? `*한 일 ${summary.done.length}건* (전체 목록은 댓글에)`
           : '*한 일*',
         ...doneLines,
