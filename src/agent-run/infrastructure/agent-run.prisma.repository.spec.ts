@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentRunStatus } from '../domain/agent-run.type';
+import { BeginAgentRunInput } from '../domain/port/agent-run.repository.port';
 import {
   AgentRunPrismaRepository,
   extractFailureReason,
@@ -223,7 +224,7 @@ describe('AgentRunPrismaRepository Ops Supervisor 집계', () => {
 // repository 의 다른 method 들은 다른 의존성 (raw SQL / aggregate / FTS) 이 많아 spec 분리 가치 낮음 —
 // updateParentId 는 단순 update 라 mock 으로 명확히 검증 가능.
 describe('AgentRunPrismaRepository.begin', () => {
-  const baseInput = stubOf<Parameters<AgentRunPrismaRepository['begin']>[0]>({
+  const baseInput = stubOf<BeginAgentRunInput>({
     agentType: 'WORK_REVIEWER',
     triggerType: 'SLACK_MESSAGE',
     inputSnapshot: {},
