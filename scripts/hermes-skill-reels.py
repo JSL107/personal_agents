@@ -135,8 +135,23 @@ HOOK_RULES = {
     "question": "시청자가 겪는 상황을 묻는 질문 한 문장으로 시작하고 물음표로 끝낸다(숫자·고유명사로 시작하지 않는다). "
                 "질문에 숨은 주장에도 원문 근거가 있어야 한다.",
     "result": "이 꼭지의 결과, 곧 시청자에게 무엇이 달라졌는지를 단정하는 평서문 한 문장으로 먼저 말한다. "
-              "질문으로 쓰지 않고 물음표를 쓰지 않는다(숫자로 시작하지 않는다).",
+              "질문으로 쓰지 않고 물음표를 쓰지 않는다(숫자로 시작하지 않는다). "
+              "주어는 시청자(\"~하는 분\", \"여러분\")이거나 시청자가 이제 할 수 있는 일이다. 회사·제품·수치를 주어로 "
+              "소식을 전하는 문장(\"OpenRouter에서 구글이 앞질렀어요\")으로 시작하지 않는다. 시청자가 앞으로 어떻게 하게 "
+              "된다는 예측(\"~하는 분은 ~하게 돼요\")은 원문 근거가 없으니 쓰지 않는다. 원문에 있는 일을 \"이제 ~할 수 "
+              "있어요\"로 말하거나, 시청자에게 \"~해 봐요\"로 권한다.",
 }
+# 마지막 줄은 요약이 아니라 스킬쟁이의 의견이다. 남의 소식 요약만으로는 오리지널로 인정받지 못한다(인스타 크리에이터 블로그
+# 「Rewarding original creators」: 자막·출처만 붙인 재가공은 비오리지널). 12월 도달이 처음 노출 단계에서 멈춘 것의 대응.
+TAKE_MARKERS = ("제 생각엔", "저라면", "제가 보기엔")
+# 의견 줄은 권유·의향으로 끝난다. "~해야 해요"·"~돼요" 같은 단정은 의견 표시로 감싼 사실 주장이라 받지 않는다(2026-12-09 재현:
+# "제 생각엔 암호화되면 따로 풀어야 해요, 내 장비로만").
+TAKE_ENDINGS = ("세요", "봐요", "볼래요", "볼게요", "할래요", "할게요", "쓸래요", "쓸게요", "둘래요", "둘게요", "겠어요",
+                "추천해요")
+# assignment.json 에 남겨 script.json experiment → 이대리 features.experiment 까지 간다. 대본 프롬프트를 바꾼 첫 편부터
+# 세려는 표식이다(12-14 점검이 읽는다. 이름을 바꾸지 않는다). 키가 없는 예전 편은 1로 간주하지 않는다.
+SCRIPT_PROMPT_VERSION = 2  # 2 = 첫 줄 시청자 주어 + 마지막 줄 의견(2026-12-09)
+ASSIGNMENT_KEYS = {"policyVersion", "source", "experimentId", "knob", "arm", "values"}
 EARLY_CARD_SEC, EARLY_CARD_MAX_SEC = 1.2, 1.5  # 첫 요점 카드를 당겨 띄울 시각과, 당겨졌다고 볼 상한
 BLOCK_DAYS = 2
 FIELD_NAMES = {"ai": "AI", "dev": "개발"}
@@ -428,7 +443,11 @@ def build_segment_prompt(field: str, row: dict, one_line: str, feedback: str = "
 1. 첫 줄: {HOOK_RULES[hook_style]}
 2. 둘째 줄: 누가 무엇을 했는지, 베타나 연구 같은 중요한 조건.
 3. 가운데: 핵심 결과, 원문에 장면이나 예시가 있으면 하나.
-4. 마지막 줄: 시청자에게 무엇이 달라지는지(원문이 뒷받침하는 만큼만). 꼭 필요한 범위·한계는 한 줄로만.
+4. 마지막 줄: 스킬쟁이의 의견 한 마디. "{'", "'.join(TAKE_MARKERS)}" 중 하나로 시작해, 누구에게(어떤 상황의 사람) 무엇을
+   해 보라고 권하거나 스킬쟁이 자신이 무엇을 하겠다고 말한다. 권유·의향 어미({', '.join(TAKE_ENDINGS)})로 끝낸다.
+   좋은 예: "저라면 Claude만 쓰던 팀은 이번 주 비용표에 Gemini도 넣어 볼래요", "제 생각엔 공유기를 직접 바꾸려던 분만 시도해 보세요".
+   나쁜 예: "제 생각엔 직접 써 보는 게 좋아요"(누구에게 무엇인지 없는 일반론), "제 생각엔 암호화되면 따로 풀어야 해요"
+   (의견 표시로 감싼 사실 단정). 이 줄에는 숫자와 새 사실(조건·결과·원인)을 넣지 않는다. 범위·한계는 그 앞줄에 한 줄로만.
 팔로우 권유·공유 권유·광고·과장된 감정은 넣지 않는다(정리와 마무리 문장은 따로 붙는다).
 
 줄마다:
@@ -474,6 +493,17 @@ def hook_problem(segment: dict, hook_style: str) -> str:
     if is_question(segment["lines"][0]["subtitle"]) == (hook_style == "question"):
         return ""
     return "첫 줄을 물음표로 끝나는 질문으로 쓴다" if hook_style == "question" else "첫 줄을 질문이 아닌 결과 평서문으로 쓴다"
+
+
+def take_problem(segment: dict) -> str:
+    """마지막 줄이 스킬쟁이의 의견 표시로 시작하는지. 맞으면 빈 문자열.
+    어미·숫자는 기계로 막지 않는다. 막았더니 재생성 통과율이 6/6 → 4/6 으로 떨어졌다(2026-12-09 재현). 일반론과
+    의견 표시로 감싼 사실 단정은 사실 검사(build_fact_prompt)가 뜻으로 판정한다."""
+    subtitle = segment["lines"][-1]["subtitle"].strip()
+    if subtitle.startswith(TAKE_MARKERS):
+        return ""
+    return (f"마지막 줄 {subtitle!r} 대신, 줄을 하나 바꿔 {'·'.join(TAKE_MARKERS)} 중 하나로 시작하는 스킬쟁이의 의견으로 "
+            f"쓴다(예: \"저라면 ~하는 팀은 ~해 볼래요\")")
 
 
 def check_segment(segment: dict) -> str:
@@ -567,6 +597,9 @@ def build_fact_prompt(row: dict, segment: dict) -> str:
 - 수치의 값·단위·분모·비교 대상과 방향, 적용 대상, 시점, 연구 범위, 베타 상태가 원문과 같은지 본다.
   근거 없는 일반화, 상관관계를 인과로 바꾼 것도 지적한다. 제목이 결과형("이제 ~할 수 있어요")이면 그 결과가 원문에 있는지 본다.
 - speech 의 한글 숫자 읽기는 같은 값이면 맞다. 원문에서 바로 따라 나오는 쉬운 풀이와 훅의 단순 질문은 문제 삼지 않는다.
+- 마지막 줄이 "{'", "'.join(TAKE_MARKERS)}" 로 시작하는 의견이면 권유·의향 자체(써 보세요, 넣어 볼래요)는 지적하지 않는다.
+  대신 그 줄에 사실 주장(조건·결과·원인 단정, "~면 ~해야 해요", "~가 돼요")이 섞였으면 원문 근거와 상관없이 지적한다.
+  누구에게 무엇을 권하는지 없이 "직접 써 보세요" 같은 일반론이면 지적한다.
 문제마다 unsupported 에 "어느 줄: 무엇이 왜 틀렸는지" 한 문장씩. 문제가 없으면 빈 배열."""
 
 
@@ -575,7 +608,7 @@ def write_segment(field: str, row: dict, one_line: str, feedback: str = "",
     """꼭지 대본을 쓰고 형식·사실 검사를 통과할 때까지 최대 3번 고쳐 쓴다. claude 호출 실패는 그대로 올린다(일시 장애)."""
     for _ in range(3):
         segment = run_claude(build_segment_prompt(field, row, one_line, feedback, hook_style), SEGMENT_SCHEMA)
-        feedback = check_segment(segment) or hook_problem(segment, hook_style)
+        feedback = check_segment(segment) or hook_problem(segment, hook_style) or take_problem(segment)
         if not feedback and segment["subject"].lower() not in f"{row['title']} {row['article']}".lower():
             feedback = f"대상 이름 {segment['subject']!r} 이 원문에 없다. 원문 표기 그대로 쓴다"
         if feedback:
@@ -755,7 +788,7 @@ def choose_assignment(out_dir: Path, out_root: Path, day: str) -> dict:
     path = out_dir / "assignment.json"
     try:
         saved = json.loads(path.read_text(encoding="utf-8"))
-        if isinstance(saved, dict) and set(saved) == {"policyVersion", "source", "experimentId", "knob", "arm", "values"}:
+        if isinstance(saved, dict) and set(saved) in (ASSIGNMENT_KEYS, ASSIGNMENT_KEYS | {"scriptPromptVersion"}):
             # 손잡이가 늘기 전에 저장된 배정으로 이어 만들면 새 손잡이는 기본값이다
             return {**saved, "values": {**DEFAULT_VALUES, **saved["values"]}}
     except (OSError, ValueError):
@@ -765,7 +798,8 @@ def choose_assignment(out_dir: Path, out_root: Path, day: str) -> dict:
     experiment = policy["experiment"] if in_experiment else None
     assignment = {"policyVersion": policy["version"], "source": source,
                   "experimentId": experiment["id"] if experiment else None,
-                  "knob": experiment["knob"] if experiment else None, "arm": arm, "values": values}
+                  "knob": experiment["knob"] if experiment else None, "arm": arm, "values": values,
+                  "scriptPromptVersion": SCRIPT_PROMPT_VERSION}
     write_json_atomic(path, assignment)
     return assignment
 
@@ -1484,6 +1518,15 @@ def self_check() -> None:
                "lines": [four_lines[0], {**four_lines[1], "subtitle": "GitHub가 리뷰를 바꿨어요"}, *four_lines[2:]]}
     assert check_segment(seg) == "", check_segment(seg)
     assert check_segment(seg_dev) == "", check_segment(seg_dev)
+    def take(subtitle: str) -> str:
+        return take_problem({**seg, "lines": four_lines[:-1] + [{**line, "subtitle": subtitle}]})
+    assert "의견" in take_problem(seg)
+    assert take("저라면 Claude만 쓰던 팀은 Gemini도 넣어 볼래요") == ""
+    assert take("제 생각엔 공유기를 바꾸려던 분만 시도해 보세요.") == ""
+    assert "의견" in take("암호화되면 따로 풀어야 해요")
+    # 의견 표시로 감싼 사실 단정(2026-12-09 재현 실례)은 사실 검사가 맡는다. 그 지시가 사실 검사 프롬프트에 있어야 한다.
+    fact_prompt = build_fact_prompt({"title": "t", "article": "a"}, seg)
+    assert "사실 주장" in fact_prompt and "일반론" in fact_prompt and TAKE_MARKERS[0] in fact_prompt
     assert "줄 수" in check_segment({**seg, "lines": four_lines[:3]})
     assert "음성 분량" in check_segment({**seg, "lines": [{**item, "speech": "가"} for item in four_lines]})
     assert "takeaway" in check_segment({**seg, "takeaway": "가" * 25})
@@ -1595,6 +1638,10 @@ def self_check() -> None:
         old.mkdir()
         write_json_atomic(old / "assignment.json", {**before, "values": {"early_card": True}})
         assert choose_assignment(old, root, "2026-11-08")["values"] == {**DEFAULT_VALUES, "early_card": True}
+        assert first["scriptPromptVersion"] == SCRIPT_PROMPT_VERSION
+        legacy = {key: value for key, value in before.items() if key != "scriptPromptVersion"}
+        write_json_atomic(old / "assignment.json", legacy)
+        assert "scriptPromptVersion" not in choose_assignment(old, root, "2026-11-08")  # 예전 편은 "없음"으로 남긴다
     challenger = {"policyVersion": 3, "source": "file", "experimentId": "exp-1", "knob": "early_card",
                   "arm": "challenger", "values": {**DEFAULT_VALUES, "early_card": True}}
     record = experiment_record(challenger, early, [seg, seg_dev])
