@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ClassifyPullRequestEngagementUsecase } from '../../../github/application/classify-pr-engagement.usecase';
 import { ListAssignedTasksUsecase } from '../../../github/application/list-assigned-tasks.usecase';
 import {
@@ -33,14 +34,14 @@ const buildClassifyMock = (split: {
   activePullRequests: GithubPullRequest[];
   waitingItems: WaitingItem[];
 }): ClassifyPullRequestEngagementUsecase =>
-  ({
+  stubOf<ClassifyPullRequestEngagementUsecase>({
     execute: jest.fn().mockResolvedValue(split),
-  }) as unknown as ClassifyPullRequestEngagementUsecase;
+  });
 
 const buildWorkSessionMock = (): WorkSessionDigestService =>
-  ({
+  stubOf<WorkSessionDigestService>({
     listSince: jest.fn().mockReturnValue([]),
-  }) as unknown as WorkSessionDigestService;
+  });
 
 const buildCollector = (
   githubTasks: AssignedTasks,
@@ -48,25 +49,25 @@ const buildCollector = (
   workSessionDigestService = buildWorkSessionMock(),
 ): DailyPlanContextCollector =>
   new DailyPlanContextCollector(
-    {
+    stubOf<AgentRunService>({
       findLatestSucceededRun: jest.fn().mockResolvedValue(null),
       findRecentSucceededRuns: jest.fn().mockResolvedValue([]),
       findRecentFailedRuns: jest.fn().mockResolvedValue([]),
       findSimilarPlans: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService,
-    {
+    }),
+    stubOf<ListAssignedTasksUsecase>({
       execute: jest.fn().mockResolvedValue(githubTasks),
-    } as unknown as ListAssignedTasksUsecase,
-    {
+    }),
+    stubOf<ListMyMentionsUsecase>({
       execute: jest.fn().mockResolvedValue([]),
-    } as unknown as ListMyMentionsUsecase,
-    {
+    }),
+    stubOf<ListActiveTasksUsecase>({
       execute: jest.fn().mockResolvedValue([]),
-    } as unknown as ListActiveTasksUsecase,
-    {
+    }),
+    stubOf<SlackInboxService>({
       peekPending: jest.fn().mockResolvedValue([]),
       markConsumed: jest.fn().mockResolvedValue(undefined),
-    } as unknown as SlackInboxService,
+    }),
     classifyEngagement ??
       buildClassifyMock({ activePullRequests: [], waitingItems: [] }),
     workSessionDigestService,
@@ -95,9 +96,13 @@ describe('DailyPlanContextCollector — excludeApprovedPullRequests', () => {
       lastActivityAt: new Date(),
     };
     const listSince = jest.fn().mockReturnValue([session]);
-    const collector = buildCollector(githubTasks, undefined, {
-      listSince,
-    } as unknown as WorkSessionDigestService);
+    const collector = buildCollector(
+      githubTasks,
+      undefined,
+      stubOf<WorkSessionDigestService>({
+        listSince,
+      }),
+    );
 
     const context = await collector.collect({
       userText: '',
@@ -113,11 +118,15 @@ describe('DailyPlanContextCollector — excludeApprovedPullRequests', () => {
   });
 
   it('세션 조회 실패 시 빈 배열로 계속한다', async () => {
-    const collector = buildCollector(githubTasks, undefined, {
-      listSince: jest.fn(() => {
-        throw new Error('unavailable');
+    const collector = buildCollector(
+      githubTasks,
+      undefined,
+      stubOf<WorkSessionDigestService>({
+        listSince: jest.fn(() => {
+          throw new Error('unavailable');
+        }),
       }),
-    } as unknown as WorkSessionDigestService);
+    );
 
     const context = await collector.collect({
       userText: '',
@@ -189,24 +198,24 @@ describe('DailyPlanContextCollector — excludeApprovedPullRequests', () => {
     ];
 
     const collector = new DailyPlanContextCollector(
-      {
+      stubOf<AgentRunService>({
         findLatestSucceededRun: jest.fn().mockResolvedValue(null),
         findRecentSucceededRuns: jest.fn().mockResolvedValue([]),
         findSimilarPlans: jest.fn().mockResolvedValue([]),
-      } as unknown as AgentRunService,
-      {
+      }),
+      stubOf<ListAssignedTasksUsecase>({
         execute: jest.fn().mockResolvedValue(githubTasks),
-      } as unknown as ListAssignedTasksUsecase,
-      {
+      }),
+      stubOf<ListMyMentionsUsecase>({
         execute: jest.fn().mockResolvedValue(mentions),
-      } as unknown as ListMyMentionsUsecase,
-      {
+      }),
+      stubOf<ListActiveTasksUsecase>({
         execute: jest.fn().mockResolvedValue([]),
-      } as unknown as ListActiveTasksUsecase,
-      {
+      }),
+      stubOf<SlackInboxService>({
         peekPending: jest.fn().mockResolvedValue(inbox),
         markConsumed: jest.fn().mockResolvedValue(undefined),
-      } as unknown as SlackInboxService,
+      }),
       buildClassifyMock({ activePullRequests: [], waitingItems: [] }),
       buildWorkSessionMock(),
     );
@@ -278,24 +287,24 @@ describe('DailyPlanContextCollector — excludeApprovedPullRequests', () => {
 
   it('githubTasks null (fetch 실패) 일 때는 excludeApprovedPullRequests 무관하게 그대로 null 전달', async () => {
     const collector = new DailyPlanContextCollector(
-      {
+      stubOf<AgentRunService>({
         findLatestSucceededRun: jest.fn().mockResolvedValue(null),
         findRecentSucceededRuns: jest.fn().mockResolvedValue([]),
         findSimilarPlans: jest.fn().mockResolvedValue([]),
-      } as unknown as AgentRunService,
-      {
+      }),
+      stubOf<ListAssignedTasksUsecase>({
         execute: jest.fn().mockRejectedValue(new Error('GITHUB_TOKEN missing')),
-      } as unknown as ListAssignedTasksUsecase,
-      {
+      }),
+      stubOf<ListMyMentionsUsecase>({
         execute: jest.fn().mockResolvedValue([]),
-      } as unknown as ListMyMentionsUsecase,
-      {
+      }),
+      stubOf<ListActiveTasksUsecase>({
         execute: jest.fn().mockResolvedValue([]),
-      } as unknown as ListActiveTasksUsecase,
-      {
+      }),
+      stubOf<SlackInboxService>({
         peekPending: jest.fn().mockResolvedValue([]),
         markConsumed: jest.fn().mockResolvedValue(undefined),
-      } as unknown as SlackInboxService,
+      }),
       buildClassifyMock({ activePullRequests: [], waitingItems: [] }),
       buildWorkSessionMock(),
     );

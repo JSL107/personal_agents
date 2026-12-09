@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -43,7 +44,7 @@ const MULTI_SYNTH = JSON.stringify({
 
 describe('ReflectPrUsecase', () => {
   const makeUsecase = () => {
-    const github = {
+    const github = stubOf<GithubClientPort>({
       getPullRequest: jest.fn().mockResolvedValue({
         number: 1692,
         title: 'T',
@@ -64,40 +65,40 @@ describe('ReflectPrUsecase', () => {
       getPullRequestDiff: jest
         .fn()
         .mockResolvedValue({ diff: 'd', truncated: false, bytes: 1 }),
-    } as unknown as GithubClientPort;
+    });
 
-    const modelRouter = {
+    const modelRouter = stubOf<ModelRouterUsecase>({
       route: jest.fn().mockResolvedValue({ text: SYNTH, modelUsed: 'claude' }),
-    } as unknown as ModelRouterUsecase;
+    });
 
-    const repository = {
+    const repository = stubOf<CareerProfileRepositoryPort>({
       findLatestBySlackUser: jest.fn().mockResolvedValue(null),
       save: jest.fn().mockResolvedValue({ id: 7 }),
-    } as unknown as CareerProfileRepositoryPort;
+    });
 
     // humanizer.humanize 는 입력 키를 그대로 반환(best-effort passthrough).
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn(async (fields: Record<string, string>) => fields),
-    } as unknown as HumanizeService;
+    });
 
-    const renderPortfolio = {
+    const renderPortfolio = stubOf<RenderPortfolioUsecase>({
       execute: jest.fn().mockResolvedValue({
         url: 'https://notion/p',
         pageId: 'p',
         agentRunId: 0,
       }),
-    } as unknown as RenderPortfolioUsecase;
+    });
 
-    const config = {
+    const config = stubOf<ConfigService>({
       get: jest.fn().mockReturnValue('me'),
-    } as unknown as ConfigService;
+    });
 
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       execute: jest.fn(async ({ run }) => {
         const out = await run({ agentRunId: 55 });
         return { agentRunId: 55, result: out.result, modelUsed: out.modelUsed };
       }),
-    } as unknown as AgentRunService;
+    });
 
     const usecase = new ReflectPrUsecase(
       github,

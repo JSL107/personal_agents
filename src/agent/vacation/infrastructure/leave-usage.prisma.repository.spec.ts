@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { LeaveUsagePrismaRepository } from './leave-usage.prisma.repository';
 
@@ -15,7 +16,7 @@ describe('LeaveUsagePrismaRepository', () => {
 
   it('save 는 PlainDate 를 UTC Date 로 저장하고 도메인 레코드로 매핑', async () => {
     const create = jest.fn().mockResolvedValue(row);
-    const prisma = { leaveUsage: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ leaveUsage: { create } });
     const repo = new LeaveUsagePrismaRepository(prisma);
 
     const result = await repo.save({
@@ -45,7 +46,7 @@ describe('LeaveUsagePrismaRepository', () => {
 
   it('findActiveByUser 는 canceledAt=null 조건 + 매핑', async () => {
     const findMany = jest.fn().mockResolvedValue([row]);
-    const prisma = { leaveUsage: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ leaveUsage: { findMany } });
     const repo = new LeaveUsagePrismaRepository(prisma);
 
     const result = await repo.findActiveByUser('U1');
@@ -60,7 +61,7 @@ describe('LeaveUsagePrismaRepository', () => {
 
   it('softCancel 은 본인 소유 + 미취소 건만 update (count 0 이면 false)', async () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
-    const prisma = { leaveUsage: { updateMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ leaveUsage: { updateMany } });
     const repo = new LeaveUsagePrismaRepository(prisma);
 
     const ok = await repo.softCancel({

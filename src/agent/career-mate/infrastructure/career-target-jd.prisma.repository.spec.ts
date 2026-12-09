@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CareerTargetJdPrismaRepository } from './career-target-jd.prisma.repository';
 
@@ -8,7 +9,7 @@ describe('CareerTargetJdPrismaRepository', () => {
 
   it('목표 공고를 Prisma create 입력으로 저장한다', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1 });
-    const prisma = { careerTargetJd: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ careerTargetJd: { create } });
     const repository = new CareerTargetJdPrismaRepository(prisma);
 
     await repository.save({
@@ -38,9 +39,9 @@ describe('CareerTargetJdPrismaRepository', () => {
       jdText: 'NestJS 필수',
       createdAt,
     });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       careerTargetJd: { findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new CareerTargetJdPrismaRepository(prisma);
 
     const result = await repository.findActiveBySlackUser('U1', 30);
@@ -63,9 +64,9 @@ describe('CareerTargetJdPrismaRepository', () => {
 
   it('30일보다 오래된 공고가 없으면 null을 반환한다', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       careerTargetJd: { findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new CareerTargetJdPrismaRepository(prisma);
 
     await expect(

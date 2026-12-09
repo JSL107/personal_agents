@@ -1,4 +1,5 @@
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { CareerMateException } from '../domain/career-mate.exception';
 import { CareerProfileData } from '../domain/career-mate.type';
 import { AnalyzeJdGapUsecase } from './analyze-jd-gap.usecase';
@@ -256,9 +257,9 @@ describe('AnalyzeJdGapUsecase — 자동 수집 경로', () => {
       role: '백엔드 개발자',
     });
 
-    const call = d.agentRunService.execute.mock.calls[0][0] as unknown as {
+    const call = stubOf<{
       inputSnapshot: { company?: string; role?: string };
-    };
+    }>(d.agentRunService.execute.mock.calls[0][0]);
     expect(call.inputSnapshot.company).toBe('토스');
     expect(call.inputSnapshot.role).toBe('백엔드 개발자');
   });
@@ -280,9 +281,9 @@ describe('AnalyzeJdGapUsecase — 자동 수집 경로', () => {
       triggerType: TriggerType.AUTOPILOT_JOB_FEED_GAP_CRON,
     });
 
-    const call = d.agentRunService.execute.mock.calls[0][0] as unknown as {
+    const call = stubOf<{
       triggerType: TriggerType;
-    };
+    }>(d.agentRunService.execute.mock.calls[0][0]);
     expect(call.triggerType).toBe(TriggerType.AUTOPILOT_JOB_FEED_GAP_CRON);
   });
 
@@ -296,9 +297,9 @@ describe('AnalyzeJdGapUsecase — 자동 수집 경로', () => {
 
     await build(d).execute({ slackUserId: 'U1', jdText: 'K8s 필수' });
 
-    const call = d.agentRunService.execute.mock.calls[0][0] as unknown as {
+    const call = stubOf<{
       triggerType: TriggerType;
-    };
+    }>(d.agentRunService.execute.mock.calls[0][0]);
     expect(call.triggerType).toBe(TriggerType.SLACK_MENTION_CAREER_MATE);
   });
 

@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { ProposeReelsFormatUsecase } from './propose-reels-format.usecase';
 
@@ -22,8 +23,8 @@ describe('ProposeReelsFormatUsecase', () => {
     });
     const agentRunService = createAgentRunService();
     const usecase = new ProposeReelsFormatUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      agentRunService as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<AgentRunService>(agentRunService),
     );
 
     const result = await usecase.propose({
@@ -67,8 +68,8 @@ describe('ProposeReelsFormatUsecase', () => {
       modelUsed: 'codex',
     });
     const usecase = new ProposeReelsFormatUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      createAgentRunService() as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<AgentRunService>(createAgentRunService()),
     );
 
     const result = await usecase.propose({
@@ -93,8 +94,8 @@ describe('ProposeReelsFormatUsecase', () => {
       modelUsed: 'codex',
     });
     const usecase = new ProposeReelsFormatUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      createAgentRunService() as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<AgentRunService>(createAgentRunService()),
     );
 
     await usecase.propose({

@@ -1,5 +1,4 @@
-import { ConfigService } from '@nestjs/config';
-
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { FindRecentAppliedPreviewsUsecase } from '../../../preview-gate/application/find-recent-applied-previews.usecase';
 import { PreviewAction } from '../../../preview-gate/domain/preview-action.type';
@@ -31,9 +30,9 @@ const buildUsecase = ({
   );
 
   const usecase = new MeasureBlogRevisionUsecase(
-    { execute } as unknown as FindRecentAppliedPreviewsUsecase,
-    { getFileFromBranch } as unknown as GithubClientPort,
-    { get: (key: string) => config[key] } as unknown as ConfigService,
+    stubOf<FindRecentAppliedPreviewsUsecase>({ execute }),
+    stubOf<GithubClientPort>({ getFileFromBranch }),
+    configStub(config),
   );
   return { usecase, getFileFromBranch, findPreviews: execute };
 };

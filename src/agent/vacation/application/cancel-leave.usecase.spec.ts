@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { VacationException } from '../domain/vacation.exception';
 import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { CancelLeaveUsecase } from './cancel-leave.usecase';
@@ -28,9 +29,9 @@ describe('CancelLeaveUsecase', () => {
       return { result: r.result, modelUsed: r.modelUsed, agentRunId: 9 };
     });
     usecase = new CancelLeaveUsecase(
-      { get: configGet } as unknown as ConfigService,
-      { softCancel, findActiveByUser } as unknown as LeaveUsagePrismaRepository,
-      { execute } as unknown as AgentRunService,
+      stubOf<ConfigService>({ get: configGet }),
+      stubOf<LeaveUsagePrismaRepository>({ softCancel, findActiveByUser }),
+      stubOf<AgentRunService>({ execute }),
       () => new Date('2026-06-10T00:00:00.000Z'),
     );
   });

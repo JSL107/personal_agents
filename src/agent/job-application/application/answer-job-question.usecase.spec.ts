@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../../fact-answer/application/fact-answer.usecase';
 import { JobApplicationRepositoryPort } from '../domain/port/job-application.repository.port';
 import { AnswerJobQuestionUsecase } from './answer-job-question.usecase';
@@ -29,16 +30,16 @@ describe('AnswerJobQuestionUsecase', () => {
       modelUsed: 'codex-cli',
     });
     const usecase = new AnswerJobQuestionUsecase(
-      {
+      stubOf<JobApplicationRepositoryPort>({
         listByUser: jest
           .fn()
           .mockResolvedValue([
             record('토스', 10),
             record('당근', 9, 'INTERVIEW'),
           ]),
-      } as unknown as JobApplicationRepositoryPort,
-      { execute } as unknown as AgentRunService,
-      { answer } as unknown as FactAnswerUsecase,
+      }),
+      stubOf<AgentRunService>({ execute }),
+      stubOf<FactAnswerUsecase>({ answer }),
     );
 
     const outcome = await usecase.execute({

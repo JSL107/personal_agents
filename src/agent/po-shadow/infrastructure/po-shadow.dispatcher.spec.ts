@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { CreatePreviewUsecase } from '../../../preview-gate/application/create-preview.usecase';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import { GeneratePoShadowUsecase } from '../application/generate-po-shadow.usecase';
@@ -45,9 +46,9 @@ describe('PoShadowDispatcher — 제품 목표', () => {
     };
     generatePoShadow = { execute: jest.fn() };
     dispatcher = new PoShadowDispatcher(
-      generatePoShadow as unknown as GeneratePoShadowUsecase,
-      repository as unknown as ProductGoalRepositoryPort,
-      createPreview as unknown as CreatePreviewUsecase,
+      stubOf<GeneratePoShadowUsecase>(generatePoShadow),
+      stubOf<ProductGoalRepositoryPort>(repository),
+      stubOf<CreatePreviewUsecase>(createPreview),
     );
   });
 

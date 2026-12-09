@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PortfolioSyncCardPrismaRepository } from './portfolio-sync-card.prisma.repository';
 
@@ -9,9 +10,11 @@ describe('PortfolioSyncCardPrismaRepository', () => {
       updateMany: jest.fn(),
       createMany: jest.fn(),
     };
-    const repository = new PortfolioSyncCardPrismaRepository({
-      portfolioSyncCard,
-    } as unknown as PrismaService);
+    const repository = new PortfolioSyncCardPrismaRepository(
+      stubOf<PrismaService>({
+        portfolioSyncCard,
+      }),
+    );
     return { repository, portfolioSyncCard };
   };
 

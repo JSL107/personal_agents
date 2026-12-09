@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AnswerVacationQuestionUsecase } from '../application/answer-vacation-question.usecase';
 import { CalculateBalanceUsecase } from '../application/calculate-balance.usecase';
@@ -30,8 +31,8 @@ describe('VacationDispatcher', () => {
       result: balanceResult,
     });
     const dispatcher = new VacationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
-      { execute: calcExecute } as unknown as CalculateBalanceUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<CalculateBalanceUsecase>({ execute: calcExecute }),
       {} as RegisterLeaveUsecase,
       {} as ListUsageUsecase,
       {} as CancelLeaveUsecase,
@@ -74,9 +75,9 @@ describe('VacationDispatcher', () => {
       },
     });
     const dispatcher = new VacationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       {} as CalculateBalanceUsecase,
-      { execute: registerExecute } as unknown as RegisterLeaveUsecase,
+      stubOf<RegisterLeaveUsecase>({ execute: registerExecute }),
       {} as ListUsageUsecase,
       {} as CancelLeaveUsecase,
       {} as AnswerVacationQuestionUsecase,
@@ -134,12 +135,12 @@ describe('VacationDispatcher', () => {
         },
       });
       const dispatcher = new VacationDispatcher(
-        { route } as unknown as ModelRouterUsecase,
+        stubOf<ModelRouterUsecase>({ route }),
         {} as CalculateBalanceUsecase,
-        { execute: registerExecute } as unknown as RegisterLeaveUsecase,
+        stubOf<RegisterLeaveUsecase>({ execute: registerExecute }),
         {} as ListUsageUsecase,
-        { execute: cancelExecute } as unknown as CancelLeaveUsecase,
-        { execute: answerExecute } as unknown as AnswerVacationQuestionUsecase,
+        stubOf<CancelLeaveUsecase>({ execute: cancelExecute }),
+        stubOf<AnswerVacationQuestionUsecase>({ execute: answerExecute }),
       );
 
       const outcome = await dispatcher.dispatch({
@@ -193,12 +194,12 @@ describe('VacationDispatcher', () => {
       },
     });
     const dispatcher = new VacationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       {} as CalculateBalanceUsecase,
       {} as RegisterLeaveUsecase,
       {} as ListUsageUsecase,
       {} as CancelLeaveUsecase,
-      { execute: answerExecute } as unknown as AnswerVacationQuestionUsecase,
+      stubOf<AnswerVacationQuestionUsecase>({ execute: answerExecute }),
     );
     const priorTurns = [
       {

@@ -1,12 +1,10 @@
-import { ConfigService } from '@nestjs/config';
-
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../../fact-answer/application/fact-answer.usecase';
 import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { AnswerVacationQuestionUsecase } from './answer-vacation-question.usecase';
 
-const config = (values: Record<string, unknown>) =>
-  ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+const config = (values: Record<string, unknown>) => configStub(values);
 
 const usage = (id: number, iso: string, businessDays: number) => {
   const [year, month, day] = iso.split('-').map(Number);
@@ -40,11 +38,11 @@ describe('AnswerVacationQuestionUsecase', () => {
     });
     const usecase = new AnswerVacationQuestionUsecase(
       config({ VACATION_HIRE_DATE: hireDate }),
-      {
+      stubOf<LeaveUsagePrismaRepository>({
         findActiveByUser: jest.fn().mockResolvedValue(usages),
-      } as unknown as LeaveUsagePrismaRepository,
-      { execute } as unknown as AgentRunService,
-      { answer } as unknown as FactAnswerUsecase,
+      }),
+      stubOf<AgentRunService>({ execute }),
+      stubOf<FactAnswerUsecase>({ answer }),
     );
     const outcome = await usecase.execute({
       slackUserId: 'U1',
@@ -67,8 +65,7 @@ describe('AnswerVacationQuestionUsecase', () => {
     });
     expect(outcome.agentRunId).toBe(21);
     expect(outcome.result.text).toBe('답');
-    const output = (outcome as unknown as { output: Record<string, unknown> })
-      .output;
+    const output = stubOf<{ output: Record<string, unknown> }>(outcome).output;
     expect(output).toMatchObject({
       reply: '답',
       usedFallback: false,

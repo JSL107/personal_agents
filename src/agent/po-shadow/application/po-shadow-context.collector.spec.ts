@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ClassifyPullRequestEngagementUsecase } from '../../../github/application/classify-pr-engagement.usecase';
 import { ListAssignedTasksUsecase } from '../../../github/application/list-assigned-tasks.usecase';
 import {
@@ -156,12 +157,12 @@ const createCollector = ({
   githubClient,
 }: CollectorDependencies): PoShadowContextCollector =>
   new PoShadowContextCollector(
-    listAssignedTasks as unknown as ListAssignedTasksUsecase,
-    classifyEngagement as unknown as ClassifyPullRequestEngagementUsecase,
-    listMyMentions as unknown as ListMyMentionsUsecase,
-    listActiveTasks as unknown as ListActiveTasksUsecase,
-    configService as unknown as ConfigService,
-    githubClient as unknown as GithubClientPort,
+    stubOf<ListAssignedTasksUsecase>(listAssignedTasks),
+    stubOf<ClassifyPullRequestEngagementUsecase>(classifyEngagement),
+    stubOf<ListMyMentionsUsecase>(listMyMentions),
+    stubOf<ListActiveTasksUsecase>(listActiveTasks),
+    stubOf<ConfigService>(configService),
+    stubOf<GithubClientPort>(githubClient),
   );
 
 describe('PoShadowContextCollector', () => {

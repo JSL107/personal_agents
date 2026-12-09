@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import {
   PREVIEW_KIND,
@@ -55,11 +56,11 @@ describe('HumanizeRulePrApplier', () => {
   const getFileFromBranch = jest.fn();
   const pushBranchAndOpenPr = jest.fn();
   const check = jest.fn();
-  const githubClient = {
+  const githubClient = stubOf<GithubClientPort>({
     getFileFromBranch,
     pushBranchAndOpenPr,
-  } as unknown as GithubClientPort;
-  const runner = { check } as unknown as CanonCheckRunner;
+  });
+  const runner = stubOf<CanonCheckRunner>({ check });
   const applier = new HumanizeRulePrApplier(githubClient, runner);
 
   beforeEach(() => {

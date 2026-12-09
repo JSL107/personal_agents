@@ -1,11 +1,14 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { WatchVideoUsecase } from '../application/watch-video.usecase';
 import { VideoWatchDispatcher } from './video-watch.dispatcher';
 
 describe('VideoWatchDispatcher', () => {
   const execute = jest.fn();
-  const dispatcher = new VideoWatchDispatcher({
-    execute,
-  } as unknown as WatchVideoUsecase);
+  const dispatcher = new VideoWatchDispatcher(
+    stubOf<WatchVideoUsecase>({
+      execute,
+    }),
+  );
 
   beforeEach(() => {
     execute.mockReset().mockResolvedValue({

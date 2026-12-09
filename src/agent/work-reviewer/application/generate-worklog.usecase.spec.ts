@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { WorkSessionDigestService } from '../../../local-sessions/application/work-session-digest.service';
 import { WorkSessionDigest } from '../../../local-sessions/domain/work-session-digest';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -50,10 +51,10 @@ describe('GenerateWorklogUsecase', () => {
     listSince = jest.fn().mockReturnValue([]);
 
     usecase = new GenerateWorklogUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
-      { execute: appendWorklogExecute } as unknown as AppendWorklogUsecase,
-      { listSince } as unknown as WorkSessionDigestService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
+      stubOf<AppendWorklogUsecase>({ execute: appendWorklogExecute }),
+      stubOf<WorkSessionDigestService>({ listSince }),
     );
   });
 

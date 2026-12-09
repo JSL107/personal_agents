@@ -1,6 +1,5 @@
-import { ConfigService } from '@nestjs/config';
-
 import { CronIdempotencyService } from '../../../common/queue/cron-idempotency.service';
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { CareerProfileData } from '../domain/career-mate.type';
@@ -159,7 +158,7 @@ const createFixture = (options: FixtureOptions = {}) => {
     }),
     updateSkillGroup: jest.fn(async (id, data) => ({ id, sortOrder: 1, data })),
   };
-  const modelRouter = {
+  const modelRouter = stubOf<ModelRouterUsecase>({
     route: jest.fn(async ({ request }: { request: { prompt: string } }) => {
       const keys = [...request.prompt.matchAll(/^key: (.+)$/gm)].map(
         (match) => match[1],
@@ -179,28 +178,23 @@ const createFixture = (options: FixtureOptions = {}) => {
           }),
       };
     }),
-  } as unknown as ModelRouterUsecase;
-  const profileRepository = {
+  });
+  const profileRepository = stubOf<CareerProfileRepositoryPort>({
     findLatestBySlackUser: jest.fn(async () => ({
       id: 1,
       profileJson: options.profile ?? PROFILE,
       agentRunId: 77,
       createdAt: new Date(),
     })),
-  } as unknown as CareerProfileRepositoryPort;
-  const github = {
+  });
+  const github = stubOf<GithubClientPort>({
     isRepositoryPublic: jest.fn(async () => false),
-  } as unknown as GithubClientPort;
+  });
   const lock = new CronIdempotencyService();
   const usecase = new PublishPortfolioSiteUsecase(
     profileRepository,
     client,
-    {
-      get: (key: string) =>
-        key === 'PORTFOLIO_ANONYMIZED_OWNERS'
-          ? options.anonymizedOwners
-          : undefined,
-    } as unknown as ConfigService,
+    configStub({ PORTFOLIO_ANONYMIZED_OWNERS: options.anonymizedOwners }),
     modelRouter,
     repository,
     github,

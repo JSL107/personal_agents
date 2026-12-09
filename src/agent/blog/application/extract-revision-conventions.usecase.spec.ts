@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { ExtractRevisionConventionsUsecase } from './extract-revision-conventions.usecase';
 import { BlogRevisionReport } from './measure-blog-revision.usecase';
@@ -24,9 +25,11 @@ const buildReport = (count: number): BlogRevisionReport => ({
 describe('ExtractRevisionConventionsUsecase', () => {
   it('표본 하한 미달이면 모델을 호출하지 않는다', async () => {
     const route = jest.fn();
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(buildReport(2), now)).resolves.toEqual({
       conventions: [],
@@ -51,9 +54,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
         ],
       }),
     });
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     const result = await usecase.execute(buildReport(5), now);
 
@@ -85,9 +90,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
       report.rows[3],
       report.rows[0],
     ];
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await usecase.execute(report, now);
 
@@ -104,9 +111,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
       modelUsed: 'codex',
       text: JSON.stringify({ conventions: ['x'.repeat(200)] }),
     });
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(buildReport(3), now)).resolves.toEqual({
       conventions: ['x'.repeat(200)],
@@ -116,9 +125,13 @@ describe('ExtractRevisionConventionsUsecase', () => {
 
   it('응답 JSON 형태가 잘못되면 실패를 기록하고 빈 규칙으로 폴백한다', async () => {
     const warning = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route: jest.fn().mockResolvedValue({ modelUsed: 'codex', text: 'null' }),
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route: jest
+          .fn()
+          .mockResolvedValue({ modelUsed: 'codex', text: 'null' }),
+      }),
+    );
 
     await expect(usecase.execute(buildReport(3), now)).resolves.toEqual({
       conventions: [],
@@ -131,9 +144,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
   });
 
   it('모델 호출 실패는 보고를 막지 않고 빈 규칙으로 폴백한다', async () => {
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route: jest.fn().mockRejectedValue(new Error('quota')),
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route: jest.fn().mockRejectedValue(new Error('quota')),
+      }),
+    );
 
     await expect(usecase.execute(buildReport(3), now)).resolves.toEqual({
       conventions: [],
@@ -154,9 +169,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
         '이상입니다.',
       ].join('\n'),
     });
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(buildReport(3), now)).resolves.toEqual({
       conventions: ['규칙 1'],
@@ -169,9 +186,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
       modelUsed: 'codex',
       text: JSON.stringify({ conventions: [] }),
     });
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await usecase.execute(buildReport(3), now);
 
@@ -187,9 +206,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
     for (const row of report.rows) {
       row.changes = { addedLines: [], removedLines: [] };
     }
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(report, now)).resolves.toEqual({
       conventions: [],
@@ -207,9 +228,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
     for (const row of report.rows) {
       row.count.percent = 0;
     }
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(report, now)).resolves.toEqual({
       conventions: ['규칙 1'],
@@ -231,9 +254,11 @@ describe('ExtractRevisionConventionsUsecase', () => {
         ],
       }),
     });
-    const usecase = new ExtractRevisionConventionsUsecase({
-      route,
-    } as unknown as ModelRouterUsecase);
+    const usecase = new ExtractRevisionConventionsUsecase(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
 
     await expect(usecase.execute(buildReport(3), now)).resolves.toEqual({
       conventions: ['중복 결론을 덜어낸다.'],

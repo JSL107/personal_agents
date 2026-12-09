@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubPullRequestSummary } from '../../../github/domain/github.type';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -83,10 +84,10 @@ describe('GenerateImpactReportUsecase', () => {
     configGet = jest.fn().mockReturnValue(undefined);
 
     usecase = new GenerateImpactReportUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
-      { get: configGet } as unknown as ConfigService,
+      stubOf<ConfigService>({ get: configGet }),
     );
 
     modelRouter.route.mockResolvedValue({

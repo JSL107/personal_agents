@@ -4,6 +4,7 @@ import { access, stat } from 'node:fs/promises';
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { WatchRunnerPort } from '../domain/port/watch-runner.port';
 import { VideoWatchErrorCode } from '../domain/video-watch-error-code.enum';
@@ -41,10 +42,10 @@ describe('WatchVideoUsecase', () => {
     });
     const config = { get: jest.fn().mockReturnValue('/tool/watch.py') };
     usecase = new WatchVideoUsecase(
-      config as unknown as ConfigService,
-      { execute: runAgent } as unknown as AgentRunService,
-      { route } as unknown as ModelRouterUsecase,
-      { run: runWatch } as unknown as WatchRunnerPort,
+      stubOf<ConfigService>(config),
+      stubOf<AgentRunService>({ execute: runAgent }),
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<WatchRunnerPort>({ run: runWatch }),
     );
   });
 
@@ -59,10 +60,10 @@ describe('WatchVideoUsecase', () => {
 
   it('rejects an unconfigured script', async () => {
     usecase = new WatchVideoUsecase(
-      { get: jest.fn().mockReturnValue(undefined) } as unknown as ConfigService,
-      { execute: runAgent } as unknown as AgentRunService,
-      { route } as unknown as ModelRouterUsecase,
-      { run: runWatch } as unknown as WatchRunnerPort,
+      stubOf<ConfigService>({ get: jest.fn().mockReturnValue(undefined) }),
+      stubOf<AgentRunService>({ execute: runAgent }),
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<WatchRunnerPort>({ run: runWatch }),
     );
     await expect(
       usecase.execute({

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { JobApplicationPrismaRepository } from './job-application.prisma.repository';
 
@@ -20,7 +21,7 @@ const baseRow = {
 describe('JobApplicationPrismaRepository', () => {
   it('save 는 plainDate 를 UTC Date 로 저장하고 record 반환', async () => {
     const create = jest.fn().mockResolvedValue(baseRow);
-    const prisma = { jobApplication: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ jobApplication: { create } });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.save({
@@ -47,7 +48,7 @@ describe('JobApplicationPrismaRepository', () => {
       ...baseRow,
       nextFollowUpAt: new Date(Date.UTC(2026, 5, 23)),
     });
-    const prisma = { jobApplication: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ jobApplication: { create } });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.save({
@@ -71,7 +72,7 @@ describe('JobApplicationPrismaRepository', () => {
       jdUrl: 'https://jd',
       deadline: new Date(Date.UTC(2026, 5, 30)),
     });
-    const prisma = { jobApplication: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ jobApplication: { create } });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.save({
@@ -93,9 +94,9 @@ describe('JobApplicationPrismaRepository', () => {
 
   it('updateStatusByCompany — 없으면 null', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     expect(
@@ -117,9 +118,9 @@ describe('JobApplicationPrismaRepository', () => {
     const update = jest
       .fn()
       .mockResolvedValue({ ...baseRow, id: 42, status: 'SCREENING' });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { findFirst, update },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.updateStatusByCompany({
@@ -144,9 +145,9 @@ describe('JobApplicationPrismaRepository', () => {
     const update = jest
       .fn()
       .mockResolvedValue({ ...baseRow, id: 42, status: 'OFFER' });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { findFirst, update },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     await repository.updateStatusByCompany({
@@ -161,9 +162,9 @@ describe('JobApplicationPrismaRepository', () => {
 
   it('findActiveByCompanyRef 는 요청자의 비종료 회사 최신 건만 조회한다', async () => {
     const findFirst = jest.fn().mockResolvedValue(baseRow);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.findActiveByCompanyRef({
@@ -187,9 +188,9 @@ describe('JobApplicationPrismaRepository', () => {
     const findFirst = jest
       .fn()
       .mockResolvedValue({ ...baseRow, status: 'SCREENING' });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { updateMany, findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.updateStatusIfUnchanged({
@@ -216,9 +217,9 @@ describe('JobApplicationPrismaRepository', () => {
   it('updateStatusIfUnchanged 는 상태가 바뀌었으면 다시 조회하지 않고 null 을 반환한다', async () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 0 });
     const findFirst = jest.fn();
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       jobApplication: { updateMany, findFirst },
-    } as unknown as PrismaService;
+    });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const record = await repository.updateStatusIfUnchanged({
@@ -236,7 +237,7 @@ describe('JobApplicationPrismaRepository', () => {
 
   it('listByUser — 사용자 레코드 매핑 반환', async () => {
     const findMany = jest.fn().mockResolvedValue([baseRow]);
-    const prisma = { jobApplication: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ jobApplication: { findMany } });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     const records = await repository.listByUser('U1');
@@ -248,7 +249,7 @@ describe('JobApplicationPrismaRepository', () => {
 
   it('findDueNudges — 마감 ≤horizon(overdue 포함) + 팔로업 OR + 비종료 where', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prisma = { jobApplication: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ jobApplication: { findMany } });
     const repository = new JobApplicationPrismaRepository(prisma);
 
     await repository.findDueNudges({

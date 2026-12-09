@@ -1,12 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../domain/port/github-client.port';
 import { ListAssignedTasksUsecase } from './list-assigned-tasks.usecase';
 
 const buildConfig = (env: Record<string, string | undefined>): ConfigService =>
-  ({
-    get: jest.fn((key: string) => env[key]),
-  }) as unknown as ConfigService;
+  configStub(env);
 
 const buildClientMock = (
   fixture: Awaited<ReturnType<GithubClientPort['listMyAssignedTasks']>>,

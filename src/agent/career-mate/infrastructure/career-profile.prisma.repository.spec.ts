@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CareerProfileData } from '../domain/career-mate.type';
 import { CareerProfilePrismaRepository } from './career-profile.prisma.repository';
@@ -12,7 +13,7 @@ const SAMPLE: CareerProfileData = {
 describe('CareerProfilePrismaRepository', () => {
   it('save 는 prisma.careerProfile.create 를 호출하고 id 를 반환한다', async () => {
     const create = jest.fn().mockResolvedValue({ id: 42 });
-    const prisma = { careerProfile: { create } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ careerProfile: { create } });
     const repo = new CareerProfilePrismaRepository(prisma);
 
     const result = await repo.save({
@@ -32,7 +33,7 @@ describe('CareerProfilePrismaRepository', () => {
 
   it('findLatestBySlackUser 는 없으면 null', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const prisma = { careerProfile: { findFirst } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ careerProfile: { findFirst } });
     const repo = new CareerProfilePrismaRepository(prisma);
     expect(await repo.findLatestBySlackUser('U1')).toBeNull();
   });
@@ -45,7 +46,7 @@ describe('CareerProfilePrismaRepository', () => {
       profileJson: SAMPLE,
       createdAt,
     });
-    const prisma = { careerProfile: { findFirst } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ careerProfile: { findFirst } });
     const repo = new CareerProfilePrismaRepository(prisma);
 
     const snap = await repo.findLatestBySlackUser('U1');

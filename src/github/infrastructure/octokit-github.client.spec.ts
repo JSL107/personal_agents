@@ -1,6 +1,7 @@
 import { Octokit } from '@octokit/rest';
 
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubException } from '../domain/github.exception';
 import { PullRequestDiff, TarballDownloadKind } from '../domain/github.type';
 import { GithubErrorCode } from '../domain/github-error-code.enum';
@@ -19,9 +20,11 @@ describe('OctokitGithubClient', () => {
         state_reason: 'not_planned',
       },
     });
-    const client = new OctokitGithubClient({
-      rest: { issues: { get } },
-    } as unknown as Octokit);
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: { issues: { get } },
+      }),
+    );
 
     await expect(
       client.getItemLifecycle({ repo: 'Acme/API', number: 12 }),
@@ -40,7 +43,7 @@ describe('OctokitGithubClient', () => {
     items: Array<Record<string, unknown>>,
     paginateOverride?: jest.Mock,
   ): Octokit =>
-    ({
+    stubOf<Octokit>({
       rest: {
         search: {
           issuesAndPullRequests: jest
@@ -50,7 +53,7 @@ describe('OctokitGithubClient', () => {
         pulls: { listReviews: jest.fn() },
       },
       paginate: paginateOverride ?? jest.fn().mockResolvedValue([]),
-    }) as unknown as Octokit;
+    });
 
   it('Octokit 인스턴스가 null 이면 TOKEN_NOT_CONFIGURED 예외', async () => {
     const client = new OctokitGithubClient(null);
@@ -76,7 +79,7 @@ describe('OctokitGithubClient', () => {
       name: 'HttpError',
       status: 404,
     });
-    const octokit = {
+    const octokit = stubOf<Octokit>({
       rest: {
         search: {
           issuesAndPullRequests: jest.fn().mockRejectedValue(notFound),
@@ -84,7 +87,7 @@ describe('OctokitGithubClient', () => {
         pulls: { listReviews: jest.fn() },
       },
       paginate: jest.fn().mockResolvedValue([]),
-    } as unknown as Octokit;
+    });
     const client = new OctokitGithubClient(octokit);
 
     await expect(client.listMyAssignedTasks()).rejects.toMatchObject({
@@ -133,7 +136,7 @@ describe('OctokitGithubClient', () => {
   });
 
   it('search 호출이 throw 하면 REQUEST_FAILED 예외로 감싼다', async () => {
-    const octokit = {
+    const octokit = stubOf<Octokit>({
       rest: {
         search: {
           issuesAndPullRequests: jest
@@ -141,7 +144,7 @@ describe('OctokitGithubClient', () => {
             .mockRejectedValue(new Error('rate limit')),
         },
       },
-    } as unknown as Octokit;
+    });
     const client = new OctokitGithubClient(octokit);
 
     await expect(client.listMyAssignedTasks()).rejects.toBeInstanceOf(
@@ -151,9 +154,9 @@ describe('OctokitGithubClient', () => {
 
   it('limit 은 100 으로 cap 되어 per_page 에 전달된다', async () => {
     const search = jest.fn().mockResolvedValue({ data: { items: [] } });
-    const octokit = {
+    const octokit = stubOf<Octokit>({
       rest: { search: { issuesAndPullRequests: search } },
-    } as unknown as Octokit;
+    });
     const client = new OctokitGithubClient(octokit);
 
     await client.listMyAssignedTasks({ limit: 999 });
@@ -195,10 +198,10 @@ describe('OctokitGithubClient', () => {
           }
         },
       }));
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get, listFiles } },
         paginate: { iterator },
-      } as unknown as Octokit;
+      });
       return { octokit, get, listFiles };
     };
 
@@ -291,9 +294,11 @@ describe('OctokitGithubClient', () => {
           ],
         },
       });
-      const client = new OctokitGithubClient({
-        rest: { git: { getTree } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { git: { getTree } },
+        }),
+      );
 
       await expect(
         client.listTree({ repo: 'o/r', ref: 'head-sha' }),
@@ -315,9 +320,11 @@ describe('OctokitGithubClient', () => {
       const downloadTarballArchive = jest
         .fn()
         .mockResolvedValue({ data: new Uint8Array([1, 2, 3]).buffer });
-      const client = new OctokitGithubClient({
-        rest: { repos: { downloadTarballArchive } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { downloadTarballArchive } },
+        }),
+      );
 
       await expect(
         client.downloadTarball({ repo: 'o/r', ref: 'head-sha', maxBytes: 3 }),
@@ -336,9 +343,11 @@ describe('OctokitGithubClient', () => {
       const downloadTarballArchive = jest
         .fn()
         .mockResolvedValue({ data: new Uint8Array(4).buffer });
-      const client = new OctokitGithubClient({
-        rest: { repos: { downloadTarballArchive } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { downloadTarballArchive } },
+        }),
+      );
 
       await expect(
         client.downloadTarball({ repo: 'o/r', ref: 'head-sha', maxBytes: 3 }),
@@ -349,9 +358,11 @@ describe('OctokitGithubClient', () => {
       const downloadTarballArchive = jest
         .fn()
         .mockRejectedValue(new Error('boom'));
-      const client = new OctokitGithubClient({
-        rest: { repos: { downloadTarballArchive } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { downloadTarballArchive } },
+        }),
+      );
 
       await expect(
         client.downloadTarball({ repo: 'o/r', ref: 'head-sha', maxBytes: 3 }),
@@ -364,9 +375,11 @@ describe('OctokitGithubClient', () => {
       const code = jest.fn().mockResolvedValue({
         data: { items: [{ path: 'src/a.ts' }, { path: 'src/b.ts' }] },
       });
-      const client = new OctokitGithubClient({
-        rest: { search: { code } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { search: { code } },
+        }),
+      );
 
       await expect(
         client.searchCode({ repo: 'o/r', query: 'RULE_VERSION', limit: 10 }),
@@ -381,9 +394,11 @@ describe('OctokitGithubClient', () => {
     it('1분 안 11번째 호출은 API 를 치지 않고 거절하고, 창이 지나면 다시 연다', async () => {
       const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
       const code = jest.fn().mockResolvedValue({ data: { items: [] } });
-      const client = new OctokitGithubClient({
-        rest: { search: { code } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { search: { code } },
+        }),
+      );
       const call = () =>
         client.searchCode({ repo: 'o/r', query: 'x', limit: 1 });
 
@@ -405,9 +420,9 @@ describe('OctokitGithubClient', () => {
       const get = jest.fn().mockResolvedValue({
         data: 'diff --git a/x b/x\n+hello\n',
       });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -427,9 +442,9 @@ describe('OctokitGithubClient', () => {
     it('maxBytes 초과 시 잘리고 truncated=true', async () => {
       const big = 'x'.repeat(200);
       const get = jest.fn().mockResolvedValue({ data: big });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -448,9 +463,9 @@ describe('OctokitGithubClient', () => {
     it('한글 diff 는 바이트 기준으로 잘리고, 글자 수가 한도 안이어도 truncated 면 실제로 잘린다', async () => {
       const big = '+한글'.repeat(20); // 20 × 7 B = 140 B, 60자
       const get = jest.fn().mockResolvedValue({ data: big });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -468,9 +483,9 @@ describe('OctokitGithubClient', () => {
 
     it('멀티바이트 문자 중간에서 잘려도 끝에 U+FFFD 를 남기지 않는다', async () => {
       const get = jest.fn().mockResolvedValue({ data: 'ab한글' }); // 2 + 3 + 3 = 8 B
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -485,9 +500,9 @@ describe('OctokitGithubClient', () => {
 
     it('원본에 있던 U+FFFD 는 경계 직후에서 잘려도 지우지 않는다', async () => {
       const get = jest.fn().mockResolvedValue({ data: 'ab�x' }); // 2 + 3 + 1 = 6 B
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -501,9 +516,9 @@ describe('OctokitGithubClient', () => {
 
     it('바이트가 한도와 같으면 자르지 않는다', async () => {
       const get = jest.fn().mockResolvedValue({ data: '한글' }); // 6 B
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { get } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.getPullRequestDiff({
@@ -530,9 +545,9 @@ describe('OctokitGithubClient', () => {
         maxBytes?: number,
       ): Promise<PullRequestDiff> => {
         const get = jest.fn().mockResolvedValue({ data: diff });
-        const octokit = {
+        const octokit = stubOf<Octokit>({
           rest: { pulls: { get } },
-        } as unknown as Octokit;
+        });
         return await new OctokitGithubClient(octokit).getPullRequestDiff({
           repo: 'foo/bar',
           number: 1,
@@ -676,9 +691,9 @@ describe('OctokitGithubClient', () => {
       ].join('');
       const fetch = async (maxBytes: number): Promise<PullRequestDiff> => {
         const get = jest.fn().mockResolvedValue({ data: diff });
-        const octokit = {
+        const octokit = stubOf<Octokit>({
           rest: { pulls: { get } },
-        } as unknown as Octokit;
+        });
         return await new OctokitGithubClient(octokit).getPullRequestDiff({
           repo: 'foo/bar',
           number: 1,
@@ -714,9 +729,9 @@ describe('OctokitGithubClient', () => {
           'diff --git "a/test/\\355\\225\\234.spec.ts" "b/test/\\355\\225\\234.spec.ts"\n+t\n';
         const code = section('src/b.ts');
         const get = jest.fn().mockResolvedValue({ data: quoted + code });
-        const octokit = {
+        const octokit = stubOf<Octokit>({
           rest: { pulls: { get } },
-        } as unknown as Octokit;
+        });
 
         const result = await new OctokitGithubClient(
           octokit,
@@ -762,9 +777,9 @@ describe('OctokitGithubClient', () => {
       testFilesLast?: boolean,
     ): Promise<PullRequestDiff> => {
       const compareCommits = jest.fn().mockResolvedValue({ data: diff });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { repos: { compareCommits } },
-      } as unknown as Octokit;
+      });
       return await new OctokitGithubClient(octokit).compareCommits({
         repo: 'foo/bar',
         baseSha: 'a'.repeat(40),
@@ -788,9 +803,9 @@ describe('OctokitGithubClient', () => {
     it('getPullRequestDiff 와 같은 바이트 기준으로 판정·절단한다', async () => {
       const big = '+한글'.repeat(20); // 140 B, 60자
       const compareCommits = jest.fn().mockResolvedValue({ data: big });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { repos: { compareCommits } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.compareCommits({
@@ -812,9 +827,9 @@ describe('OctokitGithubClient', () => {
       const input =
         section('src/a.ts') + section('.env.production') + section('yarn.lock');
       const compareCommits = jest.fn().mockResolvedValue({ data: input });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { repos: { compareCommits } },
-      } as unknown as Octokit;
+      });
 
       const result = await new OctokitGithubClient(octokit).compareCommits({
         repo: 'foo/bar',
@@ -831,9 +846,9 @@ describe('OctokitGithubClient', () => {
       const compareCommits = jest
         .fn()
         .mockResolvedValue({ data: section('src/a.ts') + secretRename });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { repos: { compareCommits } },
-      } as unknown as Octokit;
+      });
 
       const result = await new OctokitGithubClient(octokit).compareCommits({
         repo: 'foo/bar',
@@ -978,9 +993,11 @@ describe('OctokitGithubClient', () => {
 
   describe('isRepositoryPublic — 블로그 초안 익명화 계약 선택', () => {
     const clientWith = (get: jest.Mock): OctokitGithubClient =>
-      new OctokitGithubClient({
-        rest: { repos: { get } },
-      } as unknown as Octokit);
+      new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { get } },
+        }),
+      );
 
     it('visibility=public 만 공개로 본다', async () => {
       const get = jest
@@ -1032,10 +1049,10 @@ describe('OctokitGithubClient', () => {
           { name: 'docs', description: null },
           { name: 'wontfix' },
         ]);
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { issues: { listLabelsForRepo: jest.fn() } },
         paginate,
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const labels = await client.listRepoLabels('foo/bar');
@@ -1046,20 +1063,18 @@ describe('OctokitGithubClient', () => {
         { name: 'wontfix', description: null },
       ]);
       expect(paginate).toHaveBeenCalledWith(
-        (
-          octokit as unknown as {
-            rest: { issues: { listLabelsForRepo: unknown } };
-          }
-        ).rest.issues.listLabelsForRepo,
+        stubOf<{
+          rest: { issues: { listLabelsForRepo: unknown } };
+        }>(octokit).rest.issues.listLabelsForRepo,
         expect.objectContaining({ owner: 'foo', repo: 'bar', per_page: 100 }),
       );
     });
 
     it('paginate throw 시 REQUEST_FAILED 로 감싼다', async () => {
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { issues: { listLabelsForRepo: jest.fn() } },
         paginate: jest.fn().mockRejectedValue(new Error('rate limited')),
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await expect(client.listRepoLabels('foo/bar')).rejects.toMatchObject({
@@ -1099,12 +1114,12 @@ describe('OctokitGithubClient', () => {
           changed_files: 1,
         },
       });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: {
           search: { issuesAndPullRequests: search },
           pulls: { get: prGet },
         },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const results = await client.listAuthorMergedPullRequestsSince({
@@ -1122,12 +1137,14 @@ describe('OctokitGithubClient', () => {
 
     it('untilIsoDate 지정 시 merged 기간 범위 쿼리를 사용한다', async () => {
       const search = jest.fn().mockResolvedValue({ data: { items: [] } });
-      const client = new OctokitGithubClient({
-        rest: {
-          search: { issuesAndPullRequests: search },
-          pulls: { get: jest.fn() },
-        },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: {
+            search: { issuesAndPullRequests: search },
+            pulls: { get: jest.fn() },
+          },
+        }),
+      );
 
       await client.listAuthorMergedPullRequestsSince({
         repo: 'foo/bar',
@@ -1146,12 +1163,14 @@ describe('OctokitGithubClient', () => {
 
     it('untilIsoDate 미지정 시 기존 merged 하한 쿼리를 유지한다', async () => {
       const search = jest.fn().mockResolvedValue({ data: { items: [] } });
-      const client = new OctokitGithubClient({
-        rest: {
-          search: { issuesAndPullRequests: search },
-          pulls: { get: jest.fn() },
-        },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: {
+            search: { issuesAndPullRequests: search },
+            pulls: { get: jest.fn() },
+          },
+        }),
+      );
 
       await client.listAuthorMergedPullRequestsSince({
         repo: 'foo/bar',
@@ -1197,12 +1216,14 @@ describe('OctokitGithubClient', () => {
             changed_files: 1,
           },
         });
-      const client = new OctokitGithubClient({
-        rest: {
-          search: { issuesAndPullRequests: search },
-          pulls: { get: prGet },
-        },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: {
+            search: { issuesAndPullRequests: search },
+            pulls: { get: prGet },
+          },
+        }),
+      );
 
       await expect(
         client.listAuthorMergedPullRequestsSince({
@@ -1245,12 +1266,14 @@ describe('OctokitGithubClient', () => {
             changed_files: 1,
           },
         });
-      const client = new OctokitGithubClient({
-        rest: {
-          search: { issuesAndPullRequests: search },
-          pulls: { get: prGet },
-        },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: {
+            search: { issuesAndPullRequests: search },
+            pulls: { get: prGet },
+          },
+        }),
+      );
 
       const results = await client.listAuthorMergedPullRequestsSince({
         repo: 'foo/bar',
@@ -1275,12 +1298,12 @@ describe('OctokitGithubClient', () => {
     ): { octokit: Octokit; search: jest.Mock; prGet: jest.Mock } => {
       const search = jest.fn().mockResolvedValue({ data: { items } });
       const prGet = jest.fn();
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: {
           search: { issuesAndPullRequests: search },
           pulls: { get: prGet },
         },
-      } as unknown as Octokit;
+      });
       return { octokit, search, prGet };
     };
 
@@ -1450,12 +1473,12 @@ describe('OctokitGithubClient', () => {
         data: { items: searchItems },
       });
       const prGet = jest.fn().mockResolvedValue({ data: prData });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: {
           search: { issuesAndPullRequests: search },
           pulls: { get: prGet },
         },
-      } as unknown as Octokit;
+      });
       return { octokit, search, prGet };
     };
 
@@ -1590,12 +1613,12 @@ describe('OctokitGithubClient', () => {
 
     it('search 실패 시 REQUEST_FAILED 예외', async () => {
       const search = jest.fn().mockRejectedValue(new Error('network error'));
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: {
           search: { issuesAndPullRequests: search },
           pulls: { get: jest.fn() },
         },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await expect(
@@ -1688,7 +1711,7 @@ describe('OctokitGithubClient', () => {
           },
         ]),
       };
-      const client = new OctokitGithubClient(octokit as unknown as Octokit);
+      const client = new OctokitGithubClient(stubOf<Octokit>(octokit));
       const [s] = await client.fetchPullRequestEngagement([
         {
           number: 1,
@@ -1722,7 +1745,7 @@ describe('OctokitGithubClient', () => {
         },
         paginate: jest.fn().mockResolvedValue([]),
       };
-      const client = new OctokitGithubClient(octokit as unknown as Octokit);
+      const client = new OctokitGithubClient(stubOf<Octokit>(octokit));
       const [s] = await client.fetchPullRequestEngagement([
         {
           number: 1,
@@ -1744,10 +1767,10 @@ describe('OctokitGithubClient', () => {
   describe('addLabelsToIssue — issues.opened 자동 라벨링 apply', () => {
     it('labels 비어 있으면 호출 자체 skip (network noop)', async () => {
       const addLabels = jest.fn();
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { issues: { addLabels } },
         paginate: jest.fn(),
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await client.addLabelsToIssue({
@@ -1760,10 +1783,10 @@ describe('OctokitGithubClient', () => {
 
     it('labels 가 있으면 owner/repo/issue_number/labels 전달', async () => {
       const addLabels = jest.fn().mockResolvedValue(undefined);
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { issues: { addLabels } },
         paginate: jest.fn(),
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await client.addLabelsToIssue({
@@ -1786,10 +1809,10 @@ describe('OctokitGithubClient', () => {
           message: 'forbidden',
         }),
       );
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { issues: { addLabels } },
         paginate: jest.fn(),
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await expect(
@@ -1809,9 +1832,9 @@ describe('OctokitGithubClient', () => {
       const createReviewComment = jest.fn().mockResolvedValue({
         data: { id: 555, node_id: 'PRRC_abc' },
       });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { createReviewComment } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       const result = await client.createReviewComment({
@@ -1840,9 +1863,9 @@ describe('OctokitGithubClient', () => {
       const createReviewComment = jest.fn().mockResolvedValue({
         data: { id: 556, node_id: 'PRRC_def' },
       });
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { createReviewComment } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await client.createReviewComment({
@@ -1869,9 +1892,9 @@ describe('OctokitGithubClient', () => {
       const createReviewComment = jest
         .fn()
         .mockRejectedValue(new Error('422 Unprocessable Entity'));
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: { pulls: { createReviewComment } },
-      } as unknown as Octokit;
+      });
       const client = new OctokitGithubClient(octokit);
 
       await expect(
@@ -1945,9 +1968,11 @@ describe('OctokitGithubClient', () => {
           },
         },
       });
-      const client = new OctokitGithubClient({
-        graphql,
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          graphql,
+        }),
+      );
 
       const result = await client.listReviewThreads({
         repo: 'JSL107/personal_agents',
@@ -2002,9 +2027,11 @@ describe('OctokitGithubClient', () => {
           },
         },
       });
-      const client = new OctokitGithubClient({
-        graphql,
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          graphql,
+        }),
+      );
 
       const result = await client.listReviewThreads({
         repo: 'foo/bar',
@@ -2028,9 +2055,11 @@ describe('OctokitGithubClient', () => {
           },
         },
       });
-      const client = new OctokitGithubClient({
-        graphql,
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          graphql,
+        }),
+      );
 
       const result = await client.listReviewThreads({
         repo: 'foo/bar',
@@ -2082,9 +2111,11 @@ describe('OctokitGithubClient', () => {
             },
           },
         });
-        const client = new OctokitGithubClient({
-          graphql,
-        } as unknown as Octokit);
+        const client = new OctokitGithubClient(
+          stubOf<Octokit>({
+            graphql,
+          }),
+        );
 
         const result = await client.listReviewThreads({
           repo: 'foo/bar',
@@ -2101,9 +2132,11 @@ describe('OctokitGithubClient', () => {
       const graphql = jest.fn().mockResolvedValue({
         resolveReviewThread: { thread: { id: 'PRRT_thread' } },
       });
-      const client = new OctokitGithubClient({
-        graphql,
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          graphql,
+        }),
+      );
 
       await client.resolveReviewThread('PRRT_thread');
 
@@ -2125,21 +2158,21 @@ describe('OctokitGithubClient', () => {
           },
         },
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { createOrUpdateFileContents } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { createOrUpdateFileContents } },
+        }),
+      );
 
-      const result = await (
-        client as unknown as {
-          commitFileToBranch: (input: {
-            repo: string;
-            branch: string;
-            path: string;
-            content: string;
-            commitMessage: string;
-          }) => Promise<{ commitSha: string; fileUrl: string }>;
-        }
-      ).commitFileToBranch({
+      const result = await stubOf<{
+        commitFileToBranch: (input: {
+          repo: string;
+          branch: string;
+          path: string;
+          content: string;
+          commitMessage: string;
+        }) => Promise<{ commitSha: string; fileUrl: string }>;
+      }>(client).commitFileToBranch({
         repo: 'JSL107/JSL107.github.io',
         branch: 'main',
         path: 'src/content/posts/hello.md',
@@ -2168,22 +2201,22 @@ describe('OctokitGithubClient', () => {
         status: 422,
         message: 'Invalid request. "sha" wasn\'t supplied.',
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { createOrUpdateFileContents } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { createOrUpdateFileContents } },
+        }),
+      );
 
       await expect(
-        (
-          client as unknown as {
-            commitFileToBranch: (input: {
-              repo: string;
-              branch: string;
-              path: string;
-              content: string;
-              commitMessage: string;
-            }) => Promise<unknown>;
-          }
-        ).commitFileToBranch({
+        stubOf<{
+          commitFileToBranch: (input: {
+            repo: string;
+            branch: string;
+            path: string;
+            content: string;
+            commitMessage: string;
+          }) => Promise<unknown>;
+        }>(client).commitFileToBranch({
           repo: 'JSL107/JSL107.github.io',
           branch: 'main',
           path: 'src/content/posts/hello.md',
@@ -2202,9 +2235,11 @@ describe('OctokitGithubClient', () => {
         message: 'Request failed',
         response: { data: { message: 'File already exists' } },
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { createOrUpdateFileContents } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { createOrUpdateFileContents } },
+        }),
+      );
 
       await expect(
         client.commitFileToBranch({
@@ -2226,9 +2261,11 @@ describe('OctokitGithubClient', () => {
         { status: 422 },
       );
       const createOrUpdateFileContents = jest.fn().mockRejectedValue(error);
-      const client = new OctokitGithubClient({
-        rest: { repos: { createOrUpdateFileContents } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { createOrUpdateFileContents } },
+        }),
+      );
 
       await expect(
         client.commitFileToBranch({
@@ -2250,19 +2287,19 @@ describe('OctokitGithubClient', () => {
             'https://github.com/JSL107/JSL107.github.io/blob/main/src/content/posts/hello.md',
         },
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { getContent } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { getContent } },
+        }),
+      );
 
-      const result = await (
-        client as unknown as {
-          getFileFromBranch: (input: {
-            repo: string;
-            branch: string;
-            path: string;
-          }) => Promise<{ fileUrl: string }>;
-        }
-      ).getFileFromBranch({
+      const result = await stubOf<{
+        getFileFromBranch: (input: {
+          repo: string;
+          branch: string;
+          path: string;
+        }) => Promise<{ fileUrl: string }>;
+      }>(client).getFileFromBranch({
         repo: 'JSL107/JSL107.github.io',
         branch: 'main',
         path: 'src/content/posts/hello.md',
@@ -2289,9 +2326,11 @@ describe('OctokitGithubClient', () => {
           ),
         },
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { getContent } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { getContent } },
+        }),
+      );
 
       const result = await client.getFileFromBranch({
         repo: 'owner/repo',
@@ -2311,9 +2350,11 @@ describe('OctokitGithubClient', () => {
         .mockRejectedValueOnce(
           Object.assign(new Error('Service Unavailable'), { status: 503 }),
         );
-      const client = new OctokitGithubClient({
-        rest: { repos: { getContent } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { getContent } },
+        }),
+      );
       const input = { repo: 'owner/repo', branch: 'main', path: 'a.md' };
 
       await expect(client.getFileFromBranch(input)).rejects.toMatchObject({
@@ -2335,9 +2376,11 @@ describe('OctokitGithubClient', () => {
           content: '',
         },
       });
-      const client = new OctokitGithubClient({
-        rest: { repos: { getContent } },
-      } as unknown as Octokit);
+      const client = new OctokitGithubClient(
+        stubOf<Octokit>({
+          rest: { repos: { getContent } },
+        }),
+      );
 
       const result = await client.getFileFromBranch({
         repo: 'owner/repo',
@@ -2350,7 +2393,7 @@ describe('OctokitGithubClient', () => {
   });
   describe('pushBranchAndOpenPr assignee', () => {
     const makeClient = (addAssignees: jest.Mock): OctokitGithubClient => {
-      const octokit = {
+      const octokit = stubOf<Octokit>({
         rest: {
           git: {
             getRef: jest
@@ -2377,7 +2420,7 @@ describe('OctokitGithubClient', () => {
           },
           issues: { addAssignees },
         },
-      } as unknown as Octokit;
+      });
       return new OctokitGithubClient(octokit);
     };
 

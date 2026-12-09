@@ -1,11 +1,12 @@
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AnswerBlogQuestionUsecase } from '../application/answer-blog-question.usecase';
 import { PublishNotionDraftUsecase } from '../application/publish-notion-draft.usecase';
 import { BlogPublishDispatcher } from './blog-publish.dispatcher';
 
 describe('BlogPublishDispatcher', () => {
   it('자연어 발행 표현을 제거한 제목 일부로 usecase를 호출하고 preview를 전달한다', async () => {
-    const publishNotionDraft = {
+    const publishNotionDraft = stubOf<jest.Mocked<PublishNotionDraftUsecase>>({
       execute: jest.fn().mockResolvedValue({
         agentRunId: 12,
         modelUsed: 'codex-cli',
@@ -19,7 +20,7 @@ describe('BlogPublishDispatcher', () => {
           content: '전문',
         },
       }),
-    } as unknown as jest.Mocked<PublishNotionDraftUsecase>;
+    });
     const dispatcher = new BlogPublishDispatcher(
       publishNotionDraft,
       {} as AnswerBlogQuestionUsecase,
@@ -52,9 +53,11 @@ describe('BlogPublishDispatcher', () => {
   ])(
     '질문형 "%s" 은 발행 절차를 시작하지 않고, 초안·발행 기록으로 답한다',
     async (text) => {
-      const publishNotionDraft = {
-        execute: jest.fn(),
-      } as unknown as jest.Mocked<PublishNotionDraftUsecase>;
+      const publishNotionDraft = stubOf<jest.Mocked<PublishNotionDraftUsecase>>(
+        {
+          execute: jest.fn(),
+        },
+      );
       const answerExecute = jest.fn().mockResolvedValue({
         agentRunId: 81,
         modelUsed: 'codex-cli',
@@ -63,9 +66,12 @@ describe('BlogPublishDispatcher', () => {
           usedFallback: false,
         },
       });
-      const dispatcher = new BlogPublishDispatcher(publishNotionDraft, {
-        execute: answerExecute,
-      } as unknown as AnswerBlogQuestionUsecase);
+      const dispatcher = new BlogPublishDispatcher(
+        publishNotionDraft,
+        stubOf<AnswerBlogQuestionUsecase>({
+          execute: answerExecute,
+        }),
+      );
 
       const result = await dispatcher.dispatch({
         source: 'SLACK_MESSAGE',

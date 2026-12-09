@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../../common/testing/stub.helper';
 import type { GitResult } from '../../domain/humanize-research.type';
 import {
   CollectionStatus,
@@ -28,9 +29,9 @@ const gitResult = (stdout: string, exitCode = 0): GitResult => ({
 });
 
 describe('CanonLogCollector', () => {
-  const configService = {
+  const configService = stubOf<ConfigService>({
     get: jest.fn().mockReturnValue('/tmp/humanize-canon-fixture'),
-  } as unknown as ConfigService;
+  });
 
   beforeEach(async () => {
     jest.resetModules();

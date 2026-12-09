@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../../fact-answer/application/fact-answer.usecase';
 import { CareerProfileRepositoryPort } from '../domain/port/career-profile.repository.port';
 import { AnswerCareerQuestionUsecase } from './answer-career-question.usecase';
@@ -14,11 +15,11 @@ const build = (latest: unknown) => {
     modelUsed: 'codex-cli',
   });
   const usecase = new AnswerCareerQuestionUsecase(
-    {
+    stubOf<CareerProfileRepositoryPort>({
       findLatestBySlackUser: jest.fn().mockResolvedValue(latest),
-    } as unknown as CareerProfileRepositoryPort,
-    { execute } as unknown as AgentRunService,
-    { answer } as unknown as FactAnswerUsecase,
+    }),
+    stubOf<AgentRunService>({ execute }),
+    stubOf<FactAnswerUsecase>({ answer }),
   );
   return { usecase, execute, answer };
 };

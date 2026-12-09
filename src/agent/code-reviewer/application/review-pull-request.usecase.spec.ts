@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { TarballDownloadKind } from '../../../github/domain/github.type';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -113,15 +114,15 @@ describe('ReviewPullRequestUsecase', () => {
     upsertRiskMap = jest.fn().mockResolvedValue(undefined);
 
     usecase = new ReviewPullRequestUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
       undefined,
-      { get: configGet } as unknown as ConfigService,
-      {
+      stubOf<ConfigService>({ get: configGet }),
+      stubOf<PublishFindingsService>({
         publish: publishFindings,
         upsertRiskMap,
-      } as unknown as PublishFindingsService,
+      }),
     );
 
     githubClient.getPullRequest.mockResolvedValue({
@@ -464,18 +465,18 @@ describe('ReviewPullRequestUsecase', () => {
 
   it('봇 목록에만 적힌 레포도 스윕과 같은 허용 목록으로 게시한다', async () => {
     const withWriters = new ReviewPullRequestUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
       undefined,
-      { get: configGet } as unknown as ConfigService,
-      {
+      stubOf<ConfigService>({ get: configGet }),
+      stubOf<PublishFindingsService>({
         publish: publishFindings,
         upsertRiskMap,
-      } as unknown as PublishFindingsService,
-      {
+      }),
+      stubOf<ReviewWriterResolver>({
         publishAllowlistRaw: () => 'foo/bar',
-      } as unknown as ReviewWriterResolver,
+      }),
     );
 
     const result = await withWriters.execute({
@@ -494,14 +495,14 @@ describe('ReviewPullRequestUsecase', () => {
     const load = jest.fn();
     const buildWithRules = (): ReviewPullRequestUsecase =>
       new ReviewPullRequestUsecase(
-        modelRouter as unknown as ModelRouterUsecase,
-        { execute: agentRunServiceExecute } as unknown as AgentRunService,
+        stubOf<ModelRouterUsecase>(modelRouter),
+        stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
         githubClient,
         undefined,
-        { get: configGet } as unknown as ConfigService,
+        stubOf<ConfigService>({ get: configGet }),
         undefined,
         undefined,
-        { load } as unknown as TargetRepoRulesLoader,
+        stubOf<TargetRepoRulesLoader>({ load }),
       );
 
     beforeEach(() => {
@@ -627,8 +628,8 @@ describe('ReviewPullRequestUsecase', () => {
 
   it('publisher 미주입 상태에서 publish를 요청해도 review outcome을 유지한다', async () => {
     const usecaseWithoutPublisher = new ReviewPullRequestUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
       undefined,
     );
@@ -1343,8 +1344,8 @@ describe('ReviewPullRequestUsecase — conversationContext', () => {
     };
 
     usecase = new ReviewPullRequestUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      { execute: agentRunServiceExecute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
       undefined,
     );

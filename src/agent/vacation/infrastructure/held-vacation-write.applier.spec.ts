@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   PREVIEW_KIND,
   PREVIEW_STATUS,
@@ -46,10 +47,10 @@ const preview: PreviewAction = {
   applyProgress: null,
 };
 const createMocks = () => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<LeaveUsagePrismaRepository>>({
     findActiveByUser: jest.fn().mockResolvedValue([]),
-  } as unknown as jest.Mocked<LeaveUsagePrismaRepository>;
-  const register = {
+  });
+  const register = stubOf<jest.Mocked<RegisterLeaveUsecase>>({
     execute: jest.fn().mockResolvedValue({
       result: {
         registered: {
@@ -64,12 +65,12 @@ const createMocks = () => {
         balance,
       },
     }),
-  } as unknown as jest.Mocked<RegisterLeaveUsecase>;
-  const cancel = {
+  });
+  const cancel = stubOf<jest.Mocked<CancelLeaveUsecase>>({
     execute: jest
       .fn()
       .mockResolvedValue({ result: { canceledId: 8, balance } }),
-  } as unknown as jest.Mocked<CancelLeaveUsecase>;
+  });
   return { repository, register, cancel };
 };
 

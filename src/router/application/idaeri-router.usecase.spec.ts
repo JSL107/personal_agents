@@ -7,6 +7,7 @@ import {
   RoutingContext,
 } from '../../agent-run/application/routing-context';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { DispatchInput } from '../domain/idaeri-router.port';
 import { IntentClassification } from '../domain/intent-classification.type';
@@ -39,16 +40,16 @@ const buildDispatcher = (
 const buildClassifierMock = (
   classification: IntentClassification,
 ): jest.Mocked<IntentClassifierUsecase> =>
-  ({
+  stubOf<jest.Mocked<IntentClassifierUsecase>>({
     classify: jest.fn().mockResolvedValue(classification),
     rememberRoutingExample: jest.fn().mockResolvedValue(undefined),
-  }) as unknown as jest.Mocked<IntentClassifierUsecase>;
+  });
 
 // execute 는 진짜와 같은 모양으로 둔다 — run 콜백을 실제로 돌리고 그 거절을 되던진다.
 // jest.fn() 만 두면 라우팅 실패 기록이 "불렸다" 까지만 확인되고, 그 안에서 근거를 집어
 // 가는지(스코프가 살아 있는지)는 영영 검증되지 않는다.
 const buildAgentRunServiceMock = (): jest.Mocked<AgentRunService> =>
-  ({
+  stubOf<jest.Mocked<AgentRunService>>({
     setParentId: jest.fn().mockResolvedValue(undefined),
     execute: jest.fn(
       async ({
@@ -60,7 +61,7 @@ const buildAgentRunServiceMock = (): jest.Mocked<AgentRunService> =>
         return { result: undefined, modelUsed: 'mock', agentRunId: 999 };
       },
     ),
-  }) as unknown as jest.Mocked<AgentRunService>;
+  });
 
 const buildUsecase = (
   dispatchers: AgentDispatcher[] = [],
@@ -88,9 +89,9 @@ describe('IdaeriRouterUsecase', () => {
   it('dispatchers 가 array 가 아니면 constructor 가 DISPATCHER_REGISTRY_INVALID throw — NestJS multi-provider 회귀 안전망', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const notArray = {
+    const notArray = stubOf<AgentDispatcher[]>({
       agentType: AgentType.PM,
-    } as unknown as AgentDispatcher[];
+    });
     const classifier = buildClassifierMock({
       agentType: 'UNKNOWN',
       confidence: 0,
@@ -1253,13 +1254,13 @@ describe('IdaeriRouterUsecase', () => {
         confidence: 0,
         reason: '의도 불명',
       });
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(async ({ run }: { run: () => unknown }) => {
           seen = claimRoutingContext();
           await run();
         }),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], classifier, agentRunService);
 
       await expect(
@@ -1292,13 +1293,13 @@ describe('IdaeriRouterUsecase', () => {
           applied: false,
         },
       });
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(async ({ run }: { run: () => unknown }) => {
           seen = claimRoutingContext();
           await run();
         }),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], classifier, agentRunService);
 
       await expect(
@@ -1322,13 +1323,13 @@ describe('IdaeriRouterUsecase', () => {
     // 그건 명백한 오분류 표본이라 고른 대상까지 남겨야 한다.
     it('미등록 담당자를 골랐으면 그 이름을 routedTo 로 남긴다', async () => {
       let seen: RoutingContext | undefined;
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(async ({ run }: { run: () => unknown }) => {
           seen = claimRoutingContext();
           await run();
         }),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], undefined, agentRunService);
 
       await expect(
@@ -1352,10 +1353,10 @@ describe('IdaeriRouterUsecase', () => {
     // 원문도 hint 도 없는 요청은 아예 남기지 않는다. 채점할 문장이 없어 표본 가치가 0 이고
     // 분류기를 타지도 않았다 — 남겨 봐야 무엇을 잘못 분류했는지 되짚을 수 없다.
     it('text 도 hint 도 없으면 원장에 남기지 않는다', async () => {
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], undefined, agentRunService);
 
       await expect(
@@ -1377,7 +1378,7 @@ describe('IdaeriRouterUsecase', () => {
         reason: '인사말',
       });
       let ranWithoutThrowing = false;
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(
           async ({
@@ -1390,7 +1391,7 @@ describe('IdaeriRouterUsecase', () => {
             ranWithoutThrowing = true;
           },
         ),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], classifier, agentRunService);
 
       await expect(
@@ -1412,14 +1413,14 @@ describe('IdaeriRouterUsecase', () => {
     // 실패로 남아 지연 보고에 떠야 한다.
     it('미등록 담당자는 실패로 남긴다', async () => {
       let runRejected = false;
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn(async ({ run }: { run: () => Promise<unknown> }) => {
           await run().catch(() => {
             runRejected = true;
           });
         }),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], undefined, agentRunService);
 
       await expect(
@@ -1438,10 +1439,10 @@ describe('IdaeriRouterUsecase', () => {
 
     // 기록은 부수 효과다 — 원장이 죽었다고 사용자에게 다른 오류를 보이면 안 된다.
     it('기록이 실패해도 사용자에게는 원래 라우팅 오류가 간다', async () => {
-      const agentRunService = {
+      const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
         setParentId: jest.fn().mockResolvedValue(undefined),
         execute: jest.fn().mockRejectedValue(new Error('DB 연결 끊김')),
-      } as unknown as jest.Mocked<AgentRunService>;
+      });
       const { usecase } = buildUsecase([], undefined, agentRunService);
 
       await expect(
