@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { firstValueFrom, from, timeout } from 'rxjs';
 
 import {
   AGENT_CONTRACTS,
@@ -42,6 +43,10 @@ import { bubbleForState, deriveAgentState } from './derive-agent-state';
 // 한다. 6시간이었을 때는 하루 한 번 도는 에이전트의 그 한 번이 반나절을 완료로 칠하고,
 // 5분 주기로 도는 리뷰 스윕은 창이 끊길 틈이 없어 사실상 상시 완료로 보였다.
 const FINISHED_SNAPSHOT_WINDOW_MINUTES = 60;
+
+// state.changed 집계 조회의 상한. SSE 는 이 집계를 순서대로 기다리므로, 조회가 멈추면
+// 집계와 무관한 이벤트(명령 응답·승인 실패)까지 함께 묶인다. 넘기면 원래 이벤트를 보낸다.
+const STATE_AGGREGATE_TIMEOUT_MS = 2_000;
 
 // 상태 파생 입력 — 스냅샷과 `state.changed` 집계가 같은 값으로 상태를 계산하도록 묶는다.
 interface AgentStateInputs {
@@ -163,14 +168,17 @@ export class ConsoleReadService {
    * 이벤트와 30초 스냅샷이 갈렸다. 스트림 길목에서 한 번 다시 계산하면 둘이 같은 함수를
    * 지나므로 갈릴 수 없다. 집계 상태가 이벤트와 같으면 발행자가 실은 문구를 그대로 둔다.
    *
-   * 조회가 실패하면 원래 이벤트를 보낸다 — 앱의 런·승인 가드와 다음 스냅샷이 정정한다.
+   * 조회가 실패하거나 `STATE_AGGREGATE_TIMEOUT_MS` 를 넘기면 원래 이벤트를 보낸다 — 앱의
+   * 런·승인 가드와 다음 스냅샷이 정정한다.
    */
   async aggregateStateEvent(event: ConsoleEvent): Promise<ConsoleEvent> {
     if (event.type !== 'state.changed') {
       return event;
     }
     try {
-      const inputs = await this.readAgentStateInputs(new Date());
+      const inputs = await this.readAgentStateInputsWithin(
+        STATE_AGGREGATE_TIMEOUT_MS,
+      );
       const { state, bubble } = this.agentStateOf({
         agentType: event.agentType,
         inputs,
@@ -185,6 +193,16 @@ export class ConsoleReadService {
       );
       return event;
     }
+  }
+
+  // rxjs `timeout` 은 조회가 먼저 끝나면 타이머를 스스로 정리한다.
+  private readAgentStateInputsWithin(
+    timeoutMs: number,
+  ): Promise<AgentStateInputs> {
+    const inputs$ = from(this.readAgentStateInputs(new Date())).pipe(
+      timeout(timeoutMs),
+    );
+    return firstValueFrom(inputs$);
   }
 
   // 상태 파생에 필요한 조회를 한 번에 모은다. 스냅샷과 이벤트 집계가 이 함수를 같이 쓴다.

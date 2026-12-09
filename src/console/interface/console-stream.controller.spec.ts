@@ -63,21 +63,29 @@ describe('ConsoleStreamController', () => {
     ]);
   });
 
-  it('구독자가 둘이어도 집계는 이벤트당 한 번이다', async () => {
+  // 구독자가 붙기 전에 발행된 이벤트는 집계가 늦게 끝나도 그 구독자에게 가지 않는다.
+  it('집계 중에 붙은 구독자는 연결 전 이벤트를 받지 않는다', async () => {
     const bus = new ConsoleEventBus();
     const read = {
-      aggregateStateEvent: jest.fn(async (event: ConsoleEvent) => event),
+      aggregateStateEvent: jest.fn(async (event: ConsoleEvent) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return event;
+      }),
     };
     const controller = new ConsoleStreamController(
       bus,
       read as unknown as ConsoleReadService,
     );
 
-    const first = firstValueFrom(controller.stream().pipe(take(1)));
-    const second = firstValueFrom(controller.stream().pipe(take(1)));
+    const early = firstValueFrom(controller.stream().pipe(take(2), toArray()));
     bus.publish(completed);
-    await Promise.all([first, second]);
+    const late = firstValueFrom(controller.stream().pipe(take(1)));
+    bus.publish(closed);
 
-    expect(read.aggregateStateEvent).toHaveBeenCalledTimes(1);
+    expect((await early).map((message) => message.data)).toEqual([
+      completed,
+      closed,
+    ]);
+    expect((await late).data).toEqual(closed);
   });
 });

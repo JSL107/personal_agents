@@ -599,6 +599,20 @@ describe('ConsoleReadService', () => {
       );
     });
 
+    it('조회가 상한(2초)을 넘기면 원래 이벤트를 보낸다 — 스트림을 묶어 두지 않는다', async () => {
+      jest.useFakeTimers();
+      try {
+        agentRunService.findActiveRuns.mockReturnValue(new Promise(() => {}));
+
+        const pending = service.aggregateStateEvent(completedEvent);
+        await jest.advanceTimersByTimeAsync(2_000);
+
+        await expect(pending).resolves.toBe(completedEvent);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('state.changed 가 아닌 이벤트는 조회 없이 그대로 통과한다', async () => {
       const sessionClosed = {
         type: 'session.closed' as const,
