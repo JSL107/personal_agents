@@ -60,12 +60,11 @@ export class GithubBlogPublishApplier implements PreviewApplier {
     });
 
     const propertyNotice = await this.applyNotionProperties(payload);
+    // 결과 한 줄 + 짧은 링크만. 커밋 해시·전체 주소·Notion 주소는 승인 직후 판단에 쓰이지 않고
+    // 카드만 길게 만든다(2026-12 피드백). Notion 은 실패했을 때만 propertyNotice 로 말한다.
+    const link = commit.fileUrl ? ` · <${commit.fileUrl}|보기>` : '';
     return {
-      message: [
-        `✅ GitHub 블로그 발행 완료 — ${commit.fileUrl}`,
-        `Commit: \`${commit.commitSha}\``,
-        `Notion: ${payload.notionUrl}${propertyNotice}`,
-      ].join('\n'),
+      message: `GitHub 블로그 게시됨${link}${propertyNotice}`,
       artifacts: [
         {
           type: 'github_file',
