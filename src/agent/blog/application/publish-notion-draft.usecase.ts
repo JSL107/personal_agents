@@ -1018,9 +1018,10 @@ export class PublishNotionDraftUsecase {
     const completion = await this.modelRouter.route({
       agentType: AgentType.BLOG_PUBLISH,
       request: {
-        systemPrompt: buildBlogEditSystemPrompt(
-          await this.findRevisionConventions(),
-        ),
+        systemPrompt: buildBlogEditSystemPrompt({
+          conventions: await this.findRevisionConventions(),
+          ownWork: !isResearchSourceType(draft.sourceType),
+        }),
         outputSchema: BLOG_EDIT_OUTPUT_SCHEMA,
         prompt: buildBlogEditPrompt({
           title: draft.title,
@@ -1522,5 +1523,9 @@ const toCategoryField = ({
   if (isResearchSourceType(sourceType)) {
     return { category: REVIEW_CATEGORY_ID };
   }
-  return editedCategory ? { category: editedCategory } : {};
+  // review 는 출처유형으로만 정한다. 편집 모델이 직접 작업한 글에 고르면 모르는 값처럼 뺀다.
+  if (!editedCategory || editedCategory === REVIEW_CATEGORY_ID) {
+    return {};
+  }
+  return { category: editedCategory };
 };

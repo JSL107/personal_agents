@@ -192,14 +192,14 @@ export class EveningBlogPublishApplier implements PreviewApplier {
   // 목록 안 코드처럼 펜스가 들여쓰기되어 와도 그 들여쓰기만큼 걷어 내 안쪽 상대 들여쓰기는 남긴다.
   // 닫히지 않은 펜스는 나뉘지 않아 예전처럼 줄 단위로 간다.
   private toBlocks(markdown: string): NotionPlanBlock[] {
+    // CRLF 면 닫는 펜스 줄 끝의 \r 때문에 `$` 가 맞지 않아 코드가 다시 문단으로 쪼개진다.
+    const normalized = markdown.replace(/\r\n?/g, '\n');
     // 캡처 그룹 하나로 나누므로 홀수 자리가 펜스 구간이다.
-    return markdown
-      .split(FENCED_CODE)
-      .flatMap((part, index) =>
-        index % 2 === 1
-          ? markdownToBlocks(dedentFence(part))
-          : toLineBlocks(part),
-      );
+    const parts = normalized.split(FENCED_CODE);
+    const blocks = parts.flatMap((part, index) =>
+      toPartBlocks({ part, isFence: index % 2 === 1 }),
+    );
+    return blocks;
   }
 }
 
@@ -214,19 +214,37 @@ const dedentFence = (fenced: string): string => {
   const dedented = lines.map((line) =>
     line.slice(Math.min(indent, leadingSpaces(line))),
   );
-  return dedented.join('\n');
+  const joined = dedented.join('\n');
+  return joined;
 };
 
-const toLineBlocks = (markdown: string): NotionPlanBlock[] =>
-  markdown
-    .split('\n')
-    .filter((line) => line.trim().length > 0)
-    .map((line): NotionPlanBlock => {
-      if (line.startsWith('## ')) {
-        return { type: 'subheading', text: line.replace(/^## /, '') };
-      }
-      if (line.startsWith('# ')) {
-        return { type: 'heading', text: line.replace(/^# /, '') };
-      }
-      return { type: 'paragraph', text: line };
-    });
+const toLineBlock = (line: string): NotionPlanBlock => {
+  if (line.startsWith('## ')) {
+    const text = line.slice('## '.length);
+    return { type: 'subheading', text };
+  }
+  if (line.startsWith('# ')) {
+    const text = line.slice('# '.length);
+    return { type: 'heading', text };
+  }
+  return { type: 'paragraph', text: line };
+};
+
+const toLineBlocks = (markdown: string): NotionPlanBlock[] => {
+  const lines = markdown.split('\n').filter((line) => line.trim().length > 0);
+  const blocks = lines.map(toLineBlock);
+  return blocks;
+};
+
+const toPartBlocks = ({
+  part,
+  isFence,
+}: {
+  part: string;
+  isFence: boolean;
+}): NotionPlanBlock[] => {
+  if (isFence) {
+    return markdownToBlocks(dedentFence(part));
+  }
+  return toLineBlocks(part);
+};
