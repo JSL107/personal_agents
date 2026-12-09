@@ -760,35 +760,44 @@ describe('NotionApiClient', () => {
     expect(pages.at(-1)?.pageId).toBe('newest');
   });
 
-  it('limit 에 닿으면 다음 페이지가 있어도 더 묻지 않는다', async () => {
-    const query = jest.fn().mockResolvedValue({
-      results: [],
-      has_more: true,
-      next_cursor: 'cursor-2',
-    });
-    query.mockResolvedValueOnce({
-      results: Array.from({ length: 2 }, (_, index) => ({
+  it('두 번째 페이지에서 limit 에 닿으면 남은 개수만 묻고 멈춘다', async () => {
+    const buildDrafts = (count: number): Record<string, unknown>[] =>
+      Array.from({ length: count }, (_, index) => ({
         object: 'page',
         id: `draft-${index}`,
         url: '',
         properties: {},
-      })),
-      has_more: true,
-      next_cursor: 'cursor-2',
-    });
+      }));
+    const query = jest
+      .fn()
+      .mockResolvedValueOnce({
+        results: buildDrafts(100),
+        has_more: true,
+        next_cursor: 'cursor-2',
+      })
+      .mockResolvedValueOnce({
+        results: buildDrafts(50),
+        has_more: true,
+        next_cursor: 'cursor-3',
+      });
     const adapter = new NotionApiClient(
       { databases: { query } } as unknown as Client,
       buildConfig({}),
     );
 
-    await adapter.queryDraftPages({
+    const pages = await adapter.queryDraftPages({
       databaseId: 'BLOG_DATABASE',
       statusPropertyName: '상태',
       statusValue: '초안',
-      limit: 2,
+      limit: 150,
     });
 
-    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ page_size: 50, start_cursor: 'cursor-2' }),
+    );
+    expect(pages).toHaveLength(150);
   });
 
   const buildPagedList = (lastPage: number): jest.Mock =>
