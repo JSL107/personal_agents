@@ -120,7 +120,36 @@ const buildHumanizeRulePreview = ({
     ...disclosure,
     '✅ 적용 시 PR 이 열립니다(머지는 사람)',
   ].join('\n\n');
-  return { kind: PREVIEW_KIND.HUMANIZE_RULE_PR, payload, previewText };
+  // 카드에 보이는 쪽. 위 previewText(근거 발췌·커밋 diff 원문 포함)는 원장·콘솔에 남기고,
+  // 사람에게는 "무엇이 일어나나" 한 줄 + 이유 + 이전→바뀐 문장만 보인다(2026-12 피드백).
+  // 경고는 해당할 때만 한 줄씩 붙인다.
+  const slackText = [
+    `📏 *승인하면 ${canon ? '윤문 스킬' : '블로그 윤문'} 규칙을 바꾸는 PR 이 열려요* (머지는 사람)`,
+    `왜: ${clipLine(proposal.rationale)}`,
+    `이전: ${clipLine(proposal.oldString)}`,
+    `바뀐: ${proposal.newString.length > 0 ? clipLine(proposal.newString) : '(규칙 행 삭제)'}`,
+    ...(linkedBlogText
+      ? ['⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.']
+      : []),
+    ...(canon ? [] : ['⚠️ 공개 저장소 PR 이라 지표·근거 문구가 공개돼요.']),
+  ].join('\n');
+  return {
+    kind: PREVIEW_KIND.HUMANIZE_RULE_PR,
+    payload,
+    previewText,
+    slackText,
+  };
+};
+
+const CARD_LINE_LIMIT = 160;
+
+// 카드 한 줄용 — 줄바꿈을 접고 길면 자른 뒤 escape 한다. escape 를 먼저 하면 `&amp;` 가
+// 중간에서 잘려 깨진 엔티티가 남는다.
+const clipLine = (text: string): string => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const clipped =
+    flat.length > CARD_LINE_LIMIT ? `${flat.slice(0, CARD_LINE_LIMIT)}…` : flat;
+  return escapeSlackMrkdwn(clipped);
 };
 
 const escapeNullableSlackMrkdwn = (text: string | null): string | null => {

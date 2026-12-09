@@ -366,9 +366,12 @@ export class ApplyPreviewUsecase {
       }
       try {
         const outcome = await verifier.verify(artifact);
+        // 확인에 성공하면 말하지 않는다 — 결과 줄이 이미 "됐다" 고 말하므로, 같은 사실을
+        // 저장소·경로까지 붙여 한 번 더 적으면 카드만 길어진다. 이상이 있을 때만 남긴다.
         if (outcome.verified) {
-          verificationLines.push(`✅ ${outcome.detail}`);
-        } else if (outcome.unverifiableReason) {
+          continue;
+        }
+        if (outcome.unverifiableReason) {
           verificationLines.push(
             `ℹ️ 반영 확인 불가 — ${outcome.detail} (${outcome.unverifiableReason})`,
           );

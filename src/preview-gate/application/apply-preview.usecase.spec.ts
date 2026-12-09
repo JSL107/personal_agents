@@ -512,8 +512,8 @@ describe('ApplyPreviewUsecase', () => {
     });
 
     expect(verifier.verify).toHaveBeenCalledWith(artifact);
-    expect(result.resultText).toContain('PR open 완료');
-    expect(result.resultText).toContain('✅ PR o/r#707 반영 확인');
+    // 확인에 성공하면 결과 줄만 남는다 — 저장소·번호를 붙인 확인 줄은 카드를 길게 할 뿐이다.
+    expect(result.resultText).toBe('PR open 완료');
   });
 
   it('검증 실패(verified=false, unverifiableReason 없음)면 수동 확인 안내 합성', async () => {

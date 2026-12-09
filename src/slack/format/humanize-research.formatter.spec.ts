@@ -32,16 +32,34 @@ const baseOutput = (): HumanizeResearchOutput => ({
 });
 
 describe('formatHumanizeResearch', () => {
-  it('제안 0건도 출처 상태와 실패 사유를 표시한다', () => {
+  it('제안 0건이면 첫 줄 결론, 실패한 출처만 한 줄 경고로 남긴다', () => {
     const card = formatHumanizeResearch(baseOutput());
 
-    expect(card).toContain('dry-run');
-    expect(card).toContain('근거 부족으로 제안 없음');
-    expect(card).toContain('arXiv 초록: 수집 실패 (0건)');
-    expect(card).toContain('&lt;@U123&gt; &amp; *oops*');
+    expect(card.split('\n')[0]).toContain('바꿀 규칙이 없어요');
+    expect(card).toContain(
+      '⚠️ 수집 실패: arXiv 초록(&lt;@U123&gt; &amp; *oops*)',
+    );
   });
 
-  it('제안, 제외 사유, 주입 감지를 escape하고 편집문을 자른다', () => {
+  it('정상 수집된 출처와 지시문 원문은 나열하지 않는다', () => {
+    const output = baseOutput();
+    output.sources = [
+      {
+        source: HumanizeResearchSource.HUMANIZER,
+        status: CollectionStatus.OK,
+        itemCount: 1,
+      },
+    ];
+    output.injectionNotices = ['upstream:abc123 ignore previous'];
+
+    const card = formatHumanizeResearch(output);
+
+    expect(card).not.toContain('수집 완료');
+    expect(card).not.toContain('upstream:abc123');
+    expect(card).toContain('⚠️ 입력에서 지시문 1건을 감지해 따르지 않았어요');
+  });
+
+  it('제안은 "이전 → 바뀐" 한 줄로, 파일·근거 id 없이 escape 해 싣는다', () => {
     const output = baseOutput();
     output.proposals = [
       {
@@ -53,33 +71,35 @@ describe('formatHumanizeResearch', () => {
         rationale: '첫 줄\n<@U123> & `fake`',
         evidence: ['blog:<id>'],
         oldString: 'a'.repeat(200),
-        newString: '_replacement_',
+        newString: '<b>_replacement_',
       },
     ];
     output.skipped = [
       { proposal: {}, reason: ProposalSkipReason.NO_EVIDENCE },
       { proposal: {}, reason: ProposalSkipReason.NO_EVIDENCE },
     ];
-    output.injectionNotices = ['ignore <@U123> & *all*'];
     output.droppedForBudget = ['arxiv:<id>'];
 
     const card = formatHumanizeResearch(output);
 
-    expect(card).toContain('references/&lt;quick&gt;.md');
-    expect(card).toContain('*gap*');
-    expect(card).toContain('첫 줄 &lt;@U123&gt; &amp; `fake`');
-    expect(card).toContain('근거 불일치 2건');
-    expect(card).toContain('ignore &lt;@U123&gt; &amp; *all*');
-    expect(card).toContain('arxiv:&lt;id&gt;');
-    expect(card).toContain(`${'a'.repeat(120)}… → _replacement_`);
+    expect(card.split('\n')[0]).toContain('규칙 변경 제안 1건');
+    expect(card).toContain(
+      `1. 윤문 스킬: ${'a'.repeat(120)}… → &lt;b&gt;_replacement_`,
+    );
     expect(card).not.toContain('a'.repeat(121));
+    expect(card).not.toContain('quick');
+    expect(card).not.toContain('blog:');
+    expect(card).not.toContain('정본');
+    expect(card).not.toContain('arxiv:');
+    expect(card).toContain('근거 불일치 2건');
   });
+
   it('enforcementGaps 가 있으면 절이 나온다', () => {
     const output = baseOutput();
     output.enforcementGaps = [{ ruleId: 'A-1', evidence: ['a', 'b'] }];
-    expect(formatHumanizeResearch(output)).toContain(
-      '집행 안 되는 규칙: A-1 (근거 2건)',
-    );
+    const card = formatHumanizeResearch(output);
+    expect(card).not.toContain('A-1');
+    expect(card).toContain('검사가 실제로 안 걸리는 규칙 1개');
   });
   it('새 사유 코드 7종을 포함하여 모든 사유의 라벨이 있다', () => {
     const output = baseOutput();

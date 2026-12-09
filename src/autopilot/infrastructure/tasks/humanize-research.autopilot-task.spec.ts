@@ -167,6 +167,18 @@ it('정본 카드에 연결된 블로그 문구와 600자로 제한한 근거를
   expect(preview?.payload).toEqual(
     expect.objectContaining({ evidenceExcerpts: [excerpt] }),
   );
+  // 카드에 보이는 쪽은 결론 + 이유 + 이전→바뀐 문장 + 해당 경고뿐이다. 근거 발췌·근거 id 는 싣지 않는다.
+  const lines = preview?.slackText?.split('\n') ?? [];
+  expect(lines[0]).toContain('승인하면 윤문 스킬 규칙을 바꾸는 PR');
+  expect(lines).toContain('왜: reason');
+  expect(lines[2]).toMatch(/^이전: \| A-9 \|/);
+  expect(lines).toContain('바뀐: (규칙 행 삭제)');
+  expect(lines).toContain(
+    '⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.',
+  );
+  expect(lines.length).toBeLessThanOrEqual(5);
+  expect(preview?.slackText).not.toContain('canon:1');
+  expect(preview?.slackText).not.toContain('가가가');
 });
 
 it('검사한 두 규칙 ID의 블로그 문구를 모두 경고한다', async () => {

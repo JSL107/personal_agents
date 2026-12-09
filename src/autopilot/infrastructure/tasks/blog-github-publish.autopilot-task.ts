@@ -148,7 +148,7 @@ export class BlogGithubPublishAutopilotTask implements AutopilotTask {
       // 댓글 본문이 아니라 파일로 올린다 — 댓글로 펼치면 한 화면을 넘겨 스레드를 덮는다.
       // 슬랙은 파일을 접힌 미리보기로 보여 주고 누르면 전문이 열린다. 승인 전에 글을 외부
       // (공개 저장소·Notion)에 미리 쓰는 링크는 쓰지 않는다 — 그것이 이 게이트가 막는 일이다.
-      detailText: `*발행될 파일* \`${candidate.path}\`: 전문은 아래 첨부 파일로 확인하세요.`,
+      detailText: '발행될 전문은 아래 첨부 파일로 확인하세요.',
       detailFile: {
         content: candidate.content,
         filename: candidate.path.split('/').at(-1) ?? 'post.md',
@@ -162,13 +162,14 @@ export class BlogGithubPublishAutopilotTask implements AutopilotTask {
           title: candidate.title,
           path: candidate.path,
         }),
-        slackText: `🌐 *GitHub에 공개할까요?*\n제목: ${escapeSlackMrkdwn(candidate.title)}\n첫 문단: ${escapeSlackMrkdwn(
+        // 첫 줄은 "승인하면 무엇이 일어나나" 하나. 저장소 경로는 판단에 쓰이지 않아 뺐다.
+        slackText: `🌐 *승인하면 「${escapeSlackMrkdwn(candidate.title)}」 글이 공개 블로그에 그대로 올라가요*\n첫 문단: ${escapeSlackMrkdwn(
           candidate.content
             .replace(/^---\n[\s\S]*?\n---\s*/, '')
             .trim()
             .split(/\n\s*\n/)[0]
             .slice(0, 120),
-        )}\n공개 저장소 ${escapeSlackMrkdwn(candidate.path)} 에 그대로 올라가요. 전문은 저녁 메시지 스레드의 첨부 파일에서 확인해 주세요.`,
+        )}\n전문은 저녁 메시지 스레드의 첨부 파일에서 확인해 주세요.`,
         // 전문 파일이 못 나간 회차에는 카드도 만들지 않는다. 카드 본문은 "첨부한 전문을 확인한 뒤"
         // 라고 적고 있는데, 그 전문이 유실되면 확인할 것이 없는 채로 승인 버튼만 남는다.
         // Notion 원본으로 대신 확인할 수도 없다 — 커밋되는 것은 익명화를 거친 글이라

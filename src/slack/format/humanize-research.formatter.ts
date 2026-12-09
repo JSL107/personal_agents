@@ -19,14 +19,9 @@ const SOURCE_LABELS: Record<HumanizeResearchSource, string> = {
 };
 
 const TARGET_LABELS: Record<ProposalTarget, string> = {
-  [ProposalTarget.CANON]: '정본',
-  [ProposalTarget.BLOG]: '블로그',
-};
-
-const STATUS_LABELS: Record<CollectionStatus, string> = {
-  [CollectionStatus.OK]: '수집 완료',
-  [CollectionStatus.EMPTY]: '새 항목 없음',
-  [CollectionStatus.FAILED]: '수집 실패',
+  // 사람이 읽는 말로 — 내부 용어 "정본" 대신 무엇의 규칙인지를 적는다.
+  [ProposalTarget.CANON]: '윤문 스킬',
+  [ProposalTarget.BLOG]: '블로그 윤문',
 };
 
 const SKIP_LABELS: Record<ProposalSkipReason, string> = {
@@ -57,37 +52,40 @@ const preview = (value: string): string => {
   return escapeField(visible);
 };
 
+// 사람이 읽는 요약 — 첫 줄 결론, 제안마다 "이전 → 바뀐" 한 줄.
+// 출처 수집 상태·입력의 지시문 감지는 이상이 있을 때만 한 줄 경고로 남긴다(2026-12 피드백:
+// 정상 상태를 구구절절 나열하면 정작 바뀌는 규칙이 묻힌다). 상세는 agent_run 원장에 그대로 있다.
 export const formatHumanizeResearch = (
   output: HumanizeResearchOutput,
 ): string => {
-  const lines = ['🔬 *윤문 규칙 연구: dry-run*'];
+  const count = output.proposals.length;
+  const lines = [
+    count === 0
+      ? '🔬 *윤문 규칙 연구* · 이번 회차는 바꿀 규칙이 없어요'
+      : `🔬 *윤문 규칙 연구* · 규칙 변경 제안 ${count}건`,
+  ];
 
-  if (output.proposals.length === 0) {
-    lines.push('근거 부족으로 제안 없음');
-  } else {
-    lines.push('', `*편집 제안 ${output.proposals.length}건*`);
-    for (const [index, proposal] of output.proposals.entries()) {
-      lines.push(
-        `${index + 1}. [${TARGET_LABELS[proposal.target]}] ${escapeField(proposal.file)} · ${escapeField(proposal.targetMetric)}`,
-        `   ${escapeField(proposal.rationale)}`,
-        `   근거: ${proposal.evidence.map(escapeField).join(', ')}`,
-        `   ${preview(proposal.oldString)} → ${preview(proposal.newString)}`,
-      );
-    }
-  }
-
-  lines.push('', '*출처 상태*');
-  for (const source of output.sources) {
-    const error = source.error ? `: ${escapeField(source.error)}` : '';
+  for (const [index, proposal] of output.proposals.entries()) {
+    const after =
+      proposal.newString.length > 0
+        ? preview(proposal.newString)
+        : '(규칙 행 삭제)';
     lines.push(
-      `• ${SOURCE_LABELS[source.source]}: ${STATUS_LABELS[source.status]} (${source.itemCount}건)${error}`,
+      `${index + 1}. ${TARGET_LABELS[proposal.target]}: ${preview(proposal.oldString)} → ${after}`,
     );
   }
 
-  if (output.droppedForBudget.length > 0) {
+  const failed = output.sources.filter(
+    (source) => source.status === CollectionStatus.FAILED,
+  );
+  if (failed.length > 0) {
     lines.push(
-      '',
-      `입력 예산 제외: ${output.droppedForBudget.map(escapeField).join(', ')}`,
+      `⚠️ 수집 실패: ${failed
+        .map((source) => {
+          const reason = source.error ? `(${preview(source.error)})` : '';
+          return `${SOURCE_LABELS[source.source]}${reason}`;
+        })
+        .join(', ')}`,
     );
   }
 
@@ -97,24 +95,25 @@ export const formatHumanizeResearch = (
       counts.set(skipped.reason, (counts.get(skipped.reason) ?? 0) + 1);
     }
     lines.push(
-      '',
       `제외된 제안: ${[...counts.entries()]
-        .map(([reason, count]) => `${SKIP_LABELS[reason]} ${count}건`)
+        .map(
+          ([reason, skippedCount]) =>
+            `${SKIP_LABELS[reason]} ${skippedCount}건`,
+        )
         .join(' · ')}`,
     );
   }
 
-  for (const gap of output.enforcementGaps) {
+  // 규칙 id(A-10 등)는 내부 식별자라 싣지 않는다. 개수만 알린다 — 상세는 원장에 있다.
+  if (output.enforcementGaps.length > 0) {
     lines.push(
-      `집행 안 되는 규칙: ${escapeField(gap.ruleId)} (근거 ${gap.evidence.length}건)`,
+      `검사가 실제로 안 걸리는 규칙 ${output.enforcementGaps.length}개`,
     );
   }
 
   if (output.injectionNotices.length > 0) {
     lines.push(
-      '',
-      '*입력의 지시문 감지*',
-      ...output.injectionNotices.map((notice) => `• ${escapeField(notice)}`),
+      `⚠️ 입력에서 지시문 ${output.injectionNotices.length}건을 감지해 따르지 않았어요`,
     );
   }
 

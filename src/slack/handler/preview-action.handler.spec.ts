@@ -34,9 +34,20 @@ describe('PreviewActionHandler', () => {
     const respond = jest.fn();
     await register().get(PREVIEW_ACTION_IDS.APPLY)?.(args(respond) as never);
     const text = respond.mock.calls[0][0].text as string;
-    expect(text).toContain('✅ 적용 완료: 동기화 완료');
+    expect(text).toBe('동기화 완료');
     expect(text).not.toContain('Preview');
     expect(text).not.toContain('—');
+  });
+
+  it('적용 완료 화면은 카드 갱신과 같은 블록이라 ✅ 가 한 번만 찍힌다', async () => {
+    const respond = jest.fn();
+    await register(
+      jest.fn().mockResolvedValue({ resultText: 'GitHub 블로그 게시됨' }),
+    ).get(PREVIEW_ACTION_IDS.APPLY)?.(args(respond) as never);
+    const rendered = JSON.stringify(respond.mock.calls[0][0].blocks);
+    expect(rendered).toContain('적용 완료');
+    expect(rendered).toContain('GitHub 블로그 게시됨');
+    expect(rendered.match(/✅/g)).toHaveLength(1);
   });
 
   it('적용이 실패하면 재시도 버튼이 남은 카드를 덮어쓰지 않는다', async () => {

@@ -204,15 +204,14 @@ describe('BlogGithubPublishAutopilotTask', () => {
   });
 
   // 공개 저장소에 커밋되는 내용이라, 카드 요약만 보고 ✅ 를 누르면 익명화 실패를 못 잡는다.
-  // 전문을 댓글로 펼치면 한 화면을 넘겨 스레드를 덮는다 — 댓글엔 경로 한 줄, 전문은 파일로.
-  it('실제 커밋될 전문을 스레드 파일(detailFile)로 보내고, 댓글에는 경로 안내만 싣는다', async () => {
+  // 전문을 댓글로 펼치면 한 화면을 넘겨 스레드를 덮는다 — 댓글엔 안내 한 줄, 전문은 파일로.
+  // 저장소 경로는 판단에 쓰이지 않아 싣지 않는다(2026-12 카드 분량 피드백).
+  it('실제 커밋될 전문을 스레드 파일(detailFile)로 보내고, 댓글에는 안내 한 줄만 싣는다', async () => {
     const { task } = buildTask({});
 
     const result = await task.run(CONTEXT);
 
-    expect(result.detailText).toContain(
-      'src/content/posts/2026-08-18-safe-post.md',
-    );
+    expect(result.detailText).not.toContain('src/content/posts');
     expect(result.detailText).toContain('첨부 파일');
     expect(result.detailText).not.toContain('title: "안전한 글"');
     // 카드 요약이 아니라 커밋될 파일 본문이 그대로 실려야 한다.
@@ -259,7 +258,7 @@ describe('BlogGithubPublishAutopilotTask', () => {
     );
     expect(result.preview?.requiresDetailDelivery).toBe(true);
     expect(result.preview?.slackText).toBe(
-      '🌐 *GitHub에 공개할까요?*\n제목: 안전한 글\n첫 문단: 본문\n공개 저장소 src/content/posts/2026-08-18-safe-post.md 에 그대로 올라가요. 전문은 저녁 메시지 스레드의 첨부 파일에서 확인해 주세요.',
+      '🌐 *승인하면 「안전한 글」 글이 공개 블로그에 그대로 올라가요*\n첫 문단: 본문\n전문은 저녁 메시지 스레드의 첨부 파일에서 확인해 주세요.',
     );
   });
 
@@ -274,7 +273,7 @@ describe('BlogGithubPublishAutopilotTask', () => {
 
     const result = await task.run(CONTEXT);
 
-    expect(result.preview?.slackText).toContain('제목: &lt;!here&gt; 글');
+    expect(result.preview?.slackText).toContain('「&lt;!here&gt; 글」');
     expect(result.preview?.slackText).toContain('첫 문단: &lt;!here&gt; 본문');
   });
 
