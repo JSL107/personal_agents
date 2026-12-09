@@ -659,8 +659,11 @@ export class EveningRetroPublishTask implements AutopilotTask {
     const header = summary.ratio
       ? `아침 목록 ${summary.ratio.total}건 중 끝낸 일 ${summary.ratio.done}건`
       : null;
+    const longestWaiting = summary.waiting?.longest
+      ? ` (가장 오래: ${summary.waiting.longest})`
+      : '';
     const waiting = summary.waiting
-      ? `남의 차례로 기다리는 일 ${summary.waiting.count}건${summary.waiting.longest ? ` (가장 오래: ${summary.waiting.longest})` : ''}`
+      ? `남의 차례로 기다리는 일 ${summary.waiting.count}건${longestWaiting}`
       : null;
     const parts = [header, waiting, wrapUntrustedInput(lines.join('\n'))];
     const filledParts = parts.filter((part): part is string => part !== null);
