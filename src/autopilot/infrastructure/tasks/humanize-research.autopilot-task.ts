@@ -123,11 +123,13 @@ const buildHumanizeRulePreview = ({
   // 카드에 보이는 쪽. 위 previewText(근거 발췌·커밋 diff 원문 포함)는 원장·콘솔에 남기고,
   // 사람에게는 "무엇이 일어나나" 한 줄 + 이유 + 이전→바뀐 문장만 보인다(2026-12 피드백).
   // 경고는 해당할 때만 한 줄씩 붙인다.
+  // 이전/바뀐 문구는 자르지 않는다 — PR 에는 전문이 그대로 커밋되므로, 카드에서 자르면 승인자가
+  // 못 본 뒷부분이 (공개 저장소일 수도 있는) PR 로 나간다. 줄바꿈도 실제 변경 그대로 둔다.
   const slackText = [
     `📏 *승인하면 ${canon ? '윤문 스킬' : '블로그 윤문'} 규칙을 바꾸는 PR 이 열려요* (머지는 사람)`,
     `왜: ${clipLine(proposal.rationale)}`,
-    `이전: ${clipLine(proposal.oldString)}`,
-    `바뀐: ${proposal.newString.length > 0 ? clipLine(proposal.newString) : '(규칙 행 삭제)'}`,
+    `이전: ${safeOldString}`,
+    `바뀐: ${replacement}`,
     ...(linkedBlogText
       ? ['⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.']
       : []),
@@ -143,7 +145,7 @@ const buildHumanizeRulePreview = ({
 
 const CARD_LINE_LIMIT = 160;
 
-// 카드 한 줄용 — 줄바꿈을 접고 길면 자른 뒤 escape 한다. escape 를 먼저 하면 `&amp;` 가
+// 카드의 설명 줄(왜)용 — 줄바꿈을 접고 길면 자른 뒤 escape 한다. 승인 대상인 문구에는 쓰지 않는다. escape 를 먼저 하면 `&amp;` 가
 // 중간에서 잘려 깨진 엔티티가 남는다.
 const clipLine = (text: string): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
