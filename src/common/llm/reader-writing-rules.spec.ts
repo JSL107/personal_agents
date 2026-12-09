@@ -1,6 +1,7 @@
+import { EVENING_KPT_SYSTEM_PROMPT } from '../../agent/blog/domain/prompt/evening-kpt.prompt';
 import {
   EVENING_BLOG_BODY_SYSTEM_PROMPT,
-  EVENING_RETRO_SYSTEM_PROMPT,
+  EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT,
 } from '../../agent/blog/domain/prompt/evening-retro.prompt';
 import { CALIBRATION_SYSTEM_PROMPT } from '../../agent/career-mate/domain/prompt/calibration.prompt';
 import { CAREER_MATE_INTENT_SYSTEM_PROMPT } from '../../agent/career-mate/domain/prompt/career-mate-intent.prompt';
@@ -26,7 +27,8 @@ describe('READER_WRITING_RULES', () => {
     ['work reviewer', WORK_REVIEWER_SYSTEM_PROMPT],
     ['PO evaluation', PO_EVAL_SYSTEM_PROMPT],
     ['impact report', IMPACT_REPORTER_SYSTEM_PROMPT],
-    ['evening retro', EVENING_RETRO_SYSTEM_PROMPT],
+    ['evening retro', EVENING_KPT_SYSTEM_PROMPT],
+    ['evening blog candidates', EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT],
     ['evening blog', EVENING_BLOG_BODY_SYSTEM_PROMPT],
     ['career intent', CAREER_MATE_INTENT_SYSTEM_PROMPT],
     ['career calibration', CALIBRATION_SYSTEM_PROMPT],

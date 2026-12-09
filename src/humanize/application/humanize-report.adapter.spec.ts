@@ -1,4 +1,7 @@
-import { EveningRetroResult } from '../../agent/blog/domain/prompt/evening-retro.prompt';
+import {
+  EveningRetroResult,
+  RetroSource,
+} from '../../agent/blog/domain/prompt/evening-retro.prompt';
 import { CalibrationResultData } from '../../agent/career-mate/domain/career-mate.type';
 import { ImpactReport } from '../../agent/impact-reporter/domain/impact-reporter.type';
 import { DailyPlan } from '../../agent/pm/domain/pm-agent.type';
@@ -438,6 +441,53 @@ describe('humanizeEveningRetro', () => {
     expect(result.retrospective).toEqual({
       malformed: true,
       rawText: '옛 평문 회고',
+    });
+  });
+
+  it('검증된 항목이 있으면 항목 문장만 윤문하고 문자열 칸을 다시 접는다 — 미완 칸은 넘기지 않는다', async () => {
+    const humanizer = fakeHumanizer();
+    const humanizeSpy = jest.spyOn(humanizer, 'humanize');
+
+    const result = await humanizeEveningRetro(
+      retroResult({
+        keep: '유지 문장',
+        problem: '문제 문장',
+        tryNext: '내일 행동',
+        carryOver: '쿠폰 동시 신청',
+        items: {
+          keep: [{ text: '유지 문장', source: RetroSource.SESSION }],
+          problem: [
+            {
+              text: '문제 문장',
+              source: RetroSource.TODO,
+              tryNext: '내일 행동',
+            },
+          ],
+        },
+      }),
+      humanizer,
+    );
+
+    expect(Object.keys(humanizeSpy.mock.calls[0][0]).sort()).toEqual([
+      'retrospective.keep.0',
+      'retrospective.problem.0',
+      'retrospective.tryNext.0',
+    ]);
+    expect(result.retrospective).toEqual({
+      keep: '유지 문장_H',
+      problem: '문제 문장_H',
+      tryNext: '내일 행동_H',
+      carryOver: '쿠폰 동시 신청',
+      items: {
+        keep: [{ text: '유지 문장_H', source: RetroSource.SESSION }],
+        problem: [
+          {
+            text: '문제 문장_H',
+            source: RetroSource.TODO,
+            tryNext: '내일 행동_H',
+          },
+        ],
+      },
     });
   });
 });
