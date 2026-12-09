@@ -11,7 +11,10 @@
    - 중첩이 없는 삼항이라도 **갈래 안에 함수·메서드 호출이나 템플릿 조립이 들어가면** return 밖으로 뺀다. 비교·분기·호출·조립이 한 줄에 몰리면 단일 표현식이 아니다. 빈 경우를 먼저 돌려보내거나(early return) 값을 `const` 로 받은 뒤 return 한다.
      - ❌ `` return fields.length > 0 ? ` (${fields.join(', ')})` : ''; ``
      - ✅ `if (fields.length === 0) { return ''; }` → `const detail = fields.join(', ');` → `` return ` (${detail})`; ``
-   - 갈래가 값 참조뿐인 삼항(`return trimmed.length > 0 ? trimmed : null;`)은 허용한다.
+   - return 은 값을 돌려주는 자리다. 분기(삼항)·조건 결합(`&&`·`||`)·계산은 갈래가 값 참조뿐이어도 return 전에 if·early return 이나 이름 붙인 `const` 로 한다 — 콜백 안의 return 도 같다(#1094·#1097 리뷰). `check:style` 의 `return-expression` 이 추가된 줄에서 막는다.
+     - ❌ `return isCompanyTag ? '' : tag;` → ✅ `if (isCompanyTag) { return ''; }` → `return tag;`
+     - ❌ `return id !== undefined && id !== '' && text.startsWith(id);` → ✅ `if (!id) { return false; }` → `return text.startsWith(id);`
+     - 예외: `reduce` 콜백의 누산 계산(`return count + 1`)과 `??` 기본값(`return found ?? null`)은 허용한다 — 누산값이 이미 이름이고, `??` 는 판정이 아니라 값 채우기다.
    - 삼항 안에 삼항을 넣지 않는다 — return 밖(변수·인자·템플릿 안)에서도 같다. if·early return 이나 `ts-pattern` 의 `match` 로 푼다(`check:style` 의 `nested-ternary` 가 추가된 줄에서 막는다).
    - 이 기준 이전에 쓴 코드에 같은 모양이 남아 있다(2026-11-06 기준 약 17곳). 일부러 찾아 고치지 않고, 그 함수를 손댈 때 함께 고친다.
 2. 기본은 `const` 기반 화살표 함수를 사용한다.

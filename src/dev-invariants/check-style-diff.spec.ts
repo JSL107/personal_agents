@@ -82,6 +82,30 @@ describe('check-style-diff', () => {
       'return-ternary-call',
       'const f = () => { return ok ? null : list.map(String); };',
     ],
+    ['return-expression', 'const f = ({ a, b }: Pair) => { return a / b; };'],
+    [
+      'return-expression',
+      'const f = (failed: string[]) => { return { pass: failed.length === 0 }; };',
+    ],
+    [
+      'return-expression',
+      'const f = () => { return run({ band: ok ? null : 1 }); };',
+    ],
+    // 실례: e5f42f1aa art-job-exclusion.ts:31 — replace 콜백 안 값 참조 삼항(#1094 owner 지적).
+    [
+      'return-expression',
+      "const k = t.replace(/x/g, (tag: string) => { return isCompanyTag ? '' : tag; });",
+    ],
+    // 실례: 0d790153b pickle-request.ts:22 — return 안 논리식(#1097 owner 지적). 2항도 잡는다.
+    [
+      'return-expression',
+      "const f = () => { return (id !== undefined && id !== '' && text.startsWith(id)); };",
+    ],
+    ['return-expression', 'const f = () => { return Boolean(a) && a === b; };'],
+    [
+      'return-expression',
+      'const f = () => { return trimmed ? trimmed : null; };',
+    ],
   ])('%s 를 오류로 잡는다', async (rule, source) => {
     const ids = await lintRules({ source });
 
@@ -100,15 +124,6 @@ describe('check-style-diff', () => {
     [
       'return-transform',
       'const f = (s: State) => { return { content: s.content.replace(a, b) }; };',
-    ],
-    ['return-expression', 'const f = ({ a, b }: Pair) => { return a / b; };'],
-    [
-      'return-expression',
-      'const f = (failed: string[]) => { return { pass: failed.length === 0 }; };',
-    ],
-    [
-      'return-expression',
-      'const f = () => { return run({ band: ok ? null : 1 }); };',
     ],
     [
       'return-transform',
@@ -135,11 +150,43 @@ describe('check-style-diff', () => {
     expect(ids).toEqual(['type-assertion']);
   });
 
-  it('return 삼항은 조건식에만 호출이 있고 갈래가 값 참조뿐이면 잡지 않는다 (CODE_RULES §1-1)', async () => {
-    const source =
-      'const f = () => { return isBlogCategoryId(normalized) ? normalized : undefined; };';
+  // 실례: 42fd4d7aa ai-tool-weekly.formatter.ts:376~378 — return 하나에 3건이 나왔다.
+  it('여러 줄 return 하나의 return-transform 은 1건으로 묶고, 다른 return 은 따로 센다', async () => {
+    const source = [
+      'const f = (items: Items, counted: string[]) => {',
+      '  return {',
+      '    dormant: counted.filter((name) => dormant.has(name)),',
+      '    resting: counted.filter((name) => !dormant.has(name)),',
+      '    hookDriven: items.unused.filter((name) => hooked.has(name)),',
+      '  };',
+      '};',
+      "const g = (parts: string[]) => { return parts.join('\\n'); };",
+    ].join('\n');
 
-    expect(await lintRules({ source })).toEqual([]);
+    const violations = await style.lintSource({
+      linter: style.createLinter(process.cwd()),
+      root: process.cwd(),
+      file: 'src/a.ts',
+      source,
+      lines: null,
+    });
+    const lines = violations
+      .filter(
+        (violation: { rule: { id: string } }) =>
+          violation.rule.id === 'return-transform',
+      )
+      .map((violation: { line: number }) => violation.line);
+
+    expect(lines).toEqual([3, 8]);
+  });
+
+  it('reduce 누산 계산과 ?? 기본값은 return-expression 으로 잡지 않는다 (CODE_RULES §1-1 예외)', async () => {
+    const source = [
+      'const n = rows.reduce((count, row) => { return count + 1; }, 0);',
+      'const f = () => { return found ?? null; };',
+    ].join('\n');
+
+    expect(await lintRules({ source })).not.toContain('return-expression');
   });
 
   // 실례: #1102 evening-retro-publish.autopilot-task.ts:656, #409 stock-monitor.formatter.ts:276.
