@@ -63,7 +63,9 @@ const OPEN_PR_LOOKBACK_DAYS = 14;
 // 레포를 묶어 한 번에 조회하므로 레포 수에 비례하던 상한이 사라졌다. 리뷰는 어차피
 // 회차당 NEW_REVIEW_LIMIT_PER_SWEEP 건이라 50 이면 후보가 모자라지 않고, 레포가
 // 3개만 넘어도 종전(레포수 x 20)보다 적게 훑어 판정 질의 부담도 함께 준다.
-const OPEN_PR_FETCH_LIMIT = 50;
+// 50 → 100(GitHub 검색 한 페이지 최대치, 호출 수는 그대로): 상한 밖으로 밀린 PR 은 정렬과 무관하게
+// 순번이 오지 않는데, 2026-12-09 실측 최근 14일 열린 PR 합계가 약 49건으로 50 에 닿기 직전이었다.
+const OPEN_PR_FETCH_LIMIT = 100;
 const DEFAULT_INLINE_MAX = 4;
 // PR 당 리뷰 1회(쿨다운 재시도) 판정(findLatestSweepReview) 조회 기간. AgentRun.inputSnapshot 의
 // JSON path 필터는 인덱스가 없어 무기한 스캔을 피하려 최근 N일로 제한한다. 단, 열린 PR 조회의
@@ -288,10 +290,18 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
       }),
       this.searchOpenPullRequests({ repos: botRepos, since }),
     ]);
-    return groups
+    // 상한 안에 담을 PR 은 최근 갱신순으로 고르되, 리뷰는 오래 기다린 PR 부터 한다. 최신순으로
+    // 돌면 회차 상한(사실상 1~3건)을 더 최근에 갱신된 PR 이 매번 먼저 채워, 갱신 없는 미리뷰 PR 은
+    // 순번이 오지 않는다(실측 2026-12-09 #1105 약 85분 대기). 이미 리뷰한 PR 은 판정이 SKIP 이라
+    // 앞에 있어도 상한을 쓰지 않는다.
+    const recent = groups
       .flat()
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, OPEN_PR_FETCH_LIMIT);
+    const oldestFirst = recent.sort((a, b) =>
+      a.updatedAt.localeCompare(b.updatedAt),
+    );
+    return oldestFirst;
   }
 
   // 한 그룹의 조회가 실패해도 다른 그룹은 리뷰한다.
