@@ -1,4 +1,4 @@
-export const TODAY_TODO_BODY_MAX = 5;
+export const TODAY_TODO_BODY_MAX = 3;
 export const WAITING_BODY_MAX = 3;
 export const EVENING_LIST_MAX = 5;
 export const SHORT_TITLE_MAX_LENGTH = 30;

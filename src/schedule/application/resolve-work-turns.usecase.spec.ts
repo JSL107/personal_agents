@@ -145,6 +145,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       reason: '리뷰 대기',
       observed: true,
       wait: { label: '리뷰 요청 후 4일째 답 없음', days: 4 },
+      reviewers: ['a', 'b'],
     });
   });
   it('모든 신호 조회가 실패하면 예외 없이 미관측 UNKNOWN', async () => {
@@ -239,6 +240,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       reason: '리뷰 대기',
       observed: true,
       wait: { label: '리뷰 대기', days: null },
+      reviewers: ['a'],
     });
   });
   it('연결 조회 실패는 자체 PR 판정을 막지 않는다', async () => {
@@ -289,6 +291,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       reason: '리뷰 대기',
       observed: true,
       wait: { label: '리뷰 대기', days: null },
+      reviewers: ['a'],
     });
   });
   it('리뷰어 없는 PR 이 14일 이상 움직임이 없으면 UNKNOWN 에 일수 라벨을 붙인다', async () => {
