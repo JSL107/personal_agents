@@ -45,6 +45,7 @@ import {
   PreviewAction,
 } from '../../../preview-gate/domain/preview-action.type';
 import {
+  BlogCategoryId,
   buildAstroPost,
   extractPostSlug,
   REVIEW_CATEGORY_ID,
@@ -604,11 +605,10 @@ export class PublishNotionDraftUsecase {
       body: structured.markdown,
       // 편집 단계가 고른 분류. 모르는 값이면 파서가 비워 두고 프론트매터에서 생략된다.
       // 조사 출처(오늘의 공부·웹) 초안은 주제와 무관하게 review 로 묶는다.
-      ...(isResearchSourceType(target.sourceType)
-        ? { category: REVIEW_CATEGORY_ID }
-        : edited.category
-          ? { category: edited.category }
-          : {}),
+      ...toCategoryField({
+        sourceType: target.sourceType,
+        editedCategory: edited.category,
+      }),
     });
     const hits = scanForbiddenTerms(
       // frontmatter title/description은 모델 body와 별도 입력이므로 함께 검사하지 않으면
@@ -1507,3 +1507,20 @@ const isAnonymizedBlogDraft = (
 // 남의 기술을 읽고 쓴 조사 글이 나오는 출처. 공개 PR 은 공개여도 직접 한 작업이라 빠진다.
 const isResearchSourceType = (sourceType: string): boolean =>
   [STUDY_DEEPDIVE_SOURCE_TYPE, WEB_SOURCE_TYPE].includes(sourceType.trim());
+
+interface CategoryField {
+  category?: BlogCategoryId;
+}
+
+const toCategoryField = ({
+  sourceType,
+  editedCategory,
+}: {
+  sourceType: string;
+  editedCategory?: BlogCategoryId;
+}): CategoryField => {
+  if (isResearchSourceType(sourceType)) {
+    return { category: REVIEW_CATEGORY_ID };
+  }
+  return editedCategory ? { category: editedCategory } : {};
+};
