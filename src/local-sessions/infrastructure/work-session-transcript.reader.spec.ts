@@ -13,7 +13,10 @@ import {
   WORK_SESSION_FILE_TAIL_BYTES,
   WORK_SESSION_MAX_FILES,
 } from '../domain/work-session-digest';
-import { readWorkSessionDigests } from './work-session-transcript.reader';
+import {
+  readWorkSessionDigests,
+  readWorkSessionDigestsAsync,
+} from './work-session-transcript.reader';
 
 describe('readWorkSessionDigests', () => {
   const since = new Date('2026-10-14T00:00:00.000Z');
@@ -159,6 +162,40 @@ describe('readWorkSessionDigests', () => {
     expect(prompts).toHaveLength(WORK_SESSION_MAX_FILES);
     expect(prompts).not.toContain('요청 0');
     expect(prompts).toContain(`요청 ${total - 1}`);
+  });
+
+  // 저녁 회고 경로 — 같은 파일에서 동기 경로와 같은 결과를 내야 한다(꼬리 읽기·session_meta 보존 포함).
+  it('비동기 읽기는 동기 읽기와 같은 결과를 내고 maxFiles 를 지킨다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    for (let index = 0; index < 6; index += 1) {
+      const id = `11111111-1111-4111-8111-${String(index).padStart(12, '0')}`;
+      const path = join(projectDirectory, `${id}.jsonl`);
+      writeFileSync(path, claudeLine(`요청 ${index}`));
+      const modifiedAt = new Date(Date.UTC(2026, 9, 14, 1, index));
+      utimesSync(path, modifiedAt, modifiedAt);
+    }
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(codexDirectory, { recursive: true });
+    const lines = codexLines('꼬리의 요청').split('\n');
+    writeFileSync(
+      join(codexDirectory, 'rollout-large.jsonl'),
+      [lines[0], 'x'.repeat(WORK_SESSION_FILE_TAIL_BYTES), lines[1]].join('\n'),
+    );
+    const params = { claudeProjectsDir, codexSessionsDir, since, maxFiles: 5 };
+
+    const asyncDigests = await readWorkSessionDigestsAsync(params);
+
+    expect(asyncDigests).toEqual(readWorkSessionDigests(params));
+    expect(asyncDigests).toHaveLength(5);
+    expect(asyncDigests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'codex',
+          firstPrompt: '꼬리의 요청',
+        }),
+      ]),
+    );
   });
 
   it('없는 디렉터리와 잘못된 항목에서도 throw 하지 않는다', () => {

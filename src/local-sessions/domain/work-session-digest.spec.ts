@@ -1,9 +1,11 @@
 import {
+  formatWorkSessionsOverview,
   formatWorkSessionsSection,
   parseClaudeTranscript,
   parseCodexRollout,
   toWorkSessionEvidencePayload,
   WORK_SESSION_MAX_COUNT,
+  WORK_SESSION_OVERVIEW_MAX_COUNT,
   WORK_SESSION_PROMPT_EXCERPT_CHARS,
   WORK_SESSION_SECTION_MAX_BYTES,
   WorkSessionDigest,
@@ -394,5 +396,51 @@ describe('toWorkSessionEvidencePayload', () => {
         },
       ],
     });
+  });
+});
+
+describe('formatWorkSessionsOverview', () => {
+  it('하루 세션을 시간순 한 줄씩 싣고, 세션 이름·PR·마지막 응답만 남긴다', () => {
+    const section = formatWorkSessionsOverview([
+      {
+        ...digest('late', '2026-10-14T09:00:00.000Z'),
+        title: '[개발] 대구 SSO 클릭 취소',
+        pullRequests: ['acme/app#251'],
+        lastReply: '운영 자료 조회 권한이 없어 막혔습니다',
+      },
+      digest('early', '2026-10-14T00:30:00.000Z'),
+    ]);
+
+    expect(section).not.toBeNull();
+    const text = section ?? '';
+    expect(text).toContain(
+      '- 18:00 [claude] personal_agents 「[개발] 대구 SSO 클릭 취소」 PR: acme/app#251 · 마지막 응답: 운영 자료 조회 권한이 없어 막혔습니다',
+    );
+    // 이른 세션이 먼저 나온다 — 하루의 흐름 순서다.
+    expect(text.indexOf('09:30')).toBeLessThan(text.indexOf('18:00'));
+    // 요청 발췌는 싣지 않는다.
+    expect(text).not.toContain('요청');
+    expect(text).toContain('<untrusted-input>');
+  });
+
+  it('상한을 넘으면 최근 세션을 남기고 생략 수를 알린다', () => {
+    const sessions = Array.from(
+      { length: WORK_SESSION_OVERVIEW_MAX_COUNT + 2 },
+      (_, index) =>
+        digest(
+          `s${index}`,
+          new Date(Date.UTC(2026, 9, 14, 0, index)).toISOString(),
+        ),
+    );
+
+    const section = formatWorkSessionsOverview(sessions) ?? '';
+
+    expect(section).toContain('(오래된 세션 2개 생략)');
+    expect(section).not.toContain('09:00 ');
+    expect(section).toContain('09:31');
+  });
+
+  it('세션이 없으면 null', () => {
+    expect(formatWorkSessionsOverview([])).toBeNull();
   });
 });

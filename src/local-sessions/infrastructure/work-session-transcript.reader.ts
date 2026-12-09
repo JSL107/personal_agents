@@ -7,6 +7,7 @@ import {
   readSync,
   realpathSync,
 } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import {
@@ -21,6 +22,8 @@ export interface ReadWorkSessionsParams {
   readonly claudeProjectsDir: string;
   readonly codexSessionsDir: string;
   readonly since: Date;
+  // 열어 볼 파일 수 상한. 기본은 /today·/worklog 용 WORK_SESSION_MAX_FILES — 저녁 회고는 하루 전체를 본다.
+  readonly maxFiles?: number;
 }
 
 const CLAUDE_SESSION_NAME =
@@ -31,36 +34,100 @@ const FIRST_LINE_MAX_BYTES = 64 * 1024;
 // 파싱 전 후보 — 수정 시각만 먼저 모아 최근 것부터 상한까지만 연다.
 interface SessionFileCandidate {
   readonly modifiedAtMs: number;
-  readonly parse: () => WorkSessionDigest | null;
+  readonly path: string;
+  readonly includeCodexMetadata: boolean;
+  readonly parse: (lines: string[]) => WorkSessionDigest | null;
 }
 
-export const readWorkSessionDigests = ({
+// 비동기 경로의 동시 읽기 수. 파일당 최대 8MB 라 한꺼번에 열면 메모리가 튄다.
+const ASYNC_READ_CONCURRENCY = 4;
+
+const listRecentCandidates = ({
   claudeProjectsDir,
   codexSessionsDir,
   since,
-}: ReadWorkSessionsParams): WorkSessionDigest[] => {
+  maxFiles = WORK_SESSION_MAX_FILES,
+}: ReadWorkSessionsParams): SessionFileCandidate[] => {
+  if (Number.isNaN(since.getTime())) {
+    return [];
+  }
+  const candidates = [
+    ...listClaudeCandidates(claudeProjectsDir, since),
+    ...listCodexCandidates(codexSessionsDir, since),
+  ];
+  candidates.sort((left, right) => right.modifiedAtMs - left.modifiedAtMs);
+  return candidates.slice(0, maxFiles);
+};
+
+const parseSafely = ({
+  candidate,
+  readCandidate,
+}: {
+  candidate: SessionFileCandidate;
+  readCandidate: () => string[];
+}): WorkSessionDigest | null => {
   try {
-    if (Number.isNaN(since.getTime())) {
-      return [];
+    return candidate.parse(readCandidate());
+  } catch (error) {
+    void error;
+    return null;
+  }
+};
+
+export const readWorkSessionDigests = (
+  params: ReadWorkSessionsParams,
+): WorkSessionDigest[] => {
+  try {
+    const digests = listRecentCandidates(params).map((candidate) =>
+      parseSafely({
+        candidate,
+        readCandidate: () =>
+          readLines(candidate.path, candidate.includeCodexMetadata),
+      }),
+    );
+    return digests.filter((digest): digest is WorkSessionDigest => !!digest);
+  } catch (error) {
+    void error;
+    return [];
+  }
+};
+
+/**
+ * 저녁 회고용 — 하루 전체(파일 최대 90개)를 읽으므로 파일 내용은 비동기로 읽는다. 동기 경로로
+ * 읽으면 19:40 회차 동안 Slack 소켓·다른 cron 이 함께 멈춘다. 목록 훑기(stat)는 가벼워 동기로 둔다.
+ */
+const readCandidateAsync = async (
+  candidate: SessionFileCandidate,
+): Promise<WorkSessionDigest | null> => {
+  const lines = await readLinesAsync({
+    path: candidate.path,
+    includeCodexMetadata: candidate.includeCodexMetadata,
+  }).catch(() => null);
+  if (!lines) {
+    return null;
+  }
+  return parseSafely({ candidate, readCandidate: () => lines });
+};
+
+export const readWorkSessionDigestsAsync = async (
+  params: ReadWorkSessionsParams,
+): Promise<WorkSessionDigest[]> => {
+  try {
+    const candidates = listRecentCandidates(params);
+    const batchCount = Math.ceil(candidates.length / ASYNC_READ_CONCURRENCY);
+    const batches = Array.from({ length: batchCount }, (_, batchIndex) =>
+      candidates.slice(
+        batchIndex * ASYNC_READ_CONCURRENCY,
+        (batchIndex + 1) * ASYNC_READ_CONCURRENCY,
+      ),
+    );
+    const digests: (WorkSessionDigest | null)[] = [];
+    // 묶음 단위로 차례로 읽는다 — 동시에 여는 파일 수를 ASYNC_READ_CONCURRENCY 로 묶는다.
+    for (const batch of batches) {
+      const parsed = await Promise.all(batch.map(readCandidateAsync));
+      digests.push(...parsed);
     }
-    const candidates = [
-      ...listClaudeCandidates(claudeProjectsDir, since),
-      ...listCodexCandidates(codexSessionsDir, since),
-    ]
-      .sort((left, right) => right.modifiedAtMs - left.modifiedAtMs)
-      .slice(0, WORK_SESSION_MAX_FILES);
-    const digests: WorkSessionDigest[] = [];
-    for (const candidate of candidates) {
-      try {
-        const digest = candidate.parse();
-        if (digest) {
-          digests.push(digest);
-        }
-      } catch (error) {
-        void error;
-      }
-    }
-    return digests;
+    return digests.filter((digest): digest is WorkSessionDigest => !!digest);
   } catch (error) {
     void error;
     return [];
@@ -89,7 +156,9 @@ const listClaudeCandidates = (
       const sessionId = filename.slice(0, -'.jsonl'.length);
       candidates.push({
         modifiedAtMs,
-        parse: () => parseClaudeTranscript(readLines(path), since, sessionId),
+        path,
+        includeCodexMetadata: false,
+        parse: (lines) => parseClaudeTranscript(lines, since, sessionId),
       });
     }
   }
@@ -131,7 +200,9 @@ const listCodexCandidates = (
           }
           candidates.push({
             modifiedAtMs,
-            parse: () => parseCodexRollout(readLines(path, true), since),
+            path,
+            includeCodexMetadata: true,
+            parse: (lines) => parseCodexRollout(lines, since),
           });
         }
       }
@@ -226,6 +297,75 @@ const safeRealpath = (path: string): string | null => {
   }
 };
 
+// 꼬리 버퍼의 첫 줄은 잘린 줄이라 버린다.
+const splitTail = ({
+  tail,
+  bytesRead,
+}: {
+  tail: Buffer;
+  bytesRead: number;
+}): string[] => {
+  const firstNewline = tail.subarray(0, bytesRead).indexOf(10);
+  if (firstNewline < 0) {
+    return [];
+  }
+  const text = tail.subarray(firstNewline + 1, bytesRead).toString('utf8');
+  return text.split('\n');
+};
+
+const withCodexMetadata = ({
+  prefix,
+  prefixBytesRead,
+  lines,
+}: {
+  prefix: Buffer;
+  prefixBytesRead: number;
+  lines: string[];
+}): string[] => {
+  const metadataEnd = prefix.subarray(0, prefixBytesRead).indexOf(10);
+  if (metadataEnd < 0) {
+    return lines;
+  }
+  return [prefix.subarray(0, metadataEnd).toString('utf8'), ...lines];
+};
+
+const readLinesAsync = async ({
+  path,
+  includeCodexMetadata,
+}: {
+  path: string;
+  includeCodexMetadata: boolean;
+}): Promise<string[]> => {
+  const handle = await open(path, 'r');
+  try {
+    const { size } = await handle.stat();
+    if (size <= WORK_SESSION_FILE_TAIL_BYTES) {
+      const text = await handle.readFile('utf8');
+      return text.split('\n');
+    }
+    const tail = Buffer.alloc(WORK_SESSION_FILE_TAIL_BYTES);
+    const { bytesRead } = await handle.read(
+      tail,
+      0,
+      tail.length,
+      size - tail.length,
+    );
+    const lines = splitTail({ tail, bytesRead });
+    if (!includeCodexMetadata) {
+      return lines;
+    }
+    const prefix = Buffer.alloc(FIRST_LINE_MAX_BYTES);
+    const prefixRead = await handle.read(prefix, 0, prefix.length, 0);
+    return withCodexMetadata({
+      prefix,
+      prefixBytesRead: prefixRead.bytesRead,
+      lines,
+    });
+  } finally {
+    await handle.close();
+  }
+};
+
 const readLines = (path: string, includeCodexMetadata = false): string[] => {
   const size = lstatSync(path).size;
   if (size <= WORK_SESSION_FILE_TAIL_BYTES) {
@@ -241,24 +381,13 @@ const readLines = (path: string, includeCodexMetadata = false): string[] => {
       tail.length,
       size - tail.length,
     );
-    const firstNewline = tail.subarray(0, bytesRead).indexOf(10);
-    const lines =
-      firstNewline < 0
-        ? []
-        : tail
-            .subarray(firstNewline + 1, bytesRead)
-            .toString('utf8')
-            .split('\n');
+    const lines = splitTail({ tail, bytesRead });
     if (!includeCodexMetadata) {
       return lines;
     }
     const prefix = Buffer.alloc(FIRST_LINE_MAX_BYTES);
     const prefixBytesRead = readSync(descriptor, prefix, 0, prefix.length, 0);
-    const metadataEnd = prefix.subarray(0, prefixBytesRead).indexOf(10);
-    if (metadataEnd < 0) {
-      return lines;
-    }
-    return [prefix.subarray(0, metadataEnd).toString('utf8'), ...lines];
+    return withCodexMetadata({ prefix, prefixBytesRead, lines });
   } finally {
     closeSync(descriptor);
   }

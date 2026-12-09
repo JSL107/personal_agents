@@ -6,7 +6,10 @@ import { ConfigService } from '@nestjs/config';
 
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
 import { WorkSessionDigest } from '../domain/work-session-digest';
-import { readWorkSessionDigests } from '../infrastructure/work-session-transcript.reader';
+import {
+  readWorkSessionDigests,
+  readWorkSessionDigestsAsync,
+} from '../infrastructure/work-session-transcript.reader';
 
 export interface WorkSessionDigestConfig {
   claudeProjectsDir: string;
@@ -33,6 +36,7 @@ export const previousWeekdayMorningKst = (now: Date): Date => {
 export interface ListWorkSessionsParams {
   readonly since: Date;
   readonly slackUserId: string;
+  readonly maxFiles?: number;
 }
 
 @Injectable()
@@ -51,20 +55,48 @@ export class WorkSessionDigestService {
   listSince({
     since,
     slackUserId,
+    maxFiles,
   }: ListWorkSessionsParams): WorkSessionDigest[] {
-    const owner = this.configService
-      .get<string>('AUTOPILOT_OWNER_SLACK_USER_ID')
-      ?.trim();
-    if (!owner || owner !== slackUserId) {
+    if (!this.isOwner(slackUserId)) {
       return [];
     }
     try {
-      return readWorkSessionDigests({ ...this.config, since });
+      return readWorkSessionDigests({ ...this.config, since, maxFiles });
     } catch (error: unknown) {
       this.logger.warn(
         `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
       );
       return [];
     }
+  }
+
+  // 저녁 회고처럼 하루 전체를 읽는 호출용 — 파일 내용을 비동기로 읽어 이벤트 루프를 막지 않는다.
+  async listSinceAsync({
+    since,
+    slackUserId,
+    maxFiles,
+  }: ListWorkSessionsParams): Promise<WorkSessionDigest[]> {
+    if (!this.isOwner(slackUserId)) {
+      return [];
+    }
+    try {
+      return await readWorkSessionDigestsAsync({
+        ...this.config,
+        since,
+        maxFiles,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
+  }
+
+  private isOwner(slackUserId: string): boolean {
+    const owner = this.configService
+      .get<string>('AUTOPILOT_OWNER_SLACK_USER_ID')
+      ?.trim();
+    return Boolean(owner) && owner === slackUserId;
   }
 }

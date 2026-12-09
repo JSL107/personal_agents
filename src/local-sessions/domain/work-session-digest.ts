@@ -281,6 +281,45 @@ export const formatWorkSessionsSection = ({
   return section;
 };
 
+// 저녁 회고용 — 하루 전체 세션을 시간순 한 줄씩. 세션 이름·저장소·PR 이 "어디서 무엇을 했나" 의
+// 뼈대라 /today 블록처럼 요청 발췌를 싣지 않고, 막힘(한도 소진·실패)이 드러나는 마지막 응답만 싣는다.
+// 2026-12-08 실측: 하루 51개 파일 중 /today 상한(파일 24·표시 8)으로는 저녁 세션 6개만 실렸다.
+export const WORK_SESSION_OVERVIEW_MAX_COUNT = 30;
+export const WORK_SESSION_OVERVIEW_MAX_FILES =
+  WORK_SESSION_OVERVIEW_MAX_COUNT * 3;
+
+export const formatWorkSessionsOverview = (
+  sessions: WorkSessionDigest[],
+): string | null => {
+  const shown = sortByRecentActivity(sessions)
+    .slice(0, WORK_SESSION_OVERVIEW_MAX_COUNT)
+    .reverse();
+  if (shown.length === 0) {
+    return null;
+  }
+  const lines = shown.map((session) => {
+    const title = session.title ? ` 「${session.title}」` : '';
+    const pullRequests =
+      session.pullRequests.length > 0
+        ? ` PR: ${session.pullRequests.join(', ')}`
+        : '';
+    const reply = session.lastReply
+      ? ` · 마지막 응답: ${session.lastReply}`
+      : '';
+    const time = formatKstActivity(session.lastActivityAt).slice(-5);
+    return redactInjectionPhrases(
+      `- ${time} [${session.source}] ${session.repo}${title}${pullRequests}${reply}`,
+    );
+  });
+  const omitted = sessions.length - shown.length;
+  const parts = [
+    omitted > 0 ? `(오래된 세션 ${omitted}개 생략)` : null,
+    wrapUntrustedInput(lines.join('\n')),
+    CLOSING_INSTRUCTION,
+  ].filter((part): part is string => part !== null);
+  return parts.join('\n');
+};
+
 // 프롬프트 섹션과 evidence 가 같은 세션을 가리키도록 고르는 기준은 여기 하나다.
 // 최근 활동 순으로 MAX_COUNT 개를 놓고, 블록 바이트 합이 (섹션 상한 - 고정 예약분) 을 넘기 전까지만 담는다.
 export const selectWorkSessionsForPrompt = (
