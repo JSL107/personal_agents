@@ -170,9 +170,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../infrastructure/collectors/review-candidate.collector',
     '../infrastructure/collectors/upstream-rule-diff.collector',
   ],
-  'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts': [
-    '../../../paper-trading/infrastructure/paper-trading.prisma.repository',
-  ],
   'src/backtest/application/replay-backtest.usecase.ts': [
     '../infrastructure/backtest.prisma.repository',
     '../infrastructure/in-memory-paper-ledger',
@@ -190,48 +187,12 @@ const LAYER_IMPORT_ALLOWLIST = {
   'src/local-sessions/application/work-session-digest.service.ts': [
     '../infrastructure/work-session-transcript.reader',
   ],
-  'src/paper-trading/application/apply-corporate-action.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/apply-exit-band.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/apply-intraday-stop.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/build-paper-report-image.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/evaluate-paper-account.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/fill-pending-orders.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/get-paper-trading-status.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/liquidate-delisted-positions.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/open-paper-account.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/record-paper-trade.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
-  'src/paper-trading/application/score-recommendations.usecase.ts': [
-    '../infrastructure/paper-trading.prisma.repository',
-  ],
   'src/pr-review-loop/application/sweep-pr-reviews.usecase.ts': [
     '../../agent/code-reviewer/infrastructure/repo-snapshot',
   ],
   'src/router/application/conversation-lookup.service.ts': [
     '../../model-router/infrastructure/cli-process.util',
     '../infrastructure/local-repo-snapshot.service',
-  ],
-  'src/run-replay/application/replay-failed-run.usecase.ts': [
-    '../../paper-trading/infrastructure/paper-trading.prisma.repository',
   ],
   'src/screener/application/backfill-investor-flow.usecase.ts': [
     '../../market-data/infrastructure/market-data.prisma.repository',

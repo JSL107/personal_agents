@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { PublishNotionDraftUsecase } from '../../agent/blog/application/publish-notion-draft.usecase';
 import { GenerateCeoMetaUsecase } from '../../agent/ceo/application/generate-ceo-meta.usecase';
@@ -16,7 +16,10 @@ import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { RetryRunUsecase } from '../../agent-run/application/retry-run.usecase';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { AgentRunRange } from '../../common/domain/agent-run-range.type';
-import { PaperTradingPrismaRepository } from '../../paper-trading/infrastructure/paper-trading.prisma.repository';
+import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../../paper-trading/domain/port/paper-trading.repository.port';
 import { CountPreviewsByPayloadUsecase } from '../../preview-gate/application/count-previews-by-payload.usecase';
 import {
   PREVIEW_KIND,
@@ -87,7 +90,8 @@ export class ReplayFailedRunUsecase {
     private readonly generateCeoMetaUsecase: GenerateCeoMetaUsecase,
     private readonly generatePaperRecommendationUsecase: GeneratePaperRecommendationUsecase,
     private readonly publishNotionDraftUsecase: PublishNotionDraftUsecase,
-    private readonly paperTradingRepository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly paperTradingRepository: PaperTradingRepositoryPort,
     private readonly agentRunService: AgentRunService,
     private readonly watchVideoUsecase: WatchVideoUsecase,
     private readonly inFlightLock: ReplayInFlightLock,

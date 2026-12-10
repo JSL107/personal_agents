@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import {
@@ -8,9 +8,12 @@ import {
   TradeSide,
   TradeStrategy,
 } from '../domain/paper-account.type';
+import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 import { applyBuy, applySell } from '../domain/position-cost';
 import { calculateTradeCost } from '../domain/trade-cost';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 
 export interface RecordTradeCommand {
   accountName: string;
@@ -36,7 +39,10 @@ export interface RecordTradeResult {
 
 @Injectable()
 export class RecordPaperTradeUsecase {
-  constructor(private readonly repository: PaperTradingPrismaRepository) {}
+  constructor(
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
+  ) {}
 
   async execute(command: RecordTradeCommand): Promise<RecordTradeResult> {
     if (!/^\d{6}$/u.test(command.tickerCode)) {

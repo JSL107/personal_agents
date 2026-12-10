@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
+  PAPER_TRADING_REPOSITORY_PORT,
   PaperAccountNamedRecord,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 
 export interface GetPaperTradingStatusCommand {
   accountName: string;
@@ -35,7 +36,10 @@ export interface PaperTradingStatusResult {
 
 @Injectable()
 export class GetPaperTradingStatusUsecase {
-  constructor(private readonly repository: PaperTradingPrismaRepository) {}
+  constructor(
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
+  ) {}
 
   async execute(
     command: GetPaperTradingStatusCommand,

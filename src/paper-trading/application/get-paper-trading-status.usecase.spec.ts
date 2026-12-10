@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { GetPaperTradingStatusUsecase } from './get-paper-trading-status.usecase';
 
 const decimal = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
@@ -45,7 +45,7 @@ const createFixture = (accountExists = true) => {
   return {
     repository,
     usecase: new GetPaperTradingStatusUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     ),
   };
 };

@@ -1,11 +1,11 @@
 import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import { ReportRendererPort } from '../domain/port/report-renderer.port';
 import {
   EquityCurveWithBenchmark,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
+import { ReportRendererPort } from '../domain/port/report-renderer.port';
 import { BuildPaperReportImageUsecase } from './build-paper-report-image.usecase';
 
 const asOf = new Date('2026-09-22T00:00:00.000Z');
@@ -56,7 +56,7 @@ const createFixture = (input?: {
   };
   return {
     usecase: new BuildPaperReportImageUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
       stubOf<ReportRendererPort>(renderer),
     ),
     repository,

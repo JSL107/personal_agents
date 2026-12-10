@@ -1,7 +1,7 @@
 import { stubOf } from '../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../holiday/domain/business-calendar';
 import { ResolveStrategyParametersUsecase } from '../../strategy-parameter/application/resolve-strategy-parameters.usecase';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { ApplyExitBandUsecase } from './apply-exit-band.usecase';
 import {
   EvaluateAccountResult,
@@ -81,7 +81,7 @@ describe('ApplyExitBandUsecase', () => {
       holidayCalendarOf(['2026-09-24', '2026-09-25', '2026-09-26']),
   };
   const usecase = new ApplyExitBandUsecase(
-    stubOf<PaperTradingPrismaRepository>(repository),
+    stubOf<PaperTradingRepositoryPort>(repository),
     stubOf<ResolveStrategyParametersUsecase>(strategyParameters),
     holidayCalendar,
   );
