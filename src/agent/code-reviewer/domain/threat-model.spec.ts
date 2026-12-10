@@ -30,6 +30,12 @@ describe('globToRegExp', () => {
       globToRegExp('src/webhook/**').test('src/webhook/interface/a.ts'),
     ).toBe(true);
   });
+  it('**/ 는 디렉터리 0개에도 맞는다', () => {
+    const pattern = globToRegExp('src/**/*.ts');
+    expect(pattern.test('src/a.ts')).toBe(true);
+    expect(pattern.test('src/x/y/a.ts')).toBe(true);
+    expect(pattern.test('srcx/a.ts')).toBe(false);
+  });
   it('* 는 한 마디 안에서만 맞는다', () => {
     const pattern = globToRegExp('src/server/routes/*.ts');
     expect(pattern.test('src/server/routes/a.ts')).toBe(true);
@@ -48,6 +54,23 @@ describe('collectChangedPaths', () => {
     expect(
       collectChangedPaths({ changedFiles: ['src/new/a.ts'], diff }).sort(),
     ).toEqual(['src/new/a.ts', 'src/old/a.ts']);
+  });
+  it('git 이 따옴표로 감싼 비ASCII 옛 경로를 디코딩한다', () => {
+    const diff = [
+      'diff --git "a/\\355\\225\\234/a.ts" b/src/a.ts',
+      'similarity index 100%',
+      'rename from "\\355\\225\\234/a.ts"',
+      'rename to src/a.ts',
+      'diff --git "a/\\355\\225\\234/b.ts" "b/\\355\\225\\234/b.ts"',
+      '--- "a/\\355\\225\\234/b.ts"',
+      '+++ "b/\\355\\225\\234/b.ts"',
+    ].join('\n');
+    expect(
+      collectChangedPaths({
+        changedFiles: ['src/a.ts', '한/b.ts'],
+        diff,
+      }).sort(),
+    ).toEqual(['src/a.ts', '한/a.ts', '한/b.ts']);
   });
 });
 describe('parseThreatModel', () => {

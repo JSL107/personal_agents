@@ -1,4 +1,5 @@
 import { wrapUntrustedInput } from '../../../common/llm/untrusted-input.util';
+import { decodeGitQuotedPath, parseHeaderPath } from './diff-added-lines';
 import { SECURITY_REVIEW_METHOD } from './prompt/security-review-method.prompt';
 import { charBoundary } from './target-repo-rules';
 
@@ -56,15 +57,22 @@ export const findThreatModelPath = (
   THREAT_MODEL_PATHS.find((path) => existingPaths.has(path));
 
 export const globToRegExp = (glob: string): RegExp => {
-  const pattern = glob.replace(/\*\*|\*|[\\^$.*+?()[\]{}|]/g, (token) => {
-    if (token === '**') {
-      return '.*';
-    }
-    if (token === '*') {
-      return '[^/]*';
-    }
-    return `\\${token}`;
-  });
+  const pattern = glob.replace(
+    /\*\*\/|\*\*|\*|[\\^$.*+?()[\]{}|]/g,
+    (token) => {
+      // `**/` 는 디렉터리 0개 이상 — `src/**/*.ts` 가 `src/a.ts` 에도 맞는다.
+      if (token === '**/') {
+        return '(?:.*/)?';
+      }
+      if (token === '**') {
+        return '.*';
+      }
+      if (token === '*') {
+        return '[^/]*';
+      }
+      return `\\${token}`;
+    },
+  );
   return new RegExp(`^${pattern}$`);
 };
 
@@ -76,14 +84,28 @@ export const collectChangedPaths = ({
   for (const line of diff.split(/\r?\n/)) {
     const header = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
     const rename = /^rename from (.+)$/.exec(line);
+    // 비ASCII 경로는 git 이 따옴표로 감싸 8진수로 이스케이프한다 — `--- a/` 와 rename 줄은 디코딩해 읽는다.
+    const removed = parseHeaderPath(line, '--- a/');
     if (header) {
       paths.add(header[1]);
     }
     if (rename) {
-      paths.add(rename[1]);
+      paths.add(readGitPath(rename[1]));
+    }
+    if (removed !== undefined) {
+      paths.add(removed);
     }
   }
   return [...paths];
+};
+
+const readGitPath = (raw: string): string => {
+  const isQuoted = raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"');
+  if (!isQuoted) {
+    return raw;
+  }
+  const decoded = decodeGitQuotedPath(raw.slice(1, -1));
+  return decoded;
 };
 
 export const parseThreatModel = (
