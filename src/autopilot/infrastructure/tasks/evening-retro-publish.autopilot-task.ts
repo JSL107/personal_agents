@@ -46,6 +46,7 @@ import {
 } from '../../../common/util/kst-date.util';
 import {
   classifyRepoSource,
+  parsePersonalRepositories,
   REPO_SOURCE_LABEL,
   RepoSource,
 } from '../../../common/util/repo-source.util';
@@ -948,15 +949,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
 
   private getPersonalRepositories(): string[] {
     const configured = this.config.get<string>('PERSONAL_REPOS');
-    const repositories =
-      configured
-        ?.split(',')
-        .map((repositoryName) => repositoryName.trim())
-        .filter((repositoryName) => repositoryName.length > 0) ?? [];
-    if (repositories.length > 0) {
-      return repositories;
-    }
-    return [];
+    return parsePersonalRepositories(configured);
   }
 
   private formatGroupedPrRefs(pullRequests: EveningPrInput[]): string {

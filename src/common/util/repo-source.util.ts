@@ -5,6 +5,16 @@ export const REPO_SOURCE_LABEL: Record<RepoSource, string> = {
   personal: '개인 프로젝트(이대리)',
 };
 
+// PERSONAL_REPOS(CSV) → 저장소 패턴 목록. 비어 있으면 빈 배열 — 소유자 = 작성자 규칙만 남는다.
+export const parsePersonalRepositories = (configured?: string): string[] => {
+  const repositories =
+    configured
+      ?.split(',')
+      .map((repositoryName) => repositoryName.trim())
+      .filter((repositoryName) => repositoryName.length > 0) ?? [];
+  return repositories;
+};
+
 export const classifyRepoSource = (
   repositoryName: string,
   personalRepositories: string[],
