@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
-import * as repoSnapshotModule from '../../agent/code-reviewer/infrastructure/repo-snapshot';
+import { RepoSnapshotPort } from '../../agent/code-reviewer/domain/port/repo-snapshot.port';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
@@ -107,6 +107,9 @@ describe('SweepPrReviewsUsecase', () => {
   const minutesAgo = (minutes: number): Date =>
     new Date(Date.now() - minutes * 60 * 1000);
 
+  // 레포 사본 정리 port. onApplicationBootstrap 테스트만 결과를 정한다.
+  const removeOrphans = jest.fn();
+
   const buildUsecase = (
     values: Record<string, string | undefined>,
     bot: { addIssueComment: jest.Mock } | null = null,
@@ -124,6 +127,7 @@ describe('SweepPrReviewsUsecase', () => {
         client,
         bot && stubOf<GithubClientPort>(bot),
       ),
+      stubOf<RepoSnapshotPort>({ extract: jest.fn(), removeOrphans }),
     );
   };
 
@@ -767,29 +771,27 @@ describe('SweepPrReviewsUsecase', () => {
 
   describe('onApplicationBootstrap', () => {
     it('죽은 프로세스가 남긴 사본을 지운다', async () => {
-      const remove = jest
-        .spyOn(repoSnapshotModule, 'removeOrphanRepoSnapshots')
-        .mockResolvedValue(['/tmp/idaeri-review-repo-1-x']);
+      const remove = removeOrphans.mockResolvedValue([
+        '/tmp/idaeri-review-repo-1-x',
+      ]);
 
       await buildUsecase(ENABLED).onApplicationBootstrap();
 
       expect(remove).toHaveBeenCalledTimes(1);
-      remove.mockRestore();
+      remove.mockReset();
     });
 
     it('정리가 실패해도 부팅을 막지 않는다', async () => {
       const warn = jest
         .spyOn(Logger.prototype, 'warn')
         .mockImplementation(() => undefined);
-      const remove = jest
-        .spyOn(repoSnapshotModule, 'removeOrphanRepoSnapshots')
-        .mockRejectedValue(new Error('EACCES'));
+      const remove = removeOrphans.mockRejectedValue(new Error('EACCES'));
 
       await expect(
         buildUsecase(ENABLED).onApplicationBootstrap(),
       ).resolves.toBeUndefined();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('EACCES'));
-      remove.mockRestore();
+      remove.mockReset();
       warn.mockRestore();
     });
   });

@@ -7,7 +7,6 @@ import { ConfigService } from '@nestjs/config';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { wrapUntrustedInput } from '../../common/llm/untrusted-input.util';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
-import { getRealHomeDir } from '../../model-router/infrastructure/cli-process.util';
 import {
   SLACK_DELIVERY_REPOSITORY,
   SlackDeliveryRepositoryPort,
@@ -17,6 +16,10 @@ import {
   LatestActivity,
   summarizeLatestDeliveries,
 } from '../../slack/domain/slack-delivery-summary';
+import {
+  HOME_DIRECTORY_PORT,
+  HomeDirectoryPort,
+} from '../domain/port/home-directory.port';
 import {
   LOCAL_REPO_SNAPSHOT_PORT,
   LocalRepoSnapshotPort,
@@ -54,6 +57,8 @@ export class ConversationLookupService {
     private readonly deliveryRepository: SlackDeliveryRepositoryPort,
     @Inject(LOCAL_REPO_SNAPSHOT_PORT)
     private readonly repoSnapshotService: LocalRepoSnapshotPort,
+    @Inject(HOME_DIRECTORY_PORT)
+    private readonly homeDirectory: HomeDirectoryPort,
   ) {}
 
   async collect({
@@ -189,7 +194,7 @@ export class ConversationLookupService {
     }
     try {
       const root = await realpath(configured);
-      const home = await realpath(getRealHomeDir());
+      const home = await realpath(this.homeDirectory.realHomeDir());
       const hermesHome = resolve(home, '.hermes');
       // HOME 및 그 상위나 ~/.hermes 전체를 열면 인증 파일까지 읽을 수 있다.
       if (

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { LocalSessionFileReader } from '../infrastructure/local-session-source.adapter';
 import {
   LocalSessionConfig,
   LocalSessionService,
@@ -41,7 +42,10 @@ describe('LocalSessionService', () => {
   });
 
   it('두 소스를 합치되 죽은 pid 는 제외한다', () => {
-    const service = new LocalSessionService(config);
+    const service = new LocalSessionService(
+      config,
+      new LocalSessionFileReader(),
+    );
 
     const sessions = service.list();
 

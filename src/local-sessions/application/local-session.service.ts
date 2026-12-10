@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 
 import { LocalSession } from '../domain/local-session.type';
-import { readClaudeSessions } from '../infrastructure/claude-session.reader';
-import { readCodexSessions } from '../infrastructure/codex-session.reader';
+import {
+  LOCAL_SESSION_SOURCE_PORT,
+  LocalSessionSourcePort,
+} from '../domain/port/local-session-source.port';
 
 export interface LocalSessionConfig {
   readonly claudeSessionsDir: string;
@@ -125,6 +127,8 @@ export class LocalSessionService {
   constructor(
     @Inject(LOCAL_SESSION_CONFIG)
     private readonly config: LocalSessionConfig,
+    @Inject(LOCAL_SESSION_SOURCE_PORT)
+    private readonly source: LocalSessionSourcePort,
   ) {}
 
   list(): LocalSession[] {
@@ -138,12 +142,14 @@ export class LocalSessionService {
       argsOf,
       removeFile,
     } = this.config;
-    const claudeSessions = readClaudeSessions({
-      sessionsDir: claudeSessionsDir,
-      projectsDir: claudeProjectsDir,
-      now,
-    }).filter((session) => isAlive(session.pid));
-    const codexSessions = readCodexSessions({
+    const claudeSessions = this.source
+      .readClaudeSessions({
+        sessionsDir: claudeSessionsDir,
+        projectsDir: claudeProjectsDir,
+        now,
+      })
+      .filter((session) => isAlive(session.pid));
+    const codexSessions = this.source.readCodexSessions({
       sessionsDir: codexSessionsDir,
       now,
       isAlive,

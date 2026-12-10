@@ -158,24 +158,8 @@ function checkPrismaRepositoryFileName(files) {
 // 허용 목록은 아직 정리하지 못한 파일과 그 파일이 지금 쓰는 import 경로다. 파일 단위로 허용하면 목록에 든 파일에
 // 새 infrastructure 의존을 더해도 통과하므로 경로 단위로 잡는다. 고쳐서 사라진 경로가 남아 있어도 위반이라 목록은 줄기만 한다.
 const LAYER_IMPORT_ALLOWLIST = {
-  'src/agent/code-reviewer/application/review-pull-request.usecase.ts': [
-    '../infrastructure/repo-snapshot',
-  ],
   'src/backtest/application/replay-backtest.usecase.ts': [
     '../infrastructure/in-memory-paper-ledger',
-  ],
-  'src/local-sessions/application/local-session.service.ts': [
-    '../infrastructure/claude-session.reader',
-    '../infrastructure/codex-session.reader',
-  ],
-  'src/local-sessions/application/work-session-digest.service.ts': [
-    '../infrastructure/work-session-transcript.reader',
-  ],
-  'src/pr-review-loop/application/sweep-pr-reviews.usecase.ts': [
-    '../../agent/code-reviewer/infrastructure/repo-snapshot',
-  ],
-  'src/router/application/conversation-lookup.service.ts': [
-    '../../model-router/infrastructure/cli-process.util',
   ],
 };
 

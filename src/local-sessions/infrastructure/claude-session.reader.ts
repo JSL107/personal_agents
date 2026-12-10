@@ -2,13 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { LocalSession } from '../domain/local-session.type';
+import { ReadClaudeSessionsParams } from '../domain/port/local-session-source.port';
 import { deriveSessionState } from '../domain/session-activity';
-
-interface ReadClaudeSessionsParams {
-  readonly sessionsDir: string;
-  readonly projectsDir: string;
-  readonly now: () => Date;
-}
 
 // projects/*/<sessionId>.jsonl 을 한 번 훑어 sessionId → 최신 mtime(ms) 맵을 만든다.
 function buildTranscriptMtimeMap(projectsDir: string): Map<string, number> {

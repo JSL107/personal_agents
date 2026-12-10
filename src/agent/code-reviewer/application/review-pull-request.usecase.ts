@@ -77,6 +77,10 @@ import {
   parseMustFixVerdicts,
 } from '../domain/must-fix-verification';
 import {
+  REPO_SNAPSHOT_PORT,
+  RepoSnapshotPort,
+} from '../domain/port/repo-snapshot.port';
+import {
   ParsedPrReference,
   parsePrReference,
 } from '../domain/pr-reference.parser';
@@ -112,7 +116,6 @@ import {
   renderThreatModelBlock,
   ThreatModelSource,
 } from '../domain/threat-model';
-import { extractRepoSnapshot } from '../infrastructure/repo-snapshot';
 import { classifyRepoReadFailure } from './repo-read-fallback';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
 import { ThreatModelLoader } from './threat-model.loader';
@@ -191,6 +194,8 @@ export class ReviewPullRequestUsecase {
     private readonly agentRunService: AgentRunService,
     @Inject(GITHUB_CLIENT_PORT)
     private readonly githubClient: GithubClientPort,
+    @Inject(REPO_SNAPSHOT_PORT)
+    private readonly repoSnapshot: RepoSnapshotPort,
     // 카드 저장소는 옵셔널 — 미주입이면 학습 규약 없이 리뷰한다(회귀 0).
     @Optional()
     @Inject(PR_REVIEW_FINDING_REPOSITORY_PORT)
@@ -667,7 +672,9 @@ export class ReviewPullRequestUsecase {
         );
         return { status: RepoReadStatus.SKIPPED_TOO_LARGE };
       }
-      const snapshot = await extractRepoSnapshot({ tarball: tarball.data });
+      const snapshot = await this.repoSnapshot.extract({
+        tarball: tarball.data,
+      });
       return { status: RepoReadStatus.USED, snapshot };
     } catch (error: unknown) {
       this.logger.warn(

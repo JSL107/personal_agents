@@ -1,7 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import * as transcriptReader from '../infrastructure/work-session-transcript.reader';
+import { WorkSessionTranscriptPort } from '../domain/port/work-session-transcript.port';
 import {
   previousWeekdayMorningKst,
   WorkSessionDigestService,
@@ -22,27 +22,32 @@ describe('work session KST boundaries', () => {
 
 describe('WorkSessionDigestService owner gate', () => {
   const OWNER = 'U_OWNER';
-  // 존재하지 않는 경로 — 소유자일 때도 빈 배열이지만 리더까지 내려갔는지는 spy 로 본다.
+  // 존재하지 않는 경로 — 리더까지 내려갔는지는 port mock 의 호출로 본다.
   const config = {
     claudeProjectsDir: '/nonexistent/claude',
     codexSessionsDir: '/nonexistent/codex',
   };
+  // 세션 기록 port. 리더까지 내려갔는지는 이 mock 의 호출로 본다.
+  const readDigests = jest.fn();
   const buildService = (owner: string | undefined) =>
     new WorkSessionDigestService(
       config,
       stubOf<ConfigService>({
         get: jest.fn().mockReturnValue(owner),
       }),
+      stubOf<WorkSessionTranscriptPort>({
+        readDigests,
+        readDigestsAsync: jest.fn(),
+      }),
     );
 
   afterEach(() => {
     jest.restoreAllMocks();
+    readDigests.mockReset();
   });
 
   it('소유자가 부른 경우에만 세션 기록을 읽는다', () => {
-    const readSpy = jest
-      .spyOn(transcriptReader, 'readWorkSessionDigests')
-      .mockReturnValue([]);
+    const readSpy = readDigests.mockReturnValue([]);
     const since = new Date('2026-10-14T00:00:00Z');
 
     buildService(OWNER).listSince({ since, slackUserId: OWNER });
@@ -56,7 +61,7 @@ describe('WorkSessionDigestService owner gate', () => {
     ['소유자 미설정', undefined, OWNER],
     ['소유자 공백', '  ', OWNER],
   ])('%s 이면 읽지 않고 빈 배열', (_label, owner, caller) => {
-    const readSpy = jest.spyOn(transcriptReader, 'readWorkSessionDigests');
+    const readSpy = readDigests;
 
     expect(
       buildService(owner).listSince({

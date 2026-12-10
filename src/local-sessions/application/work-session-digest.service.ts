@@ -5,11 +5,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
-import { WorkSessionDigest } from '../domain/work-session-digest';
 import {
-  readWorkSessionDigests,
-  readWorkSessionDigestsAsync,
-} from '../infrastructure/work-session-transcript.reader';
+  WORK_SESSION_TRANSCRIPT_PORT,
+  WorkSessionTranscriptPort,
+} from '../domain/port/work-session-transcript.port';
+import { WorkSessionDigest } from '../domain/work-session-digest';
 
 export interface WorkSessionDigestConfig {
   claudeProjectsDir: string;
@@ -47,6 +47,8 @@ export class WorkSessionDigestService {
     @Inject(WORK_SESSION_DIGEST_CONFIG)
     private readonly config: WorkSessionDigestConfig,
     private readonly configService: ConfigService,
+    @Inject(WORK_SESSION_TRANSCRIPT_PORT)
+    private readonly transcript: WorkSessionTranscriptPort,
   ) {}
 
   // 세션 기록은 이 머신 소유자의 것이다. /today·/worklog 는 호출자 제한이 없어서, 다른 사람이
@@ -61,7 +63,7 @@ export class WorkSessionDigestService {
       return [];
     }
     try {
-      return readWorkSessionDigests({ ...this.config, since, maxFiles });
+      return this.transcript.readDigests({ ...this.config, since, maxFiles });
     } catch (error: unknown) {
       this.logger.warn(
         `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
@@ -80,7 +82,7 @@ export class WorkSessionDigestService {
       return [];
     }
     try {
-      return await readWorkSessionDigestsAsync({
+      return await this.transcript.readDigestsAsync({
         ...this.config,
         since,
         maxFiles,
