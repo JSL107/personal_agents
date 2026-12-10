@@ -83,6 +83,8 @@ export interface DeterministicDocsCheckPort {
 // 최근 바뀐 SoT 문서 목록.
 export interface ChangedSotFilesPort {
   recentlyChangedSotFiles(maxFiles: number): Promise<string[]>;
+  // 같은 기간의 순 변경(unified diff). 기준 커밋이 없거나 git 이 실패하면 빈 문자열.
+  recentSotDiff(sotFile: string): Promise<string>;
 }
 
 export interface OptimizeInput {

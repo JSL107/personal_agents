@@ -21,6 +21,7 @@ import {
   DocsRevisionPort,
   DocsRevisionProposal,
 } from '../domain/port/docs-audit.port';
+import { buildSotDiffContext, SOT_DIFF_MAX_CHARS } from '../domain/sot-context';
 
 // 코드/문서 발췌 로더 — 테스트 주입용. 실제 구현은 모듈에서 fs.readFile 래퍼 주입.
 export type DocExcerptReader = (filePath: string) => Promise<string>;
@@ -180,12 +181,26 @@ export class RunDocsAuditUseCase implements DocsAuditPort {
     };
   }
 
+  // SoT 는 최근 변경분을 넘긴다. diff 를 못 구하면(기준 커밋 없음·git 실패) 예전처럼 파일 앞부분으로 돌아간다.
+  private async readSotContext(sotFile: string): Promise<string> {
+    const diff = await this.gitFiles.recentSotDiff(sotFile);
+    if (diff.trim().length === 0) {
+      return await this.readExcerpt(sotFile);
+    }
+    const context = buildSotDiffContext({
+      sotFile,
+      diff,
+      maxChars: SOT_DIFF_MAX_CHARS,
+    });
+    return context;
+  }
+
   // 한 파일에 대한 optimizer↔evaluator 자기수정 루프. 종료 조건은 iterate 한 곳에 다 보인다.
   private async auditOneFile({
     sotFile,
     docState,
   }: AuditOneFileParams): Promise<DocsRevisionProposal | null> {
-    const sotContext = await this.readExcerpt(sotFile);
+    const sotContext = await this.readSotContext(sotFile);
     const target = SOT_TO_DOC[sotFile];
     if (!target) {
       return null; // 매핑 없는 SoT 는 skip
