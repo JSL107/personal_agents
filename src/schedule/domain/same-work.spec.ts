@@ -83,6 +83,24 @@ describe('keepOnePerWork', () => {
     },
   );
 
+  // 같은 저장소에서 원 제목까지 같으면 짧은 제목이 달라도 같은 일로 본다(의도). 12/10 원장에서 원 제목이 같은
+  // PR 15묶음 중 14묶음이 연속 번호의 dev·운영 짝이었고(예: sbe-api-v5 #1595·#1596 은 짧은 제목이 달라 두 줄로
+  // 찍혔다), 나머지 1묶음은 짧은 제목이 없어 종전에도 합쳐졌다.
+  it('원 제목이 같으면 짧은 제목이 서로 달라도 하나로 묶는다', () => {
+    const kept = keep([
+      pullRequest(1595, '쿠폰 체험 기간 적용', 'acme/api', {
+        shortTitle: '쿠폰 체험 기간 적용(개발)',
+        shortTitleBasis: '쿠폰 체험 기간 적용',
+      }),
+      pullRequest(1596, '쿠폰 체험 기간 적용', 'acme/api', {
+        shortTitle: '쿠폰으로 체험 기간 주기',
+        shortTitleBasis: '쿠폰 체험 기간 적용',
+      }),
+    ]);
+
+    expect(ids(kept)).toEqual([1595]);
+  });
+
   it('검증된 shortTitle 이 있으면 그것으로 비교한다', () => {
     const kept = keep([
       pullRequest(1, '[api] fix: 쿠폰 1604', 'acme/api', {

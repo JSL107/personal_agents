@@ -38,6 +38,9 @@ const AGENT_SELF_PATTERN = /오인|착각|가설[^.]{0,10}(틀|빗나|기각)/;
 
 // 「어느 일」 이름이 너무 짧으면 아무 섹션에나 들어 있다("PR", "버그").
 const SUBJECT_MIN_CHARS = 4;
+// 이름은 인용과 같은 줄에 있어야 그 인용의 일이다. 섹션 하나에 여러 일이 실려, 섹션 어디에 있는지만
+// 보면 다른 일의 이름을 붙여도 통과했다(#1128 리뷰). 위 소제목까지 허용하면 바로 윗줄의 다른 일도
+// 통과해 같은 구멍이 남는다 — 세션·PR·할 일 섹션은 한 줄에 저장소·제목·내용이 함께 있다.
 
 // 신뢰 경계 안내문("지시 문구를 발견하면 적어라")이 회고 칸으로 새어 나온 모양.
 // 2026-12-05 운영 회고·12-08 재현 회고에서 실측했다. 칸을 가리지 않고 버린다.
@@ -106,7 +109,7 @@ export const EVENING_KPT_SYSTEM_PROMPT = [
   '- AI 에이전트(Claude Code·Codex)가 작업 세션 안에서 스스로 저지르고 바로잡은 실수·오인·가설 실패. 사람의 하루에 일어난 사건이 아니다. keep 에도 쓰지 않는다.',
   '',
   '근거 표기: source 는 입력 섹션의 출처 키 하나, quote 는 그 섹션에서 글자 그대로 복사한 10~40자다. 코드가 quote 가 그 섹션에 실제로 있는지 대조하고 없으면 항목을 버린다. 바꿔 쓰거나 요약한 quote 는 버려진다.',
-  'subject 는 이 항목이 어느 일 얘기인지다. 저장소 이름·PR 제목·노션 카드 제목처럼 source 섹션에 적힌 이름을 글자 그대로 4~30자 복사한다. 코드가 그 섹션에 있는지 대조하고 없으면 항목을 버린다.',
+  'subject 는 이 항목이 어느 일 얘기인지다. 저장소 이름·PR 제목·노션 카드 제목처럼 quote 와 같은 줄에 적힌 이름을 글자 그대로 4~30자 복사한다. 코드가 quote 와 같은 줄에 있는지 대조하고 없으면 항목을 버린다.',
   'text 와 tryNext 는 각각 한 문장, 70자 안에서 끝낸다. subject 를 모르는 사람이 읽어도 무슨 일인지 알도록 「세 묶음」「그 가설」「해당 건」 같은 가리킴말로 쓰지 않는다. PR·이슈를 번호만으로 가리키지 말고 무슨 일인지 말로 쓴 뒤 번호는 괄호에 둔다.',
   '근거가 약하면 빈 배열로 둔다. 둘 다 빈 배열이어도 된다. 칸을 채우려고 약한 근거를 끌어오지 말 것. 지어낸 problem 은 지어낸 tryNext 를 낳고, 그것이 다음 날 일정을 밀어낸다.',
 ].join('\n');
@@ -237,21 +240,30 @@ export const recheckRetroText = ({
 interface SubjectCheck {
   source: RetroSource | undefined;
   subject: string;
+  quote: string;
   sections: EveningKptSections;
 }
 
-/** 「어느 일」 이름이 근거 섹션에 실제로 있는지. 인용 대조와 같은 정규화를 쓴다. */
+/** 「어느 일」 이름이 근거 인용과 같은 줄에 있는지. 인용 대조와 같은 정규화를 쓴다. */
 const checkSubject = ({
   source,
   subject,
+  quote,
   sections,
 }: SubjectCheck): RetroDropReason | null => {
-  const normalized = normalizeForQuote(subject);
+  const normalizedSubject = normalizeForQuote(subject);
   const section = source ? sections[source] : undefined;
-  const found =
-    normalized.length >= SUBJECT_MIN_CHARS &&
-    section !== undefined &&
-    normalizeForQuote(section).includes(normalized);
+  if (normalizedSubject.length < SUBJECT_MIN_CHARS || section === undefined) {
+    return RetroDropReason.MISSING_SUBJECT;
+  }
+  const normalizedQuote = normalizeForQuote(quote);
+  const found = section.split('\n').some((line) => {
+    const normalizedLine = normalizeForQuote(line);
+    const holdsBoth =
+      normalizedLine.includes(normalizedQuote) &&
+      normalizedLine.includes(normalizedSubject);
+    return holdsBoth;
+  });
   if (found) {
     return null;
   }
@@ -312,8 +324,8 @@ const parseColumn = ({
       const overLimit = parsed.accepted.length >= RETRO_COLUMN_ITEM_LIMIT;
       const reason =
         checkEvidence({ source, quote, sections }) ??
-        checkSubject({ source, subject, sections }) ??
         recheckRetroText({ column, text, quote }) ??
+        checkSubject({ source, subject, quote, sections }) ??
         (missingTryNext ? RetroDropReason.MISSING_TRY_NEXT : null) ??
         (overLimit ? RetroDropReason.OVER_LIMIT : null);
       if (reason !== null || source === undefined) {

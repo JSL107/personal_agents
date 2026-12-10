@@ -76,12 +76,15 @@ describe('parseEveningKptOutput', () => {
         { ...KEEP, subject: '' },
         // session 에만 있는 이름을 worklog 근거 항목에 단 경우.
         { ...KEEP, subject: '대구 SSO 클릭 취소' },
+        // 같은 worklog 섹션이지만 다른 줄(다른 일)의 이름을 단 경우 — 인용은 「첨부 누락」 줄이다.
+        { ...KEEP, subject: '문자 인증 검증' },
       ],
       problem: [],
     });
 
     expect(reflection.keep).toBeUndefined();
     expect(dropped.map((item) => item.reason)).toEqual([
+      RetroDropReason.MISSING_SUBJECT,
       RetroDropReason.MISSING_SUBJECT,
       RetroDropReason.MISSING_SUBJECT,
     ]);
