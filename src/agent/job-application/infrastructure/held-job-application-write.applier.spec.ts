@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   PREVIEW_KIND,
   PREVIEW_STATUS,
@@ -48,17 +49,17 @@ const preview: PreviewAction = {
   applyProgress: null,
 };
 const createMocks = () => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<JobApplicationRepositoryPort>>({
     listByUser: jest.fn().mockResolvedValue([]),
-  } as unknown as jest.Mocked<JobApplicationRepositoryPort>;
-  const add = {
+  });
+  const add = stubOf<jest.Mocked<AddApplicationUsecase>>({
     execute: jest.fn().mockResolvedValue({ result: record }),
-  } as unknown as jest.Mocked<AddApplicationUsecase>;
-  const update = {
+  });
+  const update = stubOf<jest.Mocked<UpdateApplicationUsecase>>({
     executeById: jest
       .fn()
       .mockResolvedValue({ result: { ...record, status: 'SCREENING' } }),
-  } as unknown as jest.Mocked<UpdateApplicationUsecase>;
+  });
   return { repository, add, update };
 };
 

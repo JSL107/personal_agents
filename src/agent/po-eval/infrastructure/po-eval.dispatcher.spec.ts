@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { DispatchInput } from '../../../router/domain/idaeri-router.port';
@@ -45,10 +46,10 @@ describe('PoEvalDispatcher', () => {
       agentRunId: 73,
     });
     dispatcher = new PoEvalDispatcher(
-      {
+      stubOf<GeneratePoEvaluationUsecase>({
         execute: usecaseExecute,
-      } as unknown as GeneratePoEvaluationUsecase,
-      {
+      }),
+      stubOf<HumanizeService>({
         humanize: jest
           .fn()
           .mockImplementation(async (fields: Record<string, string>) =>
@@ -56,7 +57,7 @@ describe('PoEvalDispatcher', () => {
               Object.entries(fields).map(([key, value]) => [key, `${value}_H`]),
             ),
           ),
-      } as unknown as HumanizeService,
+      }),
     );
   });
 

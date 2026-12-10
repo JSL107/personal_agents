@@ -1,4 +1,5 @@
 import { AgentRunOutcome } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { GenerateBlogDraftUsecase } from '../application/generate-blog-draft.usecase';
 import { BlogDraftResult } from '../domain/blog.type';
@@ -41,7 +42,7 @@ describe('BlogDispatcher', () => {
     it('userInstruction 을 원문 뒤 대화 맥락으로 결합한다', async () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -65,7 +66,7 @@ describe('BlogDispatcher', () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome(42));
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
 
@@ -95,7 +96,7 @@ describe('BlogDispatcher', () => {
     it('text 가 없으면 requestText 를 빈 문자열로 전달한다', async () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -110,7 +111,7 @@ describe('BlogDispatcher', () => {
     it('userInstruction 이 공백뿐이면 기존 requestText 를 그대로 전달한다', async () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -138,7 +139,7 @@ describe('BlogDispatcher', () => {
       );
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
 
@@ -188,7 +189,7 @@ describe('BlogDispatcher', () => {
         .mockRejectedValue(new Error('hermes 비정상 종료'));
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
 
@@ -215,7 +216,7 @@ describe('BlogDispatcher', () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome(42));
       const rememberReply = jest.fn().mockResolvedValue(undefined);
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -240,7 +241,7 @@ describe('BlogDispatcher', () => {
         .mockRejectedValue(new Error('hermes 비정상 종료'));
       const rememberReply = jest.fn().mockResolvedValue(undefined);
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -263,7 +264,7 @@ describe('BlogDispatcher', () => {
       const markFinalReplyPending = jest.fn().mockResolvedValue(undefined);
       const recordFinalReply = jest.fn().mockResolvedValue(undefined);
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -290,7 +291,7 @@ describe('BlogDispatcher', () => {
       notifier.notify.mockResolvedValue(false);
       const recordFinalReply = jest.fn().mockResolvedValue(undefined);
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
 
@@ -309,7 +310,7 @@ describe('BlogDispatcher', () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome(42));
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
 
@@ -331,7 +332,7 @@ describe('BlogDispatcher', () => {
     it('질문형 원문이면 초안을 만들지 않고 보류 안내를 돌려준다', async () => {
       const execute = jest.fn();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -355,7 +356,7 @@ describe('BlogDispatcher', () => {
     it('"써줄래?" 같은 정중한 지시는 보류하지 않고 작성을 시작한다', async () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         buildNotifier(),
       );
 
@@ -376,7 +377,7 @@ describe('BlogDispatcher', () => {
   it('동기 경로는 물음표가 있어도 초안을 만든다', async () => {
     const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
     const dispatcher = new BlogDispatcher(
-      { execute } as unknown as GenerateBlogDraftUsecase,
+      stubOf<GenerateBlogDraftUsecase>({ execute }),
       buildNotifier(),
     );
 
@@ -406,7 +407,7 @@ describe('BlogDispatcher', () => {
       const execute = jest.fn().mockReturnValue(new Promise(() => {}));
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
       await dispatchAsync(dispatcher, 'T1');
@@ -424,7 +425,7 @@ describe('BlogDispatcher', () => {
       const execute = jest.fn().mockResolvedValue(buildSuccessOutcome());
       const notifier = buildNotifier();
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
       await dispatchAsync(dispatcher, 'T1');
@@ -447,7 +448,7 @@ describe('BlogDispatcher', () => {
         ),
       };
       const dispatcher = new BlogDispatcher(
-        { execute } as unknown as GenerateBlogDraftUsecase,
+        stubOf<GenerateBlogDraftUsecase>({ execute }),
         notifier,
       );
       await dispatchAsync(dispatcher, 'T1');
@@ -468,7 +469,7 @@ describe('BlogDispatcher', () => {
           notify: jest.fn().mockReturnValue(new Promise(() => {})),
         };
         const dispatcher = new BlogDispatcher(
-          { execute } as unknown as GenerateBlogDraftUsecase,
+          stubOf<GenerateBlogDraftUsecase>({ execute }),
           notifier,
         );
         await dispatchAsync(dispatcher, 'T1');

@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { CreatePreviewUsecase } from '../../../preview-gate/application/create-preview.usecase';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import { DailyPlan, TaskItem } from '../domain/pm-agent.type';
@@ -42,10 +43,10 @@ describe('SyncPlanUsecase', () => {
     }));
 
     usecase = new SyncPlanUsecase(
-      {
+      stubOf<AgentRunService>({
         findLatestSucceededRun: agentRunFindLatest,
-      } as unknown as AgentRunService,
-      { execute: createPreview } as unknown as CreatePreviewUsecase,
+      }),
+      stubOf<CreatePreviewUsecase>({ execute: createPreview }),
     );
   });
 

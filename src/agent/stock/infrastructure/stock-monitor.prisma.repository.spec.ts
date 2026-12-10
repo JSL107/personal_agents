@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { MarketDataPrismaRepository } from '../../../market-data/infrastructure/market-data.prisma.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { StockMonitorPrismaRepository as ProductionStockMonitorRepository } from './stock-monitor.prisma.repository';
@@ -5,12 +6,14 @@ import { StockMonitorPrismaRepository as ProductionStockMonitorRepository } from
 class StockMonitorPrismaRepository extends ProductionStockMonitorRepository {
   constructor(
     prisma: PrismaService,
-    marketDataRepository: MarketDataPrismaRepository = {
-      upsertDailyPrice: jest.fn().mockResolvedValue({
-        written: 1,
-        blockedIntraday: 0,
-      }),
-    } as unknown as MarketDataPrismaRepository,
+    marketDataRepository: MarketDataPrismaRepository = stubOf<MarketDataPrismaRepository>(
+      {
+        upsertDailyPrice: jest.fn().mockResolvedValue({
+          written: 1,
+          blockedIntraday: 0,
+        }),
+      },
+    ),
   ) {
     super(prisma, marketDataRepository);
   }
@@ -23,9 +26,9 @@ describe('StockMonitorPrismaRepository daily price delegation', () => {
       written: 1,
       blockedIntraday: 0,
     });
-    const marketData = {
+    const marketData = stubOf<MarketDataPrismaRepository>({
       upsertDailyPrice,
-    } as unknown as MarketDataPrismaRepository;
+    });
     const repository = new StockMonitorPrismaRepository(prisma, marketData);
     const input = {
       tickerId: 3,
@@ -47,7 +50,7 @@ describe('StockMonitorPrismaRepository alert outcome', () => {
     const findMany = jest
       .fn()
       .mockResolvedValue([{ id: 11, tickerId: 3, tradeDate }]);
-    const prisma = { stockAlert: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ stockAlert: { findMany } });
     const repository = new StockMonitorPrismaRepository(prisma);
 
     const result = await repository.findAlertsNeedingOutcome(5);
@@ -66,7 +69,7 @@ describe('StockMonitorPrismaRepository alert outcome', () => {
       // tossSymbol 이 없으면 시세를 부를 방법이 없다 — 대상에서 빠져야 한다.
       { tickerId: 4, ticker: { tossSymbol: null, name: '심볼없음' } },
     ]);
-    const prisma = { stockAlert: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ stockAlert: { findMany } });
     const repository = new StockMonitorPrismaRepository(prisma);
 
     const result = await repository.findTickersWithUnscoredAlerts({
@@ -96,7 +99,7 @@ describe('StockMonitorPrismaRepository alert outcome', () => {
     const tradeDate = new Date('2026-07-16T00:00:00.000Z');
     const prices = [{ tradeDate, adjClose: { toString: () => '100' } }];
     const findMany = jest.fn().mockResolvedValue(prices);
-    const prisma = { dailyPrice: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ dailyPrice: { findMany } });
     const repository = new StockMonitorPrismaRepository(prisma);
 
     const result = await repository.findDailyPricesSince(3, tradeDate);
@@ -111,7 +114,7 @@ describe('StockMonitorPrismaRepository alert outcome', () => {
 
   it('(alertId, horizonDays) 유니크 키로 outcome을 upsert한다', async () => {
     const upsert = jest.fn().mockResolvedValue(undefined);
-    const prisma = { alertOutcome: { upsert } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ alertOutcome: { upsert } });
     const repository = new StockMonitorPrismaRepository(prisma);
     const input = {
       alertId: 11,
@@ -150,7 +153,7 @@ describe('StockMonitorPrismaRepository', () => {
   it('TOSS 현재 보유를 시장 구분 없이 최신 종가와 조회한다', async () => {
     const prisma = makePrisma();
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await repository.findPortfolioPositions();
@@ -208,7 +211,7 @@ describe('StockMonitorPrismaRepository', () => {
     // Prisma mock은 where를 실행하지 않으므로 DB 필터 이후 반환 모양을 직접 지정한다.
     prisma.holding.findMany.mockResolvedValue([databaseHoldings[0]]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findPortfolioPositions();
@@ -268,7 +271,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findPortfolioPositions();
@@ -313,7 +316,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await expect(repository.findPortfolioPositions()).resolves.toEqual([]);
@@ -322,7 +325,7 @@ describe('StockMonitorPrismaRepository', () => {
   it('현재 보유 종목을 marketCountry 로 필터한다', async () => {
     const prisma = makePrisma();
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await repository.findCurrentHoldings({ marketCountry: 'US' });
@@ -351,7 +354,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findCurrentHoldings({
@@ -390,7 +393,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findCurrentHoldings({
@@ -422,7 +425,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findCurrentHoldings({
@@ -443,7 +446,7 @@ describe('StockMonitorPrismaRepository', () => {
   it('일별 환율을 pair 와 rateDate 기준으로 upsert 한다', async () => {
     const prisma = makePrisma();
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const rateDate = new Date('2026-07-23T00:00:00.000Z');
 
@@ -466,7 +469,7 @@ describe('StockMonitorPrismaRepository', () => {
       rate: { toString: () => '1476.300000' },
     });
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const rateDate = new Date('2026-07-23T00:00:00.000Z');
 
@@ -501,7 +504,7 @@ describe('StockMonitorPrismaRepository', () => {
       },
     ]);
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.findCurrentBrokerHoldings();
@@ -526,7 +529,7 @@ describe('StockMonitorPrismaRepository', () => {
   it('매매 사건을 한 번에 적재한다', async () => {
     const prisma = makePrisma();
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const effectiveDate = new Date('2026-08-06T00:00:00.000Z');
     const changes = [
@@ -555,7 +558,7 @@ describe('StockMonitorPrismaRepository', () => {
   it('적재할 사건이 없으면 DB 를 건드리지 않는다', async () => {
     const prisma = makePrisma();
     const repository = new StockMonitorPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await repository.recordHoldingChanges([]);

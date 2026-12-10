@@ -1,6 +1,5 @@
-import { ConfigService } from '@nestjs/config';
-
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../../fact-answer/application/fact-answer.usecase';
 import { NotionClientPort } from '../../../notion/domain/port/notion-client.port';
 import { FindRecentAppliedPreviewsUsecase } from '../../../preview-gate/application/find-recent-applied-previews.usecase';
@@ -67,16 +66,11 @@ const build = (
     .fn()
     .mockResolvedValue({ text: '답', usedFallback: false, modelUsed: 'm' });
   const usecase = new AnswerBlogQuestionUsecase(
-    {
-      get: (key: string) =>
-        key === 'EVENING_RETRO_BLOG_NOTION_DATABASE_ID'
-          ? databaseId
-          : undefined,
-    } as unknown as ConfigService,
-    { queryDraftPages } as unknown as NotionClientPort,
-    { execute: findApplied } as unknown as FindRecentAppliedPreviewsUsecase,
-    { execute } as unknown as AgentRunService,
-    { answer } as unknown as FactAnswerUsecase,
+    configStub({ EVENING_RETRO_BLOG_NOTION_DATABASE_ID: databaseId }),
+    stubOf<NotionClientPort>({ queryDraftPages }),
+    stubOf<FindRecentAppliedPreviewsUsecase>({ execute: findApplied }),
+    stubOf<AgentRunService>({ execute }),
+    stubOf<FactAnswerUsecase>({ answer }),
   );
   return { usecase, queryDraftPages, answer, execute };
 };

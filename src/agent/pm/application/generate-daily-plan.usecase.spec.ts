@@ -32,6 +32,7 @@ const task = (title: string, overrides: Partial<TaskItem> = {}): TaskItem => {
   }
   return item;
 };
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   DailyPlanContextCollector,
   EVENING_RETRO_LOOKBACK_DAYS,
@@ -94,56 +95,60 @@ describe('GenerateDailyPlanUsecase', () => {
     listMyMentionsExecute = jest.fn().mockResolvedValue([]);
     listActiveTasksExecute = jest.fn().mockResolvedValue([]);
 
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       execute: agentRunServiceExecute,
       findLatestSucceededRun: agentRunServiceFindLatest,
       findRecentSucceededRuns: agentRunServiceFindRecent,
       findSimilarPlans: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService;
+    });
 
     // builder 3종은 실제 인스턴스 — 내부 로직 (fetch/prompt/evidence) 을 그대로 통합 검증.
     const contextCollector = new DailyPlanContextCollector(
       agentRunService,
-      {
+      stubOf<ListAssignedTasksUsecase>({
         execute: listAssignedTasksExecute,
-      } as unknown as ListAssignedTasksUsecase,
-      { execute: listMyMentionsExecute } as unknown as ListMyMentionsUsecase,
-      { execute: listActiveTasksExecute } as unknown as ListActiveTasksUsecase,
-      {
+      }),
+      stubOf<ListMyMentionsUsecase>({ execute: listMyMentionsExecute }),
+      stubOf<ListActiveTasksUsecase>({ execute: listActiveTasksExecute }),
+      stubOf<
+        import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
+      >({
         peekPending: jest.fn().mockResolvedValue([]),
         markConsumed: jest.fn().mockResolvedValue(undefined),
-      } as unknown as import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService,
-      {
+      }),
+      stubOf<ClassifyPullRequestEngagementUsecase>({
         execute: jest
           .fn()
           .mockResolvedValue({ activePullRequests: [], waitingItems: [] }),
-      } as unknown as ClassifyPullRequestEngagementUsecase,
-      {
+      }),
+      stubOf<WorkSessionDigestService>({
         listSince: jest.fn().mockReturnValue([]),
-      } as unknown as WorkSessionDigestService,
+      }),
     );
     const promptBuilder = new DailyPlanPromptBuilder();
     const evidenceBuilder = new DailyPlanEvidenceBuilder();
 
     usecase = new GenerateDailyPlanUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>(modelRouter),
       agentRunService,
-      {
+      stubOf<DailyPlanService>({
         recordDailyPlan: dailyPlanRecord,
-      } as unknown as DailyPlanService,
-      {
+      }),
+      stubOf<AppendDailyPlanUsecase>({
         execute: appendDailyPlanExecute,
-      } as unknown as AppendDailyPlanUsecase,
+      }),
       contextCollector,
       promptBuilder,
       evidenceBuilder,
-      {
+      stubOf<
+        import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
+      >({
         peekPending: jest.fn().mockResolvedValue([]),
         markConsumed: jest.fn().mockResolvedValue(undefined),
-      } as unknown as import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService,
-      {
+      }),
+      stubOf<ConfigService>({
         get: jest.fn().mockReturnValue(undefined),
-      } as unknown as ConfigService,
+      }),
     );
 
     modelRouter.route.mockResolvedValue({
@@ -459,12 +464,12 @@ describe('GenerateDailyPlanUsecase', () => {
 
     it('MORNING_BRIEFING_CRON + BRIEFING_WAITING_SECTION_ENABLED=false → waitingItems 빈 배열 (분류 미실행)', async () => {
       // ConfigService.get 이 'false' 반환하도록 usecase 재생성
-      const agentRunServiceLocal = {
+      const agentRunServiceLocal = stubOf<AgentRunService>({
         execute: agentRunServiceExecute,
         findLatestSucceededRun: agentRunServiceFindLatest,
         findRecentSucceededRuns: agentRunServiceFindRecent,
         findSimilarPlans: jest.fn().mockResolvedValue([]),
-      } as unknown as AgentRunService;
+      });
 
       const classifyExecuteMock = jest.fn().mockResolvedValue({
         activePullRequests: [],
@@ -472,40 +477,44 @@ describe('GenerateDailyPlanUsecase', () => {
       });
       const contextCollectorLocal = new DailyPlanContextCollector(
         agentRunServiceLocal,
-        {
+        stubOf<ListAssignedTasksUsecase>({
           execute: listAssignedTasksExecute,
-        } as unknown as ListAssignedTasksUsecase,
-        { execute: listMyMentionsExecute } as unknown as ListMyMentionsUsecase,
-        {
+        }),
+        stubOf<ListMyMentionsUsecase>({ execute: listMyMentionsExecute }),
+        stubOf<ListActiveTasksUsecase>({
           execute: listActiveTasksExecute,
-        } as unknown as ListActiveTasksUsecase,
-        {
+        }),
+        stubOf<
+          import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
+        >({
           peekPending: jest.fn().mockResolvedValue([]),
           markConsumed: jest.fn().mockResolvedValue(undefined),
-        } as unknown as import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService,
-        {
+        }),
+        stubOf<ClassifyPullRequestEngagementUsecase>({
           execute: classifyExecuteMock,
-        } as unknown as ClassifyPullRequestEngagementUsecase,
-        {
+        }),
+        stubOf<WorkSessionDigestService>({
           listSince: jest.fn().mockReturnValue([]),
-        } as unknown as WorkSessionDigestService,
+        }),
       );
 
       const usecaseWithFalseToggle = new GenerateDailyPlanUsecase(
-        modelRouter as unknown as ModelRouterUsecase,
+        stubOf<ModelRouterUsecase>(modelRouter),
         agentRunServiceLocal,
-        { recordDailyPlan: dailyPlanRecord } as unknown as DailyPlanService,
-        {
+        stubOf<DailyPlanService>({ recordDailyPlan: dailyPlanRecord }),
+        stubOf<AppendDailyPlanUsecase>({
           execute: appendDailyPlanExecute,
-        } as unknown as AppendDailyPlanUsecase,
+        }),
         contextCollectorLocal,
         new DailyPlanPromptBuilder(),
         new DailyPlanEvidenceBuilder(),
-        {
+        stubOf<
+          import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
+        >({
           peekPending: jest.fn().mockResolvedValue([]),
           markConsumed: jest.fn().mockResolvedValue(undefined),
-        } as unknown as import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService,
-        { get: jest.fn().mockReturnValue('false') } as unknown as ConfigService,
+        }),
+        stubOf<ConfigService>({ get: jest.fn().mockReturnValue('false') }),
       );
 
       listAssignedTasksExecute.mockResolvedValue({

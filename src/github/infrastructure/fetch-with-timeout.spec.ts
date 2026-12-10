@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { fetchWithTimeout } from './fetch-with-timeout';
 
 // 응답이 영원히 오지 않는 fetch — 실측된 매달림(run 551·591·651·655)을 재현한다.
@@ -9,21 +10,20 @@ const neverResponds = (): {
   signalOf: () => AbortSignal | undefined;
 } => {
   let captured: AbortSignal | undefined;
-  const fetchImpl = ((
-    _input: unknown,
-    init?: { signal?: AbortSignal | null },
-  ) => {
-    const signal = init?.signal ?? undefined;
-    captured = signal;
-    return new Promise<Response>((_resolve, reject) => {
-      if (signal === undefined) {
-        return;
-      }
-      signal.addEventListener('abort', () => {
-        reject(signal.reason ?? new Error('aborted'));
+  const fetchImpl = stubOf<typeof fetch>(
+    (_input: unknown, init?: { signal?: AbortSignal | null }) => {
+      const signal = init?.signal ?? undefined;
+      captured = signal;
+      return new Promise<Response>((_resolve, reject) => {
+        if (signal === undefined) {
+          return;
+        }
+        signal.addEventListener('abort', () => {
+          reject(signal.reason ?? new Error('aborted'));
+        });
       });
-    });
-  }) as unknown as typeof fetch;
+    },
+  );
   return { fetchImpl, signalOf: () => captured };
 };
 

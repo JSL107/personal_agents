@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { DispatchInput } from '../../../router/domain/idaeri-router.port';
 import { GenerateCeoMetaUsecase } from '../application/generate-ceo-meta.usecase';
@@ -31,9 +32,11 @@ describe('CeoDispatcher', () => {
       modelUsed: 'claude-cli',
       agentRunId: 84,
     });
-    dispatcher = new CeoDispatcher({
-      execute: usecaseExecute,
-    } as unknown as GenerateCeoMetaUsecase);
+    dispatcher = new CeoDispatcher(
+      stubOf<GenerateCeoMetaUsecase>({
+        execute: usecaseExecute,
+      }),
+    );
   });
 
   it('agentType 은 CEO', () => {

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../../common/testing/stub.helper';
 import {
   CollectionStatus,
   HumanizeResearchSource,
@@ -40,9 +41,11 @@ describe('ReviewCandidateCollector', () => {
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'review-candidate-'));
-    collector = new ReviewCandidateCollector({
-      get: () => directory,
-    } as unknown as ConfigService);
+    collector = new ReviewCandidateCollector(
+      stubOf<ConfigService>({
+        get: () => directory,
+      }),
+    );
   });
 
   afterEach(async () => {

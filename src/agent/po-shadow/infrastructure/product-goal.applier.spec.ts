@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { PreviewAction } from '../../../preview-gate/domain/preview-action.type';
 import { PoShadowException } from '../domain/po-shadow.exception';
 import { ProductGoalRepositoryPort } from '../domain/port/product-goal.repository.port';
@@ -34,7 +35,7 @@ const activeGoal = (id: number): ProductGoalRecord => ({
 });
 
 const previewOf = (payload: unknown): PreviewAction =>
-  ({ id: 'p1', slackUserId: 'U1', payload }) as unknown as PreviewAction;
+  stubOf<PreviewAction>({ id: 'p1', slackUserId: 'U1', payload });
 
 describe('ProductGoalApplier', () => {
   let repository: {
@@ -62,7 +63,7 @@ describe('ProductGoalApplier', () => {
       }),
     };
     applier = new ProductGoalApplier(
-      repository as unknown as ProductGoalRepositoryPort,
+      stubOf<ProductGoalRepositoryPort>(repository),
     );
   });
 

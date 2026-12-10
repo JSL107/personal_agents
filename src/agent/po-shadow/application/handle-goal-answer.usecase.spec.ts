@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { CancelPreviewUsecase } from '../../../preview-gate/application/cancel-preview.usecase';
 import { CreatePreviewUsecase } from '../../../preview-gate/application/create-preview.usecase';
@@ -82,12 +83,12 @@ const setup = () => {
   const cancelPreview = { execute: jest.fn().mockResolvedValue(undefined) };
   const modelRouter = { route: jest.fn() };
   const usecase = new HandleGoalAnswerUsecase(
-    questions as unknown as GoalQuestionRepositoryPort,
-    goals as unknown as ProductGoalRepositoryPort,
-    previews as unknown as PreviewActionRepositoryPort,
-    createPreview as unknown as CreatePreviewUsecase,
-    cancelPreview as unknown as CancelPreviewUsecase,
-    modelRouter as unknown as ModelRouterUsecase,
+    stubOf<GoalQuestionRepositoryPort>(questions),
+    stubOf<ProductGoalRepositoryPort>(goals),
+    stubOf<PreviewActionRepositoryPort>(previews),
+    stubOf<CreatePreviewUsecase>(createPreview),
+    stubOf<CancelPreviewUsecase>(cancelPreview),
+    stubOf<ModelRouterUsecase>(modelRouter),
   );
   const answer = (
     intent: string,

@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { VacationException } from '../domain/vacation.exception';
 import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { CalculateBalanceUsecase } from './calculate-balance.usecase';
@@ -35,9 +36,9 @@ describe('CalculateBalanceUsecase', () => {
       return { result: r.result, modelUsed: r.modelUsed, agentRunId: 7 };
     });
     usecase = new CalculateBalanceUsecase(
-      { get: configGet } as unknown as ConfigService,
-      { findActiveByUser } as unknown as LeaveUsagePrismaRepository,
-      { execute } as unknown as AgentRunService,
+      stubOf<ConfigService>({ get: configGet }),
+      stubOf<LeaveUsagePrismaRepository>({ findActiveByUser }),
+      stubOf<AgentRunService>({ execute }),
     );
   });
 

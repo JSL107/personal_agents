@@ -5,6 +5,7 @@ import {
   UNTRUSTED_INPUT_START,
   wrapUntrustedInput,
 } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import {
   AgentType,
@@ -19,13 +20,13 @@ import { IntentClassifierUsecase } from './intent-classifier.usecase';
 const makeModelRouterMock = (
   responseText: string,
 ): jest.Mocked<ModelRouterUsecase> =>
-  ({
+  stubOf<jest.Mocked<ModelRouterUsecase>>({
     route: jest.fn().mockResolvedValue({
       text: responseText,
       modelUsed: 'gpt-5-mock',
       provider: ModelProviderName.CHATGPT,
     }),
-  }) as unknown as jest.Mocked<ModelRouterUsecase>;
+  });
 
 // few-shot 필터 기준이자 분류 스키마의 후보 목록 — 사용자가 실제로 부를 수 있는 worker 만 담는다.
 const DISPATCHER_AGENT_TYPES = [AgentType.CODE_REVIEWER, AgentType.PM];

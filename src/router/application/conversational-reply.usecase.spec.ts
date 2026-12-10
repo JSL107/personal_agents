@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { UNTRUSTED_INPUT_NOTICE } from '../../common/llm/untrusted-input.util';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import {
   AgentType,
@@ -240,9 +241,9 @@ describe('ConversationalReply — 이대리가 할 수 있는 일', () => {
   it('reply() 는 주입된 dispatcher 의 워커만 싣는다', async () => {
     const route = jest.fn().mockResolvedValue({ text: '네', modelUsed: 'm' });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      { get: () => undefined } as unknown as ConfigService,
-      [{ agentType: AgentType.VACATION }] as unknown as AgentDispatcher[],
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<ConfigService>({ get: () => undefined }),
+      stubOf<AgentDispatcher[]>([{ agentType: AgentType.VACATION }]),
     );
     await usecase.reply({ text: '뭐 할 수 있어?', priorTurns: [] });
     const systemPrompt: string = route.mock.calls[0][0].request.systemPrompt;
@@ -266,9 +267,9 @@ describe('ConversationalReply — 이대리가 할 수 있는 일', () => {
     const route = jest.fn().mockResolvedValue({ text: '네', modelUsed: 'm' });
     const env: Record<string, string> = { ART_JOB_FEED_TARGET: 'C1' };
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      { get: (key: string) => env[key] } as unknown as ConfigService,
-      [] as unknown as AgentDispatcher[],
+      stubOf<ModelRouterUsecase>({ route }),
+      configStub(env),
+      stubOf<AgentDispatcher[]>([]),
     );
     await usecase.reply({ text: '공고 빼는 법?', priorTurns: [] });
     const systemPrompt: string = route.mock.calls[0][0].request.systemPrompt;
@@ -464,9 +465,9 @@ describe('ConversationalReply — buildPrompt (role-tagged turn lines)', () => {
 // (primary(CHATGPT) 실패 → CLAUDE 재시도) 에 있다 — 여기서 mock route() 로 재검증하면 중복.
 describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
   const buildConfigService = (): ConfigService =>
-    ({
+    stubOf<ConfigService>({
       get: jest.fn().mockReturnValue('JSL107/personal_agents'),
-    }) as unknown as ConfigService;
+    });
 
   it('system prompt 에 UNTRUSTED_INPUT_NOTICE 를 싣는다', () => {
     expect(buildSystemPrompt({})).toContain(UNTRUSTED_INPUT_NOTICE);
@@ -483,11 +484,11 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
       release,
     });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
       undefined,
-      { collect } as unknown as ConversationLookupService,
+      stubOf<ConversationLookupService>({ collect }),
     );
     await usecase.reply({
       text: '봐 줘',
@@ -522,7 +523,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
   it('사진도 폴더도 없으면 fallbackWithoutAttachments 를 넘기지 않는다', async () => {
     const route = jest.fn().mockResolvedValue({ text: '답', modelUsed: 'm' });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
     );
@@ -534,11 +535,11 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
     const route = jest.fn().mockResolvedValue({ text: '답', modelUsed: 'm' });
     const collect = jest.fn().mockRejectedValue(new Error('조회 실패'));
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
       undefined,
-      { collect } as unknown as ConversationLookupService,
+      stubOf<ConversationLookupService>({ collect }),
     );
     await expect(
       usecase.reply({ text: '안녕', priorTurns: [], slackUserId: 'U1' }),
@@ -550,11 +551,11 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
     const route = jest.fn().mockResolvedValue({ text: '답', modelUsed: 'm' });
     const collect = jest.fn();
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
       undefined,
-      { collect } as unknown as ConversationLookupService,
+      stubOf<ConversationLookupService>({ collect }),
     );
     await usecase.reply({ text: '안녕', priorTurns: [] });
     expect(collect).not.toHaveBeenCalled();
@@ -569,11 +570,11 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
       release,
     });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
       undefined,
-      { collect } as unknown as ConversationLookupService,
+      stubOf<ConversationLookupService>({ collect }),
     );
     await expect(
       usecase.reply({ text: '안녕', priorTurns: [], slackUserId: 'U1' }),
@@ -584,7 +585,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
   it('우사기 persona를 모델 systemPrompt에 반영한다', async () => {
     const route = jest.fn().mockResolvedValue({ text: '안녕', modelUsed: 'm' });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
     );
@@ -598,10 +599,10 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
     const route = jest.fn().mockResolvedValue({ text: ' 답 ', modelUsed: 'm' });
     const attachModelResponse = jest.fn().mockResolvedValue(undefined);
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
-      { attachModelResponse } as unknown as AgentRunService,
+      stubOf<AgentRunService>({ attachModelResponse }),
     );
 
     await usecase.reply({
@@ -626,7 +627,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
       modelUsed: 'gpt-x',
       provider: ModelProviderName.CHATGPT,
     });
-    const modelRouter = { route } as unknown as ModelRouterUsecase;
+    const modelRouter = stubOf<ModelRouterUsecase>({ route });
     const usecase = new ConversationalReplyUsecase(
       modelRouter,
       buildConfigService(),
@@ -651,7 +652,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
       provider: ModelProviderName.CHATGPT,
     });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       buildConfigService(),
       [] as AgentDispatcher[],
     );
@@ -674,7 +675,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
       modelUsed: 'gpt-x',
       provider: ModelProviderName.CHATGPT,
     });
-    const modelRouter = { route } as unknown as ModelRouterUsecase;
+    const modelRouter = stubOf<ModelRouterUsecase>({ route });
     const usecase = new ConversationalReplyUsecase(
       modelRouter,
       buildConfigService(),
@@ -690,7 +691,7 @@ describe('ConversationalReply — reply() (route(PM) 경유 호출)', () => {
     const route = jest
       .fn()
       .mockRejectedValue(new Error('모델 호출 실패 (CHATGPT)'));
-    const modelRouter = { route } as unknown as ModelRouterUsecase;
+    const modelRouter = stubOf<ModelRouterUsecase>({ route });
     const usecase = new ConversationalReplyUsecase(
       modelRouter,
       buildConfigService(),
@@ -745,10 +746,10 @@ describe('ConversationalReply — 직전 작업 상태', () => {
       .fn()
       .mockResolvedValue({ status: 'SUCCEEDED', failureReason: null });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      { get: () => undefined } as unknown as ConfigService,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<ConfigService>({ get: () => undefined }),
       [] as AgentDispatcher[],
-      { findRunStatus } as unknown as AgentRunService,
+      stubOf<AgentRunService>({ findRunStatus }),
     );
     const slackTurns = [
       {
@@ -775,13 +776,13 @@ describe('ConversationalReply — 직전 작업 상태', () => {
   }): { usecase: ConversationalReplyUsecase; route: jest.Mock } => {
     const route = jest.fn().mockResolvedValue({ text: '네', modelUsed: 'm' });
     const usecase = new ConversationalReplyUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      { get: () => undefined } as unknown as ConfigService,
-      [] as unknown as AgentDispatcher[],
-      {
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<ConfigService>({ get: () => undefined }),
+      stubOf<AgentDispatcher[]>([]),
+      stubOf<AgentRunService>({
         findRunStatus,
         findLatestConversationRun,
-      } as unknown as AgentRunService,
+      }),
     );
     return { usecase, route };
   };

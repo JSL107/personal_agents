@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
 import { getRealHomeDir } from '../../model-router/infrastructure/cli-process.util';
 import { SlackDeliveryRepositoryPort } from '../../slack/domain/port/slack-delivery.repository.port';
@@ -26,10 +27,10 @@ describe('ConversationLookupService', () => {
   const findActivitySince = jest.fn();
   const acquire = jest.fn();
   const service = new ConversationLookupService(
-    { get } as unknown as ConfigService,
-    { findActiveRuns, findFinishedRunsSince } as unknown as AgentRunService,
-    { findRecent, findActivitySince } as unknown as SlackDeliveryRepositoryPort,
-    { acquire } as unknown as LocalRepoSnapshotService,
+    stubOf<ConfigService>({ get }),
+    stubOf<AgentRunService>({ findActiveRuns, findFinishedRunsSince }),
+    stubOf<SlackDeliveryRepositoryPort>({ findRecent, findActivitySince }),
+    stubOf<LocalRepoSnapshotService>({ acquire }),
   );
 
   beforeEach(() => {

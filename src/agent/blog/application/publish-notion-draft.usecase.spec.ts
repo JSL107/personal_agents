@@ -6,6 +6,7 @@ import {
   FailedAgentRunSnapshot,
   SucceededAgentRunSnapshot,
 } from '../../../agent-run/domain/port/agent-run.repository.port';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import {
   CODE_MASK_PATTERN,
@@ -97,7 +98,7 @@ const buildUsecase = (overrides?: {
   // 원장 조회가 깨진 상황. 발행이 그 때문에 멈추면 안 된다.
   recentRunsError?: Error;
 }) => {
-  const notionClient = {
+  const notionClient = stubOf<jest.Mocked<NotionClientPort>>({
     updatePageProperties: jest.fn().mockResolvedValue(undefined),
     queryDraftPages: jest.fn().mockResolvedValue(overrides?.drafts ?? [draft]),
     getPageMarkdown: jest
@@ -105,7 +106,7 @@ const buildUsecase = (overrides?: {
       .mockResolvedValue(
         overrides?.markdown ?? '# 공유 DB 마이그레이션 회고\n\n본문',
       ),
-  } as unknown as jest.Mocked<NotionClientPort>;
+  });
   // 파이프라인이 모델을 두 번 부른다 — 1) 익명화 2) 편집. systemPrompt 로 구분해 답을 돌려준다.
   const anonymizeText =
     overrides?.completionText ??
@@ -117,21 +118,21 @@ const buildUsecase = (overrides?: {
   const editText =
     overrides?.editText ??
     buildEditTextFrom(anonymizeText, overrides?.drafts?.[0] ?? draft);
-  const modelRouter = {
+  const modelRouter = stubOf<jest.Mocked<ModelRouterUsecase>>({
     route: jest.fn().mockImplementation(async (input) => ({
       text: String(input.request.systemPrompt).includes('블로그의 편집자')
         ? editText
         : anonymizeText,
       modelUsed: 'codex-cli',
     })),
-  } as unknown as jest.Mocked<ModelRouterUsecase>;
+  });
   // 윤문 목: 문단 끝에 표식을 덧붙여 "적용됨" 을 만든다. null 이면 원문 그대로(=윤문 실패).
   const humanizeSuffix =
     overrides?.humanizeSuffix === undefined
       ? ' 그렇더라고요.'
       : overrides.humanizeSuffix;
   let humanizeCallCount = 0;
-  const humanizer = {
+  const humanizer = stubOf<jest.Mocked<HumanizeService>>({
     humanize: jest.fn(async (fields: Record<string, string>) => {
       if (overrides?.humanizeByCall) {
         // 문단 전부를 이 회차의 본문으로 바꿔치기한다. 어댑터가 문단 단위로 부르는 것을
@@ -160,30 +161,32 @@ const buildUsecase = (overrides?: {
       }
       return next;
     }),
-  } as unknown as jest.Mocked<HumanizeService>;
-  const findAllOpenPreviews = {
+  });
+  const findAllOpenPreviews = stubOf<jest.Mocked<FindAllOpenPreviewsUsecase>>({
     execute: jest.fn().mockResolvedValue(overrides?.openPreviews ?? []),
-  } as unknown as jest.Mocked<FindAllOpenPreviewsUsecase>;
+  });
   // 실제로 적용된 발행 카드. 후보 생성 기록이 아니라 이것이 "정말 나갔는가" 의 근거다.
-  const findRecentAppliedPreviews = {
+  const findRecentAppliedPreviews = stubOf<
+    jest.Mocked<FindRecentAppliedPreviewsUsecase>
+  >({
     execute: jest.fn().mockImplementation(async () => {
       if (overrides?.appliedPreviewsError) {
         throw overrides.appliedPreviewsError;
       }
       return overrides?.appliedPreviews ?? [];
     }),
-  } as unknown as jest.Mocked<FindRecentAppliedPreviewsUsecase>;
-  const createPreview = {
+  });
+  const createPreview = stubOf<jest.Mocked<CreatePreviewUsecase>>({
     execute: jest.fn().mockImplementation(async (input) => ({
       ...input,
       id: 'preview-1',
     })),
-  } as unknown as jest.Mocked<CreatePreviewUsecase>;
+  });
   const updateInputSnapshot = jest.fn();
   // 원장에 실리는 output 을 잡아 둔다. 목이 이 값을 버리면 "무엇이 원장에 남는가" 를 검사할
   // 수단이 없어, 배선이 빠져도 초록이다.
   const runOutputs: unknown[] = [];
-  const agentRunService = {
+  const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
     findLatestSucceededRun: jest.fn().mockResolvedValue(null),
     findRecentSucceededRuns: jest.fn().mockImplementation(async () => {
       if (overrides?.recentRunsError) {
@@ -209,8 +212,8 @@ const buildUsecase = (overrides?: {
         agentRunId: 71,
       };
     }),
-  } as unknown as jest.Mocked<AgentRunService>;
-  const configService = {
+  });
+  const configService = stubOf<jest.Mocked<ConfigService>>({
     get: jest.fn((key: string) => {
       const values: Record<string, string | undefined> = {
         EVENING_RETRO_BLOG_NOTION_DATABASE_ID: 'database-1',
@@ -226,7 +229,7 @@ const buildUsecase = (overrides?: {
       }
       return values[key];
     }),
-  } as unknown as jest.Mocked<ConfigService>;
+  });
 
   return {
     usecase: new PublishNotionDraftUsecase(
@@ -513,9 +516,9 @@ describe('PublishNotionDraftUsecase', () => {
       expect(createPreview.execute).toHaveBeenCalled();
       // preview 호출만 보면 게이트를 지났는지만 알 수 있다. 익명화된 코드가 **실제 발행될
       // 본문까지** 살아남았는지 확인한다.
-      const [[{ payload }]] = createPreview.execute.mock.calls as unknown as [
-        [{ payload: { content: string } }],
-      ];
+      const [[{ payload }]] = stubOf<[[{ payload: { content: string } }]]>(
+        createPreview.execute.mock.calls,
+      );
       expect(payload.content).toContain('example.com');
       expect(payload.content).not.toContain('developer.mozilla.org');
       // 전문은 스레드 댓글로 따로 나가고 그 발송이 실패해도 카드는 뜬다. 코드가 원문과
@@ -1195,8 +1198,8 @@ describe('PublishNotionDraftUsecase', () => {
     });
 
     // humanize 목을 "크게 줄이는" 동작으로 갈아끼운다.
-    const humanizer = (
-      usecase as unknown as { humanizer: { humanize: jest.Mock } }
+    const humanizer = stubOf<{ humanizer: { humanize: jest.Mock } }>(
+      usecase,
     ).humanizer;
     humanizer.humanize = jest.fn(async () => ({ '0': '짧게 줄였어요.' }));
 

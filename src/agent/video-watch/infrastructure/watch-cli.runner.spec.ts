@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { VideoWatchErrorCode } from '../domain/video-watch-error-code.enum';
 import { WatchCliRunner } from './watch-cli.runner';
 
@@ -48,9 +49,11 @@ describe('WatchCliRunner', () => {
   it('rejects an oversized report only after the child has exited', async () => {
     const scriptPath = join(workDir, 'overflow.py');
     await writeFile(scriptPath, OVERFLOW_SCRIPT);
-    const runner = new WatchCliRunner({
-      getOrThrow: () => scriptPath,
-    } as unknown as ConfigService);
+    const runner = new WatchCliRunner(
+      stubOf<ConfigService>({
+        getOrThrow: () => scriptPath,
+      }),
+    );
 
     // 거부된 바로 그 틱에서 동기로 확인한다 — await 를 한 번이라도 끼우면 그 사이 자식이 정리돼 경합이 가려진다.
     const aliveAtRejection = await runner
@@ -81,9 +84,11 @@ describe('WatchCliRunner', () => {
     async (keepSimilarFrames, expected) => {
       const scriptPath = join(workDir, 'argv.py');
       await writeFile(scriptPath, ARGV_SCRIPT);
-      const runner = new WatchCliRunner({
-        getOrThrow: () => scriptPath,
-      } as unknown as ConfigService);
+      const runner = new WatchCliRunner(
+        stubOf<ConfigService>({
+          getOrThrow: () => scriptPath,
+        }),
+      );
 
       await runner.run({
         url: 'https://www.instagram.com/reel/DfQb_sJlcc1/',

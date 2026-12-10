@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { DispatchInput } from '../../../router/domain/idaeri-router.port';
 import { BuildDelayReportUsecase } from '../application/build-delay-report.usecase';
@@ -5,7 +6,7 @@ import { DelayReportDispatcher } from './delay-report.dispatcher';
 
 describe('DelayReportDispatcher', () => {
   it('결정론 조회도 AgentRun 을 남기고 그 id 를 돌려준다', async () => {
-    const buildDelayReport = {
+    const buildDelayReport = stubOf<BuildDelayReportUsecase>({
       execute: jest.fn().mockResolvedValue({
         primaryCause: 'NONE',
         detail: '',
@@ -14,7 +15,7 @@ describe('DelayReportDispatcher', () => {
         unverifiedHigherPriority: [],
         inconclusiveNotes: [],
       }),
-    } as unknown as BuildDelayReportUsecase;
+    });
     const agentRunService = {
       execute: jest.fn(async ({ run }) => ({
         ...(await run({})),

@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import {
@@ -182,19 +183,19 @@ describe('GeneratePoShadowUsecase', () => {
     goalFindActive = jest.fn().mockResolvedValue([]);
 
     usecase = new GeneratePoShadowUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      {
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({
         execute: agentRunServiceExecute,
         findLatestSucceededRun: agentRunServiceFindLatest,
         findRecentSucceededRuns: agentRunServiceFindRecent,
-      } as unknown as AgentRunService,
-      {
+      }),
+      stubOf<PoShadowContextCollector>({
         collect: contextCollectorCollect,
-      } as unknown as PoShadowContextCollector,
-      {
+      }),
+      stubOf<GithubClientPort>({
         getItemLifecycle: githubGetLifecycle,
-      } as unknown as GithubClientPort,
-      { findActive: goalFindActive } as unknown as ProductGoalRepositoryPort,
+      }),
+      stubOf<ProductGoalRepositoryPort>({ findActive: goalFindActive }),
     );
 
     modelRouter.route.mockResolvedValue({

@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -23,39 +24,39 @@ describe('EveningBlogPublishApplier', () => {
   let githubClient: jest.Mocked<GithubClientPort>;
 
   const makePreview = (payload: unknown): PreviewAction =>
-    ({
+    stubOf<PreviewAction>({
       kind: PREVIEW_KIND.EVENING_BLOG_PUBLISH,
       payload,
-    }) as unknown as PreviewAction;
+    });
 
   beforeEach(() => {
-    modelRouter = {
+    modelRouter = stubOf<jest.Mocked<ModelRouterUsecase>>({
       route: jest.fn().mockResolvedValue({
         text: '# 제목\n본문',
         modelUsed: 'gpt',
         provider: 'CHATGPT',
       }),
-    } as unknown as jest.Mocked<ModelRouterUsecase>;
+    });
 
-    notionClient = {
+    notionClient = stubOf<jest.Mocked<NotionClientPort>>({
       findOrCreateDailyPage: jest
         .fn()
         .mockResolvedValue({ pageId: 'p1', url: 'u' }),
       appendBlocks: jest.fn().mockResolvedValue(undefined),
       updatePageProperties: jest.fn().mockResolvedValue(undefined),
-    } as unknown as jest.Mocked<NotionClientPort>;
+    });
 
-    config = {
+    config = stubOf<jest.Mocked<ConfigService>>({
       get: jest.fn().mockReturnValue('DB_ID'),
-    } as unknown as jest.Mocked<ConfigService>;
+    });
 
-    humanizer = {
+    humanizer = stubOf<jest.Mocked<HumanizeService>>({
       humanize: jest.fn(async (fields: Record<string, string>) => fields),
-    } as unknown as jest.Mocked<HumanizeService>;
+    });
 
-    githubClient = {
+    githubClient = stubOf<jest.Mocked<GithubClientPort>>({
       isRepositoryPublic: jest.fn().mockResolvedValue(false),
-    } as unknown as jest.Mocked<GithubClientPort>;
+    });
 
     applier = new EveningBlogPublishApplier(
       modelRouter,

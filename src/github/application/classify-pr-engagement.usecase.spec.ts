@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../domain/port/github-client.port';
 import { ClassifyPullRequestEngagementUsecase } from './classify-pr-engagement.usecase';
 
@@ -43,7 +44,7 @@ describe('ClassifyPullRequestEngagementUsecase', () => {
       ]),
     };
     const usecase = new ClassifyPullRequestEngagementUsecase(
-      client as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(client),
     );
     const result = await usecase.execute([pr(1), pr(2)]);
     expect(result.waitingItems).toHaveLength(1);
@@ -56,7 +57,7 @@ describe('ClassifyPullRequestEngagementUsecase', () => {
       fetchPullRequestEngagement: jest.fn().mockResolvedValue([]),
     };
     const usecase = new ClassifyPullRequestEngagementUsecase(
-      client as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(client),
     );
     const result = await usecase.execute([pr(1)]);
     expect(result.activePullRequests).toHaveLength(1);

@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../domain/port/github-client.port';
 import { resolveLatestOpenPrRef } from './resolve-latest-open-pr';
 
@@ -9,7 +10,7 @@ describe('resolveLatestOpenPrRef', () => {
   };
 
   it('여러 open PR 중 첫 항목만 prRef + notice 로 반환한다', async () => {
-    const githubClient = {
+    const githubClient = stubOf<GithubClientPort>({
       listAuthorOpenPullRequests: jest.fn().mockResolvedValue([
         {
           repo: 'JSL107/personal_agents',
@@ -38,7 +39,7 @@ describe('resolveLatestOpenPrRef', () => {
           changedFilesCount: 1,
         },
       ]),
-    } as unknown as GithubClientPort;
+    });
 
     const result = await resolveLatestOpenPrRef(githubClient, input);
 
@@ -56,9 +57,9 @@ describe('resolveLatestOpenPrRef', () => {
   });
 
   it('open PR 이 없으면 null 을 반환한다', async () => {
-    const githubClient = {
+    const githubClient = stubOf<GithubClientPort>({
       listAuthorOpenPullRequests: jest.fn().mockResolvedValue([]),
-    } as unknown as GithubClientPort;
+    });
 
     await expect(
       resolveLatestOpenPrRef(githubClient, input),

@@ -1,5 +1,4 @@
-import { ConfigService } from '@nestjs/config';
-
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { PortfolioSiteApiClient } from './portfolio-site-api.client';
 
 const ENV: Record<string, string> = {
@@ -8,12 +7,10 @@ const ENV: Record<string, string> = {
 };
 
 const createClient = (env: Record<string, string> = ENV) =>
-  new PortfolioSiteApiClient({
-    get: (key: string) => env[key],
-  } as unknown as ConfigService);
+  new PortfolioSiteApiClient(configStub(env));
 
 const mockFetch = (impl: jest.Mock): jest.Mock => {
-  global.fetch = impl as unknown as typeof fetch;
+  global.fetch = stubOf<typeof fetch>(impl);
   return impl;
 };
 

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   HolidayCalendar,
   holidayCalendarOf,
@@ -41,13 +42,13 @@ const indicators = {
 };
 
 describe('GeneratePaperRecommendationUsecase', () => {
-  const screenUniverse = {
+  const screenUniverse = stubOf<jest.Mocked<ScreenUniverseUsecase>>({
     execute: jest.fn(),
-  } as unknown as jest.Mocked<ScreenUniverseUsecase>;
-  const openPaperAccount = {
+  });
+  const openPaperAccount = stubOf<jest.Mocked<OpenPaperAccountUsecase>>({
     execute: jest.fn(),
-  } as unknown as jest.Mocked<OpenPaperAccountUsecase>;
-  const repository = {
+  });
+  const repository = stubOf<jest.Mocked<PaperTradingPrismaRepository>>({
     findAccountByName: jest.fn(),
     findPositionsWithTicker: jest.fn(),
     findLatestValuation: jest.fn(),
@@ -55,19 +56,23 @@ describe('GeneratePaperRecommendationUsecase', () => {
     findAccountWithCorporateActions: jest.fn(),
     saveRecommendationAtomically: jest.fn(),
     findBenchmarkClosesUntil: jest.fn(),
-  } as unknown as jest.Mocked<PaperTradingPrismaRepository>;
-  const modelRouter = {
+  });
+  const modelRouter = stubOf<jest.Mocked<ModelRouterUsecase>>({
     route: jest.fn(),
-  } as unknown as jest.Mocked<ModelRouterUsecase>;
-  const agentRunService = {
+  });
+  const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
     execute: jest.fn(),
-  } as unknown as jest.Mocked<AgentRunService>;
-  const strategyParameters = {
+  });
+  const strategyParameters = stubOf<
+    jest.Mocked<ResolveStrategyParametersUsecase>
+  >({
     execute: jest.fn(),
-  } as unknown as jest.Mocked<ResolveStrategyParametersUsecase>;
-  const screeningScorecard = {
+  });
+  const screeningScorecard = stubOf<
+    jest.Mocked<BuildScreeningScorecardUsecase>
+  >({
     findSelectionGap: jest.fn(),
-  } as unknown as jest.Mocked<BuildScreeningScorecardUsecase>;
+  });
   // 공휴일 없는 달력. `jest.fn` 이 아니라서 `resetAllMocks` 에 지워지지 않는다.
   const loadNoHolidays = async (): Promise<HolidayCalendar> =>
     holidayCalendarOf([]);

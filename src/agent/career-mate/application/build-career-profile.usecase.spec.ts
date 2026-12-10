@@ -1,4 +1,5 @@
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { CareerMateException } from '../domain/career-mate.exception';
 import { BuildCareerProfileUsecase } from './build-career-profile.usecase';
 
@@ -240,9 +241,9 @@ describe('BuildCareerProfileUsecase', () => {
     });
     await usecase.execute({ slackUserId: 'U1' });
 
-    const calls = d.agentRunService.execute.mock.calls as unknown as [
-      { triggerType: TriggerType },
-    ][];
+    const calls = stubOf<[{ triggerType: TriggerType }][]>(
+      d.agentRunService.execute.mock.calls,
+    );
     const triggers = calls.map(([input]) => input.triggerType);
     expect(triggers).toEqual([
       TriggerType.RESUME_CALIBRATION_CRON,

@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import {
   HumanizeResearchProposal,
   ProposalSkipReason,
@@ -35,9 +36,9 @@ const spawnPython = jest.fn();
 let CanonCheckRunner: typeof import('./canon-check.runner').CanonCheckRunner;
 
 describe('CanonCheckRunner', () => {
-  const configService = {
+  const configService = stubOf<ConfigService>({
     get: jest.fn().mockReturnValue('/tmp/humanize-repository'),
-  } as unknown as ConfigService;
+  });
 
   beforeEach(async () => {
     jest.resetModules();
@@ -400,14 +401,14 @@ describe('CanonCheckRunner', () => {
   });
 
   it('PATH 설정이 없으면 Python 에 기본 경로만 전달한다', async () => {
-    const configWithoutPath = {
+    const configWithoutPath = stubOf<ConfigService>({
       get: jest.fn((key: string) => {
         if (key === 'PATH') {
           return undefined;
         }
         return '/tmp/humanize-repository';
       }),
-    } as unknown as ConfigService;
+    });
     pythonExitCodes([1]);
     const runner = new CanonCheckRunner(configWithoutPath);
 

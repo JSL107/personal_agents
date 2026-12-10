@@ -1,5 +1,6 @@
 import { Redis } from 'ioredis';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ConversationMemoryService } from './conversation-memory.service';
 
@@ -176,10 +177,10 @@ describe('ConversationMemoryService — Redis 백엔드 (multi-instance / 재시
       exec: jest.fn().mockResolvedValue([]),
     };
     const lrange = jest.fn();
-    const redis = {
+    const redis = stubOf<Redis>({
       multi: jest.fn(() => multi),
       lrange,
-    } as unknown as Redis;
+    });
     return { redis, multi, lrange };
   };
 
@@ -287,7 +288,7 @@ describe('ConversationMemoryService — Redis graceful fallback (다운/timeout 
     const lrange = jest
       .fn()
       .mockRejectedValue(new Error('Connection is closed'));
-    const redis = {
+    const redis = stubOf<Redis>({
       multi: jest.fn(() => ({
         rpush: jest.fn().mockReturnThis(),
         ltrim: jest.fn().mockReturnThis(),
@@ -295,7 +296,7 @@ describe('ConversationMemoryService — Redis graceful fallback (다운/timeout 
         exec: jest.fn().mockResolvedValue([]),
       })),
       lrange,
-    } as unknown as Redis;
+    });
     const service = new ConversationMemoryService(redis);
 
     const turns = await service.getRecentTurns('U1:C100');
@@ -311,10 +312,10 @@ describe('ConversationMemoryService — Redis graceful fallback (다운/timeout 
       expire: jest.fn().mockReturnThis(),
       exec: jest.fn().mockRejectedValue(new Error('ECONNREFUSED')),
     };
-    const redis = {
+    const redis = stubOf<Redis>({
       multi: jest.fn(() => multi),
       lrange: jest.fn().mockRejectedValue(new Error('ECONNREFUSED')),
-    } as unknown as Redis;
+    });
     const service = new ConversationMemoryService(redis);
 
     await expect(
@@ -333,11 +334,11 @@ describe('ConversationMemoryService — Redis graceful fallback (다운/timeout 
   });
 
   it('onModuleDestroy — Redis quit() 가 throw 해도 swallow (process 종료 막지 않음)', async () => {
-    const redis = {
+    const redis = stubOf<Redis>({
       multi: jest.fn(),
       lrange: jest.fn(),
       quit: jest.fn().mockRejectedValue(new Error('already disconnected')),
-    } as unknown as Redis;
+    });
     const service = new ConversationMemoryService(redis);
 
     await expect(service.onModuleDestroy()).resolves.toBeUndefined();

@@ -1,3 +1,4 @@
+import { stubOf } from '../../../../common/testing/stub.helper';
 import { MeasureBlogRevisionUsecase } from '../../../blog/application/measure-blog-revision.usecase';
 import { BlogRevisionCollector } from './blog-revision.collector';
 
@@ -18,7 +19,7 @@ describe('BlogRevisionCollector', () => {
       }),
     };
     const collector = new BlogRevisionCollector(
-      measurement as unknown as MeasureBlogRevisionUsecase,
+      stubOf<MeasureBlogRevisionUsecase>(measurement),
     );
 
     const result = await collector.collect({
@@ -39,7 +40,7 @@ describe('BlogRevisionCollector', () => {
       execute: jest.fn().mockResolvedValue({ rows: [] }),
     };
     const collector = new BlogRevisionCollector(
-      measurement as unknown as MeasureBlogRevisionUsecase,
+      stubOf<MeasureBlogRevisionUsecase>(measurement),
     );
 
     await collector.collect({
@@ -67,7 +68,7 @@ describe('BlogRevisionCollector', () => {
       }),
     };
     const collector = new BlogRevisionCollector(
-      measurement as unknown as MeasureBlogRevisionUsecase,
+      stubOf<MeasureBlogRevisionUsecase>(measurement),
     );
     const prior = {
       humanizerMaxRunId: null,
@@ -108,7 +109,7 @@ describe('BlogRevisionCollector', () => {
       }),
     };
     const collector = new BlogRevisionCollector(
-      measurement as unknown as MeasureBlogRevisionUsecase,
+      stubOf<MeasureBlogRevisionUsecase>(measurement),
     );
 
     const result = await collector.collect({
@@ -139,7 +140,7 @@ describe('BlogRevisionCollector', () => {
       }),
     };
     const collector = new BlogRevisionCollector(
-      measurement as unknown as MeasureBlogRevisionUsecase,
+      stubOf<MeasureBlogRevisionUsecase>(measurement),
     );
     const prior = {
       humanizerMaxRunId: null,

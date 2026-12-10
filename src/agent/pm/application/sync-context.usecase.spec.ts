@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { DailyPlanContextCollector } from './daily-plan-context.collector';
 import { SyncContextUsecase } from './sync-context.usecase';
 
@@ -18,9 +19,11 @@ describe('SyncContextUsecase', () => {
       },
       previousWorklog: null,
     });
-    const usecase = new SyncContextUsecase({
-      collect,
-    } as unknown as DailyPlanContextCollector);
+    const usecase = new SyncContextUsecase(
+      stubOf<DailyPlanContextCollector>({
+        collect,
+      }),
+    );
 
     const summary = await usecase.execute({ slackUserId: 'U1' });
 
@@ -47,9 +50,11 @@ describe('SyncContextUsecase', () => {
       previousPlan: null,
       previousWorklog: null,
     });
-    const usecase = new SyncContextUsecase({
-      collect,
-    } as unknown as DailyPlanContextCollector);
+    const usecase = new SyncContextUsecase(
+      stubOf<DailyPlanContextCollector>({
+        collect,
+      }),
+    );
 
     const summary = await usecase.execute({ slackUserId: 'U9' });
 

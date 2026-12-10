@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AddApplicationUsecase } from '../application/add-application.usecase';
 import { AnswerJobQuestionUsecase } from '../application/answer-job-question.usecase';
@@ -35,8 +36,8 @@ describe('JobApplicationDispatcher', () => {
       },
     });
     const dispatcher = new JobApplicationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
-      { execute: addExecute } as unknown as AddApplicationUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<AddApplicationUsecase>({ execute: addExecute }),
       {} as UpdateApplicationUsecase,
       {} as ListApplicationsUsecase,
       {} as AnswerJobQuestionUsecase,
@@ -83,9 +84,9 @@ describe('JobApplicationDispatcher', () => {
       },
     });
     const dispatcher = new JobApplicationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       {} as AddApplicationUsecase,
-      { execute: updateExecute } as unknown as UpdateApplicationUsecase,
+      stubOf<UpdateApplicationUsecase>({ execute: updateExecute }),
       {} as ListApplicationsUsecase,
       {} as AnswerJobQuestionUsecase,
     );
@@ -112,10 +113,10 @@ describe('JobApplicationDispatcher', () => {
     const route = makeRoute('{"action":"LIST"}');
     const listExecute = jest.fn().mockResolvedValue([]);
     const dispatcher = new JobApplicationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       {} as AddApplicationUsecase,
       {} as UpdateApplicationUsecase,
-      { execute: listExecute } as unknown as ListApplicationsUsecase,
+      stubOf<ListApplicationsUsecase>({ execute: listExecute }),
       {} as AnswerJobQuestionUsecase,
     );
 
@@ -141,11 +142,11 @@ describe('JobApplicationDispatcher', () => {
       },
     });
     const dispatcher = new JobApplicationDispatcher(
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ModelRouterUsecase>({ route }),
       {} as AddApplicationUsecase,
       {} as UpdateApplicationUsecase,
       {} as ListApplicationsUsecase,
-      { execute: answerExecute } as unknown as AnswerJobQuestionUsecase,
+      stubOf<AnswerJobQuestionUsecase>({ execute: answerExecute }),
     );
 
     const outcome = await dispatcher.dispatch({
@@ -191,11 +192,11 @@ describe('JobApplicationDispatcher', () => {
         },
       });
       const dispatcher = new JobApplicationDispatcher(
-        { route: makeRoute(parsed) } as unknown as ModelRouterUsecase,
-        { execute: addExecute } as unknown as AddApplicationUsecase,
-        { execute: updateExecute } as unknown as UpdateApplicationUsecase,
+        stubOf<ModelRouterUsecase>({ route: makeRoute(parsed) }),
+        stubOf<AddApplicationUsecase>({ execute: addExecute }),
+        stubOf<UpdateApplicationUsecase>({ execute: updateExecute }),
         {} as ListApplicationsUsecase,
-        { execute: answerExecute } as unknown as AnswerJobQuestionUsecase,
+        stubOf<AnswerJobQuestionUsecase>({ execute: answerExecute }),
       );
 
       const outcome = await dispatcher.dispatch({

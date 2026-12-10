@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import {
   CollectionStatus,
@@ -63,16 +64,16 @@ describe('RunHumanizeResearchUsecase', () => {
       .mockResolvedValue({ reason: null, baseSha: 'abc', ruleIds: ['A-8'] }),
   };
   const usecase = new RunHumanizeResearchUsecase(
-    agentRun as unknown as AgentRunService,
-    modelRouter as unknown as ModelRouterUsecase,
-    config as unknown as ConfigService,
-    humanizer as unknown as HumanizerSignalsCollector,
-    blog as unknown as BlogRevisionCollector,
-    upstream as unknown as UpstreamRuleDiffCollector,
-    arxiv as unknown as ArxivAbstractCollector,
-    canon as unknown as CanonLogCollector,
-    reviewCandidate as unknown as ReviewCandidateCollector,
-    canonCheck as unknown as CanonCheckRunner,
+    stubOf<AgentRunService>(agentRun),
+    stubOf<ModelRouterUsecase>(modelRouter),
+    stubOf<ConfigService>(config),
+    stubOf<HumanizerSignalsCollector>(humanizer),
+    stubOf<BlogRevisionCollector>(blog),
+    stubOf<UpstreamRuleDiffCollector>(upstream),
+    stubOf<ArxivAbstractCollector>(arxiv),
+    stubOf<CanonLogCollector>(canon),
+    stubOf<ReviewCandidateCollector>(reviewCandidate),
+    stubOf<CanonCheckRunner>(canonCheck),
   );
 
   beforeEach(() => {

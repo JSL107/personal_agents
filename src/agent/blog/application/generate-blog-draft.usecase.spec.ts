@@ -1,13 +1,14 @@
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { NotionClientPort } from '../../../notion/domain/port/notion-client.port';
 import { BlogErrorCode } from '../domain/blog-error-code.enum';
 import { HermesRunnerPort } from '../domain/port/hermes-runner.port';
 import { GenerateBlogDraftUsecase } from './generate-blog-draft.usecase';
 
 // AgentRunService.execute 를 "run 클로저를 그대로 실행하고 outcome 으로 감싸는" stub 으로 대체.
-const agentRunStub = {
+const agentRunStub = stubOf<AgentRunService>({
   execute: jest.fn(async ({ run }) => {
     const runResult = await run({ agentRunId: 1 });
     return {
@@ -16,7 +17,7 @@ const agentRunStub = {
       agentRunId: 1,
     };
   }),
-} as unknown as AgentRunService;
+});
 
 // 32-hex page id 가 붙은 Notion URL (notionPageIdFromUrl 이 추출 가능).
 const PAGE_ID = '2a1b3c4d5e6f7a8b9c0d1e2f3a4b5c6d';
@@ -30,7 +31,7 @@ interface NotionClientMock {
 const makeNotion = (): NotionClientMock => {
   const updatePageProperties = jest.fn().mockResolvedValue(undefined);
   return {
-    client: { updatePageProperties } as unknown as NotionClientPort,
+    client: stubOf<NotionClientPort>({ updatePageProperties }),
     updatePageProperties,
   };
 };
@@ -38,9 +39,7 @@ const makeNotion = (): NotionClientMock => {
 const makeConfigService = (
   values: Record<string, string | undefined> = {},
 ): ConfigService => {
-  return {
-    get: jest.fn((key: string) => values[key]),
-  } as unknown as ConfigService;
+  return configStub(values);
 };
 
 describe('GenerateBlogDraftUsecase', () => {
@@ -195,7 +194,7 @@ describe('GenerateBlogDraftUsecase', () => {
       }),
     };
     const updatePageProperties = jest.fn().mockRejectedValue(new Error('boom'));
-    const client = { updatePageProperties } as unknown as NotionClientPort;
+    const client = stubOf<NotionClientPort>({ updatePageProperties });
     const usecase = new GenerateBlogDraftUsecase(
       agentRunStub,
       runner,
@@ -224,7 +223,7 @@ describe('GenerateBlogDraftUsecase', () => {
     // `new Error('')` 를 그대로 흘리면 falsy 라 publishError 필드가 통째로 사라지고,
     // 이유 없는 published=false 가 되어 "초안만 생성됨" 으로 다시 위장된다.
     const updatePageProperties = jest.fn().mockRejectedValue(new Error(''));
-    const client = { updatePageProperties } as unknown as NotionClientPort;
+    const client = stubOf<NotionClientPort>({ updatePageProperties });
     const usecase = new GenerateBlogDraftUsecase(
       agentRunStub,
       runner,

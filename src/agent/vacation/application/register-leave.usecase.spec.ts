@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
 import { VacationException } from '../domain/vacation.exception';
 import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
@@ -36,9 +37,9 @@ describe('RegisterLeaveUsecase', () => {
       return { result: r.result, modelUsed: r.modelUsed, agentRunId: 8 };
     });
     usecase = new RegisterLeaveUsecase(
-      { get: configGet } as unknown as ConfigService,
-      { save, findActiveByUser } as unknown as LeaveUsagePrismaRepository,
-      { execute } as unknown as AgentRunService,
+      stubOf<ConfigService>({ get: configGet }),
+      stubOf<LeaveUsagePrismaRepository>({ save, findActiveByUser }),
+      stubOf<AgentRunService>({ execute }),
       {
         load: async () =>
           holidayCalendarOf(['2026-09-24', '2026-09-25', '2026-09-26']),

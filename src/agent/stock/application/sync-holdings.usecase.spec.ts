@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { BrokerHolding } from '../../../market-data/domain/broker-holdings.type';
 import { BrokerHoldingsPort } from '../../../market-data/domain/port/broker-holdings.port';
 import { HoldingPosition } from '../domain/holding-change';
@@ -46,12 +47,12 @@ describe('SyncHoldingsUsecase', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-07-22T15:30:00.000Z'));
     usecase = new SyncHoldingsUsecase(
       { fetchHoldings } as BrokerHoldingsPort,
-      {
+      stubOf<StockMonitorPrismaRepository>({
         upsertTickerFromBroker,
         upsertHolding,
         findCurrentBrokerHoldings,
         recordHoldingChanges,
-      } as unknown as StockMonitorPrismaRepository,
+      }),
     );
   });
 

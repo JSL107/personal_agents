@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import {
   AgentType,
@@ -71,11 +72,11 @@ describe('GeneratePoEvaluationUsecase', () => {
     });
 
     usecase = new GeneratePoEvaluationUsecase(
-      modelRouter as unknown as ModelRouterUsecase,
-      {
+      stubOf<ModelRouterUsecase>(modelRouter),
+      stubOf<AgentRunService>({
         execute: agentRunServiceExecute,
         findRecentSucceededRuns: agentRunServiceFindRecent,
-      } as unknown as AgentRunService,
+      }),
     );
 
     modelRouter.route.mockResolvedValue({

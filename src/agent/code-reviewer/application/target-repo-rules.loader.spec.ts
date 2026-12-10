@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubException } from '../../../github/domain/github.exception';
 import { GithubErrorCode } from '../../../github/domain/github-error-code.enum';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
@@ -34,7 +35,7 @@ const buildLoader = (
       content: files[path],
     };
   });
-  const githubClient = { getFileFromBranch } as unknown as GithubClientPort;
+  const githubClient = stubOf<GithubClientPort>({ getFileFromBranch });
   const loader = new TargetRepoRulesLoader(githubClient);
   // 실제 홈의 개인 규칙을 읽지 않게 테스트 폴더로 돌린다.
   Object.assign(loader, { personalRulesDir: personalDir });

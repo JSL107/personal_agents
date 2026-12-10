@@ -1,5 +1,6 @@
 import { Octokit } from '@octokit/rest';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { QUIET_PR_DAYS } from '../../schedule/domain/daily-todo.constant';
 import { classifyAuthorPullRequestTurn } from '../domain/classify-author-pr-turn';
 import { describeQuietPullRequest } from '../domain/review-wait';
@@ -7,34 +8,36 @@ import { OctokitGithubClient } from './octokit-github.client';
 
 describe('내 PR 신호 조회', () => {
   it('서로 다른 두 사람이 수정 요청하고 마지막 요청자만 재요청되면 내 차례다', async () => {
-    const client = new OctokitGithubClient({
-      rest: {
-        pulls: {
-          get: jest.fn().mockResolvedValue({
-            data: {
-              state: 'open',
-              draft: false,
-              mergeable_state: 'unknown',
-              requested_reviewers: [{ login: 'bob' }],
-              requested_teams: [],
-            },
-          }),
-          listReviews: jest.fn(),
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: {
+          pulls: {
+            get: jest.fn().mockResolvedValue({
+              data: {
+                state: 'open',
+                draft: false,
+                mergeable_state: 'unknown',
+                requested_reviewers: [{ login: 'bob' }],
+                requested_teams: [],
+              },
+            }),
+            listReviews: jest.fn(),
+          },
         },
-      },
-      paginate: jest.fn().mockResolvedValue([
-        {
-          state: 'CHANGES_REQUESTED',
-          submitted_at: '2026-01-01',
-          user: { login: 'alice', type: 'User' },
-        },
-        {
-          state: 'CHANGES_REQUESTED',
-          submitted_at: '2026-01-02',
-          user: { login: 'bob', type: 'User' },
-        },
-      ]),
-    } as unknown as Octokit);
+        paginate: jest.fn().mockResolvedValue([
+          {
+            state: 'CHANGES_REQUESTED',
+            submitted_at: '2026-01-01',
+            user: { login: 'alice', type: 'User' },
+          },
+          {
+            state: 'CHANGES_REQUESTED',
+            submitted_at: '2026-01-02',
+            user: { login: 'bob', type: 'User' },
+          },
+        ]),
+      }),
+    );
 
     const [signals] = await client.fetchAuthorPullRequestSignals([
       { repo: 'o/r', number: 1 },
@@ -80,10 +83,12 @@ describe('내 PR 신호 조회', () => {
         user: { login: 'carol', type: 'User' },
       },
     ]);
-    const client = new OctokitGithubClient({
-      rest: { pulls: { get, listReviews } },
-      paginate,
-    } as unknown as Octokit);
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: { pulls: { get, listReviews } },
+        paginate,
+      }),
+    );
     expect(
       await client.fetchAuthorPullRequestSignals([{ repo: 'o/r', number: 1 }]),
     ).toEqual([
@@ -109,10 +114,12 @@ describe('내 PR 신호 조회', () => {
         requested_teams: [],
       },
     });
-    const client = new OctokitGithubClient({
-      rest: { pulls: { get, listReviews: jest.fn() } },
-      paginate: jest.fn().mockResolvedValue([]),
-    } as unknown as Octokit);
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: { pulls: { get, listReviews: jest.fn() } },
+        paginate: jest.fn().mockResolvedValue([]),
+      }),
+    );
     const [result] = await client.fetchAuthorPullRequestSignals([
       { repo: 'o/r', number: 1 },
     ]);
@@ -120,9 +127,11 @@ describe('내 PR 신호 조회', () => {
   });
   it('실패 및 상한 초과는 입력 순서를 지키며 미관측 처리한다', async () => {
     const get = jest.fn().mockRejectedValue(new Error('failed'));
-    const client = new OctokitGithubClient({
-      rest: { pulls: { get } },
-    } as unknown as Octokit);
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: { pulls: { get } },
+      }),
+    );
     const refs = Array.from({ length: 31 }, (_, index) => ({
       repo: 'o/r',
       number: index + 1,
@@ -157,34 +166,36 @@ describe('내 마지막 활동 시각', () => {
         },
       },
     });
-    const client = new OctokitGithubClient({
-      rest: {
-        users: {
-          getAuthenticated: jest
-            .fn()
-            .mockResolvedValue({ data: { login: 'token-owner' } }),
+    const client = new OctokitGithubClient(
+      stubOf<Octokit>({
+        rest: {
+          users: {
+            getAuthenticated: jest
+              .fn()
+              .mockResolvedValue({ data: { login: 'token-owner' } }),
+          },
+          pulls: {
+            get: jest.fn().mockResolvedValue({
+              data: {
+                user: { login: 'me' },
+                state: 'open',
+                draft: false,
+                mergeable_state: 'clean',
+                requested_reviewers: [],
+                requested_teams: [],
+                created_at: '2026-10-20T00:00:00Z',
+                updated_at: updatedAt,
+                head: { ref: 'feat/x', repo: { full_name: 'fork/r' } },
+              },
+            }),
+            listReviews: jest.fn(),
+          },
         },
-        pulls: {
-          get: jest.fn().mockResolvedValue({
-            data: {
-              user: { login: 'me' },
-              state: 'open',
-              draft: false,
-              mergeable_state: 'clean',
-              requested_reviewers: [],
-              requested_teams: [],
-              created_at: '2026-10-20T00:00:00Z',
-              updated_at: updatedAt,
-              head: { ref: 'feat/x', repo: { full_name: 'fork/r' } },
-            },
-          }),
-          listReviews: jest.fn(),
-        },
-      },
-      paginate: jest.fn().mockResolvedValue(reviews),
-      request,
-      graphql,
-    } as unknown as Octokit);
+        paginate: jest.fn().mockResolvedValue(reviews),
+        request,
+        graphql,
+      }),
+    );
     return { client, request, graphql };
   };
   const fetchLatest = async (client: OctokitGithubClient) => {

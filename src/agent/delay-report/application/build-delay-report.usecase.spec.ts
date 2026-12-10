@@ -2,19 +2,20 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { FindAllOpenPreviewsUsecase } from '../../../preview-gate/application/find-all-open-previews.usecase';
 import { BuildDelayReportUsecase } from './build-delay-report.usecase';
 
 describe('BuildDelayReportUsecase', () => {
   it('조회 하나가 실패해도 다른 축으로 보고를 완성하고 남의 카드를 제외한다', async () => {
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       findActiveRuns: jest
         .fn()
         .mockRejectedValue(new Error('active unavailable')),
       findFailedRunsSince: jest.fn().mockResolvedValue([]),
       findRecentlyFinishedRuns: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService;
-    const findAllOpenPreviews = {
+    });
+    const findAllOpenPreviews = stubOf<FindAllOpenPreviewsUsecase>({
       execute: jest.fn().mockResolvedValue([
         {
           slackUserId: 'U1',
@@ -37,10 +38,10 @@ describe('BuildDelayReportUsecase', () => {
           previewText: '남의 카드',
         },
       ]),
-    } as unknown as FindAllOpenPreviewsUsecase;
-    const configService = {
+    });
+    const configService = stubOf<ConfigService>({
       get: jest.fn().mockReturnValue('configured'),
-    } as unknown as ConfigService;
+    });
     const usecase = new BuildDelayReportUsecase(
       agentRunService,
       findAllOpenPreviews,
@@ -58,17 +59,17 @@ describe('BuildDelayReportUsecase', () => {
   });
 
   it('조회 축 실패를 확인 불가 축으로 전달하고 warn으로 기록한다', async () => {
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       findActiveRuns: jest.fn().mockRejectedValue(new Error('DB unavailable')),
       findFailedRunsSince: jest.fn().mockResolvedValue([]),
       findRecentlyFinishedRuns: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService;
-    const findAllOpenPreviews = {
+    });
+    const findAllOpenPreviews = stubOf<FindAllOpenPreviewsUsecase>({
       execute: jest.fn().mockRejectedValue(new Error('preview DB unavailable')),
-    } as unknown as FindAllOpenPreviewsUsecase;
-    const configService = {
+    });
+    const configService = stubOf<ConfigService>({
       get: jest.fn().mockReturnValue('configured'),
-    } as unknown as ConfigService;
+    });
     const usecase = new BuildDelayReportUsecase(
       agentRunService,
       findAllOpenPreviews,
@@ -94,7 +95,7 @@ describe('BuildDelayReportUsecase', () => {
 
   it('지연 보고 자신의 진행 중 run 은 지연 원인으로 세지 않는다', async () => {
     const now = new Date('2026-09-04T03:00:00Z');
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       findActiveRuns: jest.fn().mockResolvedValue([
         {
           id: 9,
@@ -109,13 +110,13 @@ describe('BuildDelayReportUsecase', () => {
       ]),
       findFailedRunsSince: jest.fn().mockResolvedValue([]),
       findRecentlyFinishedRuns: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService;
+    });
     const usecase = new BuildDelayReportUsecase(
       agentRunService,
-      {
+      stubOf<FindAllOpenPreviewsUsecase>({
         execute: jest.fn().mockResolvedValue([]),
-      } as unknown as FindAllOpenPreviewsUsecase,
-      { get: jest.fn() } as unknown as ConfigService,
+      }),
+      stubOf<ConfigService>({ get: jest.fn() }),
     );
 
     const verdict = await usecase.execute({ slackUserId: 'U1', now });
@@ -144,7 +145,7 @@ describe('BuildDelayReportUsecase', () => {
       reason: '조회 실패',
       endedAt: new Date('2026-09-04T02:50:00Z'),
     };
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       findActiveRuns: jest.fn().mockResolvedValue([]),
       findFailedRunsSince: jest
         .fn()
@@ -157,13 +158,13 @@ describe('BuildDelayReportUsecase', () => {
           runId: 12,
         })),
       ]),
-    } as unknown as AgentRunService;
+    });
     const usecase = new BuildDelayReportUsecase(
       agentRunService,
-      {
+      stubOf<FindAllOpenPreviewsUsecase>({
         execute: jest.fn().mockResolvedValue([]),
-      } as unknown as FindAllOpenPreviewsUsecase,
-      { get: jest.fn() } as unknown as ConfigService,
+      }),
+      stubOf<ConfigService>({ get: jest.fn() }),
     );
 
     const verdict = await usecase.execute({
@@ -177,11 +178,11 @@ describe('BuildDelayReportUsecase', () => {
 
   // 디스패처가 넘긴 스레드가 판정까지 닿아야 "이거" 가 그 스레드 카드가 된다(#997 리뷰).
   it('질문한 스레드를 판정에 넘겨 그 스레드 카드를 답한다', async () => {
-    const agentRunService = {
+    const agentRunService = stubOf<AgentRunService>({
       findActiveRuns: jest.fn().mockResolvedValue([]),
       findFailedRunsSince: jest.fn().mockResolvedValue([]),
       findRecentlyFinishedRuns: jest.fn().mockResolvedValue([]),
-    } as unknown as AgentRunService;
+    });
     const card = (previewText: string, createdAt: string, thread: string) => ({
       slackUserId: 'U1',
       status: 'PENDING',
@@ -192,18 +193,18 @@ describe('BuildDelayReportUsecase', () => {
       createdAt: new Date(createdAt),
       previewText,
     });
-    const findAllOpenPreviews = {
+    const findAllOpenPreviews = stubOf<FindAllOpenPreviewsUsecase>({
       execute: jest
         .fn()
         .mockResolvedValue([
           card('오래된 카드', '2026-09-04T01:00:00Z', '1.1'),
           card('이 스레드 카드', '2026-09-04T02:00:00Z', '2.2'),
         ]),
-    } as unknown as FindAllOpenPreviewsUsecase;
+    });
     const usecase = new BuildDelayReportUsecase(
       agentRunService,
       findAllOpenPreviews,
-      { get: jest.fn() } as unknown as ConfigService,
+      stubOf<ConfigService>({ get: jest.fn() }),
     );
 
     const verdict = await usecase.execute({

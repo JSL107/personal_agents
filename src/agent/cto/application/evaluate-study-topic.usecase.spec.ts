@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import {
@@ -23,8 +24,8 @@ describe('EvaluateStudyTopicUsecase', () => {
     };
     return {
       usecase: new EvaluateStudyTopicUsecase(
-        modelRouter as unknown as ModelRouterUsecase,
-        agentRunService as unknown as AgentRunService,
+        stubOf<ModelRouterUsecase>(modelRouter),
+        stubOf<AgentRunService>(agentRunService),
       ),
       modelRouter,
       agentRunService,

@@ -1,4 +1,5 @@
 import { AgentRunService } from '../../../../agent-run/application/agent-run.service';
+import { stubOf } from '../../../../common/testing/stub.helper';
 import { CollectionStatus } from '../../domain/humanize-research.type';
 import { HumanizerSignalsCollector } from './humanizer-signals.collector';
 
@@ -16,9 +17,11 @@ describe('HumanizerSignalsCollector', () => {
     const findRecentSucceededRuns = jest
       .fn()
       .mockResolvedValue([{ id: 11, output: {} }]);
-    const collector = new HumanizerSignalsCollector({
-      findRecentSucceededRuns,
-    } as unknown as AgentRunService);
+    const collector = new HumanizerSignalsCollector(
+      stubOf<AgentRunService>({
+        findRecentSucceededRuns,
+      }),
+    );
 
     const result = await collector.collect(processed);
 
@@ -44,9 +47,11 @@ describe('HumanizerSignalsCollector', () => {
         },
       },
     ]);
-    const collector = new HumanizerSignalsCollector({
-      findRecentSucceededRuns,
-    } as unknown as AgentRunService);
+    const collector = new HumanizerSignalsCollector(
+      stubOf<AgentRunService>({
+        findRecentSucceededRuns,
+      }),
+    );
 
     const result = await collector.collect(processed);
 
@@ -66,11 +71,13 @@ describe('HumanizerSignalsCollector', () => {
         },
       },
     });
-    const collector = new HumanizerSignalsCollector({
-      findRecentSucceededRuns: jest
-        .fn()
-        .mockResolvedValue([run(11, 20), run(12, 40)]),
-    } as unknown as AgentRunService);
+    const collector = new HumanizerSignalsCollector(
+      stubOf<AgentRunService>({
+        findRecentSucceededRuns: jest
+          .fn()
+          .mockResolvedValue([run(11, 20), run(12, 40)]),
+      }),
+    );
 
     const result = await collector.collect(processed);
 
@@ -79,11 +86,13 @@ describe('HumanizerSignalsCollector', () => {
   });
 
   it('조회 실패를 FAILED 결과로 돌린다', async () => {
-    const collector = new HumanizerSignalsCollector({
-      findRecentSucceededRuns: jest
-        .fn()
-        .mockRejectedValue(new Error('ledger down')),
-    } as unknown as AgentRunService);
+    const collector = new HumanizerSignalsCollector(
+      stubOf<AgentRunService>({
+        findRecentSucceededRuns: jest
+          .fn()
+          .mockRejectedValue(new Error('ledger down')),
+      }),
+    );
 
     const result = await collector.collect(processed);
 

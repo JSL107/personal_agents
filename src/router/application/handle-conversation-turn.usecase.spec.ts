@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { DispatchResult, IdaeriRouterPort } from '../domain/idaeri-router.port';
 import { RouterException } from '../domain/router.exception';
@@ -22,13 +23,13 @@ const buildDependencies = (): {
   router: {
     dispatch: jest.fn(),
   },
-  conversationMemory: {
+  conversationMemory: stubOf<jest.Mocked<ConversationMemoryService>>({
     getRecentTurns: jest.fn().mockResolvedValue([]),
     appendTurn: jest.fn().mockResolvedValue(undefined),
-  } as unknown as jest.Mocked<ConversationMemoryService>,
-  conversationalReply: {
+  }),
+  conversationalReply: stubOf<jest.Mocked<ConversationalReplyUsecase>>({
     reply: jest.fn(),
-  } as unknown as jest.Mocked<ConversationalReplyUsecase>,
+  }),
 });
 
 describe('HandleConversationTurnUsecase', () => {

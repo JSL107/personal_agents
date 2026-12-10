@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
+import { stubOf } from '../../../common/testing/stub.helper';
 import { GithubClientPort } from '../../../github/domain/port/github-client.port';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { DispatchInput } from '../../../router/domain/idaeri-router.port';
@@ -42,13 +43,13 @@ function makeFixture(): DispatcherFixture {
   const configGet = jest.fn();
   const listAuthorOpenPullRequests = jest.fn();
   const dispatcher = new CodeReviewerDispatcher(
-    {
+    stubOf<ReviewPullRequestUsecase>({
       execute: reviewPullRequestExecute,
-    } as unknown as ReviewPullRequestUsecase,
-    { get: configGet } as unknown as ConfigService,
-    {
+    }),
+    stubOf<ConfigService>({ get: configGet }),
+    stubOf<GithubClientPort>({
       listAuthorOpenPullRequests,
-    } as unknown as GithubClientPort,
+    }),
   );
 
   return {
