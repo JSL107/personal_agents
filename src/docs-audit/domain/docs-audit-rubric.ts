@@ -58,7 +58,7 @@ export const REQUIRED_RUBRIC_KEYS: readonly RubricItemKey[] = RUBRIC.filter(
   (spec) => spec.required,
 ).map((spec) => spec.key);
 
-// 과수정의 기계적 상한. 감시 대상이 README 한 곳이라 env 로 뺄 만큼 갈리지 않는다.
+// 과수정의 기계적 상한. 감시 대상이 OPERATIONS.md 한 곳이라 env 로 뺄 만큼 갈리지 않는다.
 export const MAX_EDITS_PER_FILE = 8;
 
 const MISSING_EVIDENCE = '근거 누락';

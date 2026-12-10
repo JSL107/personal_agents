@@ -76,11 +76,11 @@ it('평가자는 고치기 전 문서 발췌도 받는다 (빠짐없음 판정 �
   d.judge.evaluate.mockResolvedValue(verdict([]));
   await build(d).runAudit();
   const call = d.judge.evaluate.mock.calls[0][0];
-  expect(call.docExcerpt).toContain('README.md');
+  expect(call.docExcerpt).toContain('OPERATIONS.md');
   expect(call.editsSummary).toContain('a');
 });
 
-it('codeContext=SoT, docExcerpt=매핑된 targetDoc(README) 로 분리 로드', async () => {
+it('codeContext=SoT, docExcerpt=매핑된 targetDoc(OPERATIONS.md) 로 분리 로드', async () => {
   const d = makeDeps();
   d.judge.optimize.mockResolvedValue({
     needsRevision: false,

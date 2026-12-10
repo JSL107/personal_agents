@@ -21,11 +21,12 @@ import {
 export type DocExcerptReader = (filePath: string) => Promise<string>;
 
 // 문서 드리프트를 일으키는 SoT → 대조/수정 대상 문서(hand-curated) 매핑.
-// 1차 README.md 단일. 생성 카탈로그(agent-catalog/env-catalog)는 Layer1 담당이라 제외.
+// 운영 상세(에이전트 목록·환경변수·모델 라우팅)는 README 가 아니라 OPERATIONS.md 에 있다.
+// README 는 소개 문서라 SoT 변경을 따라 고치지 않는다. 생성 카탈로그(agent-catalog/env-catalog)는 Layer1 담당이라 제외.
 export const SOT_TO_DOC: Readonly<Record<string, string>> = {
-  'src/agent-registry/agent-registry.ts': 'README.md',
-  'src/config/app.config.ts': 'README.md',
-  'src/model-router/application/model-router.usecase.ts': 'README.md',
+  'src/agent-registry/agent-registry.ts': 'OPERATIONS.md',
+  'src/config/app.config.ts': 'OPERATIONS.md',
+  'src/model-router/application/model-router.usecase.ts': 'OPERATIONS.md',
 };
 
 interface BestProposal {
