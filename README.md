@@ -182,12 +182,12 @@ pnpm install          # Prisma Client 생성 (DATABASE_URL 불필요)
 cp .env.example .env  # 부팅 전 필수
 pnpm db:up            # PostgreSQL(5434) + Redis(6381) 컨테이너 기동
 pnpm db:push          # 스키마 동기화 (synchronize, 마이그레이션 파일 X)
-pnpm dev              # watch 모드 기동
+pnpm dev              # 백엔드(PORT=3099) + macOS 콘솔 앱 함께 기동. 백엔드만 watch 로 띄우려면 pnpm dev:server
 ```
 
 > **사전 요구사항** — Node 22.13+, pnpm 9+, Docker, 로그인된 `codex` CLI(ChatGPT). CLI 는 prompt-injection 방지를 위해 임시 디렉토리 + env allowlist 로 격리 실행한다([cli-process.util.ts](src/model-router/infrastructure/cli-process.util.ts)).
 >
-> **검증** — 로컬은 `pnpm lint:check && pnpm test && pnpm build` 3중 green + `node --env-file=.env scripts/check-di.cjs`(DI 배선). CI 는 여기에 `check:env` · `docs:check` · `check:invariants` · `test:e2e` 를 더 돌린다.
+> **검증** — 로컬은 `pnpm lint:check && pnpm test && pnpm build` 3중 green + `node --env-file=.env scripts/check-di.cjs`(DI 배선). CI 는 여기에 `check:env` · `docs:check` · `check:invariants` · `check:style` · `typecheck` · `test:e2e` 를 더 돌린다. CI 와 같은 순서를 로컬에서 한 번에 돌리려면 `pnpm verify`.
 
 ---
 
@@ -245,7 +245,7 @@ pnpm dev              # watch 모드 기동
 |---|---|---|
 | `issues.opened` | Impact Reporter | — |
 | `pull_request.opened` | Impact Reporter / (조건부) Code Reviewer | `GITHUB_WEBHOOK_OWNER_LOGIN` |
-| `pull_request.closed` (merged) | PR careerLog → Notion | `PR_CAREERLOG_AUTO_ENABLED` + `CAREER_LOG_NOTION_PAGE_ID` |
+| `pull_request.closed` (merged) | PR careerLog → Notion | `PR_CAREERLOG_AUTO_ENABLED` + `CAREER_LOG_NOTION_PAGE_ID` + `GITHUB_WEBHOOK_OWNER_LOGIN`(본인 PR 판별) |
 
 </details>
 
@@ -269,7 +269,7 @@ pnpm dev              # watch 모드 기동
 | 🌆 매일 19:40 | 저녁 마감 한 통 — 오늘 머지·회고 핵심 / 투자(수익률·체결·다음 체결일 예정) / 넘어가는 것 한 줄씩. 회고 전문·발행 후보는 스레드, 승인 카드(블로그·경력·GitHub)는 바로 아래. Worklog·Daily Eval 은 콘솔 원장. 모의투자 추천(19:30) 뒤에 둔다 |
 | 🌙 매일 23:00 | 포트폴리오 사이트 발행 — 보고는 콘솔 원장, 다음 날 아침 한 통의 "어제" 줄 |
 
-**투자** — 종목 감시·모의계좌 평가·유니버스 수집에는 각각 `STOCK_MONITOR_ENABLED` · `PAPER_TRADING_ENABLED` · `SCREENER_ENABLED` 가 필요하다(기본 OFF). 나머지 슬롯은 전용 스위치 없이 돌되 대상 데이터(열린 계좌·미체결 주문·채점할 알림)가 없으면 조용히 건너뛴다.
+**투자** — 종목 감시·모의계좌 평가·유니버스 수집에는 각각 `STOCK_MONITOR_ENABLED` · `PAPER_TRADING_ENABLED` · `SCREENER_ENABLED` 가 필요하다(기본 OFF). 장중 손절·추천 성적표·스크리닝 주간 성적 카드도 `PAPER_TRADING_ENABLED` 가 꺼져 있으면 건너뛴다. 나머지 슬롯은 전용 스위치 없이 돌되 대상 데이터(열린 계좌·미체결 주문·채점할 알림)가 없으면 조용히 건너뛴다.
 
 | 시간 | 동작 |
 |---|---|
@@ -280,7 +280,7 @@ pnpm dev              # watch 모드 기동
 | 매일 18:30 | KRX 유니버스 동기화 · 증분 시세 수집 |
 | 평일 19:00 | 스크리닝 결과의 사후 성적 채점 |
 | 평일 19:30 | 다음 거래일 추천 종목 선정 |
-| 평일 09:00~15:00 (10분) | 미체결 모의 주문 체결 처리 |
+| 평일 09:30~15:30 (10분) | 미체결 모의 주문 체결 처리 (cron 은 09:00~15:50 에 돌고, 처리 창 밖이면 건너뜀) |
 | 평일 09:30~15:20 (5분) | 모의계좌 장중 손절 — 손절선 이탈이면 그 시점 현재가로 즉시 청산 |
 | 📅 금 20:10 | 추천 성적표 집계 (벤치마크 대비) |
 | 📅 금 20:20 | 스크리닝 주간 성적 카드 ("산 것 / 안 산 것" 대조) |
@@ -293,7 +293,6 @@ pnpm dev              # watch 모드 기동
 | 📅 토 09:00 | Impact Report (`--recent`, 본인 머지 PR 종합) |
 | 📅 일 10:00 / 11:00 / 12:00 | Knowledge-Lint · Docs Audit · Preference Learning |
 | 📅 일 09:00 | Memory Vacuum (세션 기억 색인 청소 — 색인 백업 후 손실 없는 정리만) |
-| 📅 일 18:00 | CEO Meta |
 | 📅 월 05:00 | 한국 공휴일 동기화 (`KOREAN_HOLIDAY_API_KEY` 없으면 건너뜀) |
 | 📅 월 09:00 | Run-Retro (주간 실행 통계 회고) |
 | 📅 월 09:15 | PO Shadow 주간 목표 점검 (owner DM) |
@@ -303,7 +302,7 @@ pnpm dev              # watch 모드 기동
 | 🗂️ 매일 19:00 | AI CLI 환경 스냅샷 내보내기 (sync repo 설정 시) |
 | 🗂️ 매일 10:00 | 다른 PC의 AI CLI 환경 스냅샷 감지·승인 카드 생성 (sync repo 설정 시) |
 
-**상시 스윕** — 뒷정리·폴링이라 평소엔 조용하다. 다만 **처리한 게 있으면 Slack 으로 보고한다** — 정리한 카드·좀비 run 이 0건이면 침묵하고 1건이라도 있으면 알리며, 워밍업은 연속 실패가 임계에 닿을 때만 알린다.
+**상시 스윕** — 뒷정리·폴링이라 평소엔 조용하다. 처리한 게 0건이면 침묵하고, 1건이라도 있으면 보고한다. 다만 PR 리뷰 스윕·Preview Gate 정리·좀비 run 정리는 **콘솔 경로**라 Slack 에는 나가지 않고 발송 원장에만 남는다. Slack 으로 알리는 것은 워밍업뿐이며, 그것도 연속 실패가 임계(2회)에 닿을 때만이다.
 
 | 주기 | 동작 |
 |---|---|
@@ -318,7 +317,7 @@ pnpm dev              # watch 모드 기동
 >
 > AI 도구 주간 점검(`ai-tool-weekly`)은 `line: 'harness'` 이며 `AUTOPILOT_HARNESS_TARGET` 을 설정한 경우에만 등록한다(미설정 시 공통 대상으로 떨어지지 않는다).
 >
-> 채용공고 수집(`job-feed`)과 갭 분석(`job-feed-gap`)은 같은 방식으로 `line: 'career'` 이며 `AUTOPILOT_CAREER_TARGET` 을 쓴다. 다만 둘 다 콘솔 경로라 Slack 에는 나가지 않고, 새 공고는 아침 한 통(공통 대상)에 실린다. PR 리뷰 스윕 요약(`pr-review-sweep`)은 `line: 'review'` 로 `AUTOPILOT_REVIEW_TARGET` 을 쓴다.
+> 채용공고 수집(`job-feed`)과 갭 분석(`job-feed-gap`)은 같은 방식으로 `line: 'career'` 이며 `AUTOPILOT_CAREER_TARGET` 을 쓴다. 다만 둘 다 콘솔 경로라 Slack 에는 나가지 않고, 새 공고는 아침 한 통(공통 대상)에 실린다. PR 리뷰 스윕 요약(`pr-review-sweep`)은 `line: 'review'` 로 `AUTOPILOT_REVIEW_TARGET` 을 쓰지만, 역시 콘솔 경로라 평소엔 Slack 에 나가지 않는다.
 
 </details>
 
@@ -332,7 +331,7 @@ Slack 없이 회사 전체를 눈으로 보고 조작하는 네이티브 관제 
 | 탭 | 내용 |
 |---|---|
 | 캘린더 (기본) | 일정과 등록 폼 |
-| 대시보드 | 에이전트 28종 카드 · 최근 run · 승인 대기 · 로컬 CLI 세션 |
+| 대시보드 | 에이전트 카드(`AGENT_REGISTRY` 전체) · 최근 run · 승인 대기 · 로컬 CLI 세션 |
 | 보고서 | 업무 보고와 요약 |
 | 에이전트 | 직원별 상태와 상세 정보 |
 
@@ -535,7 +534,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 ## 🧰 명령어
 
 ```bash
-pnpm dev | start | start:prod                  # 개발 watch | 실행 | 프로덕션
+pnpm dev | dev:server | start | start:prod     # 백엔드+콘솔 앱 | 백엔드 watch | 실행 | 프로덕션
 pnpm db:up | db:down | db:push | db:studio     # 로컬 DB/Redis · 스키마 반영 · Studio
 pnpm build | test | test:e2e | lint:check | format:check
 pnpm docs:sync | docs:check | check:env        # 자동 생성 문서 갱신 · 검사 · .env 동기 확인
@@ -553,7 +552,7 @@ pnpm mutate src/<경로>/<파일>.ts               # 파일 하나 변이 검사
 
 > **변이 검사**: 고친 파일 하나에 수동으로 돌려, 테스트가 못 잡는 코드 변형을 찾는다(CI 미포함). 결과는 `reports/mutation/mutation.html`. 한 번에 하나만 돌린다.
 
-> **백테스트**: 과거 주가를 재생해 규칙의 성적을 계산한다. LLM 없이 결정론으로 돌고 DB 에 쓰지 않는다. 슬리피지·거래정지는 반영하지 않고, 수집 시작 전에 상장폐지된 종목은 표본에 없어 생존 편향이 남는다(성적이 실제보다 좋게 나올 수 있다). 구간이 길면 `NODE_OPTIONS=--max-old-space-size=4096` 을 앞에 붙인다.
+> **백테스트**: 과거 주가를 재생해 규칙의 성적을 계산한다. LLM 없이 결정론으로 돌고 DB 에 쓰지 않는다. 거래정지는 반영하지 않는다. 슬리피지는 기본 0 이고 `--slippage <%>` 로 체결가를 불리하게 밀어 "얼마부터 결론이 무너지나" 를 잴 수 있다(운영 재현이 아니라 민감도 측정). 또 수집 시작 전에 상장폐지된 종목은 표본에 없어 생존 편향이 남는다(성적이 실제보다 좋게 나올 수 있다). 구간이 길면 `NODE_OPTIONS=--max-old-space-size=4096` 을 앞에 붙인다.
 
 > **파라미터 탐색**: 쉼표로 준 후보 조합을 6개월 창마다 재생해 walk-forward 로 비교한다. 값을 주지 않은 축은 현행값으로 고정되고, 활성 파라미터는 바꾸지 않는다(보고만). `NODE_OPTIONS=--max-old-space-size=6144` 을 앞에 붙인다.
 
