@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../../console/application/console-event-bus.service';
 import { PreviewActionRepositoryPort } from '../domain/port/preview-action.repository.port';
 import {
@@ -104,10 +105,10 @@ describe('CancelPreviewUsecase', () => {
 
   it('cancel 성공 시 approval.resolved 이벤트를 발행한다', async () => {
     const repo = buildRepo(buildPreview());
-    const bus = {
+    const bus = stubOf<ConsoleEventBus>({
       publish: jest.fn(),
       stream: jest.fn(),
-    } as unknown as ConsoleEventBus;
+    });
     const usecase = new CancelPreviewUsecase(repo, [], buildCard(), bus);
 
     await usecase.execute({ previewId: 'p-1', slackUserId: 'U1' });

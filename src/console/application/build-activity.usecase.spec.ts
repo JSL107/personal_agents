@@ -2,6 +2,7 @@ import {
   AgentRunRepositoryPort,
   LatestRunRow,
 } from '../../agent-run/domain/port/agent-run.repository.port';
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   BuildActivityUsecase,
   RECENT_RUN_LIMIT,
@@ -29,10 +30,10 @@ const buildUsecase = (
     findLatestRuns.mockResolvedValueOnce(page);
   }
   findLatestRuns.mockResolvedValue([]);
-  const repository = {
+  const repository = stubOf<AgentRunRepositoryPort>({
     findRunsStartedSince: jest.fn().mockResolvedValue([]),
     findLatestRuns,
-  } as unknown as AgentRunRepositoryPort;
+  });
   return { usecase: new BuildActivityUsecase(repository), findLatestRuns };
 };
 

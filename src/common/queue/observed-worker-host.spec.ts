@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import { MetadataScanner } from '@nestjs/core';
 import { Job } from 'bullmq';
 
+import { stubOf } from '../testing/stub.helper';
 import { ObservedWorkerHost } from './observed-worker-host';
 
 // @nestjs/bullmq 내부 상수(bull.constants.js ON_WORKER_EVENT_METADATA) — index 로 export 되지 않는다.
@@ -23,7 +24,7 @@ describe('ObservedWorkerHost', () => {
     const worker = Object.assign(new EventEmitter(), {
       name: 'autopilot-cron',
     });
-    (consumer as unknown as { _worker: unknown })._worker = worker;
+    stubOf<{ _worker: unknown }>(consumer)._worker = worker;
     jest
       .spyOn(Job, 'fromId')
       .mockResolvedValue({ name: 'pr-review-sweep' } as Job);
@@ -33,9 +34,7 @@ describe('ObservedWorkerHost', () => {
     const prototype = Object.getPrototypeOf(consumer) as object;
     let stalledHandler: ((jobId: string) => Promise<void>) | undefined;
     new MetadataScanner().scanFromPrototype(consumer, prototype, (key) => {
-      const method = (consumer as unknown as Record<string, () => unknown>)[
-        key
-      ];
+      const method = stubOf<Record<string, () => unknown>>(consumer)[key];
       const metadata = Reflect.getMetadata(ON_WORKER_EVENT_METADATA, method) as
         | { eventName: string }
         | undefined;
@@ -58,7 +57,7 @@ describe('ObservedWorkerHost', () => {
   it('stalled 한도 초과 failed 만 error 로 남기고, consumer 가 던진 실패는 다시 찍지 않는다', () => {
     const consumer = new SampleConsumer();
     const worker = Object.assign(new EventEmitter(), { name: 'code-reviewer' });
-    (consumer as unknown as { _worker: unknown })._worker = worker;
+    stubOf<{ _worker: unknown }>(consumer)._worker = worker;
     const logError = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     worker.on('failed', consumer.logWorkerStalledLimitFailed.bind(consumer));
     const job = { name: 'review', id: '42' } as Job;

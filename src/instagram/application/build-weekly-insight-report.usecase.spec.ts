@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   InstagramPost,
   InstagramPostField,
@@ -35,7 +36,7 @@ describe('BuildWeeklyInsightReportUsecase', () => {
       listByPostIds: jest.fn().mockResolvedValue([]),
     };
     usecase = new BuildWeeklyInsightReportUsecase(
-      posts as unknown as InstagramPostRepositoryPort,
+      stubOf<InstagramPostRepositoryPort>(posts),
       snapshots,
       {
         read: jest.fn().mockResolvedValue({ kind: 'missing' }),
@@ -62,7 +63,7 @@ describe('BuildWeeklyInsightReportUsecase', () => {
 
   it('정책 파일을 읽다 던지면(권한 오류 등) 실험 줄만 바꾸고 리포트는 낸다', async () => {
     const failing = new BuildWeeklyInsightReportUsecase(
-      posts as unknown as InstagramPostRepositoryPort,
+      stubOf<InstagramPostRepositoryPort>(posts),
       snapshots,
       {
         read: jest.fn().mockRejectedValue(new Error('EACCES')),

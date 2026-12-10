@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   ReelFormatDecisionMode,
@@ -91,9 +92,11 @@ describe('ReelFormatDecisionPrismaRepository', () => {
         aiProposal: { interpretation: 42 },
       },
     ]);
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { findMany },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { findMany },
+      }),
+    );
 
     await expect(repository.listAll()).rejects.toMatchObject({
       ids: ['row-1'],
@@ -116,9 +119,11 @@ describe('ReelFormatDecisionPrismaRepository', () => {
         statsJson: row.statsJson,
       },
     ]);
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { findMany },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { findMany },
+      }),
+    );
 
     const rows = await repository.listAll();
 
@@ -137,9 +142,11 @@ describe('ReelFormatDecisionPrismaRepository', () => {
         policyAfter: { ...row.policyAfter, champion: { early_card: false } },
       },
     ]);
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { findMany },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { findMany },
+      }),
+    );
 
     const rows = await repository.listAll();
 
@@ -157,9 +164,11 @@ describe('ReelFormatDecisionPrismaRepository', () => {
       createdAt: row.decidedAt,
     };
     const create = jest.fn().mockResolvedValue(created);
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { create },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { create },
+      }),
+    );
 
     expect(await repository.insert(row)).toEqual(created);
     expect(create).toHaveBeenCalledTimes(1);
@@ -172,16 +181,20 @@ describe('ReelFormatDecisionPrismaRepository', () => {
         clientVersion: '6',
       }),
     );
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { create },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { create },
+      }),
+    );
     expect(await repository.insert(row)).toBeNull();
   });
   it('전달된 행만 보고 완료로 표시한다', async () => {
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const repository = new ReelFormatDecisionPrismaRepository({
-      reelFormatDecision: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new ReelFormatDecisionPrismaRepository(
+      stubOf<PrismaService>({
+        reelFormatDecision: { updateMany },
+      }),
+    );
     await repository.markReported(['id']);
     expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

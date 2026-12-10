@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { BuildActivityUsecase } from '../application/build-activity.usecase';
 import { BuildDeliverySummaryUsecase } from '../application/build-delivery-summary.usecase';
 import { BuildLedgerUsecase } from '../application/build-ledger.usecase';
@@ -27,7 +28,7 @@ describe('ConsoleController.getLedger', () => {
     const controller = new ConsoleController(
       {} as ConsoleReadService,
       {} as BuildPresidentBriefingUsecase,
-      buildLedger as unknown as BuildLedgerUsecase,
+      stubOf<BuildLedgerUsecase>(buildLedger),
       {} as BuildActivityUsecase,
       {} as BuildDeliverySummaryUsecase,
       {} as ListDeliveriesUsecase,
@@ -49,7 +50,7 @@ describe('ConsoleController deliveries', () => {
       {} as BuildPresidentBriefingUsecase,
       {} as BuildLedgerUsecase,
       {} as BuildActivityUsecase,
-      buildSummary as unknown as BuildDeliverySummaryUsecase,
+      stubOf<BuildDeliverySummaryUsecase>(buildSummary),
       {} as ListDeliveriesUsecase,
     );
 
@@ -66,7 +67,7 @@ describe('ConsoleController deliveries', () => {
       {} as BuildLedgerUsecase,
       {} as BuildActivityUsecase,
       {} as BuildDeliverySummaryUsecase,
-      listDeliveries as unknown as ListDeliveriesUsecase,
+      stubOf<ListDeliveriesUsecase>(listDeliveries),
     );
 
     expect(await controller.getDeliveries('SENT', 7, 20, undefined)).toBe(

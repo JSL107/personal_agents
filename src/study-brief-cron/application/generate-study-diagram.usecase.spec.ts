@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../../common/testing/stub.helper';
 import { GenerateStudyDiagramUsecase } from './generate-study-diagram.usecase';
 
 const drawing =
@@ -11,8 +12,7 @@ const buildConfigService = (
   values: Record<string, string | undefined> = {
     STUDY_DIAGRAM_ENABLED: 'true',
   },
-): ConfigService =>
-  ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+): ConfigService => configStub(values);
 
 const buildUsecase = ({
   runner,

@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { StrategyParameterPort } from '../domain/port/strategy-parameter.port';
 import { STRATEGY_PARAMETER_FALLBACKS } from '../domain/strategy-parameter.type';
 import { ResolveStrategyParametersUsecase } from './resolve-strategy-parameters.usecase';
@@ -7,7 +8,7 @@ describe('ResolveStrategyParametersUsecase', () => {
     findActiveParameters: jest.fn(),
   };
   const usecase = new ResolveStrategyParametersUsecase(
-    repository as unknown as StrategyParameterPort,
+    stubOf<StrategyParameterPort>(repository),
   );
 
   beforeEach(() => {

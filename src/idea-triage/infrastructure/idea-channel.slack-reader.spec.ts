@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { IdeaChannelSlackReader } from './idea-channel.slack-reader';
 
 describe('IdeaChannelSlackReader', () => {
@@ -23,9 +24,9 @@ describe('IdeaChannelSlackReader', () => {
         { text: 'timestamp 없음' },
       ],
     });
-    const client = {
+    const client = stubOf<WebClient>({
       conversations: { history },
-    } as unknown as WebClient;
+    });
     const reader = new IdeaChannelSlackReader(client);
     const result = await reader.listRecent(
       'C1',
@@ -49,9 +50,9 @@ describe('IdeaChannelSlackReader', () => {
   });
 
   it('퍼머링크 실패는 null로 처리한다', async () => {
-    const client = {
+    const client = stubOf<WebClient>({
       chat: { getPermalink: jest.fn().mockRejectedValue(new Error('Slack')) },
-    } as unknown as WebClient;
+    });
     await expect(
       new IdeaChannelSlackReader(client).getPermalink('C1', '1.1'),
     ).resolves.toBeNull();

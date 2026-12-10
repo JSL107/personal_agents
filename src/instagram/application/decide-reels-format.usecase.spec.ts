@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   ExclusionReason,
   ReelFormatDecisionMode,
@@ -115,11 +116,11 @@ const setup = () => {
     }),
   };
   const usecase = new DecideReelsFormatUsecase(
-    store as unknown as FormatPolicyStorePort,
-    decisions as unknown as ReelFormatDecisionRepositoryPort,
-    posts as unknown as InstagramPostRepositoryPort,
-    snapshots as unknown as InstagramInsightSnapshotRepositoryPort,
-    planner as unknown as ReelFormatPlannerPort,
+    stubOf<FormatPolicyStorePort>(store),
+    stubOf<ReelFormatDecisionRepositoryPort>(decisions),
+    stubOf<InstagramPostRepositoryPort>(posts),
+    stubOf<InstagramInsightSnapshotRepositoryPort>(snapshots),
+    stubOf<ReelFormatPlannerPort>(planner),
   );
   usecase.now = () => new Date('2026-11-09T00:00:00Z');
   return { store, decisions, posts, snapshots, planner, usecase };
@@ -139,24 +140,26 @@ const scoredPosts = (): {
       .slice(0, 10);
     const assignment = assignArm({ policy: policy, day: day });
     const postId = `post-${offset}`;
-    posts.push({
-      id: postId,
-      reelKey: `${day}/daily`,
-      status: InstagramPostStatus.PUBLISHED,
-      publishedAt: new Date(`${day}T03:00:00Z`),
-      features: {
-        experiment: {
-          policyVersion: 1,
-          source: 'policy',
-          experimentId: policy.experiment!.id,
-          knob: 'early_card',
-          arm: assignment.arm,
-          values: assignment.values,
-          realized: true,
-          checks: {},
+    posts.push(
+      stubOf<InstagramPost>({
+        id: postId,
+        reelKey: `${day}/daily`,
+        status: InstagramPostStatus.PUBLISHED,
+        publishedAt: new Date(`${day}T03:00:00Z`),
+        features: {
+          experiment: {
+            policyVersion: 1,
+            source: 'policy',
+            experimentId: policy.experiment!.id,
+            knob: 'early_card',
+            arm: assignment.arm,
+            values: assignment.values,
+            realized: true,
+            checks: {},
+          },
         },
-      },
-    } as unknown as InstagramPost);
+      }),
+    );
     snapshots.push({
       id: `snapshot-${offset}`,
       postId,

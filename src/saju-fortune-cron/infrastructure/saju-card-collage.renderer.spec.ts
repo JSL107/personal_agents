@@ -1,12 +1,13 @@
 import * as sharpModule from 'sharp';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { cardGridLayoutOf } from '../domain/saju-card-grid';
 import {
   CARD_CELL,
   SajuCardCollageRenderer,
 } from './saju-card-collage.renderer';
 
-const sharp = sharpModule as unknown as typeof sharpModule.default;
+const sharp = stubOf<typeof sharpModule.default>(sharpModule);
 
 const solidPng = (): Promise<Buffer> =>
   sharp({

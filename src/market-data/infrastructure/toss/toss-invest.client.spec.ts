@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { TossApiClient } from './toss-api.client';
 import { TossInvestClient } from './toss-invest.client';
 
@@ -55,9 +56,9 @@ describe('TossInvestClient token cache', () => {
       TOSS_CLIENT_SECRET: 'client-secret',
       TOSS_ACCOUNT_SEQ: '12345',
     };
-    const configService = {
+    const configService = stubOf<ConfigService>({
       get: jest.fn((key: keyof typeof config) => config[key]),
-    } as unknown as ConfigService;
+    });
     client = new TossInvestClient(
       new TossApiClient(configService),
       configService,
@@ -124,9 +125,9 @@ describe('TossInvestClient token cache', () => {
   });
 
   it('credential 미설정이면 기존 잔고 동기화 오류 문구를 보존한다', async () => {
-    const configService = {
+    const configService = stubOf<ConfigService>({
       get: jest.fn(() => undefined),
-    } as unknown as ConfigService;
+    });
     const clientWithoutCredential = new TossInvestClient(
       new TossApiClient(configService),
       configService,
@@ -153,9 +154,7 @@ describe('TossInvestClient 계좌 자동 선택', () => {
       TOSS_CLIENT_SECRET: 'client-secret',
       TOSS_ACCOUNT_SEQ: undefined,
     };
-    const configService = {
-      get: jest.fn((key: string) => config[key]),
-    } as unknown as ConfigService;
+    const configService = configStub(config);
     client = new TossInvestClient(
       new TossApiClient(configService),
       configService,

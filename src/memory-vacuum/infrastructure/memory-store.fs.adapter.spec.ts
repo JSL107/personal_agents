@@ -3,14 +3,15 @@ import { promises as fs } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { MemoryIndexSnapshot } from '../domain/memory-index.type';
 import { MemoryStoreFsAdapter } from './memory-store.fs.adapter';
 
 const buildAdapter = (root: string): MemoryStoreFsAdapter => {
-  const configService = {
+  const configService = stubOf<ConfigService>({
     get: (key: string): string | undefined =>
       key === 'MEMORY_VACUUM_PROJECTS_ROOT' ? root : undefined,
-  } as unknown as ConfigService;
+  });
   return new MemoryStoreFsAdapter(configService);
 };
 

@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { VerifiableArtifact } from '../domain/apply-result.type';
 import { GithubFileVerifier } from './github-file.verifier';
@@ -15,9 +16,11 @@ describe('GithubFileVerifier', () => {
     const getFileFromBranch = jest.fn().mockResolvedValue({
       fileUrl: 'https://github.com/JSL107/JSL107.github.io/blob/main/file.md',
     });
-    const verifier = new GithubFileVerifier({
-      getFileFromBranch,
-    } as unknown as GithubClientPort);
+    const verifier = new GithubFileVerifier(
+      stubOf<GithubClientPort>({
+        getFileFromBranch,
+      }),
+    );
 
     const outcome = await verifier.verify(artifact);
 
@@ -34,9 +37,11 @@ describe('GithubFileVerifier', () => {
   });
 
   it('파일 재조회 오류는 발행 실패로 단정하지 않고 수동 확인 안내를 반환한다', async () => {
-    const verifier = new GithubFileVerifier({
-      getFileFromBranch: jest.fn().mockRejectedValue(new Error('Not Found')),
-    } as unknown as GithubClientPort);
+    const verifier = new GithubFileVerifier(
+      stubOf<GithubClientPort>({
+        getFileFromBranch: jest.fn().mockRejectedValue(new Error('Not Found')),
+      }),
+    );
 
     const outcome = await verifier.verify(artifact);
 

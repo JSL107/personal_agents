@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
 import {
@@ -51,8 +52,8 @@ const createFixture = (options: FixtureOptions = {}) => {
   const upsertDailyPrices =
     options.upsertDailyPrices ??
     jest.fn().mockResolvedValue({ written: 0, blockedIntraday: 0 });
-  const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-  const repository = {
+  const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+  const repository = stubOf<MarketDataPrismaRepository>({
     findUniverseTickers: jest
       .fn()
       .mockResolvedValue(options.tickers ?? [ticker(1, '005930')]),
@@ -60,7 +61,7 @@ const createFixture = (options: FixtureOptions = {}) => {
       .fn()
       .mockResolvedValue(options.storedBarStats ?? new Map()),
     upsertDailyPrices,
-  } as unknown as MarketDataPrismaRepository;
+  });
   return {
     fetchDailyBars,
     upsertDailyPrices,

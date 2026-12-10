@@ -1,6 +1,5 @@
-import { ConfigService } from '@nestjs/config';
-
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { RedactedChange } from '../domain/subconscious.type';
 import { JevSubconsciousGate } from './jev-subconscious-gate';
@@ -13,10 +12,10 @@ const makeChange = (key: string): RedactedChange => ({
 });
 
 const makeConfig = (values: Record<string, string | undefined> = {}) =>
-  ({ get: jest.fn((key: string) => values[key]) }) as unknown as ConfigService;
+  configStub(values);
 
 const makeAgentRunService = () =>
-  ({
+  stubOf<AgentRunService>({
     execute: jest.fn(async (input) => {
       const execution = await input.run({
         agentRunId: 1,
@@ -28,7 +27,7 @@ const makeAgentRunService = () =>
         agentRunId: 1,
       };
     }),
-  }) as unknown as AgentRunService;
+  });
 
 const makeGate = (values: Record<string, string | undefined> = {}) =>
   new JevSubconsciousGate(makeConfig(values), makeAgentRunService());
@@ -219,7 +218,7 @@ describe('JevSubconsciousGate', () => {
     );
     const gate = Reflect.construct(JevSubconsciousGate, [
       makeConfig({ TYPESAFE_API_KEY: 'test-key' }),
-      { execute } as unknown as Partial<AgentRunService>,
+      stubOf<Partial<AgentRunService>>({ execute }),
     ]) as JevSubconsciousGate;
 
     await gate.evaluate([makeChange('pr-1')]);
@@ -255,7 +254,7 @@ describe('JevSubconsciousGate', () => {
     const execute = jest.fn();
     const gate = Reflect.construct(JevSubconsciousGate, [
       makeConfig({ TYPESAFE_API_KEY: 'test-key' }),
-      { execute } as unknown as Partial<AgentRunService>,
+      stubOf<Partial<AgentRunService>>({ execute }),
     ]) as JevSubconsciousGate;
 
     const evaluation = await gate.evaluateShadow([makeChange('pr-1')]);

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { WebClient } from '@slack/web-api';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackCollectorException } from '../domain/slack-collector.exception';
 import { SlackCollectorErrorCode } from '../domain/slack-collector-error-code.enum';
 import { SlackWebApiCollector } from './slack-web-api.collector';
@@ -13,7 +14,7 @@ describe('SlackWebApiCollector', () => {
     conversations: Array<Record<string, unknown>>;
     historyByChannel: Record<string, Array<Record<string, unknown>>>;
   }): WebClient =>
-    ({
+    stubOf<WebClient>({
       users: {
         conversations: jest.fn().mockResolvedValue({ channels: conversations }),
       },
@@ -24,7 +25,7 @@ describe('SlackWebApiCollector', () => {
             Promise.resolve({ messages: historyByChannel[channel] ?? [] }),
           ),
       },
-    }) as unknown as WebClient;
+    });
 
   it('client 가 null 이면 TOKEN_NOT_CONFIGURED 예외', async () => {
     const collector = new SlackWebApiCollector(null);
@@ -96,7 +97,7 @@ describe('SlackWebApiCollector', () => {
     const warn = jest
       .spyOn(Logger.prototype, 'warn')
       .mockImplementation(() => undefined);
-    const client = {
+    const client = stubOf<WebClient>({
       users: {
         conversations: jest
           .fn()
@@ -110,7 +111,7 @@ describe('SlackWebApiCollector', () => {
           }),
         ),
       },
-    } as unknown as WebClient;
+    });
 
     await new SlackWebApiCollector(client).listMyMentions({ slackUserId: 'U' });
 
@@ -140,10 +141,10 @@ describe('SlackWebApiCollector', () => {
         messages: [{ text: '<@U> here', user: 'U2', ts: '1.0' }],
       });
     });
-    const client = {
+    const client = stubOf<WebClient>({
       users: { conversations },
       conversations: { history },
-    } as unknown as WebClient;
+    });
     const collector = new SlackWebApiCollector(client);
 
     const mentions = await collector.listMyMentions({ slackUserId: 'U' });
@@ -156,7 +157,7 @@ describe('SlackWebApiCollector', () => {
   });
 
   it('strict 채널 조회에서는 history 실패를 전파해 수집 커서를 유지할 수 있게 한다', async () => {
-    const client = {
+    const client = stubOf<WebClient>({
       users: {
         conversations: jest
           .fn()
@@ -165,7 +166,7 @@ describe('SlackWebApiCollector', () => {
       conversations: {
         history: jest.fn().mockRejectedValue(new Error('rate limit')),
       },
-    } as unknown as WebClient;
+    });
     const collector = new SlackWebApiCollector(client);
     await expect(
       collector.listMyMentions({ slackUserId: 'U', failOnChannelError: true }),
@@ -173,12 +174,12 @@ describe('SlackWebApiCollector', () => {
   });
 
   it('users.conversations 호출 실패 시 REQUEST_FAILED 예외로 감싼다', async () => {
-    const client = {
+    const client = stubOf<WebClient>({
       users: {
         conversations: jest.fn().mockRejectedValue(new Error('rate limit')),
       },
       conversations: { history: jest.fn() },
-    } as unknown as WebClient;
+    });
     const collector = new SlackWebApiCollector(client);
 
     await expect(
@@ -191,10 +192,10 @@ describe('SlackWebApiCollector', () => {
       .fn()
       .mockResolvedValue({ channels: [{ id: 'C1' }] });
     const history = jest.fn().mockResolvedValue({ messages: [] });
-    const client = {
+    const client = stubOf<WebClient>({
       users: { conversations },
       conversations: { history },
-    } as unknown as WebClient;
+    });
     const collector = new SlackWebApiCollector(client);
 
     const before = Math.floor(Date.now() / 1000);
@@ -210,7 +211,7 @@ describe('SlackWebApiCollector', () => {
     const getPermalink = jest
       .fn()
       .mockResolvedValue({ permalink: 'https://slack.com/archives/C1/p1' });
-    const client = { chat: { getPermalink } } as unknown as WebClient;
+    const client = stubOf<WebClient>({ chat: { getPermalink } });
     const collector = new SlackWebApiCollector(client);
     expect(await collector.getPermalink('C1', '1.0')).toBe(
       'https://slack.com/archives/C1/p1',

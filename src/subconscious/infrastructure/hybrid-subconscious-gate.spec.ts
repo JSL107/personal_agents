@@ -1,5 +1,4 @@
-import { ConfigService } from '@nestjs/config';
-
+import { configStub } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { SubconsciousGateShadowRepository } from '../domain/port/subconscious-gate-shadow.repository.port';
 import { GateDecision, RedactedChange } from '../domain/subconscious.type';
@@ -51,11 +50,7 @@ const makeGate = (
   },
 ) =>
   new HybridSubconsciousGate(
-    {
-      get: jest.fn((key: string) =>
-        key === 'SUBCONSCIOUS_GATE_MODE' ? mode : undefined,
-      ),
-    } as unknown as ConfigService,
+    configStub({ SUBCONSCIOUS_GATE_MODE: mode }),
     jev as JevSubconsciousGate,
     legacy as LlmSubconsciousGate,
     shadowRepository,

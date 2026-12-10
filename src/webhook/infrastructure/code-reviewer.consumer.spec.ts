@@ -2,6 +2,7 @@ import { Job } from 'bullmq';
 
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
 import { PullRequestReview } from '../../agent/code-reviewer/domain/code-reviewer.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackService } from '../../slack/slack.service';
 import { CodeReviewerJobData } from '../domain/webhook.type';
 import { WebhookCodeReviewerConsumer } from './code-reviewer.consumer';
@@ -27,8 +28,8 @@ describe('WebhookCodeReviewerConsumer', () => {
   });
   const postMessage = jest.fn().mockResolvedValue({ ts: '123.456' });
   const consumer = new WebhookCodeReviewerConsumer(
-    { execute } as unknown as ReviewPullRequestUsecase,
-    { postMessage } as unknown as SlackService,
+    stubOf<ReviewPullRequestUsecase>({ execute }),
+    stubOf<SlackService>({ postMessage }),
   );
   const job = {
     data: { prRef: 'owner/repo#3', slackUserId: 'U1' },

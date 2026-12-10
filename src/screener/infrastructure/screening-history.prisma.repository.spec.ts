@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   SaveScreeningRunInput,
@@ -32,11 +33,11 @@ const prismaWith = (
   };
   return {
     spies,
-    prisma: {
+    prisma: stubOf<PrismaService>({
       $transaction: async (
         run: (client: typeof transaction) => Promise<unknown>,
       ): Promise<unknown> => await run(transaction),
-    } as unknown as PrismaService,
+    }),
   };
 };
 

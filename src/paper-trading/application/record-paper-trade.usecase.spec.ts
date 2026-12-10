@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 import {
@@ -124,7 +125,7 @@ const createFixture = (input?: {
     ),
   };
   const repository = new PaperTradingPrismaRepository(
-    prisma as unknown as PrismaService,
+    stubOf<PrismaService>(prisma),
   );
 
   return {

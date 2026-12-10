@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ApplicabilityJudgement } from '../domain/study-applicability.type';
 import { StudyBriefPrismaRepository } from './study-brief.prisma.repository';
@@ -5,9 +6,11 @@ import { StudyBriefPrismaRepository } from './study-brief.prisma.repository';
 describe('StudyBriefPrismaRepository', () => {
   it('브리핑 원장을 저장한다', async () => {
     const create = jest.fn().mockResolvedValue({ id: 7 });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { create },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { create },
+      }),
+    );
 
     await expect(
       repository.save({
@@ -50,9 +53,11 @@ describe('StudyBriefPrismaRepository', () => {
       notionUrl: null,
       studyKeywords: ['hook', 3],
     });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findFirst },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findFirst },
+      }),
+    );
     const since = new Date('2026-09-27T01:30:00Z');
 
     const found = await repository.findOldestUnjudgedSince('U1', since);
@@ -75,9 +80,11 @@ describe('StudyBriefPrismaRepository', () => {
       .fn()
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { updateMany },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { updateMany },
+      }),
+    );
     const judgement: ApplicabilityJudgement = {
       verdict: 'NOT_APPLICABLE',
       rawVerdict: null,
@@ -106,9 +113,11 @@ describe('StudyBriefPrismaRepository', () => {
       { id: 5, topic: 'Hooks' },
       { id: 8, topic: 'Agents' },
     ]);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findMany },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findMany },
+      }),
+    );
     await expect(repository.findTopicsByIds([5, 8])).resolves.toEqual(
       new Map([
         [5, 'Hooks'],
@@ -144,9 +153,11 @@ describe('StudyBriefPrismaRepository', () => {
         createdAt: new Date('2026-09-29T11:00:00Z'),
       },
     ]);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findMany },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findMany },
+      }),
+    );
     const since = new Date('2026-08-30T12:00:00Z');
 
     await expect(
@@ -170,9 +181,11 @@ describe('StudyBriefPrismaRepository', () => {
       },
     ];
     const findMany = jest.fn().mockResolvedValue(rows);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findMany },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findMany },
+      }),
+    );
 
     await expect(repository.findRecentSince('U1', since)).resolves.toEqual(
       rows,
@@ -186,9 +199,11 @@ describe('StudyBriefPrismaRepository', () => {
 
   it('발행된 Notion URL을 저장한다', async () => {
     const update = jest.fn().mockResolvedValue({ id: 7 });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { update },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { update },
+      }),
+    );
 
     await repository.updateNotionUrl(7, 'https://notion.so/PAGE');
 
@@ -215,9 +230,11 @@ describe('StudyBriefPrismaRepository', () => {
       sourceUrls: ['https://example.com', 42, null],
       createdAt: new Date('2026-08-20T00:30:00Z'),
     });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findFirst },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findFirst },
+      }),
+    );
 
     const found = await repository.findOldestUnexpandedSince('U1', since);
 
@@ -236,9 +253,11 @@ describe('StudyBriefPrismaRepository', () => {
   });
 
   it('확장 대상이 없으면 undefined 를 반환한다', async () => {
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findFirst: jest.fn().mockResolvedValue(null) },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findFirst: jest.fn().mockResolvedValue(null) },
+      }),
+    );
 
     await expect(
       repository.findOldestUnexpandedSince('U1', new Date()),
@@ -260,9 +279,11 @@ describe('StudyBriefPrismaRepository', () => {
       sourceUrls: ['https://example.com'],
       createdAt: new Date('2026-08-30T00:30:00Z'),
     });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findFirst },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findFirst },
+      }),
+    );
 
     const found = await repository.findLatest('U1');
 
@@ -275,9 +296,11 @@ describe('StudyBriefPrismaRepository', () => {
 
   it('findLatest 는 기록이 없으면 undefined 다', async () => {
     const findFirst = jest.fn().mockResolvedValue(null);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findFirst },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findFirst },
+      }),
+    );
 
     await expect(repository.findLatest('U1')).resolves.toBeUndefined();
   });
@@ -297,9 +320,11 @@ describe('StudyBriefPrismaRepository', () => {
       sourceUrls: ['https://example.com'],
       createdAt: new Date('2026-08-30T00:30:00Z'),
     });
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findUnique },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findUnique },
+      }),
+    );
 
     const found = await repository.findById(42);
 
@@ -309,18 +334,22 @@ describe('StudyBriefPrismaRepository', () => {
 
   it('findById 는 없는 id 에 undefined 다', async () => {
     const findUnique = jest.fn().mockResolvedValue(null);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findUnique },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findUnique },
+      }),
+    );
 
     await expect(repository.findById(999)).resolves.toBeUndefined();
   });
 
   it('확장 완료 page id 를 기록한다', async () => {
     const update = jest.fn().mockResolvedValue({});
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { update },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { update },
+      }),
+    );
 
     await repository.markBlogDraftCreated(42, 'notion-page-1');
 
@@ -351,9 +380,11 @@ describe('StudyBriefPrismaRepository', () => {
       },
       { id: 3, topic: 'C', notionUrl: null, applicabilityJson: null },
     ]);
-    const repository = new StudyBriefPrismaRepository({
-      studyBrief: { findMany },
-    } as unknown as PrismaService);
+    const repository = new StudyBriefPrismaRepository(
+      stubOf<PrismaService>({
+        studyBrief: { findMany },
+      }),
+    );
     const since = new Date('2026-09-22T00:00:00Z');
 
     const found = await repository.findApplyJudgedSince('U1', since);

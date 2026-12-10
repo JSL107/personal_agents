@@ -1,5 +1,6 @@
 import { Test } from '@nestjs/testing';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../../console/application/console-event-bus.service';
 import {
   PREVIEW_ACTION_REPOSITORY_PORT,
@@ -98,15 +99,15 @@ const build = ({
   const card: jest.Mocked<PreviewCardPort> = {
     update: jest.fn().mockResolvedValue(undefined),
   };
-  const applyPreview = {
+  const applyPreview = stubOf<jest.Mocked<ApplyPreviewUsecase>>({
     execute: jest.fn().mockResolvedValue({ preview: null, resultText: 'ok' }),
-  } as unknown as jest.Mocked<ApplyPreviewUsecase>;
+  });
   const published: unknown[] = [];
-  const consoleEvents = {
+  const consoleEvents = stubOf<ConsoleEventBus>({
     publish: jest.fn().mockImplementation((event: unknown) => {
       published.push(event);
     }),
-  } as unknown as ConsoleEventBus;
+  });
 
   const usecase = new ResumeInterruptedAppliesUsecase(
     repository as never,

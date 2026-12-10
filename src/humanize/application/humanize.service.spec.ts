@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import { ModelRouterException } from '../../model-router/domain/model-router.exception';
@@ -62,11 +62,8 @@ const makeService = (opts: {
   agentRunService: AgentRunServiceMock;
 } => {
   const routeMock = jest.fn(opts.routeImpl ?? (async () => ({ text: '{}' })));
-  const modelRouter = { route: routeMock } as unknown as ModelRouterUsecase;
-  const configService = {
-    get: (key: string) =>
-      key === 'HUMANIZE_REPORTS_ENABLED' ? opts.enabled : undefined,
-  } as unknown as ConfigService;
+  const modelRouter = stubOf<ModelRouterUsecase>({ route: routeMock });
+  const configService = configStub({ HUMANIZE_REPORTS_ENABLED: opts.enabled });
   const agentRunService = makeAgentRunService();
   return {
     service: new HumanizeService(

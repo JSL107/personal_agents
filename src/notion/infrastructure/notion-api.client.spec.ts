@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client } from '@notionhq/client';
 
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { NotionException } from '../domain/notion.exception';
 import { NotionWorkspace } from '../domain/notion.type';
 import { NotionErrorCode } from '../domain/notion-error-code.enum';
@@ -9,20 +10,18 @@ import { NotionApiClient } from './notion-api.client';
 
 describe('NotionApiClient', () => {
   const buildConfig = (env: Record<string, string>): ConfigService =>
-    ({
-      get: jest.fn((key: string) => env[key]),
-    }) as unknown as ConfigService;
+    configStub(env);
 
   const buildClient = (
     queryByDb: Record<string, Array<Record<string, unknown>>>,
   ): Client =>
-    ({
+    stubOf<Client>({
       databases: {
         query: jest.fn(({ database_id }) =>
           Promise.resolve({ results: queryByDb[database_id] ?? [] }),
         ),
       },
-    }) as unknown as Client;
+    });
 
   it('Notion client 가 null 이면 TOKEN_NOT_CONFIGURED 예외', async () => {
     const adapter = new NotionApiClient(null, buildConfig({}));
@@ -39,9 +38,9 @@ describe('NotionApiClient', () => {
       status: 404,
     });
     const adapter = new NotionApiClient(
-      {
+      stubOf<Client>({
         pages: { create: jest.fn().mockRejectedValue(notFound) },
-      } as unknown as Client,
+      }),
       buildConfig({}),
     );
 
@@ -67,9 +66,9 @@ describe('NotionApiClient', () => {
       status: 404,
     });
     const adapter = new NotionApiClient(
-      {
+      stubOf<Client>({
         databases: { query: jest.fn().mockRejectedValue(notShared) },
-      } as unknown as Client,
+      }),
       buildConfig({}),
     );
 
@@ -91,9 +90,9 @@ describe('NotionApiClient', () => {
       status: 404,
     });
     const adapter = new NotionApiClient(
-      {
+      stubOf<Client>({
         databases: { retrieve: jest.fn().mockRejectedValue(notShared) },
-      } as unknown as Client,
+      }),
       buildConfig({}),
     );
 
@@ -116,7 +115,7 @@ describe('NotionApiClient', () => {
       url: 'https://notion.so/PAGE',
     });
     const adapter = new NotionApiClient(
-      { pages: { create } } as unknown as Client,
+      stubOf<Client>({ pages: { create } }),
       buildConfig({}),
     );
 
@@ -149,7 +148,7 @@ describe('NotionApiClient', () => {
       properties: {},
     });
     const adapter = new NotionApiClient(
-      { pages: { create } } as unknown as Client,
+      stubOf<Client>({ pages: { create } }),
       buildConfig({}),
     );
 
@@ -173,7 +172,7 @@ describe('NotionApiClient', () => {
       properties: {},
     });
     const adapter = new NotionApiClient(
-      { pages: { create } } as unknown as Client,
+      stubOf<Client>({ pages: { create } }),
       buildConfig({}),
     );
 
@@ -211,7 +210,7 @@ describe('NotionApiClient', () => {
   it('page를 archived 상태로 갱신한다', async () => {
     const update = jest.fn().mockResolvedValue({});
     const adapter = new NotionApiClient(
-      { pages: { update } } as unknown as Client,
+      stubOf<Client>({ pages: { update } }),
       buildConfig({}),
     );
 
@@ -307,7 +306,7 @@ describe('NotionApiClient', () => {
       },
     });
     const adapter = new NotionApiClient(
-      { pages: { retrieve } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve } }),
       buildConfig({}),
     );
 
@@ -325,9 +324,9 @@ describe('NotionApiClient', () => {
     async (status) => {
       const failure = Object.assign(new Error('Notion denied'), { status });
       const adapter = new NotionApiClient(
-        {
+        stubOf<Client>({
           pages: { retrieve: jest.fn().mockRejectedValue(failure) },
-        } as unknown as Client,
+        }),
         buildConfig({}),
       );
 
@@ -427,11 +426,11 @@ describe('NotionApiClient', () => {
       properties: { 진행단계: { type: 'status', status: { name: '완료' } } },
     });
     const adapter = new NotionApiClient(
-      {
+      stubOf<Client>({
         pages: { retrieve: jest.fn().mockRejectedValue(denied) },
-      } as unknown as Client,
+      }),
       buildConfig({}),
-      { pages: { retrieve: workRetrieve } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve: workRetrieve } }),
     );
 
     await expect(
@@ -459,9 +458,9 @@ describe('NotionApiClient', () => {
       properties: { 진행단계: { type: 'status', status: { name: '완료' } } },
     });
     const adapter = new NotionApiClient(
-      { pages: { retrieve: personalRetrieve } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve: personalRetrieve } }),
       buildConfig({}),
-      { pages: { retrieve: workRetrieve } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve: workRetrieve } }),
     );
 
     await expect(
@@ -479,11 +478,11 @@ describe('NotionApiClient', () => {
     });
     const workRetrieve = jest.fn();
     const adapter = new NotionApiClient(
-      {
+      stubOf<Client>({
         pages: { retrieve: jest.fn().mockRejectedValue(denied) },
-      } as unknown as Client,
+      }),
       buildConfig({}),
-      { pages: { retrieve: workRetrieve } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve: workRetrieve } }),
     );
 
     await expect(
@@ -497,7 +496,7 @@ describe('NotionApiClient', () => {
 
   it('회사 업무인데 회사 토큰이 없으면 무엇이 빠졌는지 알린다', async () => {
     const adapter = new NotionApiClient(
-      { pages: { retrieve: jest.fn() } } as unknown as Client,
+      stubOf<Client>({ pages: { retrieve: jest.fn() } }),
       buildConfig({}),
       null,
     );
@@ -527,9 +526,9 @@ describe('NotionApiClient', () => {
         ],
       });
     });
-    const client = {
+    const client = stubOf<Client>({
       databases: { query },
-    } as unknown as Client;
+    });
     const adapter = new NotionApiClient(client, buildConfig({}));
 
     const tasks = await adapter.listActiveTasks({
@@ -547,7 +546,7 @@ describe('NotionApiClient', () => {
         : Promise.resolve({ results: [] }),
     );
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 
@@ -567,7 +566,7 @@ describe('NotionApiClient', () => {
       // args 는 검증 목적 — body 에서 무시해도 jest.Mock signature 에 등록되도록 받는다.
       Promise.resolve({ results: [] as unknown[], _seen: args }),
     );
-    const client = { databases: { query } } as unknown as Client;
+    const client = stubOf<Client>({ databases: { query } });
     const adapter = new NotionApiClient(
       client,
       buildConfig({ NOTION_TASK_DB_IDS: ' DB1 , DB2 ,DB3' }),
@@ -632,7 +631,7 @@ describe('NotionApiClient', () => {
       ],
     });
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({
         BLOG_NOTION_PROP_TAGS: 'Topics',
         BLOG_NOTION_PROP_SUMMARY: 'Summary',
@@ -683,7 +682,7 @@ describe('NotionApiClient', () => {
       ],
     });
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 
@@ -737,7 +736,7 @@ describe('NotionApiClient', () => {
         next_cursor: null,
       });
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 
@@ -781,7 +780,7 @@ describe('NotionApiClient', () => {
         next_cursor: 'cursor-3',
       });
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 
@@ -828,7 +827,7 @@ describe('NotionApiClient', () => {
   it('페이지 block을 cursor 페이지네이션해 끝까지 읽고 마크다운으로 변환한다', async () => {
     const list = buildPagedList(2);
     const adapter = new NotionApiClient(
-      { blocks: { children: { list } } } as unknown as Client,
+      stubOf<Client>({ blocks: { children: { list } } }),
       buildConfig({}),
     );
 
@@ -849,7 +848,7 @@ describe('NotionApiClient', () => {
   it('조회 상한에 걸린 뒤에도 block이 남아 있으면 잘린 본문 대신 실패한다', async () => {
     const list = buildPagedList(Number.POSITIVE_INFINITY);
     const adapter = new NotionApiClient(
-      { blocks: { children: { list } } } as unknown as Client,
+      stubOf<Client>({ blocks: { children: { list } } }),
       buildConfig({}),
     );
 
@@ -886,7 +885,7 @@ describe('NotionApiClient', () => {
   it('DB 조회는 next_cursor 를 따라 끝까지 읽는다', async () => {
     const query = buildPagedQuery(3);
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 
@@ -908,7 +907,7 @@ describe('NotionApiClient', () => {
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     const query = buildPagedQuery(10);
     const adapter = new NotionApiClient(
-      { databases: { query } } as unknown as Client,
+      stubOf<Client>({ databases: { query } }),
       buildConfig({}),
     );
 

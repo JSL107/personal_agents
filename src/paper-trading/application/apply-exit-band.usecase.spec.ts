@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../holiday/domain/business-calendar';
 import { ResolveStrategyParametersUsecase } from '../../strategy-parameter/application/resolve-strategy-parameters.usecase';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
@@ -80,8 +81,8 @@ describe('ApplyExitBandUsecase', () => {
       holidayCalendarOf(['2026-09-24', '2026-09-25', '2026-09-26']),
   };
   const usecase = new ApplyExitBandUsecase(
-    repository as unknown as PaperTradingPrismaRepository,
-    strategyParameters as unknown as ResolveStrategyParametersUsecase,
+    stubOf<PaperTradingPrismaRepository>(repository),
+    stubOf<ResolveStrategyParametersUsecase>(strategyParameters),
     holidayCalendar,
   );
   const executedAt = new Date('2026-08-18T08:40:00.000Z');

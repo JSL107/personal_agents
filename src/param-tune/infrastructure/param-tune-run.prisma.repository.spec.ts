@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ActivateNewVersionKind } from '../../strategy-parameter/domain/strategy-parameter.type';
 import {
@@ -40,10 +41,12 @@ describe('ParamTuneRunPrismaRepository', () => {
     count: jest.fn(),
   };
   const $transaction = jest.fn();
-  const repository = new ParamTuneRunPrismaRepository({
-    parameterTuneRun,
-    $transaction,
-  } as unknown as PrismaService);
+  const repository = new ParamTuneRunPrismaRepository(
+    stubOf<PrismaService>({
+      parameterTuneRun,
+      $transaction,
+    }),
+  );
   const mockedActivate = activateNewVersionWith as jest.Mock;
   const mockedReadSnapshot = readParameterSnapshot as jest.Mock;
 

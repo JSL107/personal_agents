@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PreviewActionRepositoryPort } from '../domain/port/preview-action.repository.port';
 import {
   PREVIEW_KIND,
@@ -41,8 +42,8 @@ describe('UpdatePreviewPayloadUsecase', () => {
       );
     isApplying = jest.fn().mockReturnValue(false);
     usecase = new UpdatePreviewPayloadUsecase(
-      { findById, updatePayload } as unknown as PreviewActionRepositoryPort,
-      { isApplying } as unknown as ApplyPreviewUsecase,
+      stubOf<PreviewActionRepositoryPort>({ findById, updatePayload }),
+      stubOf<ApplyPreviewUsecase>({ isApplying }),
     );
   });
 

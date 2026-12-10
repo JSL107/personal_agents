@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 
 import { Logger } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   CodexQuotaExceededException,
   CodexReadLockException,
@@ -574,8 +575,7 @@ describe('CodexCliProvider image forwarding', () => {
 
   it('completeOnce 가 요청 이미지를 실제 spawn argv 에 전달한다', async () => {
     const provider = new CodexCliProvider();
-    const providerWithPrivateMethods =
-      provider as unknown as ProviderWithSpawnCodex;
+    const providerWithPrivateMethods = stubOf<ProviderWithSpawnCodex>(provider);
     const spawnCodexSpy = jest
       .spyOn(providerWithPrivateMethods, 'spawnCodex')
       .mockImplementation(async ({ args }) => {
@@ -614,7 +614,7 @@ describe('CodexCliProvider quota block', () => {
 
   const mockQuotaSpawn = (provider: CodexCliProvider) =>
     jest
-      .spyOn(provider as unknown as ProviderWithSpawnCodex, 'spawnCodex')
+      .spyOn(stubOf<ProviderWithSpawnCodex>(provider), 'spawnCodex')
       .mockImplementation(async ({ args }) => {
         const outputFile = args[args.indexOf('-o') + 1];
         await writeFile(outputFile, '');
@@ -628,8 +628,7 @@ describe('CodexCliProvider quota block', () => {
 
   it('쿼터 소진 후 리셋 전에는 spawn 하지 않고, 리셋 후에는 다시 spawn 한다', async () => {
     const provider = new CodexCliProvider();
-    const providerWithPrivateMethods =
-      provider as unknown as ProviderWithSpawnCodex;
+    const providerWithPrivateMethods = stubOf<ProviderWithSpawnCodex>(provider);
     const spawnCodexSpy = mockQuotaSpawn(provider);
     const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(beforeResetMs);
 
@@ -658,8 +657,7 @@ describe('CodexCliProvider quota block', () => {
 
   it('차단 중 probeReadiness 는 spawn 없이 false 를 반환한다', async () => {
     const provider = new CodexCliProvider();
-    const providerWithPrivateMethods =
-      provider as unknown as ProviderWithSpawnCodex;
+    const providerWithPrivateMethods = stubOf<ProviderWithSpawnCodex>(provider);
     const spawnCodexSpy = mockQuotaSpawn(provider);
     jest.spyOn(Date, 'now').mockReturnValue(beforeResetMs);
 
@@ -674,8 +672,7 @@ describe('CodexCliProvider quota block', () => {
 
   it('먼저 시작한 성공 호출이 뒤에서 설정된 quota 차단을 해제하지 않는다', async () => {
     const provider = new CodexCliProvider();
-    const providerWithPrivateMethods =
-      provider as unknown as ProviderWithSpawnCodex;
+    const providerWithPrivateMethods = stubOf<ProviderWithSpawnCodex>(provider);
     jest.spyOn(Date, 'now').mockReturnValue(beforeResetMs);
 
     let spawnCallCount = 0;
@@ -749,7 +746,7 @@ describe('CodexCliProvider.complete retry loop', () => {
   it('1회차 성공이면 completeOnce 를 한 번만 호출하고 결과를 반환한다', async () => {
     const provider = new CodexCliProvider();
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockResolvedValue(response);
 
     await expect(provider.complete(request)).resolves.toEqual(response);
@@ -759,7 +756,7 @@ describe('CodexCliProvider.complete retry loop', () => {
   it('1회차 일반 실패 후 2회차 성공이면 2회차 결과를 반환한다', async () => {
     const provider = new CodexCliProvider();
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValueOnce(new Error('temporary failure'))
       .mockResolvedValueOnce(response);
 
@@ -774,7 +771,7 @@ describe('CodexCliProvider.complete retry loop', () => {
     const provider = new CodexCliProvider();
     const quotaError = new CodexQuotaExceededException('10분 후');
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValueOnce(quotaError);
 
     await expect(provider.complete(request)).rejects.toBe(quotaError);
@@ -787,7 +784,7 @@ describe('CodexCliProvider.complete retry loop', () => {
       'codex CLI 비정상 종료 (exit=1): ...\nERROR: exceeded retry limit, last status: 429 Too Many Requests',
     );
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValueOnce(rateLimitError)
       .mockResolvedValueOnce(response);
 
@@ -802,7 +799,7 @@ describe('CodexCliProvider.complete retry loop', () => {
   it('429 가 아닌 실패의 재시도는 같은 모델을 쓴다', async () => {
     const provider = new CodexCliProvider();
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValueOnce(new Error('temporary failure'))
       .mockResolvedValueOnce(response);
 
@@ -818,7 +815,7 @@ describe('CodexCliProvider.complete retry loop', () => {
     const firstError = new Error('first temporary failure');
     const secondError = new Error('second temporary failure');
     const completeOnceSpy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValueOnce(firstError)
       .mockRejectedValueOnce(secondError);
 
@@ -838,7 +835,7 @@ describe('CodexCliProvider.probeReadiness (절전 직후 준비 확인)', () => 
   it('probe(completeOnce)가 성공하면 true 를 반환한다', async () => {
     const provider = new CodexCliProvider();
     const spy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockResolvedValue(response);
 
     await expect(provider.probeReadiness()).resolves.toBe(true);
@@ -848,7 +845,7 @@ describe('CodexCliProvider.probeReadiness (절전 직후 준비 확인)', () => 
   it('probe 가 실패하면 false 를 반환하고 bounded retry 를 타지 않는다(호출 1회)', async () => {
     const provider = new CodexCliProvider();
     const spy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockRejectedValue(new Error('backend 503'));
 
     await expect(provider.probeReadiness()).resolves.toBe(false);
@@ -858,7 +855,7 @@ describe('CodexCliProvider.probeReadiness (절전 직후 준비 확인)', () => 
   it('일반 호출(180s)보다 짧은 30s 타임아웃으로 probe 한다', async () => {
     const provider = new CodexCliProvider();
     const spy = jest
-      .spyOn(provider as unknown as ProviderWithCompleteOnce, 'completeOnce')
+      .spyOn(stubOf<ProviderWithCompleteOnce>(provider), 'completeOnce')
       .mockResolvedValue(response);
 
     await provider.probeReadiness();
@@ -883,20 +880,24 @@ const mockSandboxCat = (isReadable: (path: string) => boolean): string[] => {
       realMkdtemp(join(tmpdir(), basename(String(prefix)))),
     );
   // jest setup 이 provider 를 먼저 로드하므로 jest.mock 이 아니라 모듈 속성을 갈아끼운다.
-  jest.spyOn(childProcess, 'execFile').mockImplementation(((
-    _file: string,
-    args: string[],
-    _options: object,
-    callback: SandboxCatCallback,
-  ) => {
-    const path = args[args.length - 1];
-    catPaths.push(path);
-    if (isReadable(path)) {
-      callback(null, { stdout: '', stderr: '' });
-    } else {
-      callback(new Error('Operation not permitted'));
-    }
-  }) as unknown as typeof childProcess.execFile);
+  jest.spyOn(childProcess, 'execFile').mockImplementation(
+    stubOf<typeof childProcess.execFile>(
+      (
+        _file: string,
+        args: string[],
+        _options: object,
+        callback: SandboxCatCallback,
+      ) => {
+        const path = args[args.length - 1];
+        catPaths.push(path);
+        if (isReadable(path)) {
+          callback(null, { stdout: '', stderr: '' });
+        } else {
+          callback(new Error('Operation not permitted'));
+        }
+      },
+    ),
+  );
   return catPaths;
 };
 
@@ -949,9 +950,9 @@ describe('verifyCodexReadLock', () => {
     const errorSpy = jest
       .spyOn(Logger.prototype, 'error')
       .mockImplementation(() => undefined);
-    const provider = new CodexCliProvider() as unknown as {
+    const provider = stubOf<{
       checkReadLock: () => Promise<void>;
-    };
+    }>(new CodexCliProvider());
 
     await expect(provider.checkReadLock()).resolves.toBeUndefined();
     expect(errorSpy).toHaveBeenCalledWith(
@@ -976,7 +977,7 @@ describe('CodexCliProvider readableRoots', () => {
   it('읽기 허용 경로를 권한 프로필에 더하고 --sandbox 는 넘기지 않는다', async () => {
     mockSandboxCat((path) => !path.endsWith('canary.txt'));
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     await expect(
       provider.complete({ prompt: 'p', readableRoots: ['/var/repo-copy'] }),
@@ -990,7 +991,7 @@ describe('CodexCliProvider readableRoots', () => {
   it('잠금 점검에서 canary 가 읽히면 codex 를 띄우지 않고 실패한다', async () => {
     mockSandboxCat(() => true);
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     await expect(
       provider.complete({ prompt: 'p', readableRoots: ['/var/repo-copy'] }),
@@ -1002,9 +1003,9 @@ describe('CodexCliProvider readableRoots', () => {
     mockSandboxCat(() => true);
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
-    await (
-      provider as unknown as { checkReadLock: () => Promise<void> }
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
+    await stubOf<{ checkReadLock: () => Promise<void> }>(
+      provider,
     ).checkReadLock();
 
     await expect(provider.complete({ prompt: 'p' })).rejects.toBeInstanceOf(
@@ -1021,9 +1022,9 @@ describe('CodexCliProvider readableRoots', () => {
     );
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
-    await (
-      provider as unknown as { checkReadLock: () => Promise<void> }
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
+    await stubOf<{ checkReadLock: () => Promise<void> }>(
+      provider,
     ).checkReadLock();
     lock.broken = false;
 
@@ -1043,7 +1044,7 @@ describe('CodexCliProvider readableRoots', () => {
     mockSandboxCat(() => true);
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     provider.onApplicationBootstrap();
 
@@ -1056,7 +1057,7 @@ describe('CodexCliProvider readableRoots', () => {
   it('읽기 경로 요청의 재점검이 실패하면 뒤따르는 일반 호출도 막는다', async () => {
     mockSandboxCat(() => true);
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     await expect(
       provider.complete({ prompt: 'p', readableRoots: ['/var/repo-copy'] }),
@@ -1071,7 +1072,7 @@ describe('CodexCliProvider readableRoots', () => {
   it('잠금 점검 자체가 예외로 끝나도 CodexReadLockException 으로 실패한다', async () => {
     jest.spyOn(fsPromises, 'mkdtemp').mockRejectedValue(new Error('ENOSPC'));
     const provider = new CodexCliProvider();
-    const spawnSpy = stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    const spawnSpy = stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     const failure = provider.complete({
       prompt: 'p',
@@ -1085,9 +1086,9 @@ describe('CodexCliProvider readableRoots', () => {
 
   it('잠금 점검은 실제 호출과 같은 읽기 허용 경로로 돈다', async () => {
     mockSandboxCat((path) => !path.endsWith('canary.txt'));
-    const execFileSpy = childProcess.execFile as unknown as jest.Mock;
+    const execFileSpy = stubOf<jest.Mock>(childProcess.execFile);
     const provider = new CodexCliProvider();
-    stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     await provider.complete({ prompt: 'p', readableRoots: ['/var/repo-copy'] });
 
@@ -1098,7 +1099,7 @@ describe('CodexCliProvider readableRoots', () => {
   it('읽기 허용 경로가 없으면 잠금 점검을 호출마다 돌리지 않는다', async () => {
     const catPaths = mockSandboxCat(() => true);
     const provider = new CodexCliProvider();
-    stubSpawn(provider as unknown as ProviderWithSpawnCodex);
+    stubSpawn(stubOf<ProviderWithSpawnCodex>(provider));
 
     await provider.complete({ prompt: 'p' });
 

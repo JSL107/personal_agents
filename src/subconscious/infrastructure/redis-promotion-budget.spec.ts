@@ -1,5 +1,6 @@
 import { Redis } from 'ioredis';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { RedisPromotionBudget } from './redis-promotion-budget';
 
 // ioredis-mock 는 모든 인스턴스가 싱글턴 스토어를 공유해 테스트 격리가 안 됨.
@@ -14,7 +15,7 @@ function makeFakeRedis(): Redis {
     return zsets.get(key)!;
   };
 
-  return {
+  return stubOf<Redis>({
     zremrangebyscore: (_key: string, _min: number, max: number) => {
       const zset = getZset(_key);
       for (const [member, score] of zset) {
@@ -32,7 +33,7 @@ function makeFakeRedis(): Redis {
       return Promise.resolve(1);
     },
     pexpire: () => Promise.resolve(1),
-  } as unknown as Redis;
+  });
 }
 
 describe('RedisPromotionBudget', () => {

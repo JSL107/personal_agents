@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotionClientPort } from '../../notion/domain/port/notion-client.port';
 import {
   AppendPushpinTaskService,
@@ -28,9 +29,12 @@ describe('AppendPushpinTaskService', () => {
       replaceAllBlocks: jest.fn(),
     };
     configGet = jest.fn();
-    service = new AppendPushpinTaskService(notionClient, {
-      get: configGet,
-    } as unknown as ConfigService);
+    service = new AppendPushpinTaskService(
+      notionClient,
+      stubOf<ConfigService>({
+        get: configGet,
+      }),
+    );
   });
 
   const baseInput = {

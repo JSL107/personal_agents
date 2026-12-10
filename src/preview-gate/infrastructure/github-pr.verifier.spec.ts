@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { VerifiableArtifact } from '../domain/apply-result.type';
 import { GithubPrVerifier } from './github-pr.verifier';
@@ -5,9 +6,9 @@ import { GithubPrVerifier } from './github-pr.verifier';
 const buildGithubMock = (
   getPullRequest: jest.Mock,
 ): jest.Mocked<GithubClientPort> =>
-  ({
+  stubOf<jest.Mocked<GithubClientPort>>({
     getPullRequest,
-  }) as unknown as jest.Mocked<GithubClientPort>;
+  });
 
 const prArtifact: VerifiableArtifact = {
   type: 'github_pr',

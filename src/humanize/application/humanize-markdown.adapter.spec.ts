@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { HumanizeOptions, HumanizeService } from './humanize.service';
 import { humanizeMarkdownProse } from './humanize-markdown.adapter';
 
@@ -12,7 +13,7 @@ const buildHumanizer = (
     },
   );
   return {
-    humanizer: { humanize } as unknown as jest.Mocked<HumanizeService>,
+    humanizer: stubOf<jest.Mocked<HumanizeService>>({ humanize }),
     humanize,
   };
 };
@@ -196,7 +197,7 @@ describe('독자 축 전달', () => {
 
   it('생략하면 humanize 옵션에 audience 가 실리지 않는다', async () => {
     const humanize = jest.fn().mockResolvedValue({ '0': '다듬은 문단입니다.' });
-    const humanizer = { humanize } as unknown as HumanizeService;
+    const humanizer = stubOf<HumanizeService>({ humanize });
 
     await humanizeMarkdownProse(markdown, humanizer);
 
@@ -210,7 +211,7 @@ describe('독자 축 전달', () => {
   it('general 을 넘기면 그대로 humanize 까지 도달한다', async () => {
     // 인자를 받기만 하고 버려도 위 테스트는 통과한다 — 도달 여부는 여기서 지킨다.
     const humanize = jest.fn().mockResolvedValue({ '0': '다듬은 문단입니다.' });
-    const humanizer = { humanize } as unknown as HumanizeService;
+    const humanizer = stubOf<HumanizeService>({ humanize });
 
     await humanizeMarkdownProse(markdown, humanizer, 'general');
 

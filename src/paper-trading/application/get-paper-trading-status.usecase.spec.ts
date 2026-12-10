@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 import { GetPaperTradingStatusUsecase } from './get-paper-trading-status.usecase';
 
@@ -44,7 +45,7 @@ const createFixture = (accountExists = true) => {
   return {
     repository,
     usecase: new GetPaperTradingStatusUsecase(
-      repository as unknown as PaperTradingPrismaRepository,
+      stubOf<PaperTradingPrismaRepository>(repository),
     ),
   };
 };

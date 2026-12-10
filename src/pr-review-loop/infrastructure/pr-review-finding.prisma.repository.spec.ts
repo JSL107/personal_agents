@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateFindingInput } from '../domain/pr-review-finding.type';
 import { PrReviewFindingPrismaRepository } from './pr-review-finding.prisma.repository';
@@ -36,7 +37,7 @@ describe('PrReviewFindingPrismaRepository', () => {
   beforeEach(() => {
     prisma = buildPrisma();
     repository = new PrReviewFindingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
   });
 
@@ -263,11 +264,9 @@ describe('PrReviewFindingPrismaRepository', () => {
       .mockResolvedValueOnce([]);
     prisma.prReviewFinding.findMany.mockResolvedValue([]);
     const warn = jest.spyOn(
-      (
-        repository as unknown as {
-          logger: { warn: (message: string) => void };
-        }
-      ).logger,
+      stubOf<{
+        logger: { warn: (message: string) => void };
+      }>(repository).logger,
       'warn',
     );
 

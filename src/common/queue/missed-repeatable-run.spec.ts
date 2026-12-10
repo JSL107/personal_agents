@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../testing/stub.helper';
 import {
   cancelCatchUpsDueSoon,
   enqueueMissedRuns,
@@ -25,8 +26,7 @@ const makeQueue = (repeatables: Repeatable[]) => ({
   remove: jest.fn().mockResolvedValue(1),
 });
 
-const makeLogger = () =>
-  ({ log: jest.fn(), warn: jest.fn() }) as unknown as Logger;
+const makeLogger = () => stubOf<Logger>({ log: jest.fn(), warn: jest.fn() });
 
 describe('enqueueMissedRuns', () => {
   it('지나간 대기 회차를 그 job 의 data·재시도 옵션 그대로 한 번 넣는다', async () => {
@@ -155,9 +155,9 @@ describe('readNonEmptyConfig', () => {
   it.each([undefined, '', '   '])(
     '설정값이 %p 이면 기본값을 반환한다',
     (value) => {
-      const configService = {
+      const configService = stubOf<ConfigService>({
         get: jest.fn().mockReturnValue(value),
-      } as unknown as ConfigService;
+      });
 
       expect(
         readNonEmptyConfig({ configService, key: 'KEY', fallback: 'default' }),
@@ -167,9 +167,9 @@ describe('readNonEmptyConfig', () => {
   );
 
   it('설정값이 있으면 앞뒤 공백을 제거해 반환한다', () => {
-    const configService = {
+    const configService = stubOf<ConfigService>({
       get: jest.fn().mockReturnValue('  value  '),
-    } as unknown as ConfigService;
+    });
 
     expect(
       readNonEmptyConfig({ configService, key: 'KEY', fallback: 'default' }),

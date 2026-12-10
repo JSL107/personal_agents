@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { LocalSessionService } from '../../local-sessions/application/local-session.service';
 import { LocalSession } from '../../local-sessions/domain/local-session.type';
 import { ConsoleEvent } from '../domain/console.type';
@@ -27,8 +28,8 @@ describe('SessionPollerService', () => {
     published = [];
     const bus = { publish: (event: ConsoleEvent) => published.push(event) };
     poller = new SessionPollerService(
-      { list } as unknown as LocalSessionService,
-      bus as unknown as ConsoleEventBus,
+      stubOf<LocalSessionService>({ list }),
+      stubOf<ConsoleEventBus>(bus),
     );
   });
 

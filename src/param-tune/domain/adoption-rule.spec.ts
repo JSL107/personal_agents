@@ -2,6 +2,7 @@ import {
   ParameterCombination,
   RobustWalkForwardVerdict,
 } from '../../backtest/domain/parameter-search';
+import { stubOf } from '../../common/testing/stub.helper';
 import { axisValueOf, decideAdoption } from './adoption-rule';
 import { AdoptionDecisionKind } from './param-tune.type';
 
@@ -11,9 +12,7 @@ const combinationOf = (stopLoss: number): ParameterCombination => ({
   minimumTurnover60: 300_000_000,
   maximumWeightPercent: 20,
   volumeSurgeMinimum: 1,
-  rankingWeights: [
-    1, 1, 1,
-  ] as unknown as ParameterCombination['rankingWeights'],
+  rankingWeights: stubOf<ParameterCombination['rankingWeights']>([1, 1, 1]),
 });
 
 type Pair = [number | null, number | null];

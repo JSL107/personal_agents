@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentType, ModelProviderName } from '../domain/model-router.type';
 import { ModelCallLogInput } from '../domain/port/model-call-log.port';
@@ -23,9 +24,11 @@ describe('ModelCallLogPrismaRepository', () => {
 
   beforeEach(() => {
     create = jest.fn().mockResolvedValue({});
-    repository = new ModelCallLogPrismaRepository({
-      modelCall: { create },
-    } as unknown as PrismaService);
+    repository = new ModelCallLogPrismaRepository(
+      stubOf<PrismaService>({
+        modelCall: { create },
+      }),
+    );
     warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
   });
 

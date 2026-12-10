@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../../common/testing/stub.helper';
 import {
   NotionClientPort,
   NotionPlanBlock,
@@ -26,11 +27,7 @@ const buildNotionClient = (): jest.Mocked<NotionClientPort> => ({
 });
 
 const buildConfig = (): ConfigService =>
-  ({
-    get: jest.fn((key: string) =>
-      key === 'STUDY_BRIEF_NOTION_DATABASE_ID' ? 'DATABASE' : undefined,
-    ),
-  }) as unknown as ConfigService;
+  configStub({ STUDY_BRIEF_NOTION_DATABASE_ID: 'DATABASE' });
 
 const buildLargeInput = (): PublishStudyBriefInput => ({
   kind: 'CONCEPT',

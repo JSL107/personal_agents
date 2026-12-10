@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertClaimable } from '../domain/instagram-post.policy';
 import {
@@ -31,9 +32,11 @@ describe('InstagramPostPrismaRepository.upsertByReelKey', () => {
   it('같은 previewId의 반복 선점은 같은 행을 반환한다', async () => {
     const row = { ...input, id: 'post-1', status: 'PENDING' };
     const upsert = jest.fn().mockResolvedValue(row);
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { upsert },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { upsert },
+      }),
+    );
     expect(await repository.upsertByReelKey(input)).toEqual({
       ...row,
       features: null,
@@ -46,9 +49,11 @@ describe('InstagramPostPrismaRepository.upsertByReelKey', () => {
   });
   it('다른 previewId가 미게시 행을 선점하면 정책이 거절한다', async () => {
     const upsert = jest.fn().mockResolvedValue({ ...input, status: 'PENDING' });
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { upsert },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { upsert },
+      }),
+    );
     await expect(
       upsertAndAssert(repository, { ...input, previewActionId: 'card-2' }),
     ).rejects.toMatchObject({ errorCode: 'INSTAGRAM_REEL_CLAIMED' });
@@ -56,9 +61,11 @@ describe('InstagramPostPrismaRepository.upsertByReelKey', () => {
   it('게시된 행은 다른 previewId에도 반환한다', async () => {
     const row = { ...input, status: 'PUBLISHED' };
     const upsert = jest.fn().mockResolvedValue(row);
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { upsert },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { upsert },
+      }),
+    );
     expect(
       await repository.upsertByReelKey({ ...input, previewActionId: 'card-2' }),
     ).toEqual({ ...row, features: null });
@@ -75,9 +82,11 @@ describe('InstagramPostPrismaRepository.upsertByReelKey', () => {
       id: 'post-1',
       status: 'PENDING',
     });
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { upsert, findUnique },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { upsert, findUnique },
+      }),
+    );
 
     await expect(
       upsertAndAssert(repository, { ...input, previewActionId: 'card-2' }),
@@ -96,9 +105,11 @@ describe('InstagramPostPrismaRepository.listPublishedSince', () => {
       .mockResolvedValue([
         { ...input, id: 'post-1', status: 'PUBLISHED', features: null },
       ]);
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { findMany },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { findMany },
+      }),
+    );
 
     const [post] = await repository.listPublishedSince(since);
 
@@ -113,9 +124,11 @@ describe('InstagramPostPrismaRepository.listPublishedSince', () => {
 describe('InstagramPostPrismaRepository.setFeatures', () => {
   it('특성을 그 행에 저장한다', async () => {
     const update = jest.fn().mockResolvedValue({});
-    const repository = new InstagramPostPrismaRepository({
-      instagramPost: { update },
-    } as unknown as PrismaService);
+    const repository = new InstagramPostPrismaRepository(
+      stubOf<PrismaService>({
+        instagramPost: { update },
+      }),
+    );
     const features = { version: 1 } as never;
 
     await repository.setFeatures({ id: 'post-1', features });

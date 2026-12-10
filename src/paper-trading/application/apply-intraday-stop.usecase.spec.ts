@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
 import { ResolveStrategyParametersUsecase } from '../../strategy-parameter/application/resolve-strategy-parameters.usecase';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
@@ -93,10 +94,10 @@ const createFixture = () => {
     }),
   };
   const usecase = new ApplyIntradayStopUsecase(
-    repository as unknown as PaperTradingPrismaRepository,
+    stubOf<PaperTradingPrismaRepository>(repository),
     marketData as MarketDataPort,
-    executeOrder as unknown as ExecutePaperOrderUsecase,
-    strategyParameters as unknown as ResolveStrategyParametersUsecase,
+    stubOf<ExecutePaperOrderUsecase>(executeOrder),
+    stubOf<ResolveStrategyParametersUsecase>(strategyParameters),
   );
   return { usecase, repository, marketData, executeOrder, strategyParameters };
 };

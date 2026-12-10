@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { MockEmbedder } from '../infrastructure/mock-embedder.adapter';
 import { EpisodicMemoryService } from './episodic-memory.service';
 
@@ -57,8 +58,7 @@ describe('EpisodicMemoryService', () => {
     expect(
       repository.insert.mock.calls.map(
         (call) =>
-          (call as unknown as [{ skipIfSameContent?: boolean }])[0]
-            .skipIfSameContent,
+          stubOf<[{ skipIfSameContent?: boolean }]>(call)[0].skipIfSameContent,
       ),
     ).toEqual([true, undefined]);
   });

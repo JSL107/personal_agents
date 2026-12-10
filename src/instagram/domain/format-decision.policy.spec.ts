@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   buildNextPolicy,
   checkWorstGuard,
@@ -393,7 +394,7 @@ describe('collectSamples', () => {
       policy,
       posts: [
         post('2026-11-01', {
-          features: {
+          features: stubOf<InstagramPost['features']>({
             experiment: {
               policyVersion: 1,
               source: 'policy',
@@ -404,7 +405,7 @@ describe('collectSamples', () => {
               realized: true,
               checks: {},
             },
-          } as unknown as InstagramPost['features'],
+          }),
         }),
       ],
       snapshots: [
@@ -425,7 +426,7 @@ describe('collectSamples', () => {
   it('arm과 실현값 불일치를 각각 제외한다', () => {
     const posts = [
       post('2026-11-01', {
-        features: {
+        features: stubOf<InstagramPost['features']>({
           experiment: {
             policyVersion: 1,
             source: 'policy',
@@ -436,10 +437,10 @@ describe('collectSamples', () => {
             realized: true,
             checks: {},
           },
-        } as unknown as InstagramPost['features'],
+        }),
       }),
       post('2026-11-02', {
-        features: {
+        features: stubOf<InstagramPost['features']>({
           experiment: {
             policyVersion: 1,
             source: 'policy',
@@ -450,7 +451,7 @@ describe('collectSamples', () => {
             realized: true,
             checks: {},
           },
-        } as unknown as InstagramPost['features'],
+        }),
       }),
     ];
     const result = collectSamples({
@@ -475,7 +476,7 @@ describe('worst guard', () => {
     });
     const posts = ['01', '02', '03', '04'].map((date) =>
       post(`2026-11-${date}`, {
-        features: {
+        features: stubOf<InstagramPost['features']>({
           experiment: {
             policyVersion: 2,
             source: 'policy',
@@ -486,7 +487,7 @@ describe('worst guard', () => {
             realized: true,
             checks: {},
           },
-        } as unknown as InstagramPost['features'],
+        }),
       }),
     );
     const snapshots = posts.map((item) =>
@@ -530,7 +531,7 @@ describe('worst guard', () => {
     });
     const posts = ['01', '02', '03', '04', '05'].map((date, index) =>
       post(`2026-11-${date}`, {
-        features: {
+        features: stubOf<InstagramPost['features']>({
           experiment: {
             policyVersion: index === 0 ? 2 : 3,
             source: 'policy',
@@ -541,7 +542,7 @@ describe('worst guard', () => {
             realized: true,
             checks: {},
           },
-        } as unknown as InstagramPost['features'],
+        }),
       }),
     );
     const snapshots = posts.slice(1).map((item) =>
@@ -588,7 +589,7 @@ describe('worst guard', () => {
     }
     const posts = ['01', '02', '03', '04'].map((date) =>
       post(`2026-11-${date}`, {
-        features: {
+        features: stubOf<InstagramPost['features']>({
           experiment: {
             policyVersion: 2,
             source: 'policy',
@@ -599,7 +600,7 @@ describe('worst guard', () => {
             realized: true,
             checks: {},
           },
-        } as unknown as InstagramPost['features'],
+        }),
       }),
     );
     const snapshots = posts.map((item) =>

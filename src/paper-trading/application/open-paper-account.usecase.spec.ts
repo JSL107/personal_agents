@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 import { OpenPaperAccountUsecase } from './open-paper-account.usecase';
@@ -15,7 +16,7 @@ const createFixture = (input?: {
     },
   };
   const repository = new PaperTradingPrismaRepository(
-    prisma as unknown as PrismaService,
+    stubOf<PrismaService>(prisma),
   );
   return {
     usecase: new OpenPaperAccountUsecase(repository),

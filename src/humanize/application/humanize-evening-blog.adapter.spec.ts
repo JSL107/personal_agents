@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotionPlanBlock } from '../../notion/domain/port/notion-client.port';
 import { HumanizeService } from './humanize.service';
 import { humanizeEveningBlogBlocks } from './humanize-evening-blog.adapter';
@@ -8,9 +9,9 @@ const makeHumanizer = (
     [Record<string, string>]
   >,
 ): HumanizeService =>
-  ({
+  stubOf<HumanizeService>({
     humanize,
-  }) as unknown as HumanizeService;
+  });
 
 describe('humanizeEveningBlogBlocks', () => {
   it('paragraph 블록 text 만 fields 로 전달하고 heading/subheading 은 제외한다', async () => {

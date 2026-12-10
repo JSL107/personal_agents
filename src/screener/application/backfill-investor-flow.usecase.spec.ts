@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { InvestorFlowRow } from '../../market-data/domain/investor-flow.type';
 import {
   MarketDataPrismaRepository,
@@ -31,8 +32,8 @@ describe('BackfillInvestorFlowUsecase', () => {
   it('이미 오래된 가격 행까지 수급이 있는 종목은 건너뛴다', async () => {
     const fetchRows = jest.fn();
     const usecase = new BackfillInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findInvestorFlowBackfillTickers: jest.fn().mockResolvedValue([ticker]),
         findOldestPriceFlowTargets: jest
           .fn()
@@ -44,7 +45,7 @@ describe('BackfillInvestorFlowUsecase', () => {
               ],
             ]),
           ),
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute({ years: 5 })).resolves.toMatchObject({
@@ -61,8 +62,8 @@ describe('BackfillInvestorFlowUsecase', () => {
       .mockResolvedValueOnce([row('2022-09-29'), row('2022-09-27')]);
     const updateInvestorFlow = jest.fn().mockResolvedValue(2);
     const usecase = new BackfillInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findInvestorFlowBackfillTickers: jest.fn().mockResolvedValue([ticker]),
         findOldestPriceFlowTargets: jest
           .fn()
@@ -75,7 +76,7 @@ describe('BackfillInvestorFlowUsecase', () => {
             ]),
           ),
         updateInvestorFlow,
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     const result = await usecase.execute({ years: 5 });
@@ -93,8 +94,8 @@ describe('BackfillInvestorFlowUsecase', () => {
       .mockResolvedValueOnce([row('2025-07-07')]);
     const updateInvestorFlow = jest.fn().mockResolvedValue(1);
     const usecase = new BackfillInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findInvestorFlowBackfillTickers: jest.fn().mockResolvedValue([ticker]),
         findOldestPriceFlowTargets: jest
           .fn()
@@ -107,7 +108,7 @@ describe('BackfillInvestorFlowUsecase', () => {
             ]),
           ),
         updateInvestorFlow,
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute({ years: 5 })).resolves.toMatchObject({
@@ -126,8 +127,8 @@ describe('BackfillInvestorFlowUsecase', () => {
       .mockRejectedValueOnce(new Error('네트워크 오류'));
     const tickers = [ticker, { ...ticker, id: 2, code: '000001' }];
     const usecase = new BackfillInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findInvestorFlowBackfillTickers: jest.fn().mockResolvedValue(tickers),
         findOldestPriceFlowTargets: jest.fn().mockResolvedValue(
           new Map(
@@ -142,7 +143,7 @@ describe('BackfillInvestorFlowUsecase', () => {
           ),
         ),
         updateInvestorFlow: jest.fn(),
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute({ years: 5 })).resolves.toMatchObject({

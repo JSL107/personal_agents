@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { JudgeFindingResolutionUsecase } from '../../agent/review-reply-judge/application/judge-finding-resolution.usecase';
 import { JudgeReviewReplyUsecase } from '../../agent/review-reply-judge/application/judge-review-reply.usecase';
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   GithubClientPort,
   ReviewThread,
@@ -115,15 +116,15 @@ const buildDependencies = ({
   const judge = { execute: jest.fn().mockResolvedValue([]) };
   const resolutionJudge = { execute: jest.fn().mockResolvedValue([]) };
   const usecase = new HarvestReviewSignalsUsecase(
-    config as unknown as ConfigService,
-    github as unknown as GithubClientPort,
+    stubOf<ConfigService>(config),
+    stubOf<GithubClientPort>(github),
     repository,
-    judge as unknown as JudgeReviewReplyUsecase,
-    resolutionJudge as unknown as JudgeFindingResolutionUsecase,
+    stubOf<JudgeReviewReplyUsecase>(judge),
+    stubOf<JudgeFindingResolutionUsecase>(resolutionJudge),
     new ReviewWriterResolver(
-      config as unknown as ConfigService,
-      github as unknown as GithubClientPort,
-      bot as unknown as GithubClientPort | null,
+      stubOf<ConfigService>(config),
+      stubOf<GithubClientPort>(github),
+      bot && stubOf<GithubClientPort>(bot),
     ),
   );
   return { usecase, github, repository, judge, resolutionJudge };

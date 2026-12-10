@@ -1,14 +1,13 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../testing/stub.helper';
 import {
   DEFAULT_STALE_DATA_CUTOFF_DAYS,
   resolveStaleDataCutoff,
 } from './stale-data-cutoff.util';
 
 const buildConfig = (env: Record<string, string | undefined>): ConfigService =>
-  ({
-    get: jest.fn((key: string) => env[key]),
-  }) as unknown as ConfigService;
+  configStub(env);
 
 describe('resolveStaleDataCutoff', () => {
   const fixedNow = new Date('2026-04-27T00:00:00.000Z');

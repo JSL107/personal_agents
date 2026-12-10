@@ -10,6 +10,7 @@ import { Response } from 'express';
 import { CodeReviewerException } from '../../agent/code-reviewer/domain/code-reviewer.exception';
 import { CodeReviewerErrorCode } from '../../agent/code-reviewer/domain/code-reviewer-error-code.enum';
 import { DomainStatus } from '../exception/domain-status.enum';
+import { stubOf } from '../testing/stub.helper';
 import { AllExceptionsFilter } from './all-exceptions.filter';
 
 type HostStub = {
@@ -21,7 +22,7 @@ type HostStub = {
 function createHostStub(url: string, userAgent?: string): HostStub {
   const json = jest.fn();
   const status = jest.fn().mockReturnValue({ json });
-  const response = { status } as unknown as Response;
+  const response = stubOf<Response>({ status });
   const host = {
     switchToHttp: () => ({
       getResponse: () => response,

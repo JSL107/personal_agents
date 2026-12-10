@@ -1,11 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { NotionFileUploadClient } from './notion-file-upload.client';
 
 const buildConfigService = (
   values: Record<string, string | undefined>,
-): ConfigService =>
-  ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+): ConfigService => configStub(values);
 
 describe('NotionFileUploadClient', () => {
   const png = Buffer.from('fake-png-bytes');
@@ -13,7 +13,7 @@ describe('NotionFileUploadClient', () => {
 
   beforeEach(() => {
     fetchMock = jest.fn();
-    global.fetch = fetchMock as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(fetchMock);
   });
 
   afterEach(() => {
@@ -21,12 +21,12 @@ describe('NotionFileUploadClient', () => {
   });
 
   const okJson = (body: unknown): Response =>
-    ({
+    stubOf<Response>({
       ok: true,
       status: 200,
       json: async () => body,
       text: async () => JSON.stringify(body),
-    }) as unknown as Response;
+    });
 
   it('생성 → 전송 두 단계를 거쳐 file_upload id 를 돌려준다', async () => {
     fetchMock
@@ -112,11 +112,13 @@ describe('NotionFileUploadClient', () => {
   });
 
   it('생성 단계가 실패하면 상태코드와 본문을 담아 던진다', async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 400,
-      text: async () => '{"message":"bad request"}',
-    } as unknown as Response);
+    fetchMock.mockResolvedValueOnce(
+      stubOf<Response>({
+        ok: false,
+        status: 400,
+        text: async () => '{"message":"bad request"}',
+      }),
+    );
     const client = new NotionFileUploadClient(
       buildConfigService({ NOTION_TOKEN: 'secret-token' }),
     );
@@ -131,11 +133,13 @@ describe('NotionFileUploadClient', () => {
       .mockResolvedValueOnce(
         okJson({ id: 'upload-5', upload_url: 'https://upload.example/put' }),
       )
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 413,
-        text: async () => 'too large',
-      } as unknown as Response);
+      .mockResolvedValueOnce(
+        stubOf<Response>({
+          ok: false,
+          status: 413,
+          text: async () => 'too large',
+        }),
+      );
     const client = new NotionFileUploadClient(
       buildConfigService({ NOTION_TOKEN: 'secret-token' }),
     );

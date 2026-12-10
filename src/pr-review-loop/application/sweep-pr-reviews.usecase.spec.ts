@@ -1,9 +1,9 @@
 import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
 import * as repoSnapshotModule from '../../agent/code-reviewer/infrastructure/repo-snapshot';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import { PublishFindingsService } from './publish-findings.service';
@@ -73,7 +73,7 @@ const REVIEW_OUTCOME = {
 };
 
 const buildConfig = (values: Record<string, string | undefined>) =>
-  ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+  configStub(values);
 
 describe('SweepPrReviewsUsecase', () => {
   let github: jest.Mocked<
@@ -112,17 +112,17 @@ describe('SweepPrReviewsUsecase', () => {
     bot: { addIssueComment: jest.Mock } | null = null,
   ): SweepPrReviewsUsecase => {
     const config = buildConfig(values);
-    const client = github as unknown as GithubClientPort;
+    const client = stubOf<GithubClientPort>(github);
     return new SweepPrReviewsUsecase(
       client,
-      reviewUsecase as unknown as ReviewPullRequestUsecase,
-      agentRunService as unknown as AgentRunService,
-      publishService as unknown as PublishFindingsService,
+      stubOf<ReviewPullRequestUsecase>(reviewUsecase),
+      stubOf<AgentRunService>(agentRunService),
+      stubOf<PublishFindingsService>(publishService),
       config,
       new ReviewWriterResolver(
         config,
         client,
-        bot as unknown as GithubClientPort | null,
+        bot && stubOf<GithubClientPort>(bot),
       ),
     );
   };
@@ -1682,9 +1682,9 @@ describe('SweepPrReviewsUsecase', () => {
   it('쿼터가 아닌 예외가 새어나오면 쿼터로 단정하지 않고 올린다', async () => {
     const spy = jest
       .spyOn(
-        SweepPrReviewsUsecase.prototype as unknown as {
+        stubOf<{
           reviewAndPublish: () => Promise<never>;
-        },
+        }>(SweepPrReviewsUsecase.prototype),
         'reviewAndPublish',
       )
       .mockRejectedValue(new Error('예상 못 한 실패'));

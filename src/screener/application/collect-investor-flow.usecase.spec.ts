@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   MarketDataPrismaRepository,
   UniverseTicker,
@@ -25,13 +26,13 @@ describe('CollectInvestorFlowUsecase', () => {
       .mockResolvedValueOnce([]);
     const updateInvestorFlow = jest.fn().mockResolvedValue(0);
     const usecase = new CollectInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findUniverseTickers: jest
           .fn()
           .mockResolvedValue([ticker(1), ticker(2)]),
         updateInvestorFlow,
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute()).resolves.toEqual({
@@ -53,11 +54,11 @@ describe('CollectInvestorFlowUsecase', () => {
       (_, index) => ticker(index + 1),
     );
     const usecase = new CollectInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findUniverseTickers: jest.fn().mockResolvedValue(tickers),
         updateInvestorFlow: jest.fn(),
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute()).resolves.toMatchObject({
@@ -83,11 +84,11 @@ describe('CollectInvestorFlowUsecase', () => {
       (_, index) => ticker(index + 1),
     );
     const usecase = new CollectInvestorFlowUsecase(
-      { fetchRows } as unknown as NaverInvestorFlowClient,
-      {
+      stubOf<NaverInvestorFlowClient>({ fetchRows }),
+      stubOf<MarketDataPrismaRepository>({
         findUniverseTickers: jest.fn().mockResolvedValue(tickers),
         updateInvestorFlow: jest.fn().mockResolvedValue(0),
-      } as unknown as MarketDataPrismaRepository,
+      }),
     );
 
     await expect(usecase.execute()).resolves.toMatchObject({

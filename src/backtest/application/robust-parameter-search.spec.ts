@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { DEFAULT_RANKING_WEIGHTS } from '../../screener/domain/screener-rule';
 import { ParameterCombination } from '../domain/parameter-search';
 import {
@@ -28,7 +29,7 @@ const WINDOWS = [
 ];
 
 const resultOf = (violations: string[] = []): ReplayBacktestResult =>
-  ({
+  stubOf<ReplayBacktestResult>({
     invariantViolations: violations,
     scores: [
       {
@@ -42,7 +43,7 @@ const resultOf = (violations: string[] = []): ReplayBacktestResult =>
     finalReturnRate: '0.05',
     filledCount: 6,
     tradeDateCount: 120,
-  }) as unknown as ReplayBacktestResult;
+  });
 
 const input = {
   windows: WINDOWS,
@@ -61,7 +62,7 @@ describe('runRobustSearch', () => {
     const execute = jest.fn().mockResolvedValue(resultOf());
     const outputs = await runRobustSearch({
       input,
-      replay: { execute } as unknown as ReplayBacktestUsecase,
+      replay: stubOf<ReplayBacktestUsecase>({ execute }),
     });
 
     const output = outputs.get('SWING') as RobustSearchOutputForStrategy;
@@ -77,7 +78,7 @@ describe('runRobustSearch', () => {
     const execute = jest.fn().mockResolvedValue(resultOf());
     await runRobustSearch({
       input,
-      replay: { execute } as unknown as ReplayBacktestUsecase,
+      replay: stubOf<ReplayBacktestUsecase>({ execute }),
     });
 
     const caches = new Set(execute.mock.calls.map(([, cache]) => cache));
@@ -94,7 +95,7 @@ describe('runRobustSearch', () => {
     await expect(
       runRobustSearch({
         input,
-        replay: { execute } as unknown as ReplayBacktestUsecase,
+        replay: stubOf<ReplayBacktestUsecase>({ execute }),
       }),
     ).rejects.toThrow('불변식 위반');
   });
@@ -113,7 +114,7 @@ describe('runRobustSearch', () => {
           },
         ],
       },
-      replay: { execute } as unknown as ReplayBacktestUsecase,
+      replay: stubOf<ReplayBacktestUsecase>({ execute }),
     });
 
     // 창 2 × 전략 2 × 조합 3 × 슬리피지 2

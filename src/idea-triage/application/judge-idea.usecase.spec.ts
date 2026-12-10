@@ -1,5 +1,6 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { wrapUntrustedInput } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import {
   AgentType,
@@ -30,8 +31,8 @@ describe('JudgeIdeaUsecase', () => {
       return { ...execution, agentRunId: 17 };
     });
     const usecase = new JudgeIdeaUsecase(
-      { route } as unknown as ModelRouterUsecase,
-      { execute } as unknown as AgentRunService,
+      stubOf<ModelRouterUsecase>({ route }),
+      stubOf<AgentRunService>({ execute }),
     );
 
     const result = await usecase.execute({

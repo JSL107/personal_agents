@@ -4,6 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { InstagramException } from '../domain/instagram.exception';
 import { InstagramErrorCode } from '../domain/instagram-error-code.enum';
 import {
@@ -125,7 +126,7 @@ describe('PublishStoryUsecase', () => {
     usecase = new PublishStoryUsecase(
       repository,
       graph,
-      lease as unknown as CronIdempotencyService,
+      stubOf<CronIdempotencyService>(lease),
     );
     usecase.pollIntervalMs = 0;
     usecase.uploadRetryDelaysMs = [0, 0];
@@ -173,11 +174,11 @@ describe('PublishStoryUsecase', () => {
     const production = new PublishStoryUsecase(
       repository,
       graph,
-      lease as unknown as CronIdempotencyService,
+      stubOf<CronIdempotencyService>(lease),
     );
     const wait = jest
       .spyOn(
-        production as unknown as { wait: (ms: number) => Promise<void> },
+        stubOf<{ wait: (ms: number) => Promise<void> }>(production),
         'wait',
       )
       .mockResolvedValue(undefined);

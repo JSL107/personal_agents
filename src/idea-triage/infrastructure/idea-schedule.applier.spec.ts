@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   PREVIEW_KIND,
   PREVIEW_STATUS,
@@ -62,11 +63,11 @@ const idea: IdeaTriageRecord = {
 };
 
 const createMocks = () => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<IdeaTriageRepositoryPort>>({
     findById: jest.fn().mockResolvedValue(idea),
     markScheduled: jest.fn().mockResolvedValue(undefined),
-  } as unknown as jest.Mocked<IdeaTriageRepositoryPort>;
-  const registerSchedule = {
+  });
+  const registerSchedule = stubOf<jest.Mocked<RegisterScheduleUsecase>>({
     execute: jest.fn().mockResolvedValue({
       id: 8,
       slackUserId: 'U1',
@@ -79,7 +80,7 @@ const createMocks = () => {
       completedAt: null,
       isHoliday: false,
     }),
-  } as unknown as jest.Mocked<RegisterScheduleUsecase>;
+  });
   return { repository, registerSchedule };
 };
 

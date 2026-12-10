@@ -3,23 +3,24 @@ import { Reflector } from '@nestjs/core';
 import { firstValueFrom, of } from 'rxjs';
 
 import { RAW_RESPONSE_KEY } from '../decorator/raw-response.decorator';
+import { stubOf } from '../testing/stub.helper';
 import { ResponseInterceptor } from './response.interceptor';
 
 describe('ResponseInterceptor', () => {
   const buildContext = (): ExecutionContext =>
-    ({
+    stubOf<ExecutionContext>({
       getHandler: () => () => undefined,
       getClass: () => class {},
-    }) as unknown as ExecutionContext;
+    });
 
   const buildNext = (value: unknown): CallHandler => ({
     handle: () => of(value),
   });
 
   it('일반 핸들러 결과는 {code,message,data} 로 감싼다', async () => {
-    const reflector = {
+    const reflector = stubOf<Reflector>({
       getAllAndOverride: jest.fn().mockReturnValue(false),
-    } as unknown as Reflector;
+    });
     const interceptor = new ResponseInterceptor(reflector);
 
     const result = await firstValueFrom(
@@ -34,9 +35,9 @@ describe('ResponseInterceptor', () => {
   });
 
   it('@RawResponse 핸들러는 감싸지 않고 원본을 그대로 흘린다 (SSE 보호)', async () => {
-    const reflector = {
+    const reflector = stubOf<Reflector>({
       getAllAndOverride: jest.fn().mockReturnValue(true),
-    } as unknown as Reflector;
+    });
     const interceptor = new ResponseInterceptor(reflector);
     const raw = { data: { type: 'state.changed' } };
 
@@ -63,7 +64,7 @@ describe('ResponseInterceptor', () => {
 
   it('RAW_RESPONSE_KEY 로 핸들러/클래스 메타데이터를 조회한다', async () => {
     const getAllAndOverride = jest.fn().mockReturnValue(false);
-    const reflector = { getAllAndOverride } as unknown as Reflector;
+    const reflector = stubOf<Reflector>({ getAllAndOverride });
     const interceptor = new ResponseInterceptor(reflector);
 
     await firstValueFrom(

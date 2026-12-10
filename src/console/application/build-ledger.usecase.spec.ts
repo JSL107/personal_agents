@@ -1,4 +1,5 @@
 import { AgentRunRepositoryPort } from '../../agent-run/domain/port/agent-run.repository.port';
+import { stubOf } from '../../common/testing/stub.helper';
 import { BuildLedgerUsecase } from './build-ledger.usecase';
 
 describe('BuildLedgerUsecase', () => {
@@ -21,7 +22,7 @@ describe('BuildLedgerUsecase', () => {
       ]),
     };
     const usecase = new BuildLedgerUsecase(
-      repository as unknown as AgentRunRepositoryPort,
+      stubOf<AgentRunRepositoryPort>(repository),
     );
 
     const result = await usecase.execute();

@@ -1,4 +1,5 @@
 import { UNTRUSTED_INPUT_START } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { FactAnswerUsecase } from './fact-answer.usecase';
@@ -13,7 +14,7 @@ const base = {
 };
 
 const usecaseReturning = (route: jest.Mock): FactAnswerUsecase =>
-  new FactAnswerUsecase({ route } as unknown as ModelRouterUsecase);
+  new FactAnswerUsecase(stubOf<ModelRouterUsecase>({ route }));
 
 describe('FactAnswerUsecase', () => {
   it('숫자 검사를 통과한 모델 답을 그대로 쓴다', async () => {

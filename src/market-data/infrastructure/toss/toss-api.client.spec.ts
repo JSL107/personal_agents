@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../../common/testing/stub.helper';
 import { TossApiClient, TossApiHttpError } from './toss-api.client';
 
 const createJsonResponse = (body: unknown, status = 200): Response => {
@@ -36,9 +37,9 @@ describe('TossApiClient HTTP 오류', () => {
       TOSS_CLIENT_ID: 'client-id',
       TOSS_CLIENT_SECRET: 'client-secret',
     };
-    const configService = {
+    const configService = stubOf<ConfigService>({
       get: jest.fn((key: keyof typeof config) => config[key]),
-    } as unknown as ConfigService;
+    });
     client = new TossApiClient(configService);
   });
 

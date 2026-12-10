@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   NewInsightSnapshot,
@@ -38,9 +39,11 @@ const uniqueViolation = () =>
   });
 
 const repositoryWith = (delegate: Record<string, jest.Mock>) =>
-  new InstagramInsightSnapshotPrismaRepository({
-    instagramInsightSnapshot: delegate,
-  } as unknown as PrismaService);
+  new InstagramInsightSnapshotPrismaRepository(
+    stubOf<PrismaService>({
+      instagramInsightSnapshot: delegate,
+    }),
+  );
 
 describe('InstagramInsightSnapshotPrismaRepository.insertIfAbsent', () => {
   it('새로 넣으면 true 를 돌려주고 지표를 열 이름으로 펼쳐 저장한다', async () => {
