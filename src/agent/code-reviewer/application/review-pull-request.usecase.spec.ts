@@ -34,6 +34,7 @@ import {
   ReviewPullRequestUsecase,
 } from './review-pull-request.usecase';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
+import { ThreatModelLoader } from './threat-model.loader';
 
 describe('ReviewPullRequestUsecase', () => {
   const validReview: PullRequestReview = {
@@ -489,6 +490,90 @@ describe('ReviewPullRequestUsecase', () => {
       expect.objectContaining({ allowlistRaw: 'foo/bar' }),
     );
     expect(result.publication?.kind).toBe('POSTED');
+  });
+
+  describe('threat model 연결', () => {
+    const source = {
+      path: 'THREAT-MODEL.md',
+      content:
+        '<!-- threat-model-format: 1 -->\n## System\nSystem\n## Surfaces\n### S1 API\npaths: `src/**`\n보호',
+    };
+    const load = jest.fn();
+    const build = (inject: boolean): ReviewPullRequestUsecase =>
+      new ReviewPullRequestUsecase(
+        stubOf<ModelRouterUsecase>(modelRouter),
+        stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
+        githubClient,
+        undefined,
+        stubOf<ConfigService>({ get: configGet }),
+        undefined,
+        undefined,
+        stubOf<TargetRepoRulesLoader>({
+          load: jest
+            .fn()
+            .mockResolvedValue({ block: '\n[REPO-RULES]', used: [] }),
+        }),
+        inject ? stubOf<ThreatModelLoader>({ load }) : undefined,
+      );
+
+    beforeEach(() => {
+      load.mockReset();
+    });
+
+    it('파일이 없으면 미주입과 프롬프트가 바이트 단위로 같고 결과에 키가 없다', async () => {
+      await build(false).execute({ prRef: 'foo/bar#34', slackUserId: 'U1' });
+      const original = modelRouter.route.mock.calls[0][0].request.prompt;
+      load.mockResolvedValue(null);
+      const outcome = await build(true).execute({
+        prRef: 'foo/bar#34',
+        slackUserId: 'U1',
+      });
+      expect(modelRouter.route.mock.calls[1][0].request.prompt).toBe(original);
+      expect(outcome).not.toHaveProperty('threatModel');
+    });
+
+    it('base 기준 모델을 규칙 앞에 싣고 사용 정보를 남긴다', async () => {
+      load.mockResolvedValue(source);
+      const outcome = await build(true).execute({
+        prRef: 'foo/bar#34',
+        slackUserId: 'U1',
+        targetRepoRules: false,
+      });
+      const prompt = modelRouter.route.mock.calls[0][0].request.prompt;
+      expect(load).toHaveBeenCalledWith({
+        repo: 'foo/bar',
+        baseSha: 'base-sha-main',
+      });
+      expect(prompt).toContain('THREAT-MODEL.md');
+      expect(outcome.threatModel).toEqual({
+        path: source.path,
+        touchedSurfaceIds: ['S1'],
+        parsed: true,
+        truncated: false,
+      });
+      await build(true).execute({ prRef: 'foo/bar#34', slackUserId: 'U1' });
+      const withRules = modelRouter.route.mock.calls[1][0].request.prompt;
+      expect(withRules.indexOf('THREAT-MODEL.md')).toBeLessThan(
+        withRules.indexOf('[REPO-RULES]'),
+      );
+    });
+
+    it('로더가 실패하면 경고하고 모델 없이 리뷰한다', async () => {
+      load.mockRejectedValue(new Error('boom'));
+      const warn = jest
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => undefined);
+      const outcome = await build(true).execute({
+        prRef: 'foo/bar#34',
+        slackUserId: 'U1',
+      });
+      expect(outcome).not.toHaveProperty('threatModel');
+      expect(modelRouter.route.mock.calls[0][0].request.prompt).not.toContain(
+        'THREAT-MODEL.md',
+      );
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+      warn.mockRestore();
+    });
   });
 
   describe('대상 레포 규칙', () => {
@@ -1138,6 +1223,42 @@ describe('ReviewPullRequestUsecase', () => {
         configGet.mockImplementation((key: string) =>
           key === 'PR_REVIEW_REPO_READ_REPOS' ? 'org/x, foo/bar' : undefined,
         );
+      });
+
+      it('재검증 프롬프트에도 본 리뷰와 같은 threat model 블록을 싣는다', async () => {
+        const load = jest
+          .fn()
+          .mockResolvedValue({ path: 'THREAT-MODEL.md', content: '보안 기준' });
+        const target = new ReviewPullRequestUsecase(
+          stubOf<ModelRouterUsecase>(modelRouter),
+          stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
+          githubClient,
+          undefined,
+          stubOf<ConfigService>({ get: configGet }),
+          undefined,
+          undefined,
+          undefined,
+          stubOf<ThreatModelLoader>({ load }),
+        );
+        modelRouter.route
+          .mockResolvedValueOnce(completion(mustFixReview))
+          .mockResolvedValueOnce(
+            completion({
+              verdicts: [
+                { index: 1, verdict: 'CONFIRMED', evidence: '경로 확인' },
+              ],
+            }),
+          );
+        await target.execute({
+          prRef: 'foo/bar#34',
+          slackUserId: 'U1',
+          configuredRepoRead: true,
+        });
+        const main = modelRouter.route.mock.calls[0][0].request.prompt;
+        const verification = modelRouter.route.mock.calls[1][0].request.prompt;
+        expect(main).toContain('THREAT-MODEL.md');
+        const block = main.slice(main.indexOf('\n\n[이 레포의 보안 기준'));
+        expect(verification.endsWith(block)).toBe(true);
       });
 
       it('목록에 든 레포면 사본으로 리뷰하고 반증된 지적을 뺀다', async () => {

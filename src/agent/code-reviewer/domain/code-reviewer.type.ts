@@ -167,3 +167,10 @@ export interface RepoSnapshotSkipped {
 
 // 사본을 열려고 한 결과. USED 일 때만 사본이 있다 — 타입이 그 짝을 강제한다.
 export type RepoSnapshotAttempt = RepoSnapshotOpened | RepoSnapshotSkipped;
+
+export interface ThreatModelUsage {
+  path: string;
+  touchedSurfaceIds: string[];
+  parsed: boolean;
+  truncated: boolean;
+}
