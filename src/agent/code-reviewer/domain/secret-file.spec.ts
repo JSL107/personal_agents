@@ -1,4 +1,4 @@
-import { isSecretFilePath } from './secret-file.util';
+import { isSecretFilePath } from './secret-file';
 
 describe('isSecretFilePath', () => {
   it.each([
