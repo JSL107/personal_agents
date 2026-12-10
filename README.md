@@ -361,6 +361,24 @@ swift run ConsoleCoreTests    # CLT 환경이라 XCTest 가 아닌 실행형 러
 
 </details>
 
+<details>
+<summary><b>스킬쟁이 릴스 하루 한 편과 스토리</b></summary>
+
+<br>
+
+Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 묶어 `~/Desktop/skill-jaengyi-reels/<날짜>/daily/` 에 `reel.mp4`·`caption.txt`·`script.json`·`story.mp4` 를 만든다. 한쪽 꼭지가 소재 없음이나 검사 탈락이면 남은 한 꼭지로 만들고, 그 밖의 실패는 그날 전체를 실패로 보고 DM 에 재실행 명령을 남긴다. 이대리는 `daily` 폴더만 보고 카드 한 장을 낸다. 카드의 ✅ 적용 한 번이 릴스와 「오늘의 한 줄」 스토리를 함께 승인하며, 스토리는 릴스 게시가 확인된 뒤 15분 안에 따로 올라간다. 스토리는 한 번 게시를 시도한 뒤에는 다시 올리지 않고, 그날 끝까지 확인되지 않으면 앱에서 확인하라는 알림을 보낸다. 시험 렌더는 `python3 scripts/hermes-skill-reels.py --worker --date <날짜> --out-root <임시 폴더> --no-notion --no-dm` 처럼 운영 폴더 밖에 만든다. 운영 폴더에 만든 `daily` 는 공개 게시 카드로 올라간다.
+
+릴스 영상은 Meta 업로드 서버로 직접 보내지 않는다. 그 경로는 처리가 약 32초를 넘으면 `ProcessingFailedError` 로 끊겨 1분짜리 릴스가 자주 막힌다. 대신 이대리가 게시하는 동안만 `cloudflared` 임시 터널로 영상 하나를 추측할 수 없는 주소에 열고, Meta 가 `video_url` 로 가져가 처리를 마치면 바로 닫는다. 그래서 릴스 게시에는 `brew install cloudflared` 가 필요하다. 계정은 필요 없다. 스토리는 8초라 기존 업로드 방식을 그대로 쓴다.
+
+게시가 확인되면 이대리가 `published.json` 을 남기고, 다음 제작 전에 Hermes 가 사용한 Notion 후보 행을 「게시완료」와 영상 링크로 갱신한다.
+표시를 마친 날짜 폴더는 30일이 지나면 휴지통으로 옮긴다. 예전 하루 2편 폴더는 대상이 아니다.
+
+게시된 릴스는 이대리가 게시 24시간·3일·7일 뒤에 조회·도달·첫 3초 스킵률·평균 시청 시간·공유·저장을 `instagram_insight_snapshot` 에 기록한다(`reels-insights-collect`, 매시 20분). 스토리는 지표가 24시간 뒤 사라져 만료 전에 한 번 찍고, 조회가 5 미만이면 Meta 가 숫자를 주지 않아 「조회 5 미만」으로 남긴다. 영상 특성(길이·꼭지 수·첫 줄 유형·제목 형태·첫 포즈)은 첫 수집 때 `script.json` 에서 `instagram_post.features` 로 옮겨 둔다. 매주 월요일 09:30 `reels-insights-weekly` 가 지난주 영상별 숫자와 특성별 누적 비교(7일 값, 중앙값, 3편 미만은 표본 부족)를 Slack 으로 보낸다. 어느 쪽이 나은지 결론은 적지 않는다.
+
+매일 07:00 KST `reels-format-decide` 가 형식 실험의 3일 지표를 판정하고 다음 실험을 정해 별도 Slack 메시지로 보고한다. 배포 전 `pnpm db:push` 가 필요하다(실행하지 않으면 07:00 task 가 매일 실패한다).
+
+</details>
+
 ---
 
 ## 🔧 설정
@@ -503,27 +521,18 @@ node scripts/export-ai-cli-env.cjs ./ai-cli-env-export   # 기존 PC 에서 내�
 
 </details>
 
----
+<details>
+<summary><b>인스타 토큰 재동의</b></summary>
 
-## 🔭 앞으로 만들 것
-
-### 스킬쟁이 릴스 하루 한 편과 스토리
-
-Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 묶어 `~/Desktop/skill-jaengyi-reels/<날짜>/daily/` 에 `reel.mp4`·`caption.txt`·`script.json`·`story.mp4` 를 만든다. 한쪽 꼭지가 소재 없음이나 검사 탈락이면 남은 한 꼭지로 만들고, 그 밖의 실패는 그날 전체를 실패로 보고 DM 에 재실행 명령을 남긴다. 이대리는 `daily` 폴더만 보고 카드 한 장을 낸다. 카드의 ✅ 적용 한 번이 릴스와 「오늘의 한 줄」 스토리를 함께 승인하며, 스토리는 릴스 게시가 확인된 뒤 15분 안에 따로 올라간다. 스토리는 한 번 게시를 시도한 뒤에는 다시 올리지 않고, 그날 끝까지 확인되지 않으면 앱에서 확인하라는 알림을 보낸다. 시험 렌더는 `python3 scripts/hermes-skill-reels.py --worker --date <날짜> --out-root <임시 폴더> --no-notion --no-dm` 처럼 운영 폴더 밖에 만든다. 운영 폴더에 만든 `daily` 는 공개 게시 카드로 올라간다.
-
-릴스 영상은 Meta 업로드 서버로 직접 보내지 않는다. 그 경로는 처리가 약 32초를 넘으면 `ProcessingFailedError` 로 끊겨 1분짜리 릴스가 자주 막힌다. 대신 이대리가 게시하는 동안만 `cloudflared` 임시 터널로 영상 하나를 추측할 수 없는 주소에 열고, Meta 가 `video_url` 로 가져가 처리를 마치면 바로 닫는다. 그래서 릴스 게시에는 `brew install cloudflared` 가 필요하다. 계정은 필요 없다. 스토리는 8초라 기존 업로드 방식을 그대로 쓴다.
-
-게시가 확인되면 이대리가 `published.json` 을 남기고, 다음 제작 전에 Hermes 가 사용한 Notion 후보 행을 「게시완료」와 영상 링크로 갱신한다.
-표시를 마친 날짜 폴더는 30일이 지나면 휴지통으로 옮긴다. 예전 하루 2편 폴더는 대상이 아니다.
-
-게시된 릴스는 이대리가 게시 24시간·3일·7일 뒤에 조회·도달·첫 3초 스킵률·평균 시청 시간·공유·저장을 `instagram_insight_snapshot` 에 기록한다(`reels-insights-collect`, 매시 20분). 스토리는 지표가 24시간 뒤 사라져 만료 전에 한 번 찍고, 조회가 5 미만이면 Meta 가 숫자를 주지 않아 「조회 5 미만」으로 남긴다. 영상 특성(길이·꼭지 수·첫 줄 유형·제목 형태·첫 포즈)은 첫 수집 때 `script.json` 에서 `instagram_post.features` 로 옮겨 둔다. 매주 월요일 09:30 `reels-insights-weekly` 가 지난주 영상별 숫자와 특성별 누적 비교(7일 값, 중앙값, 3편 미만은 표본 부족)를 Slack 으로 보낸다. 어느 쪽이 나은지 결론은 적지 않는다.
-
-매일 07:00 KST `reels-format-decide` 가 형식 실험의 3일 지표를 판정하고 다음 실험을 정해 별도 Slack 메시지로 보고한다. 배포 전 `pnpm db:push` 가 필요하다(실행하지 않으면 07:00 task 가 매일 실패한다).
-
-### 인스타 토큰 재동의
+<br>
 
 인스타 토큰 재동의 경고가 오면 Meta 그래프 API 탐색기에서 새 사용자 토큰을 받고 장기 사용자 토큰으로 교환한다. 해당 장기 토큰으로 페이지 토큰을 다시 발급받아 `.env` 의 `META_PAGE_TOKEN` 을 교체하고 앱을 재시작한다. `instagram_content_publish`·`instagram_manage_insights`(인사이트 수집) 권한과 `data_access_expires_at` 을 확인한다. 토큰은 로그나 채팅에 붙이지 않는다.
 
+</details>
+
+---
+
+## 🔭 앞으로 만들 것
 
 - [ ] **투자 라인 3단계** — ① 모의투자 고도화(모의와 실전의 격차를 줄이는 일이지 모의 성적을 올리는 일이 아니다) → ② 실거래(승인 카드를 누르면 주문이 나가는 형태, Preview Gate 그대로 재사용) → ③ 추천 서비스. 확정된 제약 둘: **토스는 주문 API 를 공개하지 않아** 실거래에는 별도 증권사가 필요하고, ③은 코드가 아니라 법적 요건(유사투자자문업)의 문제다. 자세한 것은 [tasks/goals-invest-line.md](./tasks/goals-invest-line.md)
 - [ ] **토론 모드** — 멀티 에이전트가 한 주제로 의견을 교환·반박하며 합의안을 도출 (현재 단일 워커 dispatch → 다자 debate 로 확장)
