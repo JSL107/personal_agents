@@ -10,9 +10,12 @@ export const NEXT_ACTION: Record<AuthorTurnReason, string> = {
   '충돌 있음': '충돌 풀기',
   'CI 실패': 'CI 고치기',
   '리뷰 대기': '리뷰 답 기다리기',
+  // 남 차례 사유라 아침은 이 문구 대신 「답 기다림 (리뷰어 미지정)」으로 적는다.
+  '리뷰어 미지정': '리뷰 답 기다리기',
 };
-// PR 이 없거나 상태를 못 읽은 진행 중 일.
-export const CONTINUE_ACTION = '이어서 진행';
+// PR 이 없거나 상태를 못 읽은 진행 중 일. 「이어서 진행」은 지시처럼 읽혀 판정 못 함이 내 일로 보였다
+// (2026-12-10 피드백) — 모른다는 사실을 그대로 적는다.
+export const CONTINUE_ACTION = '상태 확인 필요';
 // 남 차례인 일. 아침은 누구를 기다리는지까지 따로 적는다.
 export const WAIT_ACTION = '답 기다림';
 

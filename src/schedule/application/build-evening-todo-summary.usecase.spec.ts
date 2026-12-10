@@ -118,6 +118,26 @@ describe('BuildEveningTodoSummaryUsecase', () => {
     ]);
   });
 
+  it('에이전트 예약 점검(🤖)은 한 일로 세지 않는다', async () => {
+    const { usecase, repository } = createDeps();
+    const human = item(1, '오늘 끝난 일', ScheduleStatus.DONE, {
+      completedAt: now,
+    });
+    const agent = item(2, '[예약: dry-run 재시도]', ScheduleStatus.DONE, {
+      completedAt: now,
+      source: ScheduleSource.CLAUDE_SESSION,
+    });
+    const cloud = item(3, '[스케줄러] 안내 줄 확인', ScheduleStatus.DONE, {
+      completedAt: now,
+      source: ScheduleSource.CLAUDE_CLOUD,
+    });
+    repository.findCompletedBetween.mockResolvedValue([human, agent, cloud]);
+
+    const result = await usecase.execute({ ...input, morningDelivered: false });
+
+    expect(result.done.map((line) => line.title)).toEqual(['오늘 끝난 일']);
+  });
+
   it('ignores list when morning not delivered', async () => {
     const { usecase, repository, dailyTodoRepository, resolve } = createDeps();
     const done = item(1, '오늘 끝난 일', ScheduleStatus.DONE, {

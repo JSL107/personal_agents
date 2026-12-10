@@ -598,6 +598,13 @@ export class EveningRetroPublishTask implements AutopilotTask {
     const problem = reflection.items?.problem ?? [];
     const sourceTag = (item: RetroItem): string =>
       ` _(${RETRO_SOURCE_LABEL[item.source]})_`;
+    // 어느 일 얘기인지 굵게 앞에 둔다 — 문장만으로는 무슨 일인지 다시 떠올릴 수 없었다(2026-12-10 피드백).
+    const subjectOf = (item: RetroItem): string => {
+      if (!item.subject) {
+        return '';
+      }
+      return `*${escapeSlackMrkdwn(item.subject)}*: `;
+    };
     const sections: string[] = [];
     if (keep.length === 0 && problem.length === 0) {
       sections.push('_오늘은 회고할 사건이 적었음_');
@@ -606,7 +613,9 @@ export class EveningRetroPublishTask implements AutopilotTask {
       sections.push(
         [
           '*유지*',
-          ...keep.map((item) => `• ${item.text}${sourceTag(item)}`),
+          ...keep.map(
+            (item) => `• ${subjectOf(item)}${item.text}${sourceTag(item)}`,
+          ),
         ].join('\n'),
       );
     }
@@ -614,10 +623,11 @@ export class EveningRetroPublishTask implements AutopilotTask {
       sections.push(
         [
           '*문제 → 내일 할 것*',
-          ...problem.flatMap((item) => [
-            `• ${item.text}${sourceTag(item)}`,
-            ...(item.tryNext ? [`   ↳ ${item.tryNext}`] : []),
-          ]),
+          // 내일 할 것은 같은 줄 끝에 문장으로 잇는다. `↳` 를 들여 쓴 둘째 줄은 모바일에서 줄바꿈이 깨졌다.
+          ...problem.map(
+            (item) =>
+              `• ${subjectOf(item)}${item.text}${sourceTag(item)}${item.tryNext ? ` 내일: ${item.tryNext}` : ''}`,
+          ),
         ].join('\n'),
       );
     }

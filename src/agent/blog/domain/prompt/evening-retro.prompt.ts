@@ -62,6 +62,9 @@ export interface RetroItem {
   source: RetroSource;
   // 모델이 근거로 단 원문 인용. 윤문 뒤 문장을 다시 검증할 때도 이 값과 대조한다.
   quote: string;
+  // 어느 일 얘기인지 — 저장소·PR·카드 이름을 근거 섹션에서 글자 그대로 옮긴 것. 이것 없이 문장만 보이면
+  // 「세 묶음」「원인 가설」처럼 무슨 일인지 알 수 없었다(2026-12-10 피드백). 도입 전 회고에는 없다.
+  subject?: string;
   tryNext?: string;
 }
 

@@ -1,4 +1,4 @@
-import { getKstDateOf } from '../../common/util/kst-date.util';
+import { getKstDateOf, utcMidnightOf } from '../../common/util/kst-date.util';
 import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import type {
   MorningTodoLine,
@@ -11,6 +11,7 @@ import {
 import { nextActionOf, WAIT_ACTION } from '../../schedule/domain/next-action';
 import {
   DatedScheduleItemRecord,
+  isAgentScheduleSource,
   ScheduleSource,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
@@ -75,6 +76,12 @@ export interface MorningDigestInput {
 const MAX_POSTING_NAMES = 2;
 const STUDY_MINUTES = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const MONDAY = 1;
+
+// 시작 안 한 일·기한 지난 노션 카드는 매일 같은 수십 줄이라 아침을 읽기 싫게 만들었다(2026-12-10 피드백).
+// 오늘 움직일 일이 아니라 정리할 거리라 주 1회, 월요일 아침에만 싣는다.
+export const isCleanupDay = (firedAtKst: string): boolean =>
+  utcMidnightOf(firedAtKst).getUTCDay() === MONDAY;
 
 const countByLabel = (labels: string[]): string =>
   [...new Set(labels)]
@@ -127,11 +134,6 @@ export const formatMorningWaitingTodo = (todo: MorningTodoLine): string => {
   return `• ${link(todo.title, todo.url)} → ${who}${since}`;
 };
 
-const AGENT_SOURCES = [
-  ScheduleSource.CLAUDE_SESSION,
-  ScheduleSource.CLAUDE_CLOUD,
-];
-
 export interface MorningScheduleSections {
   today: string[];
   upcoming: string[];
@@ -160,7 +162,7 @@ interface DetailBlock {
 }
 
 const isAgentSchedule = (item: DatedScheduleItemRecord): boolean =>
-  item.source !== undefined && AGENT_SOURCES.includes(item.source);
+  isAgentScheduleSource(item.source);
 
 const isOpenStatus = (status: ScheduleStatus): boolean =>
   status === ScheduleStatus.OPEN || status === ScheduleStatus.IN_PROGRESS;
@@ -207,18 +209,41 @@ export const buildMorningScheduleSections = ({
 const formatDetailBlock = ({ heading, lines }: DetailBlock): string[] =>
   lines.length > 0 ? [[heading, ...lines].join('\n')] : [];
 
+// 머리줄 「먼저」는 내 차례가 확실한 일만 — 판정 못 한 일(reason=null)을 「먼저」로 세우면 남의 일·끝난
+// 일이 오늘 첫 할 일처럼 보인다(2026-12-10: 아침 16건이 전부 판정 못 함이었다).
+const headerTodoOf = (
+  sections: MorningTodoSections,
+): MorningTodoLine | undefined => {
+  const first = sections.loadFailed ? undefined : sections.today[0];
+  if (!first?.reason) {
+    return undefined;
+  }
+  return first;
+};
+
 // 본문에 못 실은 것의 전체 목록. 본문 줄이 "목록은 댓글에" 라고 가리키는 곳이다.
 export const formatMorningDetail = (input: MorningDigestInput): string => {
   const sections = input.todoSections;
-  // 본문은 첫 줄 1건 + 목록 TODAY_TODO_BODY_MAX 건을 보인다. 그보다 많을 때만 전체를 싣는다.
-  const todayAll =
-    sections.today.length > TODAY_TODO_BODY_MAX + 1 ? sections.today : [];
+  // 본문은 머리줄(있으면 1건) + 목록 TODAY_TODO_BODY_MAX 건을 보인다. 그보다 많을 때만 전체를 싣는다.
+  const shownCount = TODAY_TODO_BODY_MAX + (headerTodoOf(sections) ? 1 : 0);
+  const todayAll = sections.today.length > shownCount ? sections.today : [];
   const waitingAll =
     sections.waiting.length > WAITING_BODY_MAX ? sections.waiting : [];
+  const cleanup = isCleanupDay(input.firedAtKst);
   const backlog =
     sections.backlogCount > 0
       ? [`• 시작 전 백로그 ${sections.backlogCount}건`]
       : [];
+  const cleanupBlocks: DetailBlock[] = [
+    {
+      heading: '*시작 안 한 일*',
+      lines: [...sections.unstarted.map(formatMorningTodo), ...backlog],
+    },
+    {
+      heading: '*기한 지난 노션 카드* (완료·기한 변경·삭제 중 하나로 정리)',
+      lines: input.overdueNotionSchedules ?? [],
+    },
+  ];
   const blocks: DetailBlock[] = [
     {
       heading: '*지금 내가 할 것 전체*',
@@ -229,27 +254,28 @@ export const formatMorningDetail = (input: MorningDigestInput): string => {
       lines: waitingAll.map(formatMorningWaitingTodo),
     },
     { heading: '*멈춘 일*', lines: sections.stalled.map(formatMorningTodo) },
-    {
-      heading: '*시작 안 한 일*',
-      lines: [...sections.unstarted.map(formatMorningTodo), ...backlog],
-    },
-    {
-      heading: '*기한 지난 노션 카드* (완료·기한 변경·삭제 중 하나로 정리)',
-      lines: input.overdueNotionSchedules ?? [],
-    },
+    ...(cleanup ? cleanupBlocks : []),
   ];
   const detail = blocks.flatMap(formatDetailBlock).join('\n\n');
   return detail;
 };
 
 // 본문에 못 실은 할 일은 건수만 한 줄로 모은다 — 목록은 댓글에 있다.
-const formatMoreTodos = (sections: MorningTodoSections): string[] => {
-  // 첫 건은 머리줄, 그다음 TODAY_TODO_BODY_MAX 건은 본문에 있다.
+interface MoreTodosInput {
+  sections: MorningTodoSections;
+  cleanup: boolean;
+}
+
+const formatMoreTodos = ({ sections, cleanup }: MoreTodosInput): string[] => {
+  // 머리줄(있으면 1건), 그다음 TODAY_TODO_BODY_MAX 건은 본문에 있다.
+  const headerCount = headerTodoOf(sections) ? 1 : 0;
   const hiddenToday = Math.max(
-    sections.today.length - 1 - TODAY_TODO_BODY_MAX,
+    sections.today.length - headerCount - TODAY_TODO_BODY_MAX,
     0,
   );
-  const unstartedCount = sections.unstarted.length + sections.backlogCount;
+  const unstartedCount = cleanup
+    ? sections.unstarted.length + sections.backlogCount
+    : 0;
   const counts: [number, string][] = [
     [hiddenToday, `외 ${hiddenToday}개`],
     [sections.stalled.length, `멈춘 일 ${sections.stalled.length}개`],
@@ -265,18 +291,22 @@ const formatMoreTodos = (sections: MorningTodoSections): string[] => {
   return [line];
 };
 
-const formatTodoBody = (sections: MorningTodoSections): string[] => {
+const formatTodoBody = ({ sections, cleanup }: MoreTodosInput): string[] => {
   if (sections.loadFailed) {
     return ['• 오늘 할 일을 불러오지 못했어요'];
   }
   if (sections.today.length === 0) {
-    return ['• 지금 내 차례인 일이 없어요', ...formatMoreTodos(sections)];
+    return [
+      '• 지금 내 차례인 일이 없어요',
+      ...formatMoreTodos({ sections, cleanup }),
+    ];
   }
-  // 첫 건은 머리줄에 있으니 본문은 그다음부터 — 같은 일이 두 번 보이지 않게.
+  // 머리줄에 실은 일은 본문에서 뺀다 — 같은 일이 두 번 보이지 않게.
+  const start = headerTodoOf(sections) ? 1 : 0;
   const shown = sections.today
-    .slice(1, 1 + TODAY_TODO_BODY_MAX)
+    .slice(start, start + TODAY_TODO_BODY_MAX)
     .map(formatMorningActionTodo);
-  const body = [...shown, ...formatMoreTodos(sections)];
+  const body = [...shown, ...formatMoreTodos({ sections, cleanup })];
   return body;
 };
 
@@ -327,14 +357,17 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
   }
   const todoSections = input.todoSections;
   // 첫 줄 = 결론 + 다음 행동. 끝내기 쉬운 순으로 세웠으니 맨 앞 한 건이 "먼저 할 것" 이다.
-  const first = todoSections.loadFailed ? undefined : todoSections.today[0];
+  const first = headerTodoOf(todoSections);
   const firstAction = first
     ? ` · 먼저 ${link(first.title, first.url)} → ${actionOf(first)}`
     : '';
   const header = `☀️ *${formatTradeDay(input.firedAtKst)} 아침*${firstAction}${kinds.length ? ` · ${kinds.join(' · ')}` : ''}`;
-  const todos = formatTodoBody(todoSections);
+  const cleanup = isCleanupDay(input.firedAtKst);
+  const todos = formatTodoBody({ sections: todoSections, cleanup });
   const waiting = formatWaitingBody(todoSections);
-  const overdueNotionCount = input.overdueNotionSchedules?.length ?? 0;
+  const overdueNotionCount = cleanup
+    ? (input.overdueNotionSchedules?.length ?? 0)
+    : 0;
   const incidents = [
     ...(input.todos === null ? ['• 오늘 계획 생성 실패'] : []),
     ...input.incidents.map(
@@ -382,7 +415,7 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
     ...formatSection('어제 장애', incidents),
     ...formatSection('오늘 날짜 잡힌 일', input.schedules ?? []),
     ...formatSection(
-      '정리 필요',
+      '이번 주 정리',
       overdueNotionCount > 0
         ? [`• 기한 지난 노션 카드 ${overdueNotionCount}개 (목록은 댓글에)`]
         : [],

@@ -21,6 +21,13 @@ export enum ScheduleSource {
   CLAUDE_SESSION = 'CLAUDE_SESSION',
   CLAUDE_CLOUD = 'CLAUDE_CLOUD',
 }
+// 에이전트가 스스로 잡은 예약 점검(🤖). 사람이 할 일·한 일이 아니라 아침·저녁 목록에서 뺀다.
+const AGENT_SCHEDULE_SOURCES: ReadonlySet<ScheduleSource> = new Set([
+  ScheduleSource.CLAUDE_SESSION,
+  ScheduleSource.CLAUDE_CLOUD,
+]);
+export const isAgentScheduleSource = (source?: ScheduleSource): boolean =>
+  source !== undefined && AGENT_SCHEDULE_SOURCES.has(source);
 export enum FollowUpTrigger {
   ON_DONE = 'ON_DONE',
   AT_TIME = 'AT_TIME',

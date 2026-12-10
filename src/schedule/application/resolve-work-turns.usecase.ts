@@ -36,6 +36,7 @@ interface ResolveWorkTurnsInput {
   items: ScheduleItemRecord[];
   now: Date;
 }
+const NO_REVIEWER_REASON: AuthorTurnReason = '리뷰어 미지정';
 const keyOf = (ref: PullRequestRef): string =>
   `${ref.repo.toLowerCase()}#${ref.number}`;
 const unknown = (observed: boolean): ResolvedTurn => ({
@@ -102,9 +103,11 @@ export class ResolveWorkTurnsUsecase {
     const signalMap = new Map(
       signals.map((signal) => [keyOf(signal.ref), signal]),
     );
+    // 리뷰어가 없는 PR 은 기다린 기간을 셀 리뷰 요청 이력이 없다.
     const waiting = signals.filter(
       (signal) =>
         signal.open &&
+        signal.pendingReviewers.length > 0 &&
         classifyAuthorPullRequestTurn(signal).turn === 'WAITING_OTHERS' &&
         refs.has(keyOf(signal.ref)),
     );
@@ -156,6 +159,24 @@ export class ResolveWorkTurnsUsecase {
       }
       if (itemSignals.some((signal) => !signal || !signal.observed)) {
         result.set(id, unknown(false));
+        continue;
+      }
+      const noReviewer =
+        turns.length > 0 &&
+        turns.every((turn) => turn.reason === NO_REVIEWER_REASON);
+      // 리뷰어 없이 오래 멈춘 PR 은 기다림이 아니라 방치다 — 움직임 없음을 실어 아침 「멈춘 일」로 보낸다.
+      if (noReviewer && quiet !== null) {
+        result.set(id, { ...unknown(true), wait: quiet });
+        continue;
+      }
+      if (noReviewer) {
+        result.set(id, {
+          turn: 'WAITING_OTHERS',
+          reason: NO_REVIEWER_REASON,
+          observed: true,
+          wait: { label: NO_REVIEWER_REASON, days: null },
+          reviewers: [],
+        });
         continue;
       }
       if (turns.every((turn) => turn.turn === 'WAITING_OTHERS')) {

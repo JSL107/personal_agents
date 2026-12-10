@@ -14,6 +14,7 @@ import {
 } from '../domain/port/schedule.repository.port';
 import { keepOnePerWork, projectOf } from '../domain/same-work';
 import {
+  isAgentScheduleSource,
   ScheduleItemRecord,
   ScheduleSource,
   ScheduleStatus,
@@ -173,6 +174,8 @@ export class BuildEveningTodoSummaryUsecase {
       ).filter(
         (item) =>
           item.status === ScheduleStatus.DONE &&
+          // 에이전트 예약 점검은 사람이 한 일이 아니다 — 「아침 목록 밖」에 🤖 줄로 섞였다(2026-12-10 피드백).
+          !isAgentScheduleSource(item.source) &&
           inRange({ date: item.completedAt, from, to }),
       );
       const list = morningDelivered

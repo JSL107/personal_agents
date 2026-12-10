@@ -50,7 +50,8 @@ const toSectionBlocks = (body: string): SlackBlock[] | null => {
 // mrkdwn 텍스트를 읽기 쉬운 Block Kit 블록으로 분해한다.
 //
 // 문자열 한 덩어리로 보내면 소제목과 본문이 같은 크기·굵기로 이어져 눈이 섹션 경계를 못 잡는다.
-// 제목 줄을 header 로 승격하고 그 앞에 divider 를 깔아 시각 계층을 만든다.
+// 제목 줄을 header 로 승격해 시각 계층을 만든다. 제목마다 divider 를 깔았더니 섹션 7~8개짜리 메시지가
+// 선으로 잘게 쪼개져 오히려 읽기 불편했다(2026-12-10 피드백) — header 크기만으로 경계를 세운다.
 //
 // 블록이 상한을 넘으면 null 을 반환한다 — 호출부는 기존처럼 text 만 발송해 실패 대신 현행 렌더로 되돌아간다.
 export const buildReadableBlocks = (text: string): SlackBlock[] | null => {
@@ -93,9 +94,6 @@ export const buildReadableBlocks = (text: string): SlackBlock[] | null => {
       continue;
     }
     flushBuffer();
-    if (blocks.length > 0) {
-      blocks.push({ type: 'divider' });
-    }
     blocks.push({
       type: 'header',
       text: { type: 'plain_text', text: heading[1], emoji: true },

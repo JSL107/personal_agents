@@ -203,7 +203,7 @@ describe('ResolveWorkTurnsUsecase', () => {
     ]);
     expect(result.get(1)?.turn).toBe('MY_TURN');
   });
-  it('관측된 UNKNOWN 과 WAITING 이 섞이면 UNKNOWN 이다', async () => {
+  it('리뷰어 없는 PR 과 리뷰 대기 PR 이 섞이면 리뷰 대기로 본다', async () => {
     repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
       new Map([[1, [url(1), url(2)]]]),
     );
@@ -216,11 +216,34 @@ describe('ResolveWorkTurnsUsecase', () => {
       now,
     });
     expect(result.get(1)).toEqual({
-      turn: 'UNKNOWN',
-      reason: null,
+      turn: 'WAITING_OTHERS',
+      reason: '리뷰 대기',
       observed: true,
-      wait: null,
+      wait: { label: '리뷰 대기', days: null },
+      reviewers: ['a'],
     });
+  });
+  it('리뷰어·승인 없이 열린 PR 은 리뷰어 미지정 남 기다림이고 대기 이력은 묻지 않는다', async () => {
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(1, { lastAuthorActivityAt: '2026-11-03T03:00:00Z' }),
+    ]);
+    const result = await usecase.execute({
+      items: [
+        buildScheduleItemRecord({
+          source: ScheduleSource.GITHUB_PR,
+          sourceKey: url(1),
+        }),
+      ],
+      now,
+    });
+    expect(result.get(1)).toEqual({
+      turn: 'WAITING_OTHERS',
+      reason: '리뷰어 미지정',
+      observed: true,
+      wait: { label: '리뷰어 미지정', days: null },
+      reviewers: [],
+    });
+    expect(github.fetchReviewWaits).not.toHaveBeenCalled();
   });
   it('대기 이력 조회 예외여도 남 기다림은 유지하고 기간만 뺀다', async () => {
     github.fetchAuthorPullRequestSignals.mockResolvedValue([
@@ -335,7 +358,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       wait: { label: '14일째 움직임 없음', days: 14 },
     });
   });
-  it('13일째이거나 활동 시각을 모르면 라벨을 붙이지 않는다', async () => {
+  it('13일째이거나 활동 시각을 모르면 움직임 없음 라벨 대신 리뷰어 미지정으로 둔다', async () => {
     repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
       new Map([[2, [url(2), url(3)]]]),
     );
@@ -354,7 +377,8 @@ describe('ResolveWorkTurnsUsecase', () => {
       ],
       now,
     });
-    expect(result.get(1)?.wait).toBeNull();
-    expect(result.get(2)?.wait).toBeNull();
+    const noReviewer = { label: '리뷰어 미지정', days: null };
+    expect(result.get(1)?.wait).toEqual(noReviewer);
+    expect(result.get(2)?.wait).toEqual(noReviewer);
   });
 });

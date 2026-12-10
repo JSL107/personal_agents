@@ -34,8 +34,10 @@ describe('classifyAuthorPullRequestTurn', () => {
     ],
     [{ pendingReviewers: ['a'] }, 'WAITING_OTHERS', '리뷰 대기'],
     [{ mergeableState: 'unstable' }, 'MY_TURN', 'CI 실패'],
-    [{ mergeableState: 'blocked' }, 'UNKNOWN', null],
-    [{ mergeableState: 'clean' }, 'UNKNOWN', null],
+    [{ mergeableState: 'blocked' }, 'WAITING_OTHERS', '리뷰어 미지정'],
+    [{ mergeableState: 'clean' }, 'WAITING_OTHERS', '리뷰어 미지정'],
+    [{ mergeableState: 'blocked', isApproved: true }, 'UNKNOWN', null],
+    [{ mergeableState: 'clean', open: false }, 'UNKNOWN', null],
   ] as const)('신호 %j 를 %s 로 분류한다', (overrides, turn, reason) => {
     expect(
       classifyAuthorPullRequestTurn({

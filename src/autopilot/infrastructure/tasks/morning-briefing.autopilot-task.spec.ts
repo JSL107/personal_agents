@@ -334,7 +334,7 @@ describe('MorningBriefingAutopilotTask', () => {
             url: null,
             dayCount: 2,
             detail: null,
-            reason: null,
+            reason: 'CI 실패',
             waitingOn: [],
           },
         ],
@@ -371,7 +371,7 @@ describe('MorningBriefingAutopilotTask', () => {
     expect(buildMorningTodos.execute).toHaveBeenCalledWith(
       expect.objectContaining({ ownerId: 'U1', kstDate: CTX.firedAtKst }),
     );
-    expect(result.summaryText).toContain('먼저 저장소 작업 → 이어서 진행');
+    expect(result.summaryText).toContain('먼저 저장소 작업 → CI 고치기');
     expect(result.summaryText).not.toContain('• 작업1');
   });
 
@@ -459,7 +459,8 @@ describe('MorningBriefingAutopilotTask', () => {
       },
     );
 
-    const result = await task.run(CTX);
+    // 시작 안 한 일은 월요일 아침에만 싣는다(6/15 은 월요일).
+    const result = await task.run({ ...CTX, firedAtKst: '2026-06-15' });
 
     expect(result.detailText).not.toContain('*지금 내가 할 것 전체*');
     expect(result.detailText).not.toContain('*남 답 기다리는 것 전체*');
@@ -519,7 +520,7 @@ describe('MorningBriefingAutopilotTask', () => {
       },
     );
 
-    const result = await task.run(CTX);
+    const result = await task.run({ ...CTX, firedAtKst: '2026-06-15' });
 
     expect(result.detailText).toContain('*멈춘 일*\n• 오래된 초안');
     expect(result.detailText).toContain(
@@ -758,7 +759,7 @@ describe('MorningBriefingAutopilotTask', () => {
       url: null,
       dayCount: 1,
       detail: null,
-      reason: null,
+      reason: 'CI 실패',
       waitingOn: [],
     }));
     const task = buildTask(
@@ -816,7 +817,7 @@ describe('MorningBriefingAutopilotTask', () => {
 
     expect(out.summaryText).toContain('• 외 2개 (목록은 댓글에)');
     expect(out.detailText).toContain('*지금 내가 할 것 전체*');
-    expect(out.detailText).toContain('• 작업 6 → 이어서 진행');
+    expect(out.detailText).toContain('• 작업 6 → CI 고치기');
     expect(out.detailText!.indexOf('*지금 내가 할 것 전체*')).toBeLessThan(
       out.detailText!.indexOf('*새 백엔드 공고 1건*'),
     );
@@ -1348,7 +1349,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
                 url: 'https://github.com/o/r/pull/3668',
                 dayCount: 1,
                 detail: null,
-                reason: null,
+                reason: 'CI 실패',
                 waitingOn: [],
               },
             ],
@@ -1364,7 +1365,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     const out = await task.run(CTX);
 
     expect(out.summaryText?.split('\n')[0]).toBe(
-      '☀️ *6/17(수) 아침* · 먼저 <https://github.com/o/r/pull/3668|비속어 필터 검증 근거 기록> → 이어서 진행',
+      '☀️ *6/17(수) 아침* · 먼저 <https://github.com/o/r/pull/3668|비속어 필터 검증 근거 기록> → CI 고치기',
     );
     expect(out.summaryText).not.toContain('*그다음 할 것*');
     expect(out.onDelivered).toBeUndefined();
@@ -1507,7 +1508,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
                 url: null,
                 dayCount: 1,
                 detail: null,
-                reason: null,
+                reason: 'CI 실패',
                 waitingOn: [],
               },
             ],
@@ -1523,7 +1524,7 @@ describe('MorningBriefingAutopilotTask — 아침 한 통', () => {
     const out = await task.run(CTX);
 
     expect(out.summaryText).toContain(
-      '먼저 &lt;!channel&gt; 확인 &amp; 배포 → 이어서 진행',
+      '먼저 &lt;!channel&gt; 확인 &amp; 배포 → CI 고치기',
     );
     expect(out.summaryText).toContain('• task &lt;x&gt; 실패 (1일째)');
   });
