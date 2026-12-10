@@ -58,6 +58,31 @@ describe('keepOnePerWork', () => {
     expect(ids(kept)).toEqual([1]);
   });
 
+  it.each([
+    [1, 2, 3],
+    [2, 1, 3],
+  ])(
+    '셋 이상이 키를 일부씩만 나눠도 입력 순서와 무관하게 하나로 묶는다 (%i·%i·%i)',
+    (...order) => {
+      const works: Record<number, Work> = {
+        1: pullRequest(1, '쿠폰 변경 [dev]', 'acme/api', {
+          shortTitle: '개발 쿠폰 적용',
+          shortTitleBasis: '쿠폰 변경 [dev]',
+        }),
+        2: pullRequest(2, '쿠폰 변경', 'acme/api', {
+          shortTitle: '쿠폰 적용',
+          shortTitleBasis: '쿠폰 변경',
+        }),
+        3: pullRequest(3, '쿠폰 변경 #3', 'acme/api', {
+          shortTitle: '쿠폰 적용',
+          shortTitleBasis: '쿠폰 변경 #3',
+        }),
+      };
+
+      expect(keep(order.map((id) => works[id]))).toHaveLength(1);
+    },
+  );
+
   it('검증된 shortTitle 이 있으면 그것으로 비교한다', () => {
     const kept = keep([
       pullRequest(1, '[api] fix: 쿠폰 1604', 'acme/api', {

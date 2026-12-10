@@ -95,6 +95,9 @@ export const keepOnePerWork = <T>({
       keys.forEach((key) => kept.set(key, slot));
       continue;
     }
+    // 합친 항목의 키도 같은 슬롯에 건다 — 안 걸면 이 항목과만 겹치는 셋째 PR 이 따로 남는다
+    // (A 와 원 제목, B 와 shortTitle 로만 겹치는 C). 이미 다른 슬롯에 걸린 키는 건드리지 않는다.
+    keys.filter((key) => !kept.has(key)).forEach((key) => kept.set(key, found));
     if (prefers({ current: entry, kept: found.entry })) {
       found.entry = entry;
     }
