@@ -55,7 +55,7 @@ const REJECTION_REPLY_GRACE_MS = 24 * 60 * 60 * 1000;
 // 몇 초 틈이 생긴다. 그 틈에 수확이 돌면 판정기가 답글만 보고 결론을 내 카드를 닫고, 뒤이어
 // 달린 👍 는 영영 읽히지 않는다. 실측: 카드 #1679·#1724 는 답글 → 6~11초 뒤 👍 → 그 10초 뒤
 // 판정기가 REJECTED 로 확정했고, 두 기각 이유가 규약 재료로 남았다(#1724 는 실제로 규약 노출).
-// 스윕이 5분 간격이라 10분이면 최소 한 회차는 이모지를 볼 기회가 생긴다.
+// 스윕이 3분 간격(`DEFAULT_PR_REVIEW_SWEEP_CRON`)이라 10분이면 최소 한 회차는 이모지를 볼 기회가 생긴다.
 const REPLY_JUDGE_GRACE_MS = 10 * 60 * 1000;
 
 // 👎 와 답글 판정(수용)이 어긋난 카드를 사람 몫으로 두는 기간. 지나면 리액션대로 기각을 확정한다.
@@ -119,7 +119,7 @@ export class HarvestReviewSignalsUsecase {
   private readonly logger = new Logger(HarvestReviewSignalsUsecase.name);
 
   // 카드 id → 해소 판정을 마지막으로 물어본 PR head sha.
-  // 없으면 NOT_FIXED/UNCLEAR 카드가 5분마다 같은 diff 로 재판정된다 — 반응도 새 커밋도
+  // 없으면 NOT_FIXED/UNCLEAR 카드가 스윕마다 같은 diff 로 재판정된다 — 반응도 새 커밋도
   // 없는 열린 PR 하나가 하루 288회 CLI 호출을 태우고, 이 레포는 쿼터 소진 시 fallback 이
   // 없다.
   // ponytail: 프로세스 메모리라 재시작하면 카드당 1회 더 물어본다. 완전히 막으려면
@@ -128,7 +128,7 @@ export class HarvestReviewSignalsUsecase {
   private readonly resolutionCheckpoints = new Map<number, string>();
 
   // 카드 id → 답글 판정을 마지막으로 물어본 답글 지문.
-  // 없으면 UNCLEAR 판정이 난 카드가 status=OPEN 그대로 남아 5분마다 **같은 답글로**
+  // 없으면 UNCLEAR 판정이 난 카드가 status=OPEN 그대로 남아 스윕마다 **같은 답글로**
   // 다시 판정된다("확인했습니다" 류가 전형). 해소 판정에는 위 checkpoint 가 있는데
   // 답글 판정에만 없었다 — 같은 비용 구조인데 가드가 한쪽에만 있었다.
   // ponytail: 프로세스 메모리라 재시작하면 카드당 1회 더 물어본다. 위 checkpoint 와

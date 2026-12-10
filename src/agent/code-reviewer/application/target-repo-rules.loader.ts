@@ -20,7 +20,7 @@ import {
   TargetRepoRuleSource,
 } from '../domain/target-repo-rules';
 
-// 같은 base 커밋의 문서는 다시 받지 않는다. 스윕은 5분마다 여러 PR 을 리뷰하고, 한 레포의 열린 PR 들은
+// 같은 base 커밋의 문서는 다시 받지 않는다. 스윕은 3분마다(`DEFAULT_PR_REVIEW_SWEEP_CRON`) 여러 PR 을 리뷰하고, 한 레포의 열린 PR 들은
 // 대개 같은 base 를 본다. 커밋 SHA 로 묶으므로 문서가 바뀌면(base 가 움직이면) 저절로 새로 받는다.
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 100;
