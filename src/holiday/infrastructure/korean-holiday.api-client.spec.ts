@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { KoreanHolidayApiClient } from './korean-holiday.api-client';
 
 // 공공데이터포털 「디코딩」 키는 `+`·`/`·`=` 를 포함한 raw base64 다. 이 문자들이 URL 에
@@ -9,19 +10,19 @@ const DECODED_KEY = 'ab+cd/ef==';
 const buildClient = (
   key: string | undefined,
 ): { client: KoreanHolidayApiClient } => {
-  const configService = {
+  const configService = stubOf<ConfigService>({
     get: (name: string): string | undefined =>
       name === 'KOREAN_HOLIDAY_API_KEY' ? key : undefined,
-  } as unknown as ConfigService;
+  });
   return { client: new KoreanHolidayApiClient(configService) };
 };
 
 const jsonResponse = (body: unknown): Response =>
-  ({
+  stubOf<Response>({
     ok: true,
     status: 200,
     text: (): Promise<string> => Promise.resolve(JSON.stringify(body)),
-  }) as unknown as Response;
+  });
 
 describe('KoreanHolidayApiClient', () => {
   const originalFetch = global.fetch;
@@ -38,12 +39,14 @@ describe('KoreanHolidayApiClient', () => {
 
   it('조회 파라미터를 규격대로 싣는다 — solMonth 는 2자리', async () => {
     let requested = '';
-    global.fetch = jest.fn((input: URL | RequestInfo): Promise<Response> => {
-      requested = String(input);
-      return Promise.resolve(
-        jsonResponse({ response: { body: { items: '' } } }),
-      );
-    }) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn((input: URL | RequestInfo): Promise<Response> => {
+        requested = String(input);
+        return Promise.resolve(
+          jsonResponse({ response: { body: { items: '' } } }),
+        );
+      }),
+    );
 
     await buildClient(DECODED_KEY).client.fetchMonth(2026, 3);
 
@@ -62,12 +65,14 @@ describe('KoreanHolidayApiClient', () => {
   // 같아야 이중 인코딩이 아니다.
   it('서비스키를 이중 인코딩하지 않는다', async () => {
     let requested = '';
-    global.fetch = jest.fn((input: URL | RequestInfo): Promise<Response> => {
-      requested = String(input);
-      return Promise.resolve(
-        jsonResponse({ response: { body: { items: '' } } }),
-      );
-    }) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn((input: URL | RequestInfo): Promise<Response> => {
+        requested = String(input);
+        return Promise.resolve(
+          jsonResponse({ response: { body: { items: '' } } }),
+        );
+      }),
+    );
 
     await buildClient(DECODED_KEY).client.fetchMonth(2026, 1);
 
@@ -80,12 +85,14 @@ describe('KoreanHolidayApiClient', () => {
   // 2026-09-23 실제로 그 함정에 빠졌다. 어느 쪽을 넣어도 같은 값이 실려야 한다.
   it('인코딩 키를 넣어도 디코딩 키와 같은 값이 실린다', async () => {
     let requested = '';
-    global.fetch = jest.fn((input: URL | RequestInfo): Promise<Response> => {
-      requested = String(input);
-      return Promise.resolve(
-        jsonResponse({ response: { body: { items: '' } } }),
-      );
-    }) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn((input: URL | RequestInfo): Promise<Response> => {
+        requested = String(input);
+        return Promise.resolve(
+          jsonResponse({ response: { body: { items: '' } } }),
+        );
+      }),
+    );
 
     // `ab+cd/ef==` 의 인코딩 형태.
     await buildClient('ab%2Bcd%2Fef%3D%3D').client.fetchMonth(2026, 1);
@@ -100,13 +107,17 @@ describe('KoreanHolidayApiClient', () => {
   });
 
   it('HTTP 실패는 연월과 함께 던진다', async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: false,
-        status: 503,
-        text: (): Promise<string> => Promise.resolve(''),
-      } as unknown as Response),
-    ) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn(() =>
+        Promise.resolve(
+          stubOf<Response>({
+            ok: false,
+            status: 503,
+            text: (): Promise<string> => Promise.resolve(''),
+          }),
+        ),
+      ),
+    );
 
     await expect(
       buildClient(DECODED_KEY).client.fetchMonth(2026, 8),
@@ -117,16 +128,20 @@ describe('KoreanHolidayApiClient', () => {
   // 상태 코드만 남기면 키가 틀린 것인지·권한이 없는 것인지·트래픽을 넘긴 것인지 구분되지
   // 않아, 정작 고칠 곳을 못 찾고 키를 다시 발급받는 쪽으로 헤매게 된다.
   it('403 응답의 사유를 예외에 싣는다 — 상태 코드만으로는 무엇이 문제인지 모른다', async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: false,
-        status: 403,
-        text: (): Promise<string> =>
-          Promise.resolve(
-            '{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"errMsg":"SERVICE_KEY_IS_NOT_REGISTERED_ERROR","returnReasonCode":"30"}}}',
-          ),
-      } as unknown as Response),
-    ) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn(() =>
+        Promise.resolve(
+          stubOf<Response>({
+            ok: false,
+            status: 403,
+            text: (): Promise<string> =>
+              Promise.resolve(
+                '{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"errMsg":"SERVICE_KEY_IS_NOT_REGISTERED_ERROR","returnReasonCode":"30"}}}',
+              ),
+          }),
+        ),
+      ),
+    );
 
     await expect(
       buildClient(DECODED_KEY).client.fetchMonth(2026, 1),
@@ -136,16 +151,20 @@ describe('KoreanHolidayApiClient', () => {
   // 키가 틀리거나 트래픽이 초과되면 200 에 XML 오류 문서가 실려 온다. 본문 첫 줄이
   // 유일한 단서라 예외에 싣는다.
   it('JSON 이 아닌 본문은 원문 일부를 담아 던진다', async () => {
-    global.fetch = jest.fn(() =>
-      Promise.resolve({
-        ok: true,
-        status: 200,
-        text: (): Promise<string> =>
-          Promise.resolve(
-            '<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>',
-          ),
-      } as unknown as Response),
-    ) as unknown as typeof fetch;
+    global.fetch = stubOf<typeof fetch>(
+      jest.fn(() =>
+        Promise.resolve(
+          stubOf<Response>({
+            ok: true,
+            status: 200,
+            text: (): Promise<string> =>
+              Promise.resolve(
+                '<OpenAPI_ServiceResponse><cmmMsgHeader><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>',
+              ),
+          }),
+        ),
+      ),
+    );
 
     await expect(
       buildClient(DECODED_KEY).client.fetchMonth(2026, 1),

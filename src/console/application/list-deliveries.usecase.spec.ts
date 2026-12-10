@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackDeliveryRepositoryPort } from '../../slack/domain/port/slack-delivery.repository.port';
 import { ListDeliveriesUsecase } from './list-deliveries.usecase';
 
@@ -11,7 +12,7 @@ describe('ListDeliveriesUsecase', () => {
     const items = [{ id: 'delivery-1' }];
     const repository = { findByStatus: jest.fn().mockResolvedValue(items) };
     const usecase = new ListDeliveriesUsecase(
-      repository as unknown as SlackDeliveryRepositoryPort,
+      stubOf<SlackDeliveryRepositoryPort>(repository),
     );
 
     const result = await usecase.execute({
@@ -38,7 +39,7 @@ describe('ListDeliveriesUsecase', () => {
   it('억제 사유가 오면 저장소 조회 조건으로 넘긴다', async () => {
     const repository = { findByStatus: jest.fn().mockResolvedValue([]) };
     const usecase = new ListDeliveriesUsecase(
-      repository as unknown as SlackDeliveryRepositoryPort,
+      stubOf<SlackDeliveryRepositoryPort>(repository),
     );
 
     await usecase.execute({

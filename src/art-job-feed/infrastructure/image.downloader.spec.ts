@@ -1,10 +1,11 @@
 import { lookup } from 'node:dns/promises';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ImageDownloader } from './image.downloader';
 
 jest.mock('node:dns/promises', () => ({ lookup: jest.fn() }));
 
-const lookupMock = lookup as unknown as jest.Mock;
+const lookupMock = stubOf<jest.Mock>(lookup);
 // 호스트 이름 → 해석 결과. 기본은 공인 주소.
 const resolveTo = (table: Record<string, string>) => {
   lookupMock.mockImplementation(async (host: string) => {

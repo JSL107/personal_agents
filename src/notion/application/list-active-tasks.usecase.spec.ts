@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../../common/testing/stub.helper';
 import { NotionWorkspace } from '../domain/notion.type';
 import { NotionClientPort } from '../domain/port/notion-client.port';
 import { ListActiveTasksUsecase } from './list-active-tasks.usecase';
@@ -7,10 +8,7 @@ import { ListActiveTasksUsecase } from './list-active-tasks.usecase';
 describe('ListActiveTasksUsecase', () => {
   const buildConfig = (
     env: Record<string, string | undefined>,
-  ): ConfigService =>
-    ({
-      get: jest.fn((key: string) => env[key]),
-    }) as unknown as ConfigService;
+  ): ConfigService => configStub(env);
 
   const buildClientMock = (
     fixture: ReturnType<NotionClientPort['listActiveTasks']> extends Promise<

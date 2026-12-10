@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { InstagramException } from '../domain/instagram.exception';
 import { InstagramErrorCode } from '../domain/instagram-error-code.enum';
 import {
@@ -114,7 +115,7 @@ describe('CollectInsightsUsecase', () => {
     usecase = new CollectInsightsUsecase(
       posts,
       snapshots,
-      graph as unknown as MetaGraphPort,
+      stubOf<MetaGraphPort>(graph),
     );
     usecase.now = () => NOW;
   });

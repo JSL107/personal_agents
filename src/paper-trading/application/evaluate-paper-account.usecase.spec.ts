@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { DailyBar } from '../../market-data/domain/market-data.type';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -221,7 +222,7 @@ const createFixture = (input?: {
     fetchUsdKrwRate: jest.fn(),
   };
   const repository = new PaperTradingPrismaRepository(
-    prisma as unknown as PrismaService,
+    stubOf<PrismaService>(prisma),
   );
 
   return {

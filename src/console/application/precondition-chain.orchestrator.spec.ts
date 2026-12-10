@@ -1,11 +1,11 @@
 import { Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
 import { CeoErrorCode } from '../../agent/ceo/domain/ceo-error-code.enum';
 import { CtoErrorCode } from '../../agent/cto/domain/cto-error-code.enum';
 import { PoEvalErrorCode } from '../../agent/po-eval/domain/po-eval-error-code.enum';
 import { DomainException } from '../../common/exception/domain.exception';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { BUTTON_ONLY_APPROVAL_TEXT } from '../../preview-gate/domain/preview-action.type';
 import { ConversationMemoryService } from '../../router/application/conversation-memory.service';
@@ -34,10 +34,7 @@ class FakeDomainException extends DomainException {
 }
 
 function make(recentDays?: string) {
-  const config = {
-    get: (key: string) =>
-      key === 'CONSOLE_CHAIN_IMPACT_RECENT_DAYS' ? recentDays : undefined,
-  } as unknown as ConfigService;
+  const config = configStub({ CONSOLE_CHAIN_IMPACT_RECENT_DAYS: recentDays });
   const handleConversationTurn = { execute: jest.fn() };
   const conversationMemory = {
     buildKey: jest.fn(
@@ -63,9 +60,9 @@ function make(recentDays?: string) {
   const applyPreview = { execute: jest.fn() };
   const cancelPreview = { execute: jest.fn() };
   const orchestrator = new PreconditionChainOrchestrator(
-    handleConversationTurn as unknown as HandleConversationTurnUsecase,
-    conversationMemory as unknown as ConversationMemoryService,
-    consoleEvents as unknown as ConsoleEventBus,
+    stubOf<HandleConversationTurnUsecase>(handleConversationTurn),
+    stubOf<ConversationMemoryService>(conversationMemory),
+    stubOf<ConsoleEventBus>(consoleEvents),
     config,
     suggestNextWork as never,
     pendingTurns as never,

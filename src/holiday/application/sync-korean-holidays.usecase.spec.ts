@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ListSchedulesUsecase } from '../../schedule/application/list-schedules.usecase';
 import { MarkScheduleAsHolidayUsecase } from '../../schedule/application/mark-schedule-as-holiday.usecase';
 import { RegisterScheduleUsecase } from '../../schedule/application/register-schedule.usecase';
@@ -62,10 +63,10 @@ const build = (
 } => {
   const saved: Array<{ title: string; isHoliday?: boolean }> = [];
   const promotedIds: number[] = [];
-  const list = {
+  const list = stubOf<ListSchedulesUsecase>({
     execute: (): Promise<ScheduleItemRecord[]> => Promise.resolve(existing),
-  } as unknown as ListSchedulesUsecase;
-  const register = {
+  });
+  const register = stubOf<RegisterScheduleUsecase>({
     execute: (input: {
       title: string;
       isHoliday?: boolean;
@@ -73,13 +74,13 @@ const build = (
       saved.push({ title: input.title, isHoliday: input.isHoliday });
       return Promise.resolve(record(input.title, '2026-01-01T00:00:00.000Z'));
     },
-  } as unknown as RegisterScheduleUsecase;
-  const markAsHoliday = {
+  });
+  const markAsHoliday = stubOf<MarkScheduleAsHolidayUsecase>({
     execute: (id: number): Promise<ScheduleItemRecord> => {
       promotedIds.push(id);
       return Promise.resolve(record('승격됨', '2026-01-01T00:00:00.000Z'));
     },
-  } as unknown as MarkScheduleAsHolidayUsecase;
+  });
   return {
     usecase: new SyncKoreanHolidaysUsecase(
       client,

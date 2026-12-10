@@ -1,5 +1,6 @@
 import { Redis } from 'ioredis';
 
+import { stubOf } from '../testing/stub.helper';
 import { CronIdempotencyService } from './cron-idempotency.service';
 
 // CronIdempotencyService — stalled 재처리로 인한 중복 발송 차단.
@@ -73,7 +74,7 @@ describe('CronIdempotencyService — in-memory fallback (Redis 미주입)', () =
 describe('CronIdempotencyService — Redis 정상 (SET NX atomic)', () => {
   const buildRedisMock = (setResult: 'OK' | null) => {
     const set = jest.fn().mockResolvedValue(setResult);
-    const redis = { set } as unknown as Redis;
+    const redis = stubOf<Redis>({ set });
     return { redis, set };
   };
 
@@ -112,7 +113,7 @@ describe('CronIdempotencyService — Redis 정상 (SET NX atomic)', () => {
 describe('CronIdempotencyService — Redis 장애 시 in-memory graceful fallback', () => {
   it('Redis set 이 throw 하면 in-memory fallback 으로 true 반환 (첫 실행)', async () => {
     const set = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const redis = { set } as unknown as Redis;
+    const redis = stubOf<Redis>({ set });
     const service = new CronIdempotencyService(redis);
 
     const result = await service.acquireOnce(
@@ -125,7 +126,7 @@ describe('CronIdempotencyService — Redis 장애 시 in-memory graceful fallbac
 
   it('Redis 장애 시 연속 호출도 in-memory 로 중복 차단', async () => {
     const set = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const redis = { set } as unknown as Redis;
+    const redis = stubOf<Redis>({ set });
     const service = new CronIdempotencyService(redis);
 
     await service.acquireOnce('cron:morning-briefing:2026-06-10', 90_000);
@@ -154,7 +155,7 @@ describe('CronIdempotencyService — release (가드 롤백)', () => {
   it('Redis: release 는 DEL 을 호출한다', async () => {
     const set = jest.fn().mockResolvedValue('OK');
     const del = jest.fn().mockResolvedValue(1);
-    const redis = { set, del } as unknown as Redis;
+    const redis = stubOf<Redis>({ set, del });
     const service = new CronIdempotencyService(redis);
     await service.acquireOnce('cron:evening:2026-06-10', 90_000);
 
@@ -166,7 +167,7 @@ describe('CronIdempotencyService — release (가드 롤백)', () => {
   it('Redis del 이 throw 해도 swallow (재시도 흐름 보호)', async () => {
     const set = jest.fn().mockResolvedValue('OK');
     const del = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const redis = { set, del } as unknown as Redis;
+    const redis = stubOf<Redis>({ set, del });
     const service = new CronIdempotencyService(redis);
     await service.acquireOnce('cron:evening:2026-06-10', 90_000);
 
@@ -200,7 +201,7 @@ describe('CronIdempotencyService — isDone (읽기 전용 완주 확인)', () =
 
   it('Redis: EXISTS 가 1 이면 true, 0 이면 false', async () => {
     const exists = jest.fn().mockResolvedValue(1);
-    const service = new CronIdempotencyService({ exists } as unknown as Redis);
+    const service = new CronIdempotencyService(stubOf<Redis>({ exists }));
 
     expect(await service.isDone('autopilot:morning:2026-07-26')).toBe(true);
     expect(exists).toHaveBeenCalledWith('autopilot:morning:2026-07-26');
@@ -211,7 +212,7 @@ describe('CronIdempotencyService — isDone (읽기 전용 완주 확인)', () =
 
   it('Redis exists 가 throw 하면 in-memory 조회로 fallback (throw 하지 않음)', async () => {
     const exists = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
-    const service = new CronIdempotencyService({ exists } as unknown as Redis);
+    const service = new CronIdempotencyService(stubOf<Redis>({ exists }));
 
     await expect(service.isDone('autopilot:morning:2026-07-26')).resolves.toBe(
       false,

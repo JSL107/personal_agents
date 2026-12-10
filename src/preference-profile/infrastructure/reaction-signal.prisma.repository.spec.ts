@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RecordReactionInput } from '../domain/port/reaction-signal.repository.port';
 import { ReactionSignalPrismaRepository } from './reaction-signal.prisma.repository';
@@ -26,7 +27,7 @@ describe('ReactionSignalPrismaRepository', () => {
   beforeEach(() => {
     prisma = buildPrisma();
     repository = new ReactionSignalPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
   });
 

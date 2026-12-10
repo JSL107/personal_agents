@@ -1,20 +1,18 @@
-import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { SajuFortuneJobName } from '../domain/saju-fortune-cron.type';
 import { SajuFortuneCronScheduler } from './saju-fortune-cron.scheduler';
 
 const buildScheduler = (env: Record<string, string>) => {
   const add = jest.fn().mockResolvedValue(undefined);
-  const queue = {
+  const queue = stubOf<Queue>({
     add,
     getRepeatableJobs: jest.fn().mockResolvedValue([]),
     removeRepeatableByKey: jest.fn(),
     getDelayed: jest.fn().mockResolvedValue([]),
-  } as unknown as Queue;
-  const configService = {
-    get: (key: string) => env[key],
-  } as unknown as ConfigService;
+  });
+  const configService = configStub(env);
   return { add, scheduler: new SajuFortuneCronScheduler(queue, configService) };
 };
 

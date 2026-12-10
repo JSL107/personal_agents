@@ -1,11 +1,8 @@
-import { ConfigService } from '@nestjs/config';
-
+import { configStub } from '../../common/testing/stub.helper';
 import { buildDropSamplePolicy } from './drop-sample-policy.factory';
 
 const makeConfig = (values: Record<string, string | undefined>) =>
-  ({
-    get: jest.fn((key: string) => values[key]),
-  }) as unknown as ConfigService;
+  configStub(values);
 
 describe('buildDropSamplePolicy', () => {
   it('미설정이면 기본 10% · 하루 3건', () => {

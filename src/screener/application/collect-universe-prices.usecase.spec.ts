@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
 import { MarketDataSymbolNotFoundError } from '../../market-data/domain/market-data-symbol-not-found.error';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
@@ -23,10 +24,10 @@ const bar = (date: string, close: string) => ({
 
 describe('CollectUniversePricesUsecase', () => {
   it('0봉, 4봉, 200봉 종목을 각각 최초 insert, 전체 upsert, 증분 upsert한다', async () => {
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest.fn().mockResolvedValue([bar('2026-08-11', '100')]),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(
         [
           [1, '005930'],
@@ -55,7 +56,7 @@ describe('CollectUniversePricesUsecase', () => {
       upsertDailyPrices: jest
         .fn()
         .mockResolvedValue({ written: 1, blockedIntraday: 0 }),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     await expect(usecase.execute()).resolves.toEqual({
@@ -78,13 +79,13 @@ describe('CollectUniversePricesUsecase', () => {
   });
 
   it('봉의 시가·고가·저가를 저장 입력으로 넘긴다', async () => {
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest.fn().mockResolvedValue([bar('2026-08-11', '100')]),
-    } as unknown as MarketDataPort;
+    });
     const insertDailyPrices = jest
       .fn()
       .mockResolvedValue({ written: 1, blockedIntraday: 0 });
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -100,7 +101,7 @@ describe('CollectUniversePricesUsecase', () => {
       upsertDailyPrices: jest
         .fn()
         .mockResolvedValue({ written: 1, blockedIntraday: 0 }),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     await usecase.execute();
@@ -124,8 +125,8 @@ describe('CollectUniversePricesUsecase', () => {
         bar('2026-08-10', '90'),
         bar('2026-08-11', '110'),
       ]);
-    const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-    const repository = {
+    const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -146,7 +147,7 @@ describe('CollectUniversePricesUsecase', () => {
       upsertDailyPrices: jest
         .fn()
         .mockResolvedValue({ written: 2, blockedIntraday: 0 }),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -170,13 +171,13 @@ describe('CollectUniversePricesUsecase', () => {
       tossSymbol: String(index).padStart(6, '0'),
       krxMarket: 'KOSPI',
     }));
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest.fn().mockRejectedValue(new Error('시세 실패')),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(tickers),
       findStoredBarStats: jest.fn().mockResolvedValue(new Map()),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -191,12 +192,12 @@ describe('CollectUniversePricesUsecase', () => {
       new Date(Date.now() - days * 24 * 60 * 60 * 1_000)
         .toISOString()
         .slice(0, 10);
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest
         .fn()
         .mockRejectedValue(new MarketDataSymbolNotFoundError('094800')),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(
         [
           [1, '094800'],
@@ -216,7 +217,7 @@ describe('CollectUniversePricesUsecase', () => {
           [2, { barCount: 203, latestTradeDate: daysAgo(3) }],
         ]),
       ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -232,10 +233,10 @@ describe('CollectUniversePricesUsecase', () => {
   });
 
   it('마지막 봉이 멈춘 종목이어도 404 가 아닌 실패는 실패로 남긴다', async () => {
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest.fn().mockRejectedValue(new Error('timeout')),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -250,7 +251,7 @@ describe('CollectUniversePricesUsecase', () => {
         .mockResolvedValue(
           new Map([[1, { barCount: 203, latestTradeDate: '2020-01-02' }]]),
         ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -267,12 +268,12 @@ describe('CollectUniversePricesUsecase', () => {
       tossSymbol: String(index).padStart(6, '0'),
       krxMarket: 'KOSPI',
     }));
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest
         .fn()
         .mockRejectedValue(new MarketDataSymbolNotFoundError('000000')),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(tickers),
       findStoredBarStats: jest
         .fn()
@@ -284,7 +285,7 @@ describe('CollectUniversePricesUsecase', () => {
             ]),
           ),
         ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -310,12 +311,12 @@ describe('CollectUniversePricesUsecase', () => {
     const recent = new Date(Date.now() - 24 * 60 * 60 * 1_000)
       .toISOString()
       .slice(0, 10);
-    const marketData = {
+    const marketData = stubOf<MarketDataPort>({
       fetchDailyBars: jest
         .fn()
         .mockRejectedValue(new MarketDataSymbolNotFoundError('000000')),
-    } as unknown as MarketDataPort;
-    const repository = {
+    });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(tickers),
       findStoredBarStats: jest.fn().mockResolvedValue(
         new Map(
@@ -328,7 +329,7 @@ describe('CollectUniversePricesUsecase', () => {
           ]),
         ),
       ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     const result = await usecase.execute();
@@ -344,8 +345,8 @@ describe('CollectUniversePricesUsecase', () => {
       .fn()
       .mockRejectedValueOnce(new MarketDataRateLimitError())
       .mockResolvedValueOnce([bar('2026-08-11', '100')]);
-    const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-    const repository = {
+    const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -359,7 +360,7 @@ describe('CollectUniversePricesUsecase', () => {
       insertDailyPrices: jest
         .fn()
         .mockResolvedValue({ written: 1, blockedIntraday: 0 }),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     try {
@@ -382,8 +383,8 @@ describe('CollectUniversePricesUsecase', () => {
     const fetchDailyBars = jest
       .fn()
       .mockRejectedValue(new MarketDataRateLimitError());
-    const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-    const repository = {
+    const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -394,7 +395,7 @@ describe('CollectUniversePricesUsecase', () => {
         },
       ]),
       findStoredBarStats: jest.fn().mockResolvedValue(new Map()),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     try {
@@ -414,8 +415,8 @@ describe('CollectUniversePricesUsecase', () => {
     const fetchDailyBars = jest
       .fn()
       .mockRejectedValue(new Error('server error'));
-    const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-    const repository = {
+    const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -426,7 +427,7 @@ describe('CollectUniversePricesUsecase', () => {
         },
       ]),
       findStoredBarStats: jest.fn().mockResolvedValue(new Map()),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     await expect(usecase.execute()).resolves.toEqual(
@@ -442,8 +443,8 @@ describe('CollectUniversePricesUsecase', () => {
       .mockRejectedValueOnce(new MarketDataRateLimitError())
       .mockResolvedValueOnce([bar('2026-08-11', '110')])
       .mockRejectedValueOnce(new MarketDataRateLimitError());
-    const marketData = { fetchDailyBars } as unknown as MarketDataPort;
-    const repository = {
+    const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -461,7 +462,7 @@ describe('CollectUniversePricesUsecase', () => {
       findStoredCloses: jest
         .fn()
         .mockResolvedValue(new Map([['2026-08-11', '100']])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new CollectUniversePricesUsecase(marketData, repository);
 
     try {

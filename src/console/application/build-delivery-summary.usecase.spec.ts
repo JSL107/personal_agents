@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { SlackDeliveryRepositoryPort } from '../../slack/domain/port/slack-delivery.repository.port';
 import { BuildDeliverySummaryUsecase } from './build-delivery-summary.usecase';
 
@@ -10,7 +11,7 @@ describe('BuildDeliverySummaryUsecase', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-10-08T00:00:00.000Z'));
     const repository = { findSince: jest.fn().mockResolvedValue([]) };
     const usecase = new BuildDeliverySummaryUsecase(
-      repository as unknown as SlackDeliveryRepositoryPort,
+      stubOf<SlackDeliveryRepositoryPort>(repository),
     );
 
     const result = await usecase.execute(120);

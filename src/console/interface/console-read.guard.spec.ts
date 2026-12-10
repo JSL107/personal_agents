@@ -3,8 +3,8 @@ import {
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { ConsoleReadGuard } from './console-read.guard';
 
 function contextWith(
@@ -25,16 +25,13 @@ function contextWith(
       return undefined;
     },
   };
-  return {
+  return stubOf<ExecutionContext>({
     switchToHttp: () => ({ getRequest: () => request }),
-  } as unknown as ExecutionContext;
+  });
 }
 
 function guardWith(token?: string): ConsoleReadGuard {
-  const config = {
-    get: (key: string) => (key === 'CONSOLE_REMOTE_TOKEN' ? token : undefined),
-  };
-  return new ConsoleReadGuard(config as unknown as ConfigService);
+  return new ConsoleReadGuard(configStub({ CONSOLE_REMOTE_TOKEN: token }));
 }
 
 describe('ConsoleReadGuard', () => {

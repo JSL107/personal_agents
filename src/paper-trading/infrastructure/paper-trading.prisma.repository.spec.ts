@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PaperTradingPrismaRepository } from './paper-trading.prisma.repository';
 
@@ -76,7 +77,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('추천 채점 데이터는 기간·전략·계좌 경계를 DB에서 제한하고 비백필 스냅샷만 읽는다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const from = new Date('2026-07-01T00:00:00.000Z');
     const asOf = new Date('2026-08-13T00:00:00.000Z');
@@ -228,7 +229,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('전체 이력 조회는 PaperOrder.decidedAt 하한과 포트폴리오 기간 하한을 생략한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const asOf = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperAccount.findMany.mockResolvedValue([
@@ -256,7 +257,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('미집행 추천은 유효한 output만 읽고 미해결 종목도 건수 집계를 위해 보존한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const from = new Date('2026-08-01T00:00:00.000Z');
     const asOf = new Date('2026-08-13T00:00:00.000Z');
@@ -394,7 +395,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
   // 두 사유를 한 평균에 섞으면 현금 부족(집행 실패)과 국면 보류(의도된 보류)를 둘 다 읽을 수 없다.
   it('국면 보류 BUY 도 모으되 사유를 구분해 남긴다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const asOf = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperAccount.findMany.mockResolvedValue([
@@ -452,7 +453,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('벤치마크 종가는 기준일 이하를 최신 순으로 limit 개 읽는다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const asOf = new Date('2026-08-13T00:00:00.000Z');
     prisma.benchmarkDailyClose.findMany.mockResolvedValue([]);
@@ -472,7 +473,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('실거래보다 이른 미집행 추천일과 두 종목 집합을 일봉 조회에 반영한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const asOf = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperAccount.findMany.mockResolvedValue([
@@ -540,7 +541,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('추천일은 기준일 안이면 늦게 실행한 회차도 읽고 전략 계좌 개설 전 회차는 제외한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const asOf = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperAccount.findMany.mockResolvedValue([
@@ -606,7 +607,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('한 계좌의 PENDING 주문 묶음을 계좌 잠금 transaction에서 저장한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const decidedAt = new Date('2026-08-13T07:00:00.000Z');
 
@@ -675,7 +676,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('주문이 없으면 transaction을 열지 않는다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await expect(
@@ -693,7 +694,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('최신 평가액을 거래일 내림차순으로 조회한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     prisma.paperEquitySnapshot.findFirst.mockResolvedValue(null);
 
@@ -713,7 +714,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('같은 strategy와 decidedAt 주문이 하나라도 있으면 callback과 저장을 차단한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     transaction.paperOrder.findFirst.mockResolvedValue({ id: 300 });
     const decide = jest.fn();
@@ -741,7 +742,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('locked callback에 최신 account, positions, valuation, pending orders를 전달한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     transaction.paperPosition.findMany.mockResolvedValue([]);
     transaction.paperEquitySnapshot.findFirst.mockResolvedValue({ id: 9 });
@@ -769,7 +770,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('recommendation identity 조회는 주문 status와 무관하게 검사한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     prisma.paperOrder.findFirst.mockResolvedValue({ id: 1 });
     const identity = {
@@ -790,7 +791,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('오늘까지 도래한 PENDING 주문을 id 순서와 종목 시세 identity로 조회한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const tradeDate = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperOrder.findMany.mockResolvedValue([
@@ -833,7 +834,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('개별 만료와 장 마감 일괄 만료는 PENDING 주문에만 compare-and-set한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const tradeDate = new Date('2026-08-13T00:00:00.000Z');
     prisma.paperOrder.count.mockResolvedValue(4);
@@ -868,7 +869,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('자동 체결은 PENDING compare-and-set 뒤 거래·포지션·계좌를 같은 transaction에서 갱신한다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     transaction.paperOrder.findUnique.mockResolvedValue({
       status: 'PENDING',
@@ -919,7 +920,7 @@ describe('PaperTradingPrismaRepository pending orders', () => {
 
   it('자동 체결 compare-and-set이 경합에서 지면 장부를 쓰지 않는다', async () => {
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     transaction.paperOrder.findUnique.mockResolvedValue({
       status: 'PENDING',
@@ -980,7 +981,7 @@ describe('PaperTradingPrismaRepository 보유 종목 조회 조건', () => {
     const prisma = { paperPosition: { findMany: jest.fn() } };
     prisma.paperPosition.findMany.mockResolvedValue([krxPosition]);
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const positions = await repository.findPositionsWithTicker(7);
@@ -1013,7 +1014,7 @@ describe('PaperTradingPrismaRepository 보유 종목 조회 조건', () => {
       $transaction: jest.fn(async (callback) => callback(transaction)),
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const decide = jest.fn().mockReturnValue({ snapshot: null, result: 'ok' });
 
@@ -1043,7 +1044,7 @@ describe('PaperTradingPrismaRepository 밴드 청산 주문', () => {
   };
   const prisma = { $transaction: jest.fn() };
   const repository = new PaperTradingPrismaRepository(
-    prisma as unknown as PrismaService,
+    stubOf<PrismaService>(prisma),
   );
   const input = {
     accountId: 5,
@@ -1161,7 +1162,7 @@ describe('PaperTradingPrismaRepository 추천 채점 저장', () => {
     recommendationScorePeriod: { deleteMany: jest.fn(), upsert: jest.fn() },
   };
   const repository = new PaperTradingPrismaRepository(
-    prisma as unknown as PrismaService,
+    stubOf<PrismaService>(prisma),
   );
   const asOf = new Date('2026-08-24T00:00:00.000Z');
   const cumulative = {
@@ -1299,7 +1300,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       $transaction: jest.fn(async (callback) => callback(transaction)),
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     const result = await repository.applyCorporateActionAtomically({
@@ -1370,7 +1371,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       $transaction: jest.fn(async (callback) => callback(transaction)),
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await expect(
@@ -1408,7 +1409,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       },
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await expect(
@@ -1435,7 +1436,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       $transaction: jest.fn().mockResolvedValue([]),
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await expect(repository.backfillSettlementDates()).resolves.toEqual({
@@ -1468,7 +1469,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       $transaction: jest.fn().mockResolvedValue([]),
     };
     const repository = new PaperTradingPrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
 
     await repository.backfillSettlementDates();

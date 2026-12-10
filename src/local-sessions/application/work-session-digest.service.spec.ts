@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import * as transcriptReader from '../infrastructure/work-session-transcript.reader';
 import {
   previousWeekdayMorningKst,
@@ -27,9 +28,12 @@ describe('WorkSessionDigestService owner gate', () => {
     codexSessionsDir: '/nonexistent/codex',
   };
   const buildService = (owner: string | undefined) =>
-    new WorkSessionDigestService(config, {
-      get: jest.fn().mockReturnValue(owner),
-    } as unknown as ConfigService);
+    new WorkSessionDigestService(
+      config,
+      stubOf<ConfigService>({
+        get: jest.fn().mockReturnValue(owner),
+      }),
+    );
 
   afterEach(() => {
     jest.restoreAllMocks();

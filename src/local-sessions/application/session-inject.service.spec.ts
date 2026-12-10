@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import type { EnqueueDeps } from '../domain/inject-queue';
 import type { LocalSession } from '../domain/local-session.type';
 import type { LocalSessionService } from './local-session.service';
@@ -28,9 +29,9 @@ function makeService(sessions: LocalSession[]) {
       written.push({ path, data });
     },
   };
-  const localSessions = {
+  const localSessions = stubOf<LocalSessionService>({
     list: () => sessions,
-  } as unknown as LocalSessionService;
+  });
   return {
     service: new SessionInjectService(localSessions, enqueueDeps),
     written,

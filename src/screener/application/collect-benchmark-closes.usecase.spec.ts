@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
 import { MarketIndicatorPort } from '../../market-data/domain/port/market-indicator.port';
 import { BenchmarkPrismaRepository } from '../../market-data/infrastructure/benchmark.prisma.repository';
@@ -24,8 +25,8 @@ const createFixture = (latestTradeDate: Date | null) => {
   };
   return {
     usecase: new CollectBenchmarkClosesUsecase(
-      marketIndicator as unknown as MarketIndicatorPort,
-      repository as unknown as BenchmarkPrismaRepository,
+      stubOf<MarketIndicatorPort>(marketIndicator),
+      stubOf<BenchmarkPrismaRepository>(repository),
     ),
     marketIndicator,
     repository,

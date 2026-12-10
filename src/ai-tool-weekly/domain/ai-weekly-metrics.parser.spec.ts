@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { parseAiWeeklyMetrics } from './ai-weekly-metrics.parser';
 
 const fixture = () => ({
@@ -58,17 +59,17 @@ describe('parseAiWeeklyMetrics', () => {
       'exit=none code=SHAPE',
     );
     const raw = fixture();
-    raw.tokens.claude.thisWeek = {
+    raw.tokens.claude.thisWeek = stubOf<typeof raw.tokens.claude.thisWeek>({
       'claude-opus-4-8[1m]': 'bad',
-    } as unknown as typeof raw.tokens.claude.thisWeek;
+    });
     expect(() => parseAiWeeklyMetrics(raw)).toThrow('exit=none code=SHAPE');
   });
 
   it('잘못된 이름을 버리고 잘못된 모델 키의 토큰은 other에 합친다', () => {
-    const raw = fixture() as unknown as {
+    const raw = stubOf<{
       inventory: { skills: { unused: string[] } };
       tokens: { claude: { thisWeek: Record<string, number> } };
-    };
+    }>(fixture());
     raw.inventory.skills.unused = ['valid', 'a b', '<x>'];
     raw.tokens.claude.thisWeek = {
       'bad key!': 4,

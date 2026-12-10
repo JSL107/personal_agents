@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PreviewActionRepositoryPort } from '../domain/port/preview-action.repository.port';
 import { PreviewAction } from '../domain/preview-action.type';
 import { FindAnswerablePreviewUsecase } from './find-answerable-preview.usecase';
@@ -7,9 +8,9 @@ const CARD = { id: 'p-1' } as PreviewAction;
 
 describe('FindAnswerablePreviewUsecase', () => {
   const findPendingAnswerCandidates = jest.fn();
-  const repository = {
+  const repository = stubOf<PreviewActionRepositoryPort>({
     findPendingAnswerCandidates,
-  } as unknown as PreviewActionRepositoryPort;
+  });
   const usecase = new FindAnswerablePreviewUsecase(repository);
 
   beforeEach(() => {
@@ -132,7 +133,7 @@ describe('FindAnswerablePreviewUsecase 범위별 후보 선택', () => {
     }),
   ];
 
-  const repository = {
+  const repository = stubOf<PreviewActionRepositoryPort>({
     findPendingAnswerCandidates: jest
       .fn()
       .mockImplementation(
@@ -161,7 +162,7 @@ describe('FindAnswerablePreviewUsecase 범위별 후보 선택', () => {
             )
             .slice(0, input.limit),
       ),
-  } as unknown as PreviewActionRepositoryPort;
+  });
   const usecase = new FindAnswerablePreviewUsecase(repository);
 
   it('스레드 답변은 오래된 카드라도 정확한 채널과 스레드 한 장만 선택한다', async () => {

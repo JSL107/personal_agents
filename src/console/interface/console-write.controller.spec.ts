@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { SessionInjectService } from '../../local-sessions/application/session-inject.service';
 import { ConsoleWriteService } from '../application/console-write.service';
 import { GenerateMascotChatterUsecase } from '../application/generate-mascot-chatter.usecase';
@@ -25,9 +26,9 @@ function makeController() {
     confirmShown: jest.fn().mockResolvedValue(true),
   };
   const controller = new ConsoleWriteController(
-    service as unknown as ConsoleWriteService,
-    sessionInject as unknown as SessionInjectService,
-    chatter as unknown as GenerateMascotChatterUsecase,
+    stubOf<ConsoleWriteService>(service),
+    stubOf<SessionInjectService>(sessionInject),
+    stubOf<GenerateMascotChatterUsecase>(chatter),
   );
   return { controller, service, sessionInject, chatter };
 }

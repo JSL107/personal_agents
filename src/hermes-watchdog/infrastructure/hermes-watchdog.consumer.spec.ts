@@ -1,5 +1,6 @@
 import { Job } from 'bullmq';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
 import {
   HERMES_SNAPSHOT_INCIDENT_KEY,
@@ -23,11 +24,11 @@ interface ConsumerHarness {
 const buildConsumer = (read: jest.Mock): ConsumerHarness => {
   const publishCronFailure = jest.fn();
   const publishRecovery = jest.fn();
-  const reader = { read } as unknown as HermesJobsReader;
-  const publisher = {
+  const reader = stubOf<HermesJobsReader>({ read });
+  const publisher = stubOf<NotificationPublisher>({
     publishCronFailure,
     publishRecovery,
-  } as unknown as NotificationPublisher;
+  });
   return {
     consumer: new HermesWatchdogConsumer(reader, publisher),
     publishCronFailure,

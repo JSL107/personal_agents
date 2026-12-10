@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { LocalSession } from '../../local-sessions/domain/local-session.type';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import {
@@ -70,13 +71,13 @@ describe('PREVIEW_KIND_TO_AGENT', () => {
   });
 
   it('toConsoleApproval 이 kind 로 agentType 을 채운다(더 이상 null 아님)', () => {
-    const preview = {
+    const preview = stubOf<PreviewAction>({
       id: 'p1',
       kind: PREVIEW_KIND.PM_WRITE_BACK,
       previewText: 'PR write-back',
       createdAt: new Date('2026-07-30T00:00:00Z'),
       expiresAt: new Date('2026-07-30T01:00:00Z'),
-    } as unknown as PreviewAction;
+    });
 
     const approval = toConsoleApproval(preview);
 

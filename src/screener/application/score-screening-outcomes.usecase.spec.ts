@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
 import { ScoreScreeningOutcomesUsecase } from './score-screening-outcomes.usecase';
 
@@ -45,7 +46,7 @@ const buildUsecase = (
   repository: ReturnType<typeof buildRepository>,
 ): ScoreScreeningOutcomesUsecase =>
   new ScoreScreeningOutcomesUsecase(
-    repository as unknown as ScreeningHistoryPrismaRepository,
+    stubOf<ScreeningHistoryPrismaRepository>(repository),
   );
 
 describe('ScoreScreeningOutcomesUsecase', () => {

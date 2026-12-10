@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../domain/market-data-rate-limit.error';
 import { MarketDataSymbolNotFoundError } from '../../domain/market-data-symbol-not-found.error';
 import { YahooFinanceMarketDataClient } from '../yahoo-finance.market-data.client';
@@ -22,15 +23,15 @@ const CANDLES_RESPONSE = {
 };
 
 const createTossApi = (): jest.Mocked<TossApiClient> => {
-  return {
+  return stubOf<jest.Mocked<TossApiClient>>({
     requestJson: jest.fn(),
-  } as unknown as jest.Mocked<TossApiClient>;
+  });
 };
 
 const createYahooMarketData = (): jest.Mocked<YahooFinanceMarketDataClient> => {
-  return {
+  return stubOf<jest.Mocked<YahooFinanceMarketDataClient>>({
     fetchUsdKrwRate: jest.fn(),
-  } as unknown as jest.Mocked<YahooFinanceMarketDataClient>;
+  });
 };
 
 describe('TossMarketDataClient', () => {

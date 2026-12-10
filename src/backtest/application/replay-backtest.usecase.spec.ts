@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { SCREENER_RULE_VERSION } from '../../screener/domain/screener-rule';
 import { BacktestBar, BacktestTicker } from '../domain/backtest-bar.type';
 import { BacktestPrismaRepository } from '../infrastructure/backtest.prisma.repository';
@@ -186,11 +187,11 @@ const repositoryOf = (
   bars: Map<number, BacktestBar[]>,
   tickers: BacktestTicker[] = TICKERS,
 ): BacktestPrismaRepository =>
-  ({
+  stubOf<BacktestPrismaRepository>({
     findUniverse: jest.fn().mockResolvedValue(tickers),
     findBarsInRange: jest.fn().mockResolvedValue(bars),
     findBenchmarkCloses: jest.fn().mockResolvedValue([]),
-  }) as unknown as BacktestPrismaRepository;
+  });
 
 // 지표가 충분히 데워진 구간을 쓴다. ma120 과 200일 고점이 계산되려면 앞선 봉이 필요하다.
 const FROM = dateText(TRADE_DATES[210]);

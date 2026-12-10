@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MarketDataPrismaRepository } from './market-data.prisma.repository';
 
@@ -36,9 +37,9 @@ describe('MarketDataPrismaRepository', () => {
         volume: 220n,
       },
     ]);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { aggregate, findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     const result = await repository.findBarsForTickers([1, 2], 2);
@@ -81,9 +82,9 @@ describe('MarketDataPrismaRepository', () => {
       .fn()
       .mockResolvedValue({ _max: { tradeDate: null } });
     const findMany = jest.fn();
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { aggregate, findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await expect(repository.findBarsForTickers([1], 200)).resolves.toEqual(
@@ -94,7 +95,7 @@ describe('MarketDataPrismaRepository', () => {
 
   it('KRX 세부 시장이 분류된 활성 보통주만 유니버스로 조회한다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prisma = { ticker: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ ticker: { findMany } });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await repository.findUniverseTickers();
@@ -120,7 +121,7 @@ describe('MarketDataPrismaRepository', () => {
 
   it('활성 코드가 1,000건 미만이면 상장폐지 갱신을 차단한다', async () => {
     const updateMany = jest.fn();
-    const prisma = { ticker: { updateMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ ticker: { updateMany } });
     const repository = new MarketDataPrismaRepository(prisma);
 
     const result = await repository.markDelistedExcept(
@@ -135,9 +136,9 @@ describe('MarketDataPrismaRepository', () => {
   it('직전 활성 2,595건 대비 새 활성 코드가 95% 미만이면 상장폐지를 차단한다', async () => {
     const count = jest.fn().mockResolvedValue(2_595);
     const updateMany = jest.fn();
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       ticker: { count, updateMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     const result = await repository.markDelistedExcept(
@@ -161,9 +162,9 @@ describe('MarketDataPrismaRepository', () => {
   it('source가 TOSS여도 KRX 시장이 분류된 행은 상장폐지 처리한다', async () => {
     const count = jest.fn().mockResolvedValue(2_000);
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       ticker: { count, updateMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
     const activeCodes = Array.from({ length: 2_000 }, (_, index) =>
       String(index).padStart(6, '0'),
@@ -193,7 +194,7 @@ describe('MarketDataPrismaRepository', () => {
         _min: { tradeDate: new Date('2026-08-06T00:00:00.000Z') },
       },
     ]);
-    const prisma = { dailyPrice: { groupBy } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ dailyPrice: { groupBy } });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await expect(repository.findStoredBarStats()).resolves.toEqual(
@@ -219,10 +220,10 @@ describe('MarketDataPrismaRepository', () => {
   it('증분 일봉을 200건 단위 순차 transaction으로 upsert한다', async () => {
     const upsert = jest.fn((input) => input);
     const transaction = jest.fn().mockResolvedValue([]);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { upsert },
       $transaction: transaction,
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
     const rows = Array.from({ length: 201 }, (_, index) => ({
       tickerId: index + 1,
@@ -250,9 +251,9 @@ describe('MarketDataPrismaRepository', () => {
         close: { toString: () => '71200' },
       },
     ]);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     const result = await repository.findStoredCloses(3, [
@@ -282,9 +283,9 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
 
   it('insertDailyPrices 가 봉 네 값을 함께 저장한다', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { createMany },
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await repository.insertDailyPrices(
@@ -307,10 +308,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
 
   it('upsertDailyPrices 가 신규 생성과 갱신 양쪽에 봉 네 값을 싣고 수급 필드는 갱신하지 않는다', async () => {
     const upsert = jest.fn((input) => input);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { upsert },
       $transaction: jest.fn().mockResolvedValue([]),
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await repository.upsertDailyPrices(
@@ -341,10 +342,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
 
   it('공급자가 시가·고가·저가를 빠뜨린 봉은 저장된 값을 null 로 덮지 않는다', async () => {
     const upsert = jest.fn((input) => input);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       dailyPrice: { upsert },
       $transaction: jest.fn().mockResolvedValue([]),
-    } as unknown as PrismaService;
+    });
     const repository = new MarketDataPrismaRepository(prisma);
 
     await repository.upsertDailyPrices([row], settledDate);
@@ -388,10 +389,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
       ]);
       const update = jest.fn().mockReturnValue({ id: 7 });
       const $transaction = jest.fn().mockResolvedValue([{ id: 7 }]);
-      const prisma = {
+      const prisma = stubOf<PrismaService>({
         ticker: { findMany, update },
         $transaction,
-      } as unknown as PrismaService;
+      });
       const repository = new MarketDataPrismaRepository(prisma);
 
       const result = await repository.applyDelistingHistory([
@@ -436,10 +437,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
       ]);
       const update = jest.fn().mockReturnValue({ id: 7 });
       const $transaction = jest.fn().mockResolvedValue([{ id: 7 }]);
-      const prisma = {
+      const prisma = stubOf<PrismaService>({
         ticker: { findMany, update },
         $transaction,
-      } as unknown as PrismaService;
+      });
       const repository = new MarketDataPrismaRepository(prisma);
 
       await expect(
@@ -469,10 +470,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
       ]);
       const update = jest.fn().mockReturnValue({ id: 9 });
       const $transaction = jest.fn().mockResolvedValue([{ id: 9 }]);
-      const prisma = {
+      const prisma = stubOf<PrismaService>({
         ticker: { findMany, update },
         $transaction,
-      } as unknown as PrismaService;
+      });
       const repository = new MarketDataPrismaRepository(prisma);
 
       await expect(
@@ -497,10 +498,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
       const findMany = jest.fn().mockResolvedValue([]);
       const update = jest.fn();
       const $transaction = jest.fn();
-      const prisma = {
+      const prisma = stubOf<PrismaService>({
         ticker: { findMany, update },
         $transaction,
-      } as unknown as PrismaService;
+      });
       const repository = new MarketDataPrismaRepository(prisma);
 
       await expect(
@@ -527,10 +528,10 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
       ]);
       const update = jest.fn();
       const $transaction = jest.fn();
-      const prisma = {
+      const prisma = stubOf<PrismaService>({
         ticker: { findMany, update },
         $transaction,
-      } as unknown as PrismaService;
+      });
       const repository = new MarketDataPrismaRepository(prisma);
 
       await expect(

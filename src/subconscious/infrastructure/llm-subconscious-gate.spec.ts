@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { RedactedChange } from '../domain/subconscious.type';
@@ -52,7 +53,7 @@ function makeGate(route: jest.Mock): {
   errorSpy: jest.SpyInstance;
   agentRunService: FakeAgentRunService;
 } {
-  const modelRouter = { route } as unknown as ModelRouterUsecase;
+  const modelRouter = stubOf<ModelRouterUsecase>({ route });
   const agentRunService = makeAgentRunService();
   const gate = new LlmSubconsciousGate(modelRouter, agentRunService as never);
   const errorSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation();

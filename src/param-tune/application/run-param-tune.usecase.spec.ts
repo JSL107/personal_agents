@@ -10,6 +10,7 @@ import {
   ParameterCombination,
   RobustWalkForwardVerdict,
 } from '../../backtest/domain/parameter-search';
+import { stubOf } from '../../common/testing/stub.helper';
 import { StrategyParameterPort } from '../../strategy-parameter/domain/port/strategy-parameter.port';
 import { StrategyParameterSnapshotError } from '../../strategy-parameter/domain/strategy-parameter.exception';
 import { ActivateNewVersionKind } from '../../strategy-parameter/domain/strategy-parameter.type';
@@ -114,14 +115,11 @@ describe('RunParamTuneUsecase', () => {
   const mockedEvaluate = evaluateRobustWalkForward as jest.Mock;
 
   const usecase = new RunParamTuneUsecase(
-    runPort as unknown as ParamTuneRunPort,
-    parameterPort as unknown as StrategyParameterPort,
-    new EvaluateProbationUsecase(
-      runPort as unknown as ParamTuneRunPort,
-      replay,
-    ),
+    stubOf<ParamTuneRunPort>(runPort),
+    stubOf<StrategyParameterPort>(parameterPort),
+    new EvaluateProbationUsecase(stubOf<ParamTuneRunPort>(runPort), replay),
     replay,
-    config as unknown as ConfigService,
+    stubOf<ConfigService>(config),
   );
 
   const current = combinationFromSnapshot(snapshot);

@@ -7,6 +7,7 @@ import { ImpactReport } from '../../agent/impact-reporter/domain/impact-reporter
 import { DailyPlan } from '../../agent/pm/domain/pm-agent.type';
 import { EvaluationOutput } from '../../agent/po-eval/domain/po-eval.type';
 import { PoShadowReport } from '../../agent/po-shadow/domain/po-shadow.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { HumanizeService } from './humanize.service';
 import {
   humanizeCalibrationReport,
@@ -21,7 +22,7 @@ import {
 
 // 입력 키에 '_H' 접미사를 붙여 돌려주는 가짜 윤문기 — 매핑이 키별로 정확한지 검증.
 const fakeHumanizer = (): HumanizeService =>
-  ({
+  stubOf<HumanizeService>({
     humanize: async (fields: Record<string, string>) => {
       const out: Record<string, string> = {};
       for (const key of Object.keys(fields)) {
@@ -29,12 +30,12 @@ const fakeHumanizer = (): HumanizeService =>
       }
       return out;
     },
-  }) as unknown as HumanizeService;
+  });
 
 const identityHumanizer = (): HumanizeService =>
-  ({
+  stubOf<HumanizeService>({
     humanize: async (fields: Record<string, string>) => fields,
-  }) as unknown as HumanizeService;
+  });
 
 describe('humanizeImpactReport', () => {
   const base: ImpactReport = {
@@ -283,7 +284,7 @@ describe('humanizePoShadowReport', () => {
   };
 
   it('headline·finding 서술·judgments만 인덱스 키로 윤문한다', async () => {
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn().mockResolvedValue({
         headline: '윤문 헤드라인',
         'findings.point.0': '윤문 지적 1',
@@ -293,7 +294,7 @@ describe('humanizePoShadowReport', () => {
         'judgments.0': '윤문 목적 충돌',
         recoverySummary: null,
       }),
-    } as unknown as HumanizeService;
+    });
 
     const result = await humanizePoShadowReport(base, humanizer);
 
@@ -327,9 +328,9 @@ describe('humanizePoShadowReport', () => {
 
   it('judgments가 비면 윤문 입력에 키가 없고 bookkeeping을 그대로 보존한다', async () => {
     const report: PoShadowReport = { ...base, judgments: [] };
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn().mockResolvedValue({}),
-    } as unknown as HumanizeService;
+    });
 
     const result = await humanizePoShadowReport(report, humanizer);
     const fields = (humanizer.humanize as jest.Mock).mock.calls[0][0];
@@ -350,9 +351,9 @@ describe('humanizePoShadowReport', () => {
       ...base,
       judgments: ['원문 판단 하나', '원문 판단 둘'],
     };
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn().mockResolvedValue({ 'judgments.0': '윤문된 판단' }),
-    } as unknown as HumanizeService;
+    });
 
     const result = await humanizePoShadowReport(report, humanizer);
     const fields = (humanizer.humanize as jest.Mock).mock.calls[0][0];
@@ -376,9 +377,9 @@ describe('humanizeEveningRetro', () => {
   const humanizerReturning = (
     humanized: Record<string, string>,
   ): HumanizeService =>
-    ({
+    stubOf<HumanizeService>({
       humanize: jest.fn().mockResolvedValue(humanized),
-    }) as unknown as HumanizeService;
+    });
 
   it('채워진 칸만 윤문에 넘긴다 — 빈 칸이 윤문 단계에서 되살아나지 않게', async () => {
     const humanizer = humanizerReturning({});

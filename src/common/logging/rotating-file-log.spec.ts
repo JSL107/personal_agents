@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { stubOf } from '../testing/stub.helper';
 import { RotatingFileLog, teeStreamsToFile } from './rotating-file-log';
 
 describe('RotatingFileLog', () => {
@@ -74,12 +75,12 @@ describe('teeStreamsToFile', () => {
     printed: string[];
   } => {
     const printed: string[] = [];
-    const stream = {
+    const stream = stubOf<NodeJS.WriteStream>({
       write: (chunk: string) => {
         printed.push(chunk);
         return true;
       },
-    } as unknown as NodeJS.WriteStream;
+    });
     return { stream, printed };
   };
 

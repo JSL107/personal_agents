@@ -1,12 +1,13 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PreviewActionPrismaRepository } from './preview-action.prisma.repository';
 
 describe('PreviewActionPrismaRepository.countByPayloadValue', () => {
   it('kind와 JSON path equals 조건으로 count를 위임한다', async () => {
     const count = jest.fn().mockResolvedValue(2);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { count },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
 
     const result = await repository.countByPayloadValue({
@@ -26,9 +27,11 @@ describe('PreviewActionPrismaRepository.countByPayloadValue', () => {
 
   it('status 를 주면 그 상태의 카드만 센다', async () => {
     const count = jest.fn().mockResolvedValue(1);
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { count },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { count },
+      }),
+    );
 
     await repository.countByPayloadValue({
       kind: 'BLOG_GITHUB_PUBLISH',
@@ -57,9 +60,9 @@ describe('PreviewActionPrismaRepository.countOutcomesByKind', () => {
         { kind: 'PM_WRITE_BACK', status: 'EXPIRED', _count: { _all: 1 } },
       ])
       .mockResolvedValueOnce([{ kind: 'PM_WRITE_BACK', _count: { _all: 3 } }]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { groupBy },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
     const now = new Date('2026-07-01T00:00:00Z');
 
@@ -85,9 +88,9 @@ describe('PreviewActionPrismaRepository.countOutcomesByKind', () => {
       .fn()
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ kind: 'CTO_ASSIGN', _count: { _all: 1 } }]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { groupBy },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
     const now = new Date('2026-07-01T00:00:00Z');
 
@@ -103,9 +106,9 @@ describe('PreviewActionPrismaRepository.countOutcomesByKind', () => {
         { kind: 'PM_WRITE_BACK', status: 'PENDING', _count: { _all: 2 } },
       ])
       .mockResolvedValueOnce([]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { groupBy },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
 
     const result = await repository.countOutcomesByKind({
@@ -120,9 +123,9 @@ describe('PreviewActionPrismaRepository.countOutcomesByKind', () => {
 describe('PreviewActionPrismaRepository.attachSlackMessage', () => {
   it('id 로 좌표(channel/ts)를 update 한다', async () => {
     const update = jest.fn().mockResolvedValue({});
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { update },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
 
     await repository.attachSlackMessage({
@@ -146,9 +149,11 @@ describe('PreviewActionPrismaRepository.attachSlackMessage', () => {
 describe('PreviewActionPrismaRepository.attachSlackThread', () => {
   it('스레드 좌표만 저장하고 카드 메시지 ts는 건드리지 않는다', async () => {
     const update = jest.fn().mockResolvedValue({});
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { update },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { update },
+      }),
+    );
 
     await repository.attachSlackThread({
       id: 'p-1',
@@ -166,9 +171,11 @@ describe('PreviewActionPrismaRepository.attachSlackThread', () => {
 describe('PreviewActionPrismaRepository.findPendingAnswerCandidates', () => {
   it('스레드 범위의 미만료 PENDING 후보를 두 장까지만 조회한다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { findMany },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { findMany },
+      }),
+    );
     const now = new Date('2026-10-30T12:00:00Z');
 
     await repository.findPendingAnswerCandidates({
@@ -194,9 +201,11 @@ describe('PreviewActionPrismaRepository.findPendingAnswerCandidates', () => {
 
   it('최상위 범위에서는 생성 시각과 채널을 함께 제한한다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { findMany },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { findMany },
+      }),
+    );
     const now = new Date('2026-10-30T12:00:00Z');
     const createdSince = new Date('2026-10-30T11:30:00Z');
 
@@ -241,9 +250,9 @@ describe('PreviewActionPrismaRepository.findExpiredPending', () => {
         slackThreadTs: '111.222',
       },
     ]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
     const now = new Date('2026-07-01T12:00:00Z');
 
@@ -279,9 +288,9 @@ describe('PreviewActionPrismaRepository.findAllOpen', () => {
         slackThreadTs: null,
       },
     ]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
     const now = new Date('2026-07-01T12:00:00Z');
 
@@ -301,9 +310,9 @@ describe('PreviewActionPrismaRepository.findRecentAppliedByKind', () => {
   // 세야 한다. 거절·만료된 회차까지 세면 발행된 적 없는 주제가 중복으로 막힌다.
   it('APPLIED 상태만, 적용 시각 기준으로 자른다', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new PreviewActionPrismaRepository(prismaMock);
     const since = new Date('2026-07-29T00:00:00Z');
 
@@ -328,9 +337,11 @@ describe('PreviewActionPrismaRepository.findRecentAppliedByKind', () => {
 describe('PreviewActionPrismaRepository.findRecentCancelledByKind', () => {
   it('CANCELLED 만 cancelledAt 기준으로 고른다(EXPIRED 제외)', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { findMany },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { findMany },
+      }),
+    );
     const since = new Date('2026-07-01T00:00:00Z');
 
     await repository.findRecentCancelledByKind({
@@ -374,9 +385,9 @@ describe('PreviewActionPrismaRepository.findById — 폐지된 kind', () => {
 
   const repositoryReturning = (kind: string) => {
     const findUnique = jest.fn().mockResolvedValue(rowOf(kind));
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { findUnique },
-    } as unknown as PrismaService;
+    });
     return new PreviewActionPrismaRepository(prismaMock);
   };
 
@@ -386,9 +397,11 @@ describe('PreviewActionPrismaRepository.findById — 폐지된 kind', () => {
       previewText: '전문',
       slackText: '짧게',
     });
-    const repository = new PreviewActionPrismaRepository({
-      previewAction: { create },
-    } as unknown as PrismaService);
+    const repository = new PreviewActionPrismaRepository(
+      stubOf<PrismaService>({
+        previewAction: { create },
+      }),
+    );
 
     const saved = await repository.create({
       slackUserId: 'U1',
@@ -440,9 +453,9 @@ describe('PreviewActionPrismaRepository.beginApply', () => {
   } => {
     const findUnique = jest.fn().mockResolvedValue({ applyProgress: stored });
     const updateMany = jest.fn().mockResolvedValue({ count: updated });
-    const prismaMock = {
+    const prismaMock = stubOf<PrismaService>({
       previewAction: { findUnique, updateMany },
-    } as unknown as PrismaService;
+    });
     return {
       repository: new PreviewActionPrismaRepository(prismaMock),
       updateMany,

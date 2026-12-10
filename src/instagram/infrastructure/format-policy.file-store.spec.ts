@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { DEFAULT_FORMAT_VALUES, FormatPolicy } from '../domain/format-policy';
 import { FormatPolicyFileStore } from './format-policy.file-store';
 
@@ -19,18 +20,22 @@ describe('FormatPolicyFileStore', () => {
   let store: FormatPolicyFileStore;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'format-policy-'));
-    store = new FormatPolicyFileStore({
-      get: () => root,
-    } as unknown as ConfigService);
+    store = new FormatPolicyFileStore(
+      stubOf<ConfigService>({
+        get: () => root,
+      }),
+    );
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
   it('출력 폴더가 없으면 no_directory를 반환한다', async () => {
-    const missing = new FormatPolicyFileStore({
-      get: () => join(root, 'absent'),
-    } as unknown as ConfigService);
+    const missing = new FormatPolicyFileStore(
+      stubOf<ConfigService>({
+        get: () => join(root, 'absent'),
+      }),
+    );
     expect(await missing.read()).toEqual({ kind: 'no_directory' });
     await expect(missing.write({ policy, previous: null })).rejects.toThrow();
   });

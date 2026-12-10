@@ -8,6 +8,7 @@ import {
   UNTRUSTED_INPUT_NOTICE,
   UNTRUSTED_INPUT_START,
 } from '../../common/llm/untrusted-input.util';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import {
   AgentType,
@@ -881,7 +882,7 @@ describe('GenerateMascotChatterUsecase', () => {
       const failure = new Error('boom');
       jest
         .spyOn(
-          usecase as unknown as { generate: () => Promise<unknown> },
+          stubOf<{ generate: () => Promise<unknown> }>(usecase),
           'generate',
         )
         .mockRejectedValueOnce(failure);

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../../console/application/console-event-bus.service';
 import { VerifiableArtifact } from '../domain/apply-result.type';
 import { PreviewActionRepositoryPort } from '../domain/port/preview-action.repository.port';
@@ -283,10 +284,10 @@ describe('ApplyPreviewUsecase', () => {
       kind: PREVIEW_KIND.PM_WRITE_BACK,
       apply: jest.fn().mockRejectedValue(new Error('Notion 권한 없음')),
     };
-    const bus = {
+    const bus = stubOf<ConsoleEventBus>({
       publish: jest.fn(),
       stream: jest.fn(),
-    } as unknown as ConsoleEventBus;
+    });
     const usecase = new ApplyPreviewUsecase(
       repo,
       [applier],
@@ -312,10 +313,10 @@ describe('ApplyPreviewUsecase', () => {
     const preview = buildPreview();
     const repo = buildRepo(preview);
     const applier = buildApplier(PREVIEW_KIND.PM_WRITE_BACK);
-    const bus = {
+    const bus = stubOf<ConsoleEventBus>({
       publish: jest.fn(),
       stream: jest.fn(),
-    } as unknown as ConsoleEventBus;
+    });
     const usecase = new ApplyPreviewUsecase(
       repo,
       [applier],

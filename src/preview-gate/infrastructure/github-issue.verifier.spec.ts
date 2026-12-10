@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { VerifiableArtifact } from '../domain/apply-result.type';
 import { GithubIssueVerifier } from './github-issue.verifier';
@@ -5,9 +6,9 @@ import { GithubIssueVerifier } from './github-issue.verifier';
 const buildGithubMock = (
   getItemLifecycle: jest.Mock,
 ): jest.Mocked<GithubClientPort> =>
-  ({
+  stubOf<jest.Mocked<GithubClientPort>>({
     getItemLifecycle,
-  }) as unknown as jest.Mocked<GithubClientPort>;
+  });
 
 const issueArtifact: VerifiableArtifact = {
   type: 'github_issue',

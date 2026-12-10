@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ScreeningScorecardRow } from '../domain/screening-scorecard';
 import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
 import { BuildScreeningScorecardUsecase } from './build-screening-scorecard.usecase';
@@ -18,7 +19,7 @@ const buildStub = (): RepositoryStub => ({
 
 const buildUsecase = (stub: RepositoryStub): BuildScreeningScorecardUsecase =>
   new BuildScreeningScorecardUsecase(
-    stub as unknown as ScreeningHistoryPrismaRepository,
+    stubOf<ScreeningHistoryPrismaRepository>(stub),
   );
 
 describe('BuildScreeningScorecardUsecase', () => {

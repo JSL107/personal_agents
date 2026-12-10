@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateIdeaTriageInput } from '../domain/port/idea-triage.repository.port';
 import { IdeaTriagePrismaRepository } from './idea-triage.prisma.repository';
@@ -42,7 +43,7 @@ describe('IdeaTriagePrismaRepository', () => {
       updatedAt: new Date(),
     });
     const repository = new IdeaTriagePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     const result = await repository.create(input);
     expect(prisma.ideaTriage.create).toHaveBeenCalledWith({
@@ -64,7 +65,7 @@ describe('IdeaTriagePrismaRepository', () => {
       }),
     );
     const repository = new IdeaTriagePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await expect(repository.create(input)).resolves.toBeNull();
     prisma.ideaTriage.create.mockRejectedValue(new Error('connection lost'));
@@ -75,7 +76,7 @@ describe('IdeaTriagePrismaRepository', () => {
     const prisma = createPrisma();
     prisma.ideaTriage.findMany.mockResolvedValue([]);
     const repository = new IdeaTriagePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.findUnposted('C1');
     expect(prisma.ideaTriage.findMany).toHaveBeenCalledWith({
@@ -87,7 +88,7 @@ describe('IdeaTriagePrismaRepository', () => {
   it('게시 단계별 좌표를 JUDGED 상태 전이 없이 기록한다', async () => {
     const prisma = createPrisma();
     const repository = new IdeaTriagePrismaRepository(
-      prisma as unknown as PrismaService,
+      stubOf<PrismaService>(prisma),
     );
     await repository.markReplySent(3, '2.2');
     await repository.markPreviewCreated(3, 'preview-1');

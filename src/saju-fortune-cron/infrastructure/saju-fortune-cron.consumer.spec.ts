@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { Job } from 'bullmq';
 
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
@@ -68,34 +69,36 @@ describe('SajuFortuneCronConsumer', () => {
     findMissionDay = jest.fn().mockResolvedValue(undefined);
     // 유스케이스는 실제 것을 쓰고 바깥 의존(설정·LLM·Slack·Redis·DB·그림)만 흉내 낸다 — 옮기기 전과 같은
     // 행동을 consumer 입구에서 그대로 확인하는 회귀 테스트다.
-    const configService = {
+    const configService = stubOf<ConfigService>({
       get: (key: string) =>
         key === 'SAJU_MISSION_CHECK_CRON' ? missionCheckCron : recipients,
-    } as unknown as ConfigService;
-    const slackNotifier = {
+    });
+    const slackNotifier = stubOf<SlackNotifierPort>({
       postMessage,
       uploadImageFile,
-    } as unknown as SlackNotifierPort;
-    const cronIdempotency = {
+    });
+    const cronIdempotency = stubOf<CronIdempotencyService>({
       acquireOnce,
       release,
       isDone,
-    } as unknown as CronIdempotencyService;
-    const fortuneDays = {
+    });
+    const fortuneDays = stubOf<SajuFortuneDayRepositoryPort>({
       recordSent,
       findMissionKeys,
       findMissionDay,
-    } as unknown as SajuFortuneDayRepositoryPort;
-    const generator = new FortuneGenerator({
-      route,
-    } as unknown as ModelRouterUsecase);
+    });
+    const generator = new FortuneGenerator(
+      stubOf<ModelRouterUsecase>({
+        route,
+      }),
+    );
     const deliverDaily = new DeliverDailyFortuneUsecase(
       generator,
       slackNotifier,
       cronIdempotency,
       { generate: generateImage } as FortuneCardImagePort,
       fortuneDays,
-      { toThumbnail } as unknown as CardCollagePort,
+      stubOf<CardCollagePort>({ toThumbnail }),
     );
     const deliverExtra = new DeliverExtraFortuneUsecase(
       generator,
@@ -110,10 +113,10 @@ describe('SajuFortuneCronConsumer', () => {
         slackNotifier,
         cronIdempotency,
       ),
-      {
+      stubOf<NotificationPublisher>({
         publishCronFailure,
         publishRecovery: jest.fn(),
-      } as unknown as NotificationPublisher,
+      }),
     );
   });
 
@@ -560,11 +563,11 @@ describe('SajuFortuneCronConsumer', () => {
     const SCHEDULED = new Date('2026-11-10T12:00:00Z');
     const MORNING = new Date('2026-11-09T23:00:00Z');
     const missionJob = (prevMillis: number) =>
-      ({
+      stubOf<Job<SajuFortuneCronJobData>>({
         name: 'saju-mission-check',
         data: {},
         opts: { prevMillis },
-      }) as unknown as Job<SajuFortuneCronJobData>;
+      });
     const dayOf = (overrides: Record<string, unknown> = {}) => ({
       fortuneDate: '2026-11-10',
       missionText: '물 한 컵 천천히 마시기',

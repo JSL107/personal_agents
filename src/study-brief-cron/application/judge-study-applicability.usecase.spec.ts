@@ -1,6 +1,7 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { BuildCodeGraphUsecase } from '../../code-graph/application/build-code-graph.usecase';
 import { CodeGraphQueryUsecase } from '../../code-graph/application/code-graph-query.usecase';
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import {
   JudgeableStudyBrief,
@@ -21,11 +22,11 @@ const brief = (keywords: string[]): JudgeableStudyBrief => ({
 });
 
 const setup = (keywords: string[], modelText?: string) => {
-  const repository = {
+  const repository = stubOf<jest.Mocked<StudyBriefRepositoryPort>>({
     findOldestUnjudgedSince: jest.fn().mockResolvedValue(brief(keywords)),
     saveApplicability: jest.fn().mockResolvedValue(true),
-  } as unknown as jest.Mocked<StudyBriefRepositoryPort>;
-  const buildCodeGraph = {
+  });
+  const buildCodeGraph = stubOf<BuildCodeGraphUsecase>({
     execute: jest.fn().mockResolvedValue({
       rootDir: '/r',
       builtAt: '',
@@ -40,15 +41,15 @@ const setup = (keywords: string[], modelText?: string) => {
         },
       ],
     }),
-  } as unknown as BuildCodeGraphUsecase;
-  const modelRouter = {
+  });
+  const modelRouter = stubOf<jest.Mocked<ModelRouterUsecase>>({
     route: jest.fn().mockResolvedValue({
       text: modelText ?? '',
       modelUsed: 'gpt',
       provider: 'CHATGPT',
     }),
-  } as unknown as jest.Mocked<ModelRouterUsecase>;
-  const agentRunService = {
+  });
+  const agentRunService = stubOf<AgentRunService>({
     execute: jest.fn().mockImplementation(async ({ run }) => {
       const executed = await run({ updateInputSnapshot: jest.fn() });
       return {
@@ -57,7 +58,7 @@ const setup = (keywords: string[], modelText?: string) => {
         agentRunId: 1,
       };
     }),
-  } as unknown as AgentRunService;
+  });
   const usecase = new JudgeStudyApplicabilityUsecase(
     repository,
     buildCodeGraph,

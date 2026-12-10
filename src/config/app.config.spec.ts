@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 
+import { stubOf } from '../common/testing/stub.helper';
 import { validateEnv } from './app.config';
 
 const requiredEnv = {
@@ -89,10 +90,12 @@ describe('validateEnv JOB_FEED_* 빈 문자열 — @Type(() => Number) 이 0 으
   it.each(numericJobFeedKeys)(
     '%s 가 빈 문자열이면 0 이 아니라 undefined 로 정규화된다',
     (key) => {
-      const validated = validateEnv({
-        ...requiredEnv,
-        [key]: '',
-      }) as unknown as Record<string, unknown>;
+      const validated = stubOf<Record<string, unknown>>(
+        validateEnv({
+          ...requiredEnv,
+          [key]: '',
+        }),
+      );
       expect(validated[key]).toBeUndefined();
     },
   );

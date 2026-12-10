@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ParameterSnapshot } from '../../param-tune/domain/param-tune.type';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StrategyParameterSnapshotError } from '../domain/strategy-parameter.exception';
@@ -18,10 +19,12 @@ describe('StrategyParameterPrismaRepository', () => {
     aggregate: jest.fn(),
   };
   const $transaction = jest.fn();
-  const repository = new StrategyParameterPrismaRepository({
-    strategyParameter,
-    $transaction,
-  } as unknown as PrismaService);
+  const repository = new StrategyParameterPrismaRepository(
+    stubOf<PrismaService>({
+      strategyParameter,
+      $transaction,
+    }),
+  );
 
   beforeEach(() => {
     jest.resetAllMocks();

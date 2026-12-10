@@ -1,5 +1,6 @@
 import { UnrecoverableError } from 'bullmq';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ProcessCrawlJobUsecase } from '../application/process-crawl-job.usecase';
 import {
   CrawlPermanentException,
@@ -12,9 +13,9 @@ describe('CrawlerConsumer', () => {
   let processCrawlJobUsecase: jest.Mocked<ProcessCrawlJobUsecase>;
 
   beforeEach(() => {
-    processCrawlJobUsecase = {
+    processCrawlJobUsecase = stubOf<jest.Mocked<ProcessCrawlJobUsecase>>({
       execute: jest.fn(),
-    } as unknown as jest.Mocked<ProcessCrawlJobUsecase>;
+    });
 
     consumer = new CrawlerConsumer(processCrawlJobUsecase);
     jest.spyOn(consumer['logger'], 'log').mockImplementation();

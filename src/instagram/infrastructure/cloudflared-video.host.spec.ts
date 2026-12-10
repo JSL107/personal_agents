@@ -1,6 +1,7 @@
 import { Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import {
   CloudflaredVideoHost,
   lastStderrLine,
@@ -83,7 +84,7 @@ describe('CloudflaredVideoHost.open', () => {
     ];
     const reachable = jest
       .spyOn(
-        host as unknown as { waitUntilReachable: () => Promise<void> },
+        stubOf<{ waitUntilReachable: () => Promise<void> }>(host),
         'waitUntilReachable',
       )
       .mockResolvedValue();

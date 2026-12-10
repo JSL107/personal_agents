@@ -3,8 +3,8 @@ import {
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
+import { configStub, stubOf } from '../testing/stub.helper';
 import { LoopbackOnlyGuard } from './loopback-only.guard';
 
 function contextWith(
@@ -29,16 +29,13 @@ function contextWith(
       return undefined;
     },
   };
-  return {
+  return stubOf<ExecutionContext>({
     switchToHttp: () => ({ getRequest: () => request }),
-  } as unknown as ExecutionContext;
+  });
 }
 
 function guardWith(token?: string): LoopbackOnlyGuard {
-  const config = {
-    get: (key: string) => (key === 'CONSOLE_REMOTE_TOKEN' ? token : undefined),
-  };
-  return new LoopbackOnlyGuard(config as unknown as ConfigService);
+  return new LoopbackOnlyGuard(configStub({ CONSOLE_REMOTE_TOKEN: token }));
 }
 
 describe('LoopbackOnlyGuard', () => {

@@ -1,10 +1,11 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotionTask } from '../../notion/domain/notion.type';
 import type { NotionClientPort } from '../../notion/domain/port/notion-client.port';
 import { NotionStateSource } from './notion-state-source';
 
 describe('NotionStateSource', () => {
   const buildClient = (listActiveTasks: jest.Mock): NotionClientPort =>
-    ({ listActiveTasks }) as unknown as NotionClientPort;
+    stubOf<NotionClientPort>({ listActiveTasks });
 
   const buildTask = (overrides: Partial<NotionTask> = {}): NotionTask =>
     ({

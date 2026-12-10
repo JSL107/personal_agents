@@ -1,4 +1,5 @@
 import { CareerProfileData } from '../../agent/career-mate/domain/career-mate.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { HumanizeService } from './humanize.service';
 import { humanizeCareerProfile } from './humanize-career-profile.adapter';
 
@@ -28,7 +29,7 @@ const baseProfile = (): CareerProfileData => ({
 
 describe('humanizeCareerProfile', () => {
   it('서술 필드(summary/title/bullet/star)를 윤문하고 skills·evidence·techTags·meta 는 보존한다', async () => {
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn(async (fields: Record<string, string>) => {
         const out: Record<string, string> = {};
         for (const key of Object.keys(fields)) {
@@ -36,7 +37,7 @@ describe('humanizeCareerProfile', () => {
         }
         return out;
       }),
-    } as unknown as HumanizeService;
+    });
 
     const result = await humanizeCareerProfile(baseProfile(), humanizer);
 
@@ -59,9 +60,9 @@ describe('humanizeCareerProfile', () => {
   });
 
   it('humanizer 가 입력을 그대로 반환하면(비활성/실패) 프로필도 원본과 동일하다', async () => {
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn(async (fields: Record<string, string>) => fields),
-    } as unknown as HumanizeService;
+    });
 
     const profile = baseProfile();
     const result = await humanizeCareerProfile(profile, humanizer);
@@ -70,9 +71,9 @@ describe('humanizeCareerProfile', () => {
   });
 
   it('accomplishments 가 비어도 summary 만 윤문한다', async () => {
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       humanize: jest.fn(async () => ({ summary: '다듬은 요약' })),
-    } as unknown as HumanizeService;
+    });
 
     const profile = { ...baseProfile(), accomplishments: [] };
     const result = await humanizeCareerProfile(profile, humanizer);
@@ -82,10 +83,10 @@ describe('humanizeCareerProfile', () => {
   });
 
   it('humanizer 가 일부 키를 누락한 맵을 반환해도 누락분은 원본으로 채운다', async () => {
-    const humanizer = {
+    const humanizer = stubOf<HumanizeService>({
       // summary 만 다듬고 accomplishment 키는 전부 누락한 비정상 응답
       humanize: jest.fn(async () => ({ summary: '다듬은 요약' })),
-    } as unknown as HumanizeService;
+    });
 
     const result = await humanizeCareerProfile(baseProfile(), humanizer);
 
@@ -123,7 +124,7 @@ describe('humanizeCareerProfile', () => {
     });
 
     const passthroughHumanizer = (): HumanizeService =>
-      ({
+      stubOf<HumanizeService>({
         humanize: jest.fn(async (fields: Record<string, string>) => {
           const out: Record<string, string> = {};
           for (const key of Object.keys(fields)) {
@@ -131,7 +132,7 @@ describe('humanizeCareerProfile', () => {
           }
           return out;
         }),
-      }) as unknown as HumanizeService;
+      });
 
     it('값이 그대로인 성과는 윤문 payload 에서 빠져 누적분이 재윤문되지 않는다', async () => {
       const kept = Array.from({ length: 60 }, (_, order) =>

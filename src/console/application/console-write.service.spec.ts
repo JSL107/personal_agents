@@ -1,6 +1,6 @@
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 
+import { configStub } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { RunReplayException } from '../../run-replay/domain/run-replay.exception';
 import { ReplayRejectionCode } from '../../run-replay/domain/run-replay-error-code.enum';
@@ -9,10 +9,7 @@ import { ConsoleWriteService } from './console-write.service';
 const OWNER = 'U_OWNER';
 
 function makeService(owner?: string) {
-  const config = {
-    get: (key: string) =>
-      key === 'CONSOLE_OWNER_SLACK_USER_ID' ? owner : undefined,
-  } as unknown as ConfigService;
+  const config = configStub({ CONSOLE_OWNER_SLACK_USER_ID: owner });
   const chainOrchestrator = { run: jest.fn().mockResolvedValue(undefined) };
   const applyPreview = {
     assertApplicable: jest.fn().mockResolvedValue(undefined),

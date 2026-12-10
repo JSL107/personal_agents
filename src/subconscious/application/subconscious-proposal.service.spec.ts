@@ -5,6 +5,7 @@ import {
   LatestSweepReview,
 } from '../../agent-run/domain/port/agent-run.repository.port';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { IdaeriRouterPort } from '../../router/domain/idaeri-router.port';
 import { SlackService } from '../../slack/slack.service';
@@ -116,14 +117,14 @@ const buildConfigService = (
   ttlMs?: number,
   env: Record<string, string> = {},
 ): jest.Mocked<ConfigService> =>
-  ({
+  stubOf<jest.Mocked<ConfigService>>({
     get: jest.fn().mockImplementation((key: string) => {
       if (key === 'SUBCONSCIOUS_PROPOSAL_TTL_MS') {
         return ttlMs !== undefined ? String(ttlMs) : undefined;
       }
       return env[key];
     }),
-  }) as unknown as jest.Mocked<ConfigService>;
+  });
 
 const buildService = ({
   repository,
@@ -160,9 +161,9 @@ const buildService = ({
   const service = new SubconsciousProposalService(
     resolvedRepository,
     router,
-    slack as unknown as SlackService,
+    stubOf<SlackService>(slack),
     configService,
-    resolvedAgentRunRepository as unknown as AgentRunRepositoryPort,
+    stubOf<AgentRunRepositoryPort>(resolvedAgentRunRepository),
   );
   return {
     service,

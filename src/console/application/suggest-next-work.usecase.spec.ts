@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ConsoleAgentState, ConsoleSnapshot } from '../domain/console.type';
 import { ConsoleReadService } from './console-read.service';
@@ -69,8 +70,8 @@ const make = ({
     ),
   };
   const usecase = new SuggestNextWorkUsecase(
-    consoleRead as unknown as ConsoleReadService,
-    agentRunService as unknown as AgentRunService,
+    stubOf<ConsoleReadService>(consoleRead),
+    stubOf<AgentRunService>(agentRunService),
   );
   return { usecase, agentRunService };
 };

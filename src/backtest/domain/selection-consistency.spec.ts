@@ -1,4 +1,5 @@
 import { buildPaperRecommendationPrompt } from '../../agent/paper-recommend/domain/prompt/paper-recommend-system.prompt';
+import { stubOf } from '../../common/testing/stub.helper';
 import { StockIndicators } from '../../market-data/domain/stock-indicator';
 import {
   amountWeightedAgreement,
@@ -17,7 +18,7 @@ import {
 } from './selection-consistency';
 
 const indicatorsOf = (close: number): StockIndicators =>
-  ({ close, ma5: close, isAligned: true }) as unknown as StockIndicators;
+  stubOf<StockIndicators>({ close, ma5: close, isAligned: true });
 
 describe('selection-consistency', () => {
   describe('promptShowsCash', () => {

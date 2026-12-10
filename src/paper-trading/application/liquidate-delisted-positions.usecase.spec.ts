@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
 import { LiquidateDelistedPositionsUsecase } from './liquidate-delisted-positions.usecase';
@@ -60,8 +61,8 @@ const createFixture = () => {
     execute: jest.fn().mockResolvedValue({ status: 'FILLED', quantity: '743' }),
   };
   const usecase = new LiquidateDelistedPositionsUsecase(
-    repository as unknown as PaperTradingPrismaRepository,
-    executeOrder as unknown as ExecutePaperOrderUsecase,
+    stubOf<PaperTradingPrismaRepository>(repository),
+    stubOf<ExecutePaperOrderUsecase>(executeOrder),
   );
   return { usecase, repository, executeOrder };
 };

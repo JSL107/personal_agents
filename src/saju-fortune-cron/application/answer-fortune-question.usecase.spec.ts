@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { AnswerFortuneQuestionUsecase } from './answer-fortune-question.usecase';
@@ -14,8 +15,8 @@ describe('AnswerFortuneQuestionUsecase', () => {
   beforeEach(() => {
     route = jest.fn().mockResolvedValue({ text: ' 산책해 봐 ' });
     usecase = new AnswerFortuneQuestionUsecase(
-      { get: () => RECIPIENTS } as unknown as ConfigService,
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ConfigService>({ get: () => RECIPIENTS }),
+      stubOf<ModelRouterUsecase>({ route }),
     );
   });
 
@@ -80,8 +81,8 @@ describe('AnswerFortuneQuestionUsecase — 주간·특집 메시지 답글', () 
   const promptFor = async (text: string): Promise<string> => {
     const route = jest.fn().mockResolvedValue({ text: '산책해 봐' });
     const usecase = new AnswerFortuneQuestionUsecase(
-      { get: () => BIRTHDAY_RECIPIENTS } as unknown as ConfigService,
-      { route } as unknown as ModelRouterUsecase,
+      stubOf<ConfigService>({ get: () => BIRTHDAY_RECIPIENTS }),
+      stubOf<ModelRouterUsecase>({ route }),
     );
     await usecase.answer({
       slackUserId: 'U111',
@@ -124,10 +125,10 @@ describe('AnswerFortuneQuestionUsecase — 새해 흐름·지금 시각', () => 
   const promptFor = async (text: string): Promise<string> => {
     const route = jest.fn().mockResolvedValue({ text: '산책해 봐' });
     const usecase = new AnswerFortuneQuestionUsecase(
-      {
+      stubOf<ConfigService>({
         get: () => 'U111|길동|丙寅 辛卯 壬戌 庚子',
-      } as unknown as ConfigService,
-      { route } as unknown as ModelRouterUsecase,
+      }),
+      stubOf<ModelRouterUsecase>({ route }),
     );
     await usecase.answer({
       slackUserId: 'U111',

@@ -1,5 +1,6 @@
 import { Queue, QueueEvents } from 'bullmq';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { DispatchInput } from '../../router/domain/idaeri-router.port';
 import { ArtJobFeedDispatcher } from './art-job-feed.dispatcher';
@@ -39,13 +40,14 @@ const setup = () => {
   };
   const dispatcher = new ArtJobFeedDispatcher(
     keywords,
-    queue as unknown as Queue,
+    stubOf<Queue>(queue),
     configService as never,
     agentRunService as never,
   );
-  (dispatcher as unknown as { queueEvents: QueueEvents }).queueEvents = {
-    close: jest.fn(),
-  } as unknown as QueueEvents;
+  stubOf<{ queueEvents: QueueEvents }>(dispatcher).queueEvents =
+    stubOf<QueueEvents>({
+      close: jest.fn(),
+    });
   const input = (text: string, channel = 'C_ART'): DispatchInput => ({
     source: 'SLACK_MESSAGE',
     slackUserId: 'U1',

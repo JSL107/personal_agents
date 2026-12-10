@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import {
   GetPaperTradingStatusUsecase,
@@ -36,10 +37,10 @@ const SWING: PaperTradingStatusResult = {
 const buildDispatcher = (
   executeAll: jest.Mock = jest.fn().mockResolvedValue([LONG_TERM, SWING]),
 ): { dispatcher: PaperTradeDispatcher; executeAll: jest.Mock } => {
-  const getStatus = {
+  const getStatus = stubOf<GetPaperTradingStatusUsecase>({
     executeAll,
     execute: jest.fn(),
-  } as unknown as GetPaperTradingStatusUsecase;
+  });
   return { dispatcher: new PaperTradeDispatcher(getStatus), executeAll };
 };
 

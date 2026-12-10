@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { DecimalValue } from '../../market-data/domain/market-data.type';
 import { IndicatorBar } from '../../market-data/domain/stock-indicator';
 import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
@@ -23,9 +24,9 @@ const historyRepositoryStub = (): {
   );
   return {
     saveScreeningRun,
-    asRepository: {
+    asRepository: stubOf<ScreeningHistoryPrismaRepository>({
       saveScreeningRun,
-    } as unknown as ScreeningHistoryPrismaRepository,
+    }),
   };
 };
 
@@ -59,10 +60,10 @@ describe('ScreenUniverseUsecase', () => {
       .fn()
       .mockResolvedValueOnce(new Map([[1, risingBars(200, '2026-08-11')]]))
       .mockResolvedValueOnce(new Map([[201, risingBars(200, '2026-08-12')]]));
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue(tickers),
       findBarsForTickers,
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new ScreenUniverseUsecase(
       repository,
       historyRepositoryStub().asRepository,
@@ -92,7 +93,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('봉이 전혀 없으면 평가·통과 없이 asOf도 null이다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -104,7 +105,7 @@ describe('ScreenUniverseUsecase', () => {
         },
       ]),
       findBarsForTickers: jest.fn().mockResolvedValue(new Map()),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new ScreenUniverseUsecase(
       repository,
       historyRepositoryStub().asRepository,
@@ -126,7 +127,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('요청 종목은 스크리너 필터에서 탈락해도 includedIndicators에 반환한다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -140,7 +141,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(59, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new ScreenUniverseUsecase(
       repository,
       historyRepositoryStub().asRepository,
@@ -163,7 +164,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('요청 종목이어도 asOf와 다른 stale 지표는 includedIndicators에서 제외한다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -188,7 +189,7 @@ describe('ScreenUniverseUsecase', () => {
           [2, risingBars(200, '2026-08-13')],
         ]),
       ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new ScreenUniverseUsecase(
       repository,
       historyRepositoryStub().asRepository,
@@ -204,7 +205,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('includeTickerIds 미지정이면 기존 stocks를 유지하고 includedIndicators는 비운다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -218,7 +219,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(200, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const usecase = new ScreenUniverseUsecase(
       repository,
       historyRepositoryStub().asRepository,
@@ -232,7 +233,7 @@ describe('ScreenUniverseUsecase', () => {
     expect(result.includedIndicators).toEqual([]);
   });
   it('record를 켜면 통과 전체를 남기고 프롬프트에 실린 것만 presented 로 표시한다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -257,7 +258,7 @@ describe('ScreenUniverseUsecase', () => {
           [2, risingBars(200, '2026-08-13')],
         ]),
       ),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     const usecase = new ScreenUniverseUsecase(repository, history.asRepository);
 
@@ -313,7 +314,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('record를 켜지 않으면 원장에 남기지 않는다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -327,7 +328,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(200, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     const usecase = new ScreenUniverseUsecase(repository, history.asRepository);
 
@@ -339,7 +340,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('기준일이 없으면 record를 켜도 남길 회차가 없다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -351,7 +352,7 @@ describe('ScreenUniverseUsecase', () => {
         },
       ]),
       findBarsForTickers: jest.fn().mockResolvedValue(new Map()),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     const usecase = new ScreenUniverseUsecase(repository, history.asRepository);
 
@@ -366,7 +367,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('통과가 0건이어도 record를 켜면 회차는 남는다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -380,7 +381,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(59, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     const usecase = new ScreenUniverseUsecase(repository, history.asRepository);
 
@@ -401,7 +402,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('원장 기록이 실패하면 스크리닝도 실패한다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -415,7 +416,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(200, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     history.saveScreeningRun.mockRejectedValue(new Error('원장 쓰기 실패'));
     const usecase = new ScreenUniverseUsecase(repository, history.asRepository);
@@ -428,7 +429,7 @@ describe('ScreenUniverseUsecase', () => {
   });
 
   it('운영 회차 보호로 건너뛴 판정을 그대로 돌려준다', async () => {
-    const repository = {
+    const repository = stubOf<MarketDataPrismaRepository>({
       findUniverseTickers: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -442,7 +443,7 @@ describe('ScreenUniverseUsecase', () => {
       findBarsForTickers: jest
         .fn()
         .mockResolvedValue(new Map([[1, risingBars(200, '2026-08-13')]])),
-    } as unknown as MarketDataPrismaRepository;
+    });
     const history = historyRepositoryStub();
     history.saveScreeningRun.mockResolvedValue({
       saved: false,

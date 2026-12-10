@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ReportRendererPort } from '../domain/port/report-renderer.port';
 import {
   EquityCurveWithBenchmark,
@@ -55,8 +56,8 @@ const createFixture = (input?: {
   };
   return {
     usecase: new BuildPaperReportImageUsecase(
-      repository as unknown as PaperTradingPrismaRepository,
-      renderer as unknown as ReportRendererPort,
+      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<ReportRendererPort>(renderer),
     ),
     repository,
     renderer,

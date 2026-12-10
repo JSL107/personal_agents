@@ -1,3 +1,4 @@
+import { stubOf } from '../../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../domain/market-data-rate-limit.error';
 import { TossApiClient, TossApiHttpError } from './toss-api.client';
 import { TossMarketIndicatorClient } from './toss-market-indicator.client';
@@ -19,9 +20,9 @@ const CANDLES_RESPONSE = {
 };
 
 const createTossApi = (): jest.Mocked<TossApiClient> => {
-  return {
+  return stubOf<jest.Mocked<TossApiClient>>({
     requestJson: jest.fn(),
-  } as unknown as jest.Mocked<TossApiClient>;
+  });
 };
 
 describe('TossMarketIndicatorClient', () => {

@@ -31,6 +31,7 @@ import {
 } from '../agent/pm/domain/pm-agent.type';
 import { DailyReview } from '../agent/work-reviewer/domain/work-reviewer.type';
 import { QuotaStatsResult } from '../agent-run/application/get-quota-stats.usecase';
+import { configStub, stubOf } from '../common/testing/stub.helper';
 import { SlackDeliveryRepositoryPort } from './domain/port/slack-delivery.repository.port';
 import { SLACK_DELIVERY_STATUS } from './domain/slack-delivery.type';
 import { formatContextSummary } from './format/context-summary.formatter';
@@ -442,12 +443,12 @@ describe('SlackService.postMessage', () => {
 
   const buildService = (postMessageMock: jest.Mock): SlackService => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
     // private app 주입 (테스트 한정).
-    (service as unknown as { app: unknown }).app = {
+    stubOf<{ app: unknown }>(service).app = {
       client: { chat: { postMessage: postMessageMock } },
     };
     return service;
@@ -633,9 +634,9 @@ describe('SlackService.postMessage', () => {
       threadTs: '999.000',
       runVerdict: { agentRunId: 6300, facets: ['overall'] },
     });
-    const [args] = postMessageMock.mock.calls[0] as unknown as [
-      { text: string; thread_ts: string; blocks: unknown[] },
-    ];
+    const [args] = stubOf<
+      [{ text: string; thread_ts: string; blocks: unknown[] }]
+    >(postMessageMock.mock.calls[0]);
     expect(args.text).toBe('대체 문구');
     expect(args.thread_ts).toBe('999.000');
     expect(JSON.stringify(args.blocks)).toContain('run_verdict:overall:GOOD');
@@ -656,9 +657,9 @@ describe('SlackService.postMessage', () => {
         quote: '#278 은 닫혔으니 목록에서 뺀다',
       },
     });
-    const [args] = postMessageMock.mock.calls[0] as unknown as [
-      { blocks: { text?: { text: string } }[] },
-    ];
+    const [args] = stubOf<[{ blocks: { text?: { text: string } }[] }]>(
+      postMessageMock.mock.calls[0],
+    );
     expect(args.blocks[1].text?.text).toBe(
       '*먼저 이것부터*\n> #278 은 닫혔으니 목록에서 뺀다',
     );
@@ -673,11 +674,11 @@ describe('SlackService.uploadImageFile', () => {
     info: jest.Mock;
   }): SlackService => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { app: unknown }).app = {
+    stubOf<{ app: unknown }>(service).app = {
       client: {
         filesUploadV2: client.filesUploadV2,
         files: { info: client.info },
@@ -748,11 +749,11 @@ describe('SlackService.postMessage — 이미지 블록', () => {
   it('image 를 주면 본문 아래에 그 파일을 싣는다', async () => {
     const postMessageMock = jest.fn().mockResolvedValue({ ts: '111.222' });
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { app: unknown }).app = {
+    stubOf<{ app: unknown }>(service).app = {
       client: { chat: { postMessage: postMessageMock } },
     };
 
@@ -796,11 +797,11 @@ describe('SlackService.postPreviewMessage — 스레드 좌표', () => {
       .fn()
       .mockResolvedValue({ channel: 'C1', ts: '2.0' });
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { app: unknown }).app = {
+    stubOf<{ app: unknown }>(service).app = {
       client: { chat: { postMessage: postMessageMock } },
     };
     return { service, postMessageMock };
@@ -893,11 +894,11 @@ describe('SlackService.postProposalMessage — 발송 원장', () => {
 
   const buildProposalService = (postMessageMock: jest.Mock): SlackService => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { app: unknown }).app = {
+    stubOf<{ app: unknown }>(service).app = {
       client: { chat: { postMessage: postMessageMock } },
     };
     return service;
@@ -965,7 +966,7 @@ describe('SlackService.postProposalMessage — 발송 원장', () => {
 describe('SlackService — app 부재 원인 구분 (assertAppReady)', () => {
   it('토큰 미설정(isConfigured=false)이면 "설정 누락"으로 던진다', async () => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
@@ -981,11 +982,11 @@ describe('SlackService — app 부재 원인 구분 (assertAppReady)', () => {
 
   it('토큰은 설정됐지만 아직 기동 전(isConfigured=true, app 없음)이면 "아직 기동"으로 던진다 — 부팅 레이스를 토큰 문제로 오진하지 않는다', async () => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { isConfigured: boolean }).isConfigured = true;
+    stubOf<{ isConfigured: boolean }>(service).isConfigured = true;
     await expect(
       service.postMessage({
         kind: 'study-brief',
@@ -1002,7 +1003,7 @@ describe('SlackService — app 부재 원인 구분 (assertAppReady)', () => {
 describe('SlackService.closeProposalCard — app 부재 best-effort', () => {
   it('토큰 미설정이어도 던지지 않는다', async () => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
@@ -1018,11 +1019,11 @@ describe('SlackService.closeProposalCard — app 부재 best-effort', () => {
 
   it('토큰은 설정됐지만 기동 전(app 없음)이어도 던지지 않는다', async () => {
     const service = new SlackService(
-      {} as unknown as ConfigService,
+      stubOf<ConfigService>({}),
       [],
       mockDeliveryRepository as SlackDeliveryRepositoryPort,
     );
-    (service as unknown as { isConfigured: boolean }).isConfigured = true;
+    stubOf<{ isConfigured: boolean }>(service).isConfigured = true;
 
     await expect(
       service.closeProposalCard({
@@ -1054,16 +1055,11 @@ describe('shouldRefreshSocketAfterDrift', () => {
 
 describe('SlackService Socket Mode watchdog', () => {
   const buildConfigService = (): ConfigService =>
-    ({
-      get: jest.fn((key: string) => {
-        const values: Record<string, string> = {
-          SLACK_BOT_TOKEN: 'xoxb-token',
-          SLACK_APP_TOKEN: 'xapp-token',
-          SLACK_SIGNING_SECRET: 'secret',
-        };
-        return values[key];
-      }),
-    }) as unknown as ConfigService;
+    configStub({
+      SLACK_BOT_TOKEN: 'xoxb-token',
+      SLACK_APP_TOKEN: 'xapp-token',
+      SLACK_SIGNING_SECRET: 'secret',
+    });
 
   beforeEach(() => {
     jest.useFakeTimers();

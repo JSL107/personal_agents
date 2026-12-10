@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../../console/application/console-event-bus.service';
 import { PreviewActionRepositoryPort } from '../domain/port/preview-action.repository.port';
 import { PREVIEW_KIND, PreviewAction } from '../domain/preview-action.type';
@@ -33,14 +34,14 @@ const validInput = {
 describe('CreatePreviewUsecase', () => {
   it('생성 후 approval.opened 이벤트를 발행한다', async () => {
     const created = buildCreated();
-    const repository = {
+    const repository = stubOf<jest.Mocked<PreviewActionRepositoryPort>>({
       create: jest.fn().mockResolvedValue(created),
       countByPayloadValue: jest.fn().mockResolvedValue(0),
-    } as unknown as jest.Mocked<PreviewActionRepositoryPort>;
-    const bus = {
+    });
+    const bus = stubOf<ConsoleEventBus>({
       publish: jest.fn(),
       stream: jest.fn(),
-    } as unknown as ConsoleEventBus;
+    });
     const usecase = new CreatePreviewUsecase(repository, bus);
 
     const result = await usecase.execute(validInput);
@@ -60,10 +61,10 @@ describe('CreatePreviewUsecase', () => {
 
   it('버스 미주입이어도 생성은 정상 동작한다', async () => {
     const created = buildCreated();
-    const repository = {
+    const repository = stubOf<jest.Mocked<PreviewActionRepositoryPort>>({
       create: jest.fn().mockResolvedValue(created),
       countByPayloadValue: jest.fn().mockResolvedValue(0),
-    } as unknown as jest.Mocked<PreviewActionRepositoryPort>;
+    });
     const usecase = new CreatePreviewUsecase(repository);
 
     await expect(usecase.execute(validInput)).resolves.toBe(created);

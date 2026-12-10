@@ -1,4 +1,5 @@
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { stubOf } from '../../common/testing/stub.helper';
 import { REPLAYABLE_AGENT_TYPES } from '../domain/run-replay.type';
 import { ReplayRejectionCode } from '../domain/run-replay-error-code.enum';
 import {
@@ -46,9 +47,9 @@ const setup = (payload: unknown) => {
     countPreviewsByPayload: { execute: jest.fn().mockResolvedValue(0) },
   };
   const usecase = new ReplayFailedRunUsecase(
-    ...(Object.values(dependencies) as unknown as ConstructorParameters<
-      typeof ReplayFailedRunUsecase
-    >),
+    ...stubOf<ConstructorParameters<typeof ReplayFailedRunUsecase>>(
+      Object.values(dependencies),
+    ),
   );
   const prepare = (requesterSlackUserId = OWNER) =>
     usecase.prepare({ runId: 42, requesterSlackUserId });

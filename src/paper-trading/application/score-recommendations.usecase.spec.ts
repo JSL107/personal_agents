@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../holiday/domain/business-calendar';
 import { ParamTuneRunPort } from '../../param-tune/domain/port/param-tune-run.port';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
@@ -19,9 +20,9 @@ describe('ScoreRecommendationsUsecase', () => {
 
   const createUsecase = (): ScoreRecommendationsUsecase =>
     new ScoreRecommendationsUsecase(
-      repository as unknown as PaperTradingPrismaRepository,
+      stubOf<PaperTradingPrismaRepository>(repository),
       NO_HOLIDAYS,
-      tuneRuns as unknown as ParamTuneRunPort,
+      stubOf<ParamTuneRunPort>(tuneRuns),
     );
 
   beforeEach(() => {
@@ -842,12 +843,12 @@ describe('ScoreRecommendationsUsecase', () => {
       snapshots: [],
     });
     const usecase = new ScoreRecommendationsUsecase(
-      repository as unknown as PaperTradingPrismaRepository,
+      stubOf<PaperTradingPrismaRepository>(repository),
       {
         load: async () =>
           holidayCalendarOf(['2026-09-24', '2026-09-25', '2026-09-26']),
       },
-      tuneRuns as unknown as ParamTuneRunPort,
+      stubOf<ParamTuneRunPort>(tuneRuns),
     );
     const lastTradingDay = new Date('2026-09-23T00:00:00.000Z');
 

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { HermesRunnerPort } from '../../agent/blog/domain/port/hermes-runner.port';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { NotionClientPort } from '../../notion/domain/port/notion-client.port';
 import { RepoContextPort } from '../domain/port/repo-context.port';
 import {
@@ -47,15 +48,15 @@ const build = (options: BuildOptions = {}) => {
     .fn()
     .mockResolvedValue('brief' in options ? options.brief : brief);
   const markBlogDraftCreated = jest.fn().mockResolvedValue(undefined);
-  const studyBriefRepository = {
+  const studyBriefRepository = stubOf<jest.Mocked<StudyBriefRepositoryPort>>({
     findOldestUnexpandedSince,
     markBlogDraftCreated,
-  } as unknown as jest.Mocked<StudyBriefRepositoryPort>;
+  });
 
   const run = jest
     .fn()
     .mockResolvedValue({ stdout: options.hermesOutput ?? deepdiveOutput });
-  const hermesRunner = { run } as unknown as jest.Mocked<HermesRunnerPort>;
+  const hermesRunner = stubOf<jest.Mocked<HermesRunnerPort>>({ run });
 
   const createDatabasePage = jest
     .fn()
@@ -65,23 +66,23 @@ const build = (options: BuildOptions = {}) => {
     : jest.fn().mockResolvedValue(undefined);
   const archivePage = jest.fn().mockResolvedValue(undefined);
   const findOrCreateDailyPage = jest.fn();
-  const notionClient = {
+  const notionClient = stubOf<jest.Mocked<NotionClientPort>>({
     createDatabasePage,
     appendBlocks,
     archivePage,
     findOrCreateDailyPage,
-  } as unknown as jest.Mocked<NotionClientPort>;
+  });
 
-  const repoContext = {
+  const repoContext = stubOf<jest.Mocked<RepoContextPort>>({
     collect: jest
       .fn()
       .mockResolvedValue([
         { name: 'preview-gate', description: '승인 게이트' },
       ]),
-  } as unknown as jest.Mocked<RepoContextPort>;
+  });
 
   const updateInputSnapshot = jest.fn().mockResolvedValue(undefined);
-  const agentRunService = {
+  const agentRunService = stubOf<jest.Mocked<AgentRunService>>({
     execute: jest.fn().mockImplementation(async (input) => {
       const execution = await input.run({
         agentRunId: 7,
@@ -93,20 +94,20 @@ const build = (options: BuildOptions = {}) => {
         agentRunId: 7,
       };
     }),
-  } as unknown as jest.Mocked<AgentRunService>;
+  });
 
   const databaseId =
     'databaseId' in options ? options.databaseId : 'blog-draft-db';
-  const configService = {
+  const configService = stubOf<jest.Mocked<ConfigService>>({
     get: jest.fn(() => databaseId),
-  } as unknown as jest.Mocked<ConfigService>;
+  });
 
   const acquireOnce = jest.fn().mockResolvedValue(!options.guardTaken);
   const release = jest.fn().mockResolvedValue(undefined);
-  const cronIdempotency = {
+  const cronIdempotency = stubOf<jest.Mocked<CronIdempotencyService>>({
     acquireOnce,
     release,
-  } as unknown as jest.Mocked<CronIdempotencyService>;
+  });
 
   const usecase = new ExpandStudyBriefUsecase(
     agentRunService,

@@ -1,19 +1,20 @@
 import { ConfigService } from '@nestjs/config';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { EMPTY_PROFILE } from '../domain/preference-profile.type';
 import { PreferenceProfileService } from './preference-profile.service';
 
 describe('PreferenceProfileService.getInjectionBlock', () => {
   const buildConfig = (enabled: string | undefined) =>
-    ({ get: jest.fn().mockReturnValue(enabled) }) as unknown as ConfigService;
+    stubOf<ConfigService>({ get: jest.fn().mockReturnValue(enabled) });
 
   const ownerUserId = 'U_OWNER';
   const buildConfigWithOwner = (enabled: string | undefined) =>
-    ({
+    stubOf<ConfigService>({
       get: jest.fn((key: string) =>
         key === 'PREFERENCE_PROFILE_INJECTION_ENABLED' ? enabled : ownerUserId,
       ),
-    }) as unknown as ConfigService;
+    });
 
   it("소비 게이트 미설정('true' 아님)이면 repository 조회 없이 빈 문자열", async () => {
     const repo = { findActive: jest.fn() };

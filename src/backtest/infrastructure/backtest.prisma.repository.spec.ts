@@ -1,3 +1,4 @@
+import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BacktestPrismaRepository } from './backtest.prisma.repository';
 
@@ -21,7 +22,7 @@ describe('BacktestPrismaRepository', () => {
         volume: 1200n,
       },
     ]);
-    const prisma = { dailyPrice: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ dailyPrice: { findMany } });
     const repository = new BacktestPrismaRepository(prisma);
 
     const bars = await repository.findBarsInRange(
@@ -60,7 +61,7 @@ describe('BacktestPrismaRepository', () => {
         delistedAt,
       },
     ]);
-    const prisma = { ticker: { findMany } } as unknown as PrismaService;
+    const prisma = stubOf<PrismaService>({ ticker: { findMany } });
     const repository = new BacktestPrismaRepository(prisma);
     const from = new Date('2026-01-02T00:00:00.000Z');
 
@@ -101,9 +102,9 @@ describe('BacktestPrismaRepository', () => {
         close,
       },
     ]);
-    const prisma = {
+    const prisma = stubOf<PrismaService>({
       benchmarkDailyClose: { findMany },
-    } as unknown as PrismaService;
+    });
     const repository = new BacktestPrismaRepository(prisma);
     const from = new Date('2026-01-01T00:00:00.000Z');
     const to = new Date('2026-08-14T00:00:00.000Z');

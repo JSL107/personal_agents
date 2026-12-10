@@ -1,6 +1,5 @@
-import { ConfigService } from '@nestjs/config';
-
 import { ReviewFinding } from '../../agent/code-reviewer/domain/code-reviewer.type';
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { PullRequestDetail } from '../../github/domain/github.type';
 import {
   GithubClientPort,
@@ -26,7 +25,7 @@ const buildWriters = ({
   env?: Record<string, string | undefined>;
 }): ReviewWriterResolver =>
   new ReviewWriterResolver(
-    { get: (key: string) => env[key] } as unknown as ConfigService,
+    configStub(env),
     owner as GithubClientPort,
     bot as GithubClientPort | null,
   );
@@ -53,7 +52,20 @@ const finding = (overrides: Partial<ReviewFinding> = {}): ReviewFinding => ({
 });
 
 const buildGithub = () =>
-  ({
+  stubOf<
+    jest.Mocked<
+      Pick<
+        GithubClientPort,
+        | 'createReviewComment'
+        | 'addIssueComment'
+        | 'listReviewThreads'
+        | 'listIssueComments'
+        | 'getPullRequestHeadSha'
+        | 'getPullRequestCommitState'
+        | 'getPullRequestDiff'
+      >
+    >
+  >({
     createReviewComment: jest.fn(),
     addIssueComment: jest.fn(),
     listReviewThreads: jest.fn(),
@@ -61,18 +73,7 @@ const buildGithub = () =>
     getPullRequestHeadSha: jest.fn(),
     getPullRequestCommitState: jest.fn(),
     getPullRequestDiff: jest.fn(),
-  }) as unknown as jest.Mocked<
-    Pick<
-      GithubClientPort,
-      | 'createReviewComment'
-      | 'addIssueComment'
-      | 'listReviewThreads'
-      | 'listIssueComments'
-      | 'getPullRequestHeadSha'
-      | 'getPullRequestCommitState'
-      | 'getPullRequestDiff'
-    >
-  >;
+  });
 
 // 복구 경로가 받는 지금 커밋 상태. base 는 이 파일의 관심사가 아니라 고정한다.
 const commitStateAt = (headSha: string) => ({
@@ -82,7 +83,7 @@ const commitStateAt = (headSha: string) => ({
 });
 
 const buildRepository = () =>
-  ({
+  stubOf<jest.Mocked<PrReviewFindingRepositoryPort>>({
     createIfAbsent: jest.fn(),
     hasAnyForPullRequest: jest.fn(),
     markPosted: jest.fn(),
@@ -92,7 +93,7 @@ const buildRepository = () =>
     markDecided: jest.fn(),
     markThreadResolved: jest.fn(),
     countAdoptionByCategory: jest.fn().mockResolvedValue([]),
-  }) as unknown as jest.Mocked<PrReviewFindingRepositoryPort>;
+  });
 
 const recordFrom = (input: CreateFindingInput): PrReviewFindingRecord => ({
   id: 1,
@@ -146,7 +147,7 @@ describe('PublishFindingsService', () => {
       recordFrom(input),
     );
     service = new PublishFindingsService(
-      github as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(github),
       repository,
       buildWriters({ owner: github }),
     );
@@ -580,7 +581,7 @@ describe('PublishFindingsService', () => {
   // 붙이면 수확기가 남의 스레드 반응을 이 카드의 판정으로 읽는다(#931 리뷰).
   it('작성 계정을 알면 다른 사람이 단 같은 본문 코멘트는 게시물로 잡지 않는다', async () => {
     const serviceWithLogin = new PublishFindingsService(
-      github as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(github),
       repository,
       buildWriters({
         owner: github,
@@ -1047,7 +1048,7 @@ describe('PublishFindingsService.upsertRiskMap', () => {
   let service: PublishFindingsService;
   const serviceWith = (ownerLogin: string | undefined) =>
     new PublishFindingsService(
-      github as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(github),
       {} as PrReviewFindingRepositoryPort,
       buildWriters({
         owner: github,
@@ -1059,7 +1060,7 @@ describe('PublishFindingsService.upsertRiskMap', () => {
   const input = (overrides: Partial<Input> = {}): Input => ({
     repo: 'JSL107/personal_agents',
     pullNumber: 180,
-    detail: {
+    detail: stubOf<PullRequestDetail>({
       headSha: 'head-b',
       changedFiles: ['src/foo.service.ts'],
       changedFilesTruncated: false,
@@ -1068,7 +1069,7 @@ describe('PublishFindingsService.upsertRiskMap', () => {
       changedFileStatsByFile: {
         'src/foo.service.ts': { status: 'modified', deletions: 0 },
       },
-    } as unknown as PullRequestDetail,
+    }),
     diff: { diff: DIFF, truncated: false, bytes: Buffer.byteLength(DIFF) },
     findings: [],
     dryRun: false,
@@ -1276,7 +1277,7 @@ describe('PublishFindingsService — 봇 계정 분리', () => {
   >[0] => ({
     repo: 'JSL107/personal_agents',
     pullNumber: 180,
-    detail: {
+    detail: stubOf<PullRequestDetail>({
       headSha: 'head-b',
       changedFiles: ['src/foo.service.ts'],
       changedFilesTruncated: false,
@@ -1285,7 +1286,7 @@ describe('PublishFindingsService — 봇 계정 분리', () => {
       changedFileStatsByFile: {
         'src/foo.service.ts': { status: 'modified', deletions: 0 },
       },
-    } as unknown as PullRequestDetail,
+    }),
     diff: { diff: DIFF, truncated: false, bytes: Buffer.byteLength(DIFF) },
     findings: [],
     dryRun: false,
@@ -1300,7 +1301,7 @@ describe('PublishFindingsService — 봇 계정 분리', () => {
       recordFrom(input),
     );
     service = new PublishFindingsService(
-      owner as unknown as GithubClientPort,
+      stubOf<GithubClientPort>(owner),
       repository,
       buildWriters({ owner, bot, env: BOT_ENV }),
     );

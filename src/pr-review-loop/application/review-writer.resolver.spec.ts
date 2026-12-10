@@ -1,10 +1,9 @@
-import { ConfigService } from '@nestjs/config';
-
+import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
 import { ReviewWriterResolver } from './review-writer.resolver';
 
-const OWNER_CLIENT = { name: 'owner' } as unknown as GithubClientPort;
-const BOT_CLIENT = { name: 'bot' } as unknown as GithubClientPort;
+const OWNER_CLIENT = stubOf<GithubClientPort>({ name: 'owner' });
+const BOT_CLIENT = stubOf<GithubClientPort>({ name: 'bot' });
 
 const BOT_ENV = {
   GITHUB_WEBHOOK_OWNER_LOGIN: 'JSL107',
@@ -19,11 +18,7 @@ const build = ({
   env: Record<string, string | undefined>;
   bot?: GithubClientPort | null;
 }): ReviewWriterResolver =>
-  new ReviewWriterResolver(
-    { get: (key: string) => env[key] } as unknown as ConfigService,
-    OWNER_CLIENT,
-    bot,
-  );
+  new ReviewWriterResolver(configStub(env), OWNER_CLIENT, bot);
 
 describe('ReviewWriterResolver', () => {
   it('목록에 있는 레포는 봇 계정으로 쓴다', () => {

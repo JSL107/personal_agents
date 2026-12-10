@@ -1,5 +1,6 @@
 import { AGENT_REGISTRY } from '../../agent-registry/agent-registry';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { stubOf } from '../../common/testing/stub.helper';
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
 import { LocalSessionService } from '../../local-sessions/application/local-session.service';
 import { MemoryVacuumPort } from '../../memory-vacuum/domain/port/memory-vacuum.port';
@@ -43,11 +44,11 @@ describe('ConsoleReadService', () => {
     applyPreview = { isApplying: jest.fn().mockReturnValue(false) };
     localSessions = { list: jest.fn().mockReturnValue([]) };
     service = new ConsoleReadService(
-      agentRunService as unknown as AgentRunService,
-      findAllOpenPreviews as unknown as FindAllOpenPreviewsUsecase,
-      applyPreview as unknown as ApplyPreviewUsecase,
-      localSessions as unknown as LocalSessionService,
-      memoryVacuum as unknown as MemoryVacuumPort,
+      stubOf<AgentRunService>(agentRunService),
+      stubOf<FindAllOpenPreviewsUsecase>(findAllOpenPreviews),
+      stubOf<ApplyPreviewUsecase>(applyPreview),
+      stubOf<LocalSessionService>(localSessions),
+      stubOf<MemoryVacuumPort>(memoryVacuum),
       [{ agentType: AgentType.PM }, { agentType: AgentType.CODE_REVIEWER }],
     );
   });
@@ -81,12 +82,12 @@ describe('ConsoleReadService', () => {
     expect(
       () =>
         new ConsoleReadService(
-          agentRunService as unknown as AgentRunService,
-          findAllOpenPreviews as unknown as FindAllOpenPreviewsUsecase,
-          applyPreview as unknown as ApplyPreviewUsecase,
-          localSessions as unknown as LocalSessionService,
-          memoryVacuum as unknown as MemoryVacuumPort,
-          { agentType: AgentType.PM } as unknown as { agentType: AgentType }[],
+          stubOf<AgentRunService>(agentRunService),
+          stubOf<FindAllOpenPreviewsUsecase>(findAllOpenPreviews),
+          stubOf<ApplyPreviewUsecase>(applyPreview),
+          stubOf<LocalSessionService>(localSessions),
+          stubOf<MemoryVacuumPort>(memoryVacuum),
+          stubOf<{ agentType: AgentType }[]>({ agentType: AgentType.PM }),
         ),
     ).toThrow('AGENT_DISPATCHER_PORT 가 array 가 아닙니다');
   });

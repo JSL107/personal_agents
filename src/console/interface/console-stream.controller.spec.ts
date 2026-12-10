@@ -1,5 +1,6 @@
 import { firstValueFrom, take, toArray } from 'rxjs';
 
+import { stubOf } from '../../common/testing/stub.helper';
 import { ConsoleEventBus } from '../application/console-event-bus.service';
 import { ConsoleReadService } from '../application/console-read.service';
 import { ConsoleAgentState, ConsoleEvent } from '../domain/console.type';
@@ -46,7 +47,7 @@ describe('ConsoleStreamController', () => {
     };
     const controller = new ConsoleStreamController(
       bus,
-      read as unknown as ConsoleReadService,
+      stubOf<ConsoleReadService>(read),
     );
 
     const received = firstValueFrom(
@@ -74,7 +75,7 @@ describe('ConsoleStreamController', () => {
     };
     const controller = new ConsoleStreamController(
       bus,
-      read as unknown as ConsoleReadService,
+      stubOf<ConsoleReadService>(read),
     );
 
     const early = firstValueFrom(controller.stream().pipe(take(2), toArray()));
