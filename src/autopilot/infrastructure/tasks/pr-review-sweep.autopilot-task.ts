@@ -5,6 +5,7 @@ import { SweepPrReviewsUsecase } from '../../../pr-review-loop/application/sweep
 import { HarvestOutcome } from '../../../pr-review-loop/domain/harvest-outcome.type';
 import {
   PublishOutcome,
+  SweepExecution,
   SweepPullRequestResult,
 } from '../../../pr-review-loop/domain/publish-outcome.type';
 import { formatPrReviewSweep } from '../../../slack/format/pr-review-sweep.formatter';
@@ -31,6 +32,12 @@ export class PrReviewSweepAutopilotTask implements AutopilotTask {
   // ponytail: 프로세스 안 플래그라 서버를 여러 개 띄우면 못 막는다(autopilot.consumer 의
   // exclusiveChain 과 같은 전제). 그때는 Redis 잠금으로 바꾼다.
   private running = false;
+  // 도는 동안 정규 회차가 skip 됐는지. 리뷰 한 건이 3분 cron 을 넘기면 그 사이 회차가 skip 되고,
+  // 끝난 뒤 다음 cron 까지 서버가 논다 — 실측(2026-12-09 01:30~03:10) 100분 중 약 32%가 그 빈틈이었고,
+  // 그동안 밀린 PR 은 기다렸다. skip 된 회차가 있었으면 그 몫을 끝나자마자 이어서 한 번 돈다.
+  // 동시 실행으로 메우지 않는 이유: 레포 사본은 한 번에 하나만 연다는 전제(repo-snapshot.ts)와
+  // codex 동시 호출 상한(worker-options.constant.ts AUTOPILOT_WORKER_CONCURRENCY)을 깨지 않는다.
+  private tickSkipped = false;
 
   constructor(
     private readonly harvestUsecase: HarvestReviewSignalsUsecase,
@@ -41,9 +48,11 @@ export class PrReviewSweepAutopilotTask implements AutopilotTask {
     void context;
     if (this.running) {
       this.logger.log('앞 회차가 아직 도는 중: 이번 회차 skip');
+      this.tickSkipped = true;
       return { skip: true };
     }
     this.running = true;
+    this.tickSkipped = false;
     try {
       return await this.runSweep();
     } finally {
@@ -62,7 +71,7 @@ export class PrReviewSweepAutopilotTask implements AutopilotTask {
         }`,
       );
     }
-    const sweep = await this.sweepUsecase.execute();
+    const sweep = await this.sweepWithCatchUp();
     const hasHarvestResult =
       harvest.acked > 0 ||
       harvest.rejected > 0 ||
@@ -107,6 +116,32 @@ export class PrReviewSweepAutopilotTask implements AutopilotTask {
       }),
       ...(guardKeySuffix === null ? {} : { guardKeySuffix }),
     };
+  }
+
+  // 이어 돌기는 한 번만 한다 — 연달아 무한히 이어 돌면 autopilot 슬롯 하나를 붙잡아 다른 cron 이
+  // 남은 슬롯 하나로만 돈다. 쿼터로 끊긴 회차는 이어 돌아도 같은 이유로 실패하므로 건너뛴다.
+  // 이어 돈 회차가 실패하면 앞 회차 결과(이미 게시한 카드의 요약)를 살리고 경고만 남긴다 —
+  // 같은 원인이면 다음 정규 회차가 다시 드러낸다.
+  private async sweepWithCatchUp(): Promise<SweepExecution> {
+    const first = await this.sweepUsecase.execute();
+    if (!this.tickSkipped || first.quotaStopped) {
+      return first;
+    }
+    this.logger.log('도는 동안 skip 된 회차가 있어 이어서 한 번 더 돈다');
+    try {
+      const catchUp = await this.sweepUsecase.execute();
+      return {
+        results: [...first.results, ...catchUp.results],
+        quotaStopped: catchUp.quotaStopped,
+      };
+    } catch (error: unknown) {
+      this.logger.warn(
+        `이어 돈 PR 리뷰 스윕 실패: 앞 회차 결과만 보낸다: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return first;
+    }
   }
 }
 
@@ -183,8 +218,8 @@ const buildGuardKeySuffix = ({
 // 시나리오다. PR 번호를 함께 적으면 대상이 다른 순간 키가 갈린다.
 //
 // 정렬하는 이유: 스윕이 PR 을 도는 순서가 회차마다 달라질 수 있는데, 순서가 키에 새면 같은
-// 상태가 다른 키로 잡혀 내용 변화 없이 재발송된다. 스윕당 PR 상한이 3 이라(NEW_REVIEW_LIMIT_
-// PER_SWEEP) 키 길이는 실질적으로 제한된다.
+// 상태가 다른 키로 잡혀 내용 변화 없이 재발송된다. 스윕당 PR 상한이 3 이고(NEW_REVIEW_LIMIT_
+// PER_SWEEP) 이어 돌기가 한 번뿐이라 회차당 최대 6 PR — 키 길이는 실질적으로 제한된다.
 //
 // duplicate(이미 있는 카드)만 제외한다. 게시 성공·연습·게시 실패(notPosted)·상한 초과(dropped)
 // 는 전부 요약에 새 줄을 만들고, 뒤 둘은 오히려 사람이 봐야 하는 실패 신호다 — 빼면 그 회차가
