@@ -5,7 +5,7 @@ import {
   ProposalSkipReason,
   ProposalTarget,
 } from '../../agent/humanize-research/domain/humanize-research.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 const EDIT_PREVIEW_LENGTH = 120;
 

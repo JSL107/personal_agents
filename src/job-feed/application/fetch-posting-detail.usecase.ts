@@ -6,8 +6,8 @@ import {
   JobPostingRepositoryPort,
 } from '../domain/port/job-posting.repository.port';
 import { JOB_SOURCES, JobSourcePort } from '../domain/port/job-source.port';
+import { DETAIL_REQUEST_DELAY_MS } from '../domain/request-pacing';
 import { normalizeSkillTags } from '../domain/skill-dictionary';
-import { DETAIL_REQUEST_DELAY_MS } from '../infrastructure/http-constants';
 
 export interface FetchDetailInput {
   threshold: number;

@@ -6,6 +6,7 @@ import {
   NOTION_CLIENT_PORT,
   NotionClientPort,
 } from '../../../notion/domain/port/notion-client.port';
+import { buildResumeBlocks } from '../domain/career-mate.formatter';
 import {
   CareerProfileData,
   RenderResumeInput,
@@ -15,7 +16,6 @@ import {
   CAREER_PROFILE_REPOSITORY_PORT,
   CareerProfileRepositoryPort,
 } from '../domain/port/career-profile.repository.port';
-import { buildResumeBlocks } from '../infrastructure/career-mate.formatter';
 import { BuildCareerProfileUsecase } from './build-career-profile.usecase';
 
 @Injectable()

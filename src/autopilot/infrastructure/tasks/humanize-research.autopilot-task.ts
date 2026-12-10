@@ -12,10 +12,10 @@ import {
   CANON_REPO,
   HumanizeRulePrPayload,
 } from '../../../agent/humanize-research/domain/humanize-rule-pr.type';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { HUMANIZE_RULE_LINKS } from '../../../humanize/domain/humanize-rule-links';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import { formatHumanizeResearch } from '../../../slack/format/humanize-research.formatter';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   AutopilotPreviewRequest,
   AutopilotTask,

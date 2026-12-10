@@ -8,6 +8,7 @@ import {
   NotionPlanBlock,
 } from '../../../notion/domain/port/notion-client.port';
 import { CareerMateException } from '../domain/career-mate.exception';
+import { buildPortfolioBlocks } from '../domain/career-mate.formatter';
 import {
   CareerProfileData,
   RenderPortfolioInput,
@@ -18,7 +19,6 @@ import {
   CAREER_PROFILE_REPOSITORY_PORT,
   CareerProfileRepositoryPort,
 } from '../domain/port/career-profile.repository.port';
-import { buildPortfolioBlocks } from '../infrastructure/career-mate.formatter';
 import { BuildCareerProfileUsecase } from './build-career-profile.usecase';
 
 @Injectable()

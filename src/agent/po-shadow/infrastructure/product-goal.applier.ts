@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { ApplyResult } from '../../../preview-gate/domain/apply-result.type';
 import { PreviewApplier } from '../../../preview-gate/domain/port/preview-applier.port';
 import {
@@ -9,7 +10,6 @@ import {
   PreviewAction,
   PreviewKind,
 } from '../../../preview-gate/domain/preview-action.type';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import { formatGoalProblem } from '../../../slack/format/product-goal.formatter';
 import { PoShadowException } from '../domain/po-shadow.exception';
 import { PoShadowErrorCode } from '../domain/po-shadow-error-code.enum';

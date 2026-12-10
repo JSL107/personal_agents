@@ -3,15 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { match } from 'ts-pattern';
 
 import {
+  buildAnnotatedRichText,
+  markdownToBlocks,
+} from '../../notion/domain/markdown-to-blocks';
+import {
   NOTION_CLIENT_PORT,
   NotionClientPort,
   NotionPlanBlock,
   NotionRichText,
 } from '../../notion/domain/port/notion-client.port';
-import {
-  buildAnnotatedRichText,
-  markdownToBlocks,
-} from '../../notion/infrastructure/markdown-to-blocks';
 import {
   PublishedStudyBrief,
   PublishStudyBriefInput,

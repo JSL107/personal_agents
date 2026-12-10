@@ -3,8 +3,8 @@ import {
   NO_DECISIONS_TEXT,
   NO_RISKS_TEXT,
 } from '../../agent/work-reviewer/domain/work-reviewer.type';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { FormattedReport } from './formatted-report.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 // /worklog 결과 — DailyReview 를 summary(헤드라인+핵심) / detail(전체 섹션) 로 분리 렌더.
 // 모든 필드가 LLM 자유텍스트라 mrkdwn control 문자 escape (메시지 위조·잘림 방지).

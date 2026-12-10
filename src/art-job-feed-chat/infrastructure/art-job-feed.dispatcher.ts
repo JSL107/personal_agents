@@ -22,6 +22,7 @@ import {
   ART_JOB_FEED_CRON_QUEUE,
   ArtJobFeedRunResult,
 } from '../../art-job-feed-cron/domain/art-job-feed-cron.type';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import {
   ART_JOB_WRITE_VERBS,
@@ -33,7 +34,6 @@ import {
   AgentDispatcher,
   DispatchOutcome,
 } from '../../router/domain/port/agent-dispatcher.port';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import {
   ArtJobFeedCommand,
   mergeArtJobFeedCommands,

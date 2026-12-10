@@ -1,5 +1,5 @@
 import { JobSourceId } from '../domain/job-feed.type';
-import { JobFeedPermanentError } from './job-feed-permanent.error';
+import { JobFeedPermanentError } from '../domain/job-feed-permanent.error';
 import { JobFeedRateLimitError } from './job-feed-rate-limit.error';
 
 const MAX_ATTEMPTS = 2;

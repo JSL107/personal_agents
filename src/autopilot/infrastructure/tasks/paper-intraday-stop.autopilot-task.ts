@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { isKrxTradingDay } from '../../../holiday/domain/business-calendar';
 import {
   HOLIDAY_CALENDAR_PORT,
@@ -16,7 +17,6 @@ import {
   IntradayStopFill,
 } from '../../../paper-trading/application/apply-intraday-stop.usecase';
 import { getKstClock } from '../../../paper-trading/domain/trade-calendar';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   AutopilotTask,
   AutopilotTaskContext,

@@ -19,7 +19,7 @@ import {
 import {
   formatParameterSearchReport,
   formatRobustnessReport,
-} from '../src/backtest/infrastructure/parameter-search.formatter';
+} from '../src/backtest/domain/parameter-search.formatter';
 import {
   ParameterSearchCliOptions,
   parseParameterSearchCliArguments,

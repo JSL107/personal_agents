@@ -1,9 +1,5 @@
 import { utcMidnightOf } from '../../common/util/kst-date.util';
-import {
-  CurveLine,
-  EquityCurveChart,
-  lastValueOf,
-} from '../domain/equity-curve';
+import { CurveLine, EquityCurveChart, lastValueOf } from './equity-curve';
 
 // 슬랙 카드에 그대로 뜨는 폭. 더 넓히면 카드가 줄여서 보여주고, 더 좁히면 x축 날짜가 겹친다.
 //
@@ -45,10 +41,28 @@ const labelOf = (line: CurveLine): string =>
     ? line.label
     : (ACCOUNT_LABELS[line.label] ?? line.label);
 
-const colorOf = (line: CurveLine, accountIndex: number): string =>
+interface ColorOfInput {
+  line: CurveLine;
+  accountIndex: number;
+}
+
+const colorOf = ({ line, accountIndex }: ColorOfInput): string =>
   line.kind === 'BENCHMARK'
     ? BENCHMARK_COLOR
     : (ACCOUNT_COLORS[accountIndex] ?? ACCOUNT_COLORS[0]);
+
+interface AccountIndexOfInput {
+  lines: CurveLine[];
+  index: number;
+}
+
+// 이 선보다 앞에 있는 계좌 선의 수 — 계좌 색 슬롯 번호다. 벤치마크는 슬롯을 쓰지 않는다.
+const accountIndexOf = ({ lines, index }: AccountIndexOfInput): number => {
+  const accountLinesBefore = lines
+    .slice(0, index)
+    .filter((entry) => entry.kind === 'ACCOUNT');
+  return accountLinesBefore.length;
+};
 
 const formatPercent = (value: number): string =>
   `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
@@ -73,7 +87,8 @@ const buildGeometry = (chart: EquityCurveChart): PlotGeometry => {
   return {
     xOf: (tradeDate) => {
       const time = utcMidnightOf(tradeDate).getTime();
-      return PADDING.left + ((time - firstTime) / timeSpan) * plotWidth;
+      const x = PADDING.left + ((time - firstTime) / timeSpan) * plotWidth;
+      return x;
     },
     yOf: (valuePercent) =>
       PADDING.top +
@@ -83,21 +98,23 @@ const buildGeometry = (chart: EquityCurveChart): PlotGeometry => {
 
 // y축 눈금. 값 범위를 덮는 "깔끔한 수" 간격을 고른다 — 1·2·5·10·20·50… 중 눈금이 4~6개
 // 나오는 첫 값이다. 범위에 비례한 임의 간격을 쓰면 -18.84 구간에서 -3.77 같은 눈금이 나온다.
-const niceTicks = (minimum: number, maximum: number): number[] => {
+interface NiceTicksInput {
+  minimum: number;
+  maximum: number;
+}
+
+const niceTicks = ({ minimum, maximum }: NiceTicksInput): number[] => {
   const span = maximum - minimum;
   const candidates = [1, 2, 5, 10, 20, 25, 50, 100];
   const step =
     candidates.find((value) => span / value <= 6) ??
     candidates[candidates.length - 1];
-  const ticks: number[] = [];
-  for (
-    let tick = Math.ceil(minimum / step) * step;
-    tick <= maximum;
-    tick += step
-  ) {
-    ticks.push(tick);
-  }
-  return ticks;
+  const firstTick = Math.ceil(minimum / step) * step;
+  const tickCount = Math.floor((maximum - firstTick) / step) + 1;
+  return Array.from(
+    { length: Math.max(0, tickCount) },
+    (_unused, index) => firstTick + index * step,
+  );
 };
 
 // 선 끝 라벨은 y값 순으로 세우고 최소 간격을 강제한다. 두 계좌 성적이 비슷한 날에는
@@ -114,46 +131,65 @@ const layoutEndLabels = (
   entries: Array<{ y: number; text: string; color: string }>,
 ): EndLabel[] => {
   const sorted = [...entries].sort((left, right) => left.y - right.y);
-  let previousY = -Infinity;
-  return sorted.map((entry) => {
+  return sorted.reduce<EndLabel[]>((placed, entry) => {
+    const previousY = placed.at(-1)?.y ?? -Infinity;
     const y = Math.max(entry.y, previousY + LABEL_MINIMUM_GAP_PX);
-    previousY = y;
-    return { ...entry, y, text: entry.text };
-  });
+    return [...placed, { ...entry, y, text: entry.text }];
+  }, []);
 };
 
 // x축 날짜. 양 끝만 적으면 5주 구간에서 중간 어느 시점인지 읽을 수 없어, 그 사이를
 // 균등 간격으로 채운다. 눈금 날짜는 실제 거래일이 아니어도 된다 — 시간축의 위치 표시다.
 const X_AXIS_TICK_TARGET = 5;
 
-const xAxisDates = (
-  chart: EquityCurveChart,
-): Array<{ tradeDate: string; anchor: 'start' | 'middle' | 'end' }> => {
+enum AxisAnchor {
+  START = 'start',
+  MIDDLE = 'middle',
+  END = 'end',
+}
+
+interface AxisDate {
+  tradeDate: string;
+  anchor: AxisAnchor;
+}
+
+// 양 끝 라벨은 플롯 밖으로 나가지 않게 안쪽으로 붙인다.
+const anchorOf = (index: number): AxisAnchor => {
+  if (index === 0) {
+    return AxisAnchor.START;
+  }
+  if (index === X_AXIS_TICK_TARGET - 1) {
+    return AxisAnchor.END;
+  }
+  return AxisAnchor.MIDDLE;
+};
+
+const xAxisDates = (chart: EquityCurveChart): AxisDate[] => {
   if (chart.firstTradeDate === null || chart.lastTradeDate === null) {
     return [];
   }
   const firstTime = utcMidnightOf(chart.firstTradeDate).getTime();
   const lastTime = utcMidnightOf(chart.lastTradeDate).getTime();
   if (lastTime <= firstTime) {
-    return [{ tradeDate: chart.firstTradeDate, anchor: 'start' }];
+    return [{ tradeDate: chart.firstTradeDate, anchor: AxisAnchor.START }];
   }
   const step = (lastTime - firstTime) / (X_AXIS_TICK_TARGET - 1);
   return Array.from({ length: X_AXIS_TICK_TARGET }, (_unused, index) => {
     const time = firstTime + step * index;
+    const anchor = anchorOf(index);
     return {
       tradeDate: new Date(time).toISOString().slice(0, 10),
-      // 양 끝 라벨은 플롯 밖으로 나가지 않게 안쪽으로 붙인다.
-      anchor:
-        index === 0
-          ? ('start' as const)
-          : index === X_AXIS_TICK_TARGET - 1
-            ? ('end' as const)
-            : ('middle' as const),
+      anchor,
     };
   });
 };
 
-const polylineOf = (line: CurveLine, geometry: PlotGeometry): string =>
+interface PolylineOfInput {
+  line: CurveLine;
+  geometry: PlotGeometry;
+}
+
+const polylineOf = ({ line, geometry }: PolylineOfInput): string =>
   line.points
     .map(
       (point) =>
@@ -165,39 +201,41 @@ const renderChartSvg = (chart: EquityCurveChart): string => {
   const geometry = buildGeometry(chart);
   const svgHeight = PADDING.top + PLOT_HEIGHT + PADDING.bottom;
   const plotRight = CANVAS_WIDTH - PADDING.right;
-  const ticks = niceTicks(chart.minPercent, chart.maxPercent);
+  const ticks = niceTicks({
+    minimum: chart.minPercent,
+    maximum: chart.maxPercent,
+  });
 
   // 격자·축은 서피스에서 한 단계 off 한 1px 실선이다(점선은 "임계값" 으로 읽힌다).
   const gridLines = ticks
     .map((tick) => {
       const y = geometry.yOf(tick).toFixed(1);
       const isZero = tick === 0;
-      return (
+      const gridLine =
         `<line x1="${PADDING.left}" y1="${y}" x2="${plotRight}" y2="${y}" ` +
         `stroke="${isZero ? ZERO_RULE : GRID}" stroke-width="1"/>` +
         `<text x="${PADDING.left - 8}" y="${y}" fill="${TEXT_SECONDARY}" font-size="11" ` +
-        `text-anchor="end" dominant-baseline="middle">${formatPercent(tick)}</text>`
-      );
+        `text-anchor="end" dominant-baseline="middle">${formatPercent(tick)}</text>`;
+      return gridLine;
     })
     .join('');
 
   const xTicks = xAxisDates(chart)
     .map(({ tradeDate, anchor }) => {
       const x = geometry.xOf(tradeDate);
-      return (
+      const xTick =
         `<text x="${x.toFixed(1)}" y="${(PADDING.top + PLOT_HEIGHT + 17).toFixed(1)}" ` +
         `fill="${TEXT_SECONDARY}" font-size="11" text-anchor="${anchor}">` +
-        `${formatMonthDay(tradeDate)}</text>`
-      );
+        `${formatMonthDay(tradeDate)}</text>`;
+      return xTick;
     })
     .join('');
 
-  let accountIndex = 0;
-  const drawn = chart.lines.map((line) => {
-    const color = colorOf(line, accountIndex);
-    if (line.kind === 'ACCOUNT') {
-      accountIndex += 1;
-    }
+  const drawn = chart.lines.map((line, index) => {
+    const color = colorOf({
+      line,
+      accountIndex: accountIndexOf({ lines: chart.lines, index }),
+    });
     return { line, color };
   });
 
@@ -213,7 +251,7 @@ const renderChartSvg = (chart: EquityCurveChart): string => {
         `<polyline fill="none" stroke="${color}" stroke-width="2" ` +
         `stroke-linejoin="round" stroke-linecap="round"` +
         `${line.kind === 'BENCHMARK' ? ' stroke-dasharray="5 4"' : ''} ` +
-        `points="${polylineOf(line, geometry)}"/>`,
+        `points="${polylineOf({ line, geometry })}"/>`,
     )
     .join('');
 
@@ -225,11 +263,11 @@ const renderChartSvg = (chart: EquityCurveChart): string => {
       if (!last) {
         return '';
       }
-      return (
+      const marker =
         `<circle cx="${geometry.xOf(last.tradeDate).toFixed(1)}" ` +
         `cy="${geometry.yOf(last.valuePercent).toFixed(1)}" r="4" ` +
-        `fill="${color}" stroke="${SURFACE}" stroke-width="2"/>`
-      );
+        `fill="${color}" stroke="${SURFACE}" stroke-width="2"/>`;
+      return marker;
     })
     .join('');
 
@@ -256,11 +294,11 @@ const renderChartSvg = (chart: EquityCurveChart): string => {
     )
     .join('');
 
-  return (
+  const svg =
     `<svg width="${CANVAS_WIDTH}" height="${svgHeight}" viewBox="0 0 ${CANVAS_WIDTH} ${svgHeight}" ` +
     `xmlns="http://www.w3.org/2000/svg">` +
-    `${gridLines}${xTicks}${paths}${markers}${endLabels}</svg>`
-  );
+    `${gridLines}${xTicks}${paths}${markers}${endLabels}</svg>`;
+  return svg;
 };
 
 export interface PaperReportHtmlInput {
@@ -306,14 +344,12 @@ export const buildPaperReportHtml = ({
       : `<p class="notice">${notices.map((text) => escapeHtml(text)).join('<br>')}</p>`;
   const legend = chart.lines
     .map((line, index) => {
-      const accountIndex = chart.lines
-        .slice(0, index)
-        .filter((entry) => entry.kind === 'ACCOUNT').length;
-      const color = colorOf(line, accountIndex);
-      return (
+      const accountIndex = accountIndexOf({ lines: chart.lines, index });
+      const color = colorOf({ line, accountIndex });
+      const legendItem =
         `<span class="legend-item"><span class="swatch" style="background:${color}"></span>` +
-        `${escapeHtml(labelOf(line))}</span>`
-      );
+        `${escapeHtml(labelOf(line))}</span>`;
+      return legendItem;
     })
     .join('');
 

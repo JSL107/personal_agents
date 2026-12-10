@@ -1,7 +1,7 @@
 import { match } from 'ts-pattern';
 
 import { getKstDateOf, kstDayStartOf } from '../../common/util/kst-date.util';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   FirstLineType,
   InsightMetrics,

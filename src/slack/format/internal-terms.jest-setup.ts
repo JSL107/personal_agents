@@ -37,7 +37,7 @@ const NOT_SLACK = new Set<string>([
   'agent/work-reviewer/domain/prompt/worklog-input.formatter.ts',
   // 터미널 백테스트 CLI(`scripts/backtest.ts`) 출력.
   'backtest/infrastructure/backtest.formatter.ts',
-  'backtest/infrastructure/parameter-search.formatter.ts',
+  'backtest/domain/parameter-search.formatter.ts',
 ]);
 
 const listSourceFiles = (directory: string): string[] =>

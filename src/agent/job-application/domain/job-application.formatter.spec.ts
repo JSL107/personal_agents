@@ -1,4 +1,3 @@
-import { JobApplicationRecord } from '../domain/job-application.type';
 import {
   formatAdded,
   formatApplicationList,
@@ -6,6 +5,7 @@ import {
   formatUnknownJobApplication,
   formatUpdated,
 } from './job-application.formatter';
+import { JobApplicationRecord } from './job-application.type';
 
 const makeRecord = (
   override: Partial<JobApplicationRecord> = {},

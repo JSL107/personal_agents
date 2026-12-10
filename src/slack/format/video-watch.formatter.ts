@@ -2,7 +2,7 @@ import {
   VideoPlatform,
   VideoWatchResult,
 } from '../../agent/video-watch/domain/video-watch.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 export interface VideoWatchReportSummary {
   title: string | null;

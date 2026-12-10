@@ -1,4 +1,4 @@
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { ApplicabilityJudgement } from './study-applicability.type';
 
 export const ISSUE_TITLE_MAX = 200;

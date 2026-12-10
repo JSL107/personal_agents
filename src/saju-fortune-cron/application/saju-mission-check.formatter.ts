@@ -1,6 +1,6 @@
 import { match } from 'ts-pattern';
 
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { MissionResult } from '../domain/port/saju-fortune-day.repository.port';
 import { MissionCheckView } from '../domain/saju-mission-check';
 

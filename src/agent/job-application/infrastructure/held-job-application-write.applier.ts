@@ -22,6 +22,10 @@ import {
 } from '../../vacation/domain/plain-date';
 import { AddApplicationUsecase } from '../application/add-application.usecase';
 import { UpdateApplicationUsecase } from '../application/update-application.usecase';
+import {
+  formatAdded,
+  formatUpdated,
+} from '../domain/job-application.formatter';
 import { isApplicationStatus, isWebUrl } from '../domain/job-application.guard';
 import {
   ApplicationStatus,
@@ -31,7 +35,6 @@ import {
   JOB_APPLICATION_REPOSITORY_PORT,
   JobApplicationRepositoryPort,
 } from '../domain/port/job-application.repository.port';
-import { formatAdded, formatUpdated } from './job-application.formatter';
 
 interface AddPayload {
   sourceRunId: number;

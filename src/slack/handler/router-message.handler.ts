@@ -7,6 +7,7 @@ import {
   HandleGoalAnswerResult,
   HandleGoalAnswerUsecase,
 } from '../../agent/po-shadow/application/handle-goal-answer.usecase';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { parseTopicSelection } from '../../common/util/topic-selection.util';
 import { detectYesNoIntent } from '../../common/util/yes-no-intent.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
@@ -69,7 +70,6 @@ import {
   selectTranscriptImages,
 } from '../domain/transcript-image';
 import { toReadableSlackArgs } from '../format/message-blocks.builder';
-import { escapeSlackMrkdwn } from '../format/mrkdwn.util';
 import { buildPreviewBlocks } from '../format/preview-message.builder';
 import { SlackConversationReader } from '../infrastructure/slack-conversation.reader';
 import {

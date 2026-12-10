@@ -1,7 +1,4 @@
-import {
-  NotionPlanBlock,
-  NotionRichText,
-} from '../domain/port/notion-client.port';
+import { NotionPlanBlock, NotionRichText } from './port/notion-client.port';
 
 const RICH_TEXT_LIMIT = 2_000;
 const SUPPORTED_CODE_LANGUAGES = new Set([
@@ -47,28 +44,26 @@ const BLOCK_SYNTAX = /^(?:[-*]\s+|-{3,}\s*$|\d+\.\s+|#+(?:\s|$)|>\s*|```)/;
 
 export const markdownToBlocks = (markdown: string): NotionPlanBlock[] => {
   const blocks: NotionPlanBlock[] = [];
-  const lines = markdown.split(/\r?\n/);
-  let lineIndex = 0;
+  // 같은 iterator 를 바깥·안쪽 루프가 공유한다 — 코드 펜스 본문은 안쪽 루프가 소비하고 닫는 펜스도 함께 넘긴다.
+  const lineIterator = markdown.split(/\r?\n/).values();
+  // eslint-disable-next-line no-restricted-syntax -- 줄 단위 상태 기계: 직전 줄이 블록이었는지를 다음 줄로 넘긴다.
   let continuationAllowed = false;
 
-  while (lineIndex < lines.length) {
-    const line = lines[lineIndex];
+  for (const line of lineIterator) {
     const fence = line.match(/^```\s*([^\s`]*)\s*$/);
     if (fence) {
       const codeLines: string[] = [];
-      lineIndex += 1;
-      while (lineIndex < lines.length && !/^```\s*$/.test(lines[lineIndex])) {
-        codeLines.push(lines[lineIndex]);
-        lineIndex += 1;
-      }
-      if (lineIndex < lines.length) {
-        lineIndex += 1;
+      for (const codeLine of lineIterator) {
+        if (/^```\s*$/.test(codeLine)) {
+          break;
+        }
+        codeLines.push(codeLine);
       }
       const text = codeLines.join('\n');
       blocks.push({
         type: 'code',
         text,
-        richText: buildPlainRichText(text, { code: true }),
+        richText: buildPlainRichText({ text, annotations: { code: true } }),
         language: resolveCodeLanguage(fence[1]),
       });
       continuationAllowed = false;
@@ -76,8 +71,7 @@ export const markdownToBlocks = (markdown: string): NotionPlanBlock[] => {
     }
 
     const continuation = continuationAllowed ? getContinuation(line) : null;
-    if (continuation !== null && appendContinuation(blocks, continuation)) {
-      lineIndex += 1;
+    if (continuation !== null && appendContinuation({ blocks, continuation })) {
       continue;
     }
 
@@ -86,7 +80,6 @@ export const markdownToBlocks = (markdown: string): NotionPlanBlock[] => {
       blocks.push(block);
     }
     continuationAllowed = block !== null;
-    lineIndex += 1;
   }
 
   return blocks;
@@ -105,10 +98,15 @@ const getContinuation = (line: string): string | null => {
   return content;
 };
 
-const appendContinuation = (
-  blocks: NotionPlanBlock[],
-  continuation: string,
-): boolean => {
+interface AppendContinuationOptions {
+  blocks: NotionPlanBlock[];
+  continuation: string;
+}
+
+const appendContinuation = ({
+  blocks,
+  continuation,
+}: AppendContinuationOptions): boolean => {
   const previousBlock = blocks.at(-1);
   if (
     !previousBlock ||
@@ -130,13 +128,18 @@ const appendContinuation = (
 
 export const buildAnnotatedRichText = (text: string): NotionRichText[] => {
   const richText: NotionRichText[] = [];
+  // eslint-disable-next-line no-restricted-syntax -- 마커를 만날 때마다 건너뛰는 거리가 달라지는 커서 스캔이다.
   let cursor = 0;
 
   while (cursor < text.length) {
     if (text.startsWith('**', cursor)) {
       const end = text.indexOf('**', cursor + 2);
       if (end >= 0) {
-        appendRichText(richText, text.slice(cursor + 2, end), { bold: true });
+        appendRichText({
+          target: richText,
+          text: text.slice(cursor + 2, end),
+          annotations: { bold: true },
+        });
         cursor = end + 2;
         continue;
       }
@@ -144,7 +147,11 @@ export const buildAnnotatedRichText = (text: string): NotionRichText[] => {
     if (text[cursor] === '`') {
       const end = text.indexOf('`', cursor + 1);
       if (end >= 0) {
-        appendRichText(richText, text.slice(cursor + 1, end), { code: true });
+        appendRichText({
+          target: richText,
+          text: text.slice(cursor + 1, end),
+          annotations: { code: true },
+        });
         cursor = end + 1;
         continue;
       }
@@ -154,12 +161,21 @@ export const buildAnnotatedRichText = (text: string): NotionRichText[] => {
     const nextCode = text.indexOf('`', cursor + 1);
     const candidates = [nextBold, nextCode].filter((index) => index >= 0);
     const end = candidates.length > 0 ? Math.min(...candidates) : text.length;
-    appendRichText(richText, text.slice(cursor, end));
+    appendRichText({ target: richText, text: text.slice(cursor, end) });
     cursor = end;
   }
 
   return richText;
 };
+
+// 줄 머리 문법 → 블록. 리터럴 나열 타입 대신 블록을 만드는 함수를 들고 있어 type 값은 NotionPlanBlock 이 정한다.
+interface LinePattern {
+  expression: RegExp;
+  build: (fields: {
+    text: string;
+    richText: NotionRichText[];
+  }) => NotionPlanBlock;
+}
 
 const toBlock = (line: string): NotionPlanBlock | null => {
   if (line.trim().length === 0) {
@@ -169,24 +185,32 @@ const toBlock = (line: string): NotionPlanBlock | null => {
     return { type: 'divider' };
   }
 
-  const patterns: Array<{
-    expression: RegExp;
-    type: 'heading' | 'subheading' | 'bullet' | 'numbered' | 'quote';
-  }> = [
-    { expression: /^##\s+/, type: 'heading' },
-    { expression: /^###\s+/, type: 'subheading' },
-    { expression: /^[-*]\s+/, type: 'bullet' },
-    { expression: /^\d+\.\s+/, type: 'numbered' },
-    { expression: /^>\s+/, type: 'quote' },
+  const patterns: LinePattern[] = [
+    {
+      expression: /^##\s+/,
+      build: (fields) => ({ type: 'heading', ...fields }),
+    },
+    {
+      expression: /^###\s+/,
+      build: (fields) => ({ type: 'subheading', ...fields }),
+    },
+    {
+      expression: /^[-*]\s+/,
+      build: (fields) => ({ type: 'bullet', ...fields }),
+    },
+    {
+      expression: /^\d+\.\s+/,
+      build: (fields) => ({ type: 'numbered', ...fields }),
+    },
+    { expression: /^>\s+/, build: (fields) => ({ type: 'quote', ...fields }) },
   ];
   for (const pattern of patterns) {
     if (pattern.expression.test(line)) {
       const content = line.replace(pattern.expression, '');
-      return {
-        type: pattern.type,
+      return pattern.build({
         text: stripInlineMarkers(content),
         richText: buildAnnotatedRichText(content),
-      };
+      });
     }
   }
   return {
@@ -201,29 +225,39 @@ const stripInlineMarkers = (text: string): string =>
     .map((item) => item.text.content)
     .join('');
 
-const buildPlainRichText = (
-  text: string,
-  annotations?: NotionRichText['annotations'],
-): NotionRichText[] => {
+interface BuildPlainRichTextOptions {
+  text: string;
+  annotations?: NotionRichText['annotations'];
+}
+
+const buildPlainRichText = ({
+  text,
+  annotations,
+}: BuildPlainRichTextOptions): NotionRichText[] => {
   const richText: NotionRichText[] = [];
-  appendRichText(richText, text, annotations);
+  appendRichText({ target: richText, text, annotations });
   return richText;
 };
 
-const appendRichText = (
-  target: NotionRichText[],
-  text: string,
-  annotations?: NotionRichText['annotations'],
-): void => {
+interface AppendRichTextOptions extends BuildPlainRichTextOptions {
+  target: NotionRichText[];
+}
+
+const appendRichText = ({
+  target,
+  text,
+  annotations,
+}: AppendRichTextOptions): void => {
   const characters = Array.from(text);
-  for (let index = 0; index < characters.length; index += RICH_TEXT_LIMIT) {
-    const content = characters.slice(index, index + RICH_TEXT_LIMIT).join('');
-    if (content.length === 0) {
-      continue;
-    }
+  const chunkCount = Math.ceil(characters.length / RICH_TEXT_LIMIT);
+  for (const chunk of Array.from({ length: chunkCount }, (_, index) =>
+    characters
+      .slice(index * RICH_TEXT_LIMIT, (index + 1) * RICH_TEXT_LIMIT)
+      .join(''),
+  )) {
     target.push({
       type: 'text',
-      text: { content },
+      text: { content: chunk },
       ...(annotations !== undefined ? { annotations } : {}),
     });
   }
@@ -232,5 +266,8 @@ const appendRichText = (
 const resolveCodeLanguage = (raw: string): string => {
   const normalized = raw.trim().toLowerCase();
   const language = CODE_LANGUAGE_ALIASES[normalized] ?? normalized;
-  return SUPPORTED_CODE_LANGUAGES.has(language) ? language : 'plain text';
+  if (SUPPORTED_CODE_LANGUAGES.has(language)) {
+    return language;
+  }
+  return 'plain text';
 };

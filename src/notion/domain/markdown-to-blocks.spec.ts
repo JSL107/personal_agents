@@ -278,6 +278,34 @@ describe('markdownToBlocks', () => {
     expect(markdownToBlocks(markdown)).toHaveLength(101);
   });
 
+  it('닫히지 않은 code fence 는 입력 끝까지 코드로 보존한다', () => {
+    const blocks = markdownToBlocks(
+      [
+        '앞 문단',
+        '```typescript',
+        'const a = 1;',
+        '',
+        '- 목록처럼 보이는 줄',
+      ].join('\n'),
+    );
+
+    expect(blocks).toHaveLength(2);
+    expect(blocks[1]).toMatchObject({
+      type: 'code',
+      text: 'const a = 1;\n\n- 목록처럼 보이는 줄',
+      language: 'typescript',
+    });
+  });
+
+  it('code fence 를 닫은 뒤의 줄은 다시 일반 블록으로 읽는다', () => {
+    const blocks = markdownToBlocks(
+      ['```', 'x', '```', '- 항목', '  이어지는 줄'].join('\n'),
+    );
+
+    expect(blocks.map((block) => block.type)).toEqual(['code', 'bullet']);
+    expect(blocks[1]).toMatchObject({ text: '항목\n이어지는 줄' });
+  });
+
   it('빈 입력은 빈 배열이다', () => {
     expect(markdownToBlocks('  \n\n')).toEqual([]);
   });

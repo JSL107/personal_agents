@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { DraftFollowUpMessageUsecase } from '../../../schedule/application/draft-follow-up-message.usecase';
 import {
   plainDateToUtcDate,
@@ -15,7 +16,6 @@ import {
   FollowUpTrigger,
   ScheduleStatus,
 } from '../../../schedule/domain/schedule.type';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import { toKoreanDate } from '../../../slack/format/schedule.formatter';
 import {
   AutopilotTask,

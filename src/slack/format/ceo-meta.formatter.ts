@@ -1,6 +1,6 @@
 import { MetaOutput } from '../../agent/ceo/domain/ceo.type';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { FormattedReport } from './formatted-report.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 // CEO worker (P5 Meta) Slack 답글 formatter.
 // summary:

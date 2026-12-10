@@ -39,6 +39,7 @@ import {
   REPO_SOURCE_LABEL,
   RepoSource,
 } from '../../../common/util/repo-source.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { GithubPullRequestSummary } from '../../../github/domain/github.type';
 import {
   GITHUB_CLIENT_PORT,
@@ -68,7 +69,6 @@ import {
   SlackDeliveryRepositoryPort,
 } from '../../../slack/domain/port/slack-delivery.repository.port';
 import {
-  escapeSlackMrkdwn,
   isSafeHttpUrl,
   sanitizeForSlackLink,
 } from '../../../slack/format/mrkdwn.util';

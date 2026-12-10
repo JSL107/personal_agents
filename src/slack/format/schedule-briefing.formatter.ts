@@ -1,10 +1,10 @@
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   DatedScheduleItemRecord,
   isUnfinished,
   ScheduleItemRecord,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 import { TrackingLinesInput } from './schedule-briefing.type';
 
 const DAY_MS = 24 * 60 * 60 * 1000;

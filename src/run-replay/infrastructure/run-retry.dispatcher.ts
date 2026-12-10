@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { match } from 'ts-pattern';
 
+import { statusLabel } from '../../agent/job-application/domain/job-application.formatter';
 import {
   JOB_APPLICATION_REPOSITORY_PORT,
   JobApplicationRepositoryPort,
 } from '../../agent/job-application/domain/port/job-application.repository.port';
-import { statusLabel } from '../../agent/job-application/infrastructure/job-application.formatter';
 import { ListUsageUsecase } from '../../agent/vacation/application/list-usage.usecase';
 import {
   PlainDate,
@@ -15,6 +15,7 @@ import {
   AGENT_RUN_REPOSITORY_PORT,
   AgentRunRepositoryPort,
 } from '../../agent-run/domain/port/agent-run.repository.port';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { CountPreviewsByPayloadUsecase } from '../../preview-gate/application/count-previews-by-payload.usecase';
 import { CreatePreviewUsecase } from '../../preview-gate/application/create-preview.usecase';
@@ -28,7 +29,6 @@ import {
   DispatchOutcome,
 } from '../../router/domain/port/agent-dispatcher.port';
 import { plainDateToUtcDate } from '../../schedule/domain/parse-due-date';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import { ReplayReplyRunner } from '../../slack/format/replay-reply.runner';
 import { toKoreanDate } from '../../slack/format/schedule.formatter';
 import { ReplayFailedRunUsecase } from '../application/replay-failed-run.usecase';

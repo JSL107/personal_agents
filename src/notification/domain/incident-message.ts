@@ -1,5 +1,5 @@
 import { redactPii } from '../../common/util/pii-redaction.util';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 export const describeIncidentCause = (errorMessage: string): string | null => {
   const found = INCIDENT_CAUSES.find(({ pattern }) =>

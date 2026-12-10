@@ -2,13 +2,13 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { buildEquityCurveChart } from '../domain/equity-curve';
 import {
+  buildPaperReportHtml,
+  PAPER_REPORT_WIDTH_PX,
+} from '../domain/paper-report.html';
+import {
   REPORT_RENDERER_PORT,
   ReportRendererPort,
 } from '../domain/port/report-renderer.port';
-import {
-  buildPaperReportHtml,
-  PAPER_REPORT_WIDTH_PX,
-} from '../infrastructure/paper-report.html';
 import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 
 // 리포트에 담을 기간. 시드 대비 수익률이라 계좌 개설 이후 전체가 의미 있는 구간이지만,

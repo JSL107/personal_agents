@@ -1,9 +1,9 @@
 import { RawJobPosting } from '../domain/job-feed.type';
+import { JobFeedPermanentError } from '../domain/job-feed-permanent.error';
 import {
   JobSourceListResult,
   JobSourcePort,
 } from '../domain/port/job-source.port';
-import { JobFeedPermanentError } from '../infrastructure/job-feed-permanent.error';
 import { CollectJobPostingsUsecase } from './collect-job-postings.usecase';
 
 const backendPosting = (

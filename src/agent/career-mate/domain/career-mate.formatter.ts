@@ -1,5 +1,5 @@
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { NotionPlanBlock } from '../../../notion/domain/port/notion-client.port';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   CalibrationResultData,
   CareerProfileData,
@@ -7,7 +7,7 @@ import {
   ProfileAccomplishment,
   ReflectPrResult,
   ResumeAuditResult,
-} from '../domain/career-mate.type';
+} from './career-mate.type';
 
 const bulletList = (items: string[]): string[] =>
   items.map((item) => `• ${escapeSlackMrkdwn(item)}`);
@@ -17,15 +17,14 @@ export const formatProfileSummary = (data: CareerProfileData): string => {
     .slice(0, 3)
     .map((a) => `• ${escapeSlackMrkdwn(a.bullet)}`)
     .join('\n');
-  return [
+  const lines = [
     `*역량 프로필 갱신 완료* ✅`,
     `스킬 ${data.skills.length} · 성과 ${data.accomplishments.length} · 증거 PR ${data.meta.prCount}건`,
     ``,
     escapeSlackMrkdwn(data.summary),
     top ? `\n*상위 성과*\n${top}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  ].filter(Boolean);
+  return lines.join('\n');
 };
 
 export const formatResume = (data: CareerProfileData): string => {
@@ -107,7 +106,13 @@ export const formatCalibrationReport = (
     (section) => section.items.length > CALIBRATION_SUMMARY_LIMIT,
   );
 
-  const summarySection = (title: string, items: string[]): string => {
+  const summarySection = ({
+    title,
+    items,
+  }: {
+    title: string;
+    items: string[];
+  }): string => {
     if (items.length === 0) {
       return '';
     }
@@ -119,7 +124,13 @@ export const formatCalibrationReport = (
     return `*${title}*\n${lines.join('\n')}`;
   };
 
-  const fullSection = (title: string, items: string[]): string => {
+  const fullSection = ({
+    title,
+    items,
+  }: {
+    title: string;
+    items: string[];
+  }): string => {
     if (items.length === 0) {
       return '';
     }
@@ -130,15 +141,12 @@ export const formatCalibrationReport = (
 
   const summary = [
     ...header,
-    ...sections.map((section) => summarySection(section.title, section.items)),
+    ...sections.map((section) => summarySection(section)),
   ]
     .filter((line) => line.length > 0)
     .join('\n\n');
 
-  const full = [
-    ...header,
-    ...sections.map((section) => fullSection(section.title, section.items)),
-  ]
+  const full = [...header, ...sections.map((section) => fullSection(section))]
     .filter((line) => line.length > 0)
     .join('\n\n');
 
@@ -268,14 +276,10 @@ const primaryRepo = (accomplishment: ProfileAccomplishment): string => {
   for (const evidence of accomplishment.evidence) {
     counts.set(evidence.repo, (counts.get(evidence.repo) ?? 0) + 1);
   }
-  let top = accomplishment.evidence[0].repo;
-  let topCount = 0;
-  for (const [repo, count] of counts) {
-    if (count > topCount) {
-      top = repo;
-      topCount = count;
-    }
-  }
+  const [top] = [...counts].reduce<[string, number]>(
+    (best, entry) => (entry[1] > best[1] ? entry : best),
+    [accomplishment.evidence[0].repo, 0],
+  );
   return top;
 };
 

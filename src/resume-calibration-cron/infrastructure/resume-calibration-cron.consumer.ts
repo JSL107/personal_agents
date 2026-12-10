@@ -8,8 +8,8 @@ import {
 } from '../../agent/blog/domain/port/hermes-runner.port';
 import { CalibrateResumeUsecase } from '../../agent/career-mate/application/calibrate-resume.usecase';
 import { CareerMateException } from '../../agent/career-mate/domain/career-mate.exception';
+import { formatCalibrationReport } from '../../agent/career-mate/domain/career-mate.formatter';
 import { CareerMateErrorCode } from '../../agent/career-mate/domain/career-mate-error-code.enum';
-import { formatCalibrationReport } from '../../agent/career-mate/infrastructure/career-mate.formatter';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
 import { ObservedWorkerHost } from '../../common/queue/observed-worker-host';

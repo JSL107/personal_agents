@@ -1,6 +1,6 @@
 import { JobSourceId } from '../domain/job-feed.type';
+import { JobFeedPermanentError } from '../domain/job-feed-permanent.error';
 import { fetchJsonWithRetry } from './fetch-with-retry';
-import { JobFeedPermanentError } from './job-feed-permanent.error';
 import { JobFeedRateLimitError } from './job-feed-rate-limit.error';
 
 const createJsonResponse = (body: unknown, status = 200): Response => {

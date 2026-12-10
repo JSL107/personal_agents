@@ -13,10 +13,10 @@ import {
   wrapUntrustedInput,
 } from '../../common/llm/untrusted-input.util';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { DispatchOutcome } from '../../router/domain/port/agent-dispatcher.port';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import { formatManagementReply } from '../../slack/format/schedule-management.formatter';
 import { findByTitle } from '../domain/find-by-title';
 import {

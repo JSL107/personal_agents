@@ -11,7 +11,7 @@ import {
   SearchWindow,
   WindowOutcome,
 } from '../domain/parameter-search';
-import { SearchWindowSummary } from '../infrastructure/parameter-search.formatter';
+import { SearchWindowSummary } from '../domain/parameter-search.formatter';
 import {
   BACKTEST_DEFAULTS,
   DEFAULT_HOLDING_TRADE_DAYS,

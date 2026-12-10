@@ -19,10 +19,6 @@ import { ReflectPrUsecase } from '../application/reflect-pr.usecase';
 import { RenderPortfolioUsecase } from '../application/render-portfolio.usecase';
 import { RenderResumeUsecase } from '../application/render-resume.usecase';
 import {
-  CAREER_MATE_INTENT_SYSTEM_PROMPT,
-  parseCareerMateIntent,
-} from '../domain/prompt/career-mate-intent.prompt';
-import {
   formatCalibrationReport,
   formatGapReport,
   formatPortfolioLink,
@@ -30,7 +26,11 @@ import {
   formatPrRetro,
   formatResume,
   formatResumeAudit,
-} from './career-mate.formatter';
+} from '../domain/career-mate.formatter';
+import {
+  CAREER_MATE_INTENT_SYSTEM_PROMPT,
+  parseCareerMateIntent,
+} from '../domain/prompt/career-mate-intent.prompt';
 
 @Injectable()
 export class CareerMateDispatcher implements AgentDispatcher {

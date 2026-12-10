@@ -1,4 +1,5 @@
 import { getKstDateOf } from '../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import type {
   MorningTodoLine,
   MorningTodoSections,
@@ -14,7 +15,6 @@ import {
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
 import {
-  escapeSlackMrkdwn,
   isSafeHttpUrl,
   sanitizeForSlackLink,
 } from '../../slack/format/mrkdwn.util';

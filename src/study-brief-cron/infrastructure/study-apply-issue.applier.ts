@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   GITHUB_CLIENT_PORT,
   GithubClientPort,
@@ -14,7 +15,6 @@ import {
   PreviewKind,
 } from '../../preview-gate/domain/preview-action.type';
 import { PreviewActionErrorCode } from '../../preview-gate/domain/preview-action-error-code.enum';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import { isStudyApplyIssuePayload } from '../domain/study-apply-issue.payload';
 
 const ISSUE_ASSIGNEE = 'JSL107';

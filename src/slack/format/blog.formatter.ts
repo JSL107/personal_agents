@@ -1,9 +1,6 @@
 import { BlogDraftResult } from '../../agent/blog/domain/blog.type';
-import {
-  escapeSlackMrkdwn,
-  isSafeHttpUrl,
-  sanitizeForSlackLink,
-} from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
+import { isSafeHttpUrl, sanitizeForSlackLink } from './mrkdwn.util';
 
 // Notion API 에러는 JSON 덩어리로 길게 온다 — Slack 한 줄에 담기게 자른다.
 const PUBLISH_ERROR_MAX_LENGTH = 200;
