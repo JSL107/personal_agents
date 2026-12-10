@@ -17,9 +17,36 @@ export function buildSotDiffContext({
   maxChars,
 }: BuildSotDiffContextInput): string {
   const header = `${sotFile} — 최근 ${SOT_CHANGE_WINDOW_DAYS}일 동안 바뀐 부분(git diff). 문서가 이 변경을 반영하는지 본다.`;
-  const body = diff.slice(0, maxChars);
-  const omitted = diff.length - body.length;
-  const tail = omitted > 0 ? `\n… (diff 뒤 ${omitted}자 생략)` : '';
-  const context = `${header}\n${body}${tail}`;
+  const body = fitDiffToLimit({ diff, maxChars });
+  const context = `${header}\n${body}`;
   return context;
+}
+
+interface FitDiffInput {
+  diff: string;
+  maxChars: number;
+}
+
+// 상한을 넘으면 뒤를 자르기 전에 바뀌지 않은 문맥 줄부터 뺀다 — 변경 줄은 끝까지 지킨다.
+function fitDiffToLimit({ diff, maxChars }: FitDiffInput): string {
+  if (diff.length <= maxChars) {
+    return diff;
+  }
+  const changedOnly = diff.split('\n').filter(isChangeLine).join('\n');
+  if (changedOnly.length <= maxChars) {
+    const compact = `${changedOnly}\n… (상한을 넘어 바뀌지 않은 문맥 줄을 뺐다)`;
+    return compact;
+  }
+  const body = changedOnly.slice(0, maxChars);
+  const omitted = changedOnly.length - body.length;
+  const truncated = `${body}\n… (문맥 줄을 빼고도 상한을 넘어 변경 뒤 ${omitted}자 생략)`;
+  return truncated;
+}
+
+// 위치 표시(@@)와 파일 머리(+++/---)를 포함한 추가·삭제 줄.
+function isChangeLine(line: string): boolean {
+  const isHunk = line.startsWith('@@');
+  const isAddOrRemove = line.startsWith('+') || line.startsWith('-');
+  const kept = isHunk || isAddOrRemove;
+  return kept;
 }
