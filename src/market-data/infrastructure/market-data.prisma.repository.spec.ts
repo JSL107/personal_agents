@@ -1,5 +1,6 @@
 import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
+import { KrxMarket } from '../domain/krx.type';
 import { MarketDataPrismaRepository } from './market-data.prisma.repository';
 
 describe('MarketDataPrismaRepository', () => {
@@ -364,14 +365,14 @@ describe('MarketDataPrismaRepository open 컬럼', () => {
     ): {
       code: string;
       name: string;
-      market: 'KOSPI';
+      market: KrxMarket;
       delistedAt: Date;
       reason: string;
     } => {
       return {
         code,
         name: `종목${code}`,
-        market: 'KOSPI',
+        market: KrxMarket.KOSPI,
         delistedAt: new Date(`${delistedAt}T00:00:00.000Z`),
         reason,
       };

@@ -3,8 +3,8 @@ import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
+import { BenchmarkRepositoryPort } from '../../market-data/domain/port/benchmark.repository.port';
 import { MarketIndicatorPort } from '../../market-data/domain/port/market-indicator.port';
-import { BenchmarkPrismaRepository } from '../../market-data/infrastructure/benchmark.prisma.repository';
 import { CollectBenchmarkClosesUsecase } from './collect-benchmark-closes.usecase';
 
 const benchmarkBar = (tradeDate: string, close: string) => ({
@@ -26,7 +26,7 @@ const createFixture = (latestTradeDate: Date | null) => {
   return {
     usecase: new CollectBenchmarkClosesUsecase(
       stubOf<MarketIndicatorPort>(marketIndicator),
-      stubOf<BenchmarkPrismaRepository>(repository),
+      stubOf<BenchmarkRepositoryPort>(repository),
     ),
     marketIndicator,
     repository,

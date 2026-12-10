@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import {
   getTodayKstDate,
@@ -6,10 +6,14 @@ import {
 } from '../../common/util/kst-date.util';
 import { InvestorFlowRow } from '../../market-data/domain/investor-flow.type';
 import {
+  INVESTOR_FLOW_SOURCE_PORT,
+  InvestorFlowSourcePort,
+} from '../../market-data/domain/port/investor-flow-source.port';
+import {
   InvestorFlowBackfillTicker,
-  MarketDataPrismaRepository,
-} from '../../market-data/infrastructure/market-data.prisma.repository';
-import { NaverInvestorFlowClient } from '../../market-data/infrastructure/naver/naver-investor-flow.client';
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
+} from '../../market-data/domain/port/market-data.repository.port';
 import { calculateBackfillStartDate } from '../domain/backfill-cursor';
 
 const DEFAULT_YEARS = 5;
@@ -52,8 +56,10 @@ export class BackfillInvestorFlowUsecase {
   private readonly logger = new Logger(BackfillInvestorFlowUsecase.name);
 
   constructor(
-    private readonly client: NaverInvestorFlowClient,
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(INVESTOR_FLOW_SOURCE_PORT)
+    private readonly client: InvestorFlowSourcePort,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
   ) {}
 
   async execute(

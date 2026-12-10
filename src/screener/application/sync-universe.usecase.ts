@@ -1,8 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { KrxDelistingClient } from '../../market-data/infrastructure/krx/krx-delisting.client';
-import { KrxListingClient } from '../../market-data/infrastructure/krx/krx-listing.client';
-import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
+import {
+  KRX_DELISTING_SOURCE_PORT,
+  KRX_LISTING_SOURCE_PORT,
+  KrxDelistingSourcePort,
+  KrxListingSourcePort,
+} from '../../market-data/domain/port/krx-source.port';
+import {
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
+} from '../../market-data/domain/port/market-data.repository.port';
 
 export interface DelistingHistoryApplied {
   applied: number;
@@ -26,9 +33,12 @@ export class SyncUniverseUsecase {
   private readonly logger = new Logger(SyncUniverseUsecase.name);
 
   constructor(
-    private readonly krxListingClient: KrxListingClient,
-    private readonly krxDelistingClient: KrxDelistingClient,
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(KRX_LISTING_SOURCE_PORT)
+    private readonly krxListingClient: KrxListingSourcePort,
+    @Inject(KRX_DELISTING_SOURCE_PORT)
+    private readonly krxDelistingClient: KrxDelistingSourcePort,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
   ) {}
 
   async execute(): Promise<SyncUniverseResult> {

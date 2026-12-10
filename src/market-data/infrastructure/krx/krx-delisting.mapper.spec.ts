@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { KrxMarket } from '../../domain/krx.type';
 import {
   parseKrxDelistingHtml,
   pickLatestByCode,
@@ -36,13 +37,13 @@ describe('parseKrxDelistingHtml', () => {
       'utf-8',
     );
 
-    const parsed = parseKrxDelistingHtml(html, 'KOSPI');
+    const parsed = parseKrxDelistingHtml(html, KrxMarket.KOSPI);
 
     expect(parsed).toHaveLength(5);
     expect(parsed[0]).toEqual({
       code: '008640',
       name: '우성건설',
-      market: 'KOSPI',
+      market: KrxMarket.KOSPI,
       delistedAt: new Date('2001-01-20T00:00:00.000Z'),
       reason: '회사정리절차 폐지 결정',
     });
@@ -59,7 +60,7 @@ describe('parseKrxDelistingHtml', () => {
       ${row({ code: '008640' })}
     </table>`;
 
-    const parsed = parseKrxDelistingHtml(html, 'KOSPI');
+    const parsed = parseKrxDelistingHtml(html, KrxMarket.KOSPI);
 
     expect(parsed.map((item) => item.code)).toEqual(['008640']);
   });
@@ -70,7 +71,7 @@ describe('parseKrxDelistingHtml', () => {
       ${row({ code: '000002', delistedAt: '2026-02-28' })}
     </table>`;
 
-    const parsed = parseKrxDelistingHtml(html, 'KOSDAQ');
+    const parsed = parseKrxDelistingHtml(html, KrxMarket.KOSDAQ);
 
     expect(parsed.map((item) => item.code)).toEqual(['000002']);
   });
@@ -83,7 +84,7 @@ describe('parseKrxDelistingHtml', () => {
       ${row({ code: '032390', delistedAt: '2009-06-23', reason: '해산 사유 발생' })}
     </table>`;
 
-    const parsed = parseKrxDelistingHtml(html, 'KOSPI');
+    const parsed = parseKrxDelistingHtml(html, KrxMarket.KOSPI);
 
     expect(parsed).toHaveLength(1);
     expect(parsed[0].delistedAt).toEqual(new Date('2009-06-23T00:00:00.000Z'));
@@ -96,28 +97,28 @@ describe('parseKrxDelistingHtml', () => {
       ${row({ code: '032390', delistedAt: '2004-04-29', reason: '증권거래소 상장' })}
     </table>`;
 
-    const parsed = parseKrxDelistingHtml(html, 'KOSPI');
+    const parsed = parseKrxDelistingHtml(html, KrxMarket.KOSPI);
 
     expect(parsed[0].reason).toBe('해산 사유 발생');
   });
 
   it('유효한 행이 하나도 없으면 조용히 빈 배열을 주지 않고 실패한다', () => {
-    expect(() => parseKrxDelistingHtml('<table></table>', 'KOSPI')).toThrow(
-      'KRX 상장폐지 목록에 유효한 행이 없습니다',
-    );
+    expect(() =>
+      parseKrxDelistingHtml('<table></table>', KrxMarket.KOSPI),
+    ).toThrow('KRX 상장폐지 목록에 유효한 행이 없습니다');
   });
 });
 
 describe('pickLatestByCode', () => {
   const at = (
     code: string,
-    market: 'KOSPI' | 'KOSDAQ',
+    market: KrxMarket,
     delistedAt: string,
     reason: string,
   ): {
     code: string;
     name: string;
-    market: 'KOSPI' | 'KOSDAQ';
+    market: KrxMarket;
     delistedAt: Date;
     reason: string;
   } => {
@@ -134,19 +135,19 @@ describe('pickLatestByCode', () => {
     // 시장별 매퍼는 자기 응답 안에서만 중복을 거른다. 코스피 결과 뒤에 코스닥 결과를 이어
     // 붙이므로, 날짜로 다시 고르지 않으면 뒤에 온 코스닥 이전상장이 이긴다 — 실측 7건 전부.
     const picked = pickLatestByCode([
-      at('032390', 'KOSPI', '2009-06-23', '해산 사유 발생'),
-      at('032390', 'KOSDAQ', '2004-04-29', '증권거래소 상장'),
+      at('032390', KrxMarket.KOSPI, '2009-06-23', '해산 사유 발생'),
+      at('032390', KrxMarket.KOSDAQ, '2004-04-29', '증권거래소 상장'),
     ]);
 
     expect(picked).toHaveLength(1);
-    expect(picked[0].market).toBe('KOSPI');
+    expect(picked[0].market).toBe(KrxMarket.KOSPI);
     expect(picked[0].reason).toBe('해산 사유 발생');
   });
 
   it('사유가 뒤집히면 청산 회수율이 정반대로 갈린다 — KH 필룩스 실례', () => {
     const picked = pickLatestByCode([
-      at('033180', 'KOSPI', '2026-01-15', '감사의견 의견거절 2년 계속'),
-      at('033180', 'KOSDAQ', '2001-12-26', '증권거래소 상장'),
+      at('033180', KrxMarket.KOSPI, '2026-01-15', '감사의견 의견거절 2년 계속'),
+      at('033180', KrxMarket.KOSDAQ, '2001-12-26', '증권거래소 상장'),
     ]);
 
     // 부실 폐지(회수율 ≈ 0)가 시장 이전(주식 유지)으로 기록되면 성적이 낙관 쪽으로 틀어진다.
@@ -155,8 +156,8 @@ describe('pickLatestByCode', () => {
 
   it('중복이 없으면 입력을 그대로 돌려준다', () => {
     const rows = [
-      at('000001', 'KOSPI', '2026-08-18', '피흡수합병'),
-      at('000002', 'KOSDAQ', '2026-08-25', '감사의견 거절'),
+      at('000001', KrxMarket.KOSPI, '2026-08-18', '피흡수합병'),
+      at('000002', KrxMarket.KOSDAQ, '2026-08-25', '감사의견 거절'),
     ];
 
     expect(pickLatestByCode(rows)).toHaveLength(2);

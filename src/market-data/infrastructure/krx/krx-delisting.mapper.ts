@@ -1,12 +1,5 @@
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
-export interface KrxDelisting {
-  code: string;
-  name: string;
-  market: 'KOSPI' | 'KOSDAQ';
-  delistedAt: Date;
-  reason: string;
-}
-
+import { KrxDelisting, KrxMarket } from '../../domain/krx.type';
 const stripTags = (cell: string): string => {
   return cell
     .replace(/<[^>]*>/g, '')
@@ -61,7 +54,7 @@ export const pickLatestByCode = (
 
 export const parseKrxDelistingHtml = (
   html: string,
-  market: 'KOSPI' | 'KOSDAQ',
+  market: KrxMarket,
 ): KrxDelisting[] => {
   // 응답 순서는 폐지일 순이 아니다(앞이 2001년, 끝이 2025년). 첫 행을 최신으로 믿으면 안 된다.
   const parsed: KrxDelisting[] = [];

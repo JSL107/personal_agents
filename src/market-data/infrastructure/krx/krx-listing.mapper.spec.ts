@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { KrxMarket } from '../../domain/krx.type';
 import { KrxListingClient } from './krx-listing.client';
 import { parseKrxListingHtml } from './krx-listing.mapper';
 
@@ -33,7 +34,7 @@ describe('parseKrxListingHtml', () => {
       'utf8',
     );
 
-    const listings = parseKrxListingHtml(html, 'KOSPI');
+    const listings = parseKrxListingHtml(html, KrxMarket.KOSPI);
     const codes = listings.map((listing) => listing.code);
 
     expect(listings).toHaveLength(5);
@@ -54,18 +55,18 @@ describe('parseKrxListingHtml', () => {
       })}
     </table>`;
 
-    expect(parseKrxListingHtml(html, 'KOSDAQ')).toEqual([
+    expect(parseKrxListingHtml(html, KrxMarket.KOSDAQ)).toEqual([
       {
         code: '005930',
         name: '삼성전자',
-        market: 'KOSPI',
+        market: KrxMarket.KOSPI,
         sector: '전기전자',
         listedAt: new Date('1975-06-11T00:00:00.000Z'),
       },
       {
         code: '247540',
         name: '에코프로비엠',
-        market: 'KOSDAQ',
+        market: KrxMarket.KOSDAQ,
         sector: null,
         listedAt: null,
       },
@@ -79,7 +80,9 @@ describe('parseKrxListingHtml', () => {
       name: '유가테크',
     });
 
-    expect(parseKrxListingHtml(html, 'KOSDAQ')[0].market).toBe('KOSDAQ');
+    expect(parseKrxListingHtml(html, KrxMarket.KOSDAQ)[0].market).toBe(
+      KrxMarket.KOSDAQ,
+    );
   });
 
   it('6자리 숫자가 아닌 종목코드 행을 건너뛴다', () => {
@@ -89,14 +92,17 @@ describe('parseKrxListingHtml', () => {
       row({ code: '005930', marketCell: '유가' }),
     ].join('');
 
-    expect(parseKrxListingHtml(html, 'KOSPI').map(({ code }) => code)).toEqual([
-      '005930',
-    ]);
+    expect(
+      parseKrxListingHtml(html, KrxMarket.KOSPI).map(({ code }) => code),
+    ).toEqual(['005930']);
   });
 
   it('유효한 상장법인 행이 없으면 오류를 던진다', () => {
     expect(() =>
-      parseKrxListingHtml('<table><tr><th>회사명</th></tr></table>', 'KOSPI'),
+      parseKrxListingHtml(
+        '<table><tr><th>회사명</th></tr></table>',
+        KrxMarket.KOSPI,
+      ),
     ).toThrow('KRX 상장법인 목록');
   });
 });

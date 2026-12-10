@@ -2,10 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { utcMidnightOf } from '../../common/util/kst-date.util';
 import {
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
+} from '../../market-data/domain/port/market-data.repository.port';
+import {
   calculateIndicators,
   StockIndicators,
 } from '../../market-data/domain/stock-indicator';
-import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
 import {
   SaveScreeningRunOutcome,
   SCREENING_HISTORY_REPOSITORY_PORT,
@@ -82,7 +85,8 @@ interface DatedScreenCandidate {
 @Injectable()
 export class ScreenUniverseUsecase {
   constructor(
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
     @Inject(SCREENING_HISTORY_REPOSITORY_PORT)
     private readonly historyRepository: ScreeningHistoryRepositoryPort,
   ) {}

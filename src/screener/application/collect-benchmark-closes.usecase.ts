@@ -4,14 +4,15 @@ import { getTodayKstDate } from '../../common/util/kst-date.util';
 import { isIntradayCapture } from '../../market-data/domain/intraday-guard';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
 import {
+  BENCHMARK_REPOSITORY_PORT,
+  BenchmarkCloseWriteInput,
+  BenchmarkRepositoryPort,
+} from '../../market-data/domain/port/benchmark.repository.port';
+import {
   BenchmarkBar,
   MARKET_INDICATOR_PORT,
   MarketIndicatorPort,
 } from '../../market-data/domain/port/market-indicator.port';
-import {
-  BenchmarkCloseWriteInput,
-  BenchmarkPrismaRepository,
-} from '../../market-data/infrastructure/benchmark.prisma.repository';
 import {
   buildBackfillCursor,
   calculateBackfillStartDate,
@@ -88,7 +89,8 @@ export class CollectBenchmarkClosesUsecase {
   constructor(
     @Inject(MARKET_INDICATOR_PORT)
     private readonly marketIndicator: MarketIndicatorPort,
-    private readonly repository: BenchmarkPrismaRepository,
+    @Inject(BENCHMARK_REPOSITORY_PORT)
+    private readonly repository: BenchmarkRepositoryPort,
   ) {}
 
   async execute(

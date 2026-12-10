@@ -2,9 +2,9 @@ import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataRateLimitError } from '../../market-data/domain/market-data-rate-limit.error';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
 import {
-  MarketDataPrismaRepository,
+  MarketDataRepositoryPort,
   UniverseTicker,
-} from '../../market-data/infrastructure/market-data.prisma.repository';
+} from '../../market-data/domain/port/market-data.repository.port';
 import { BackfillUniversePricesUsecase } from './backfill-universe-prices.usecase';
 
 const decimal = (value: string) => ({
@@ -53,7 +53,7 @@ const createFixture = (options: FixtureOptions = {}) => {
     options.upsertDailyPrices ??
     jest.fn().mockResolvedValue({ written: 0, blockedIntraday: 0 });
   const marketData = stubOf<MarketDataPort>({ fetchDailyBars });
-  const repository = stubOf<MarketDataPrismaRepository>({
+  const repository = stubOf<MarketDataRepositoryPort>({
     findUniverseTickers: jest
       .fn()
       .mockResolvedValue(options.tickers ?? [ticker(1, '005930')]),
