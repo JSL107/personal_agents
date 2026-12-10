@@ -303,7 +303,8 @@ export class ReviewPullRequestUsecase {
             changedFiles: detail.changedFiles,
             diff: diff.diff,
           }),
-          changedFilesTruncated: detail.changedFilesTruncated,
+          // 이동의 옛 경로는 diff 헤더에서만 얻으므로 diff 가 잘려도 건드린 표면을 알 수 없다.
+          changedFilesTruncated: detail.changedFilesTruncated || diff.truncated,
         });
         if (threatModel.block !== '' && threatModel.path !== undefined) {
           threatModelResult.usage = {

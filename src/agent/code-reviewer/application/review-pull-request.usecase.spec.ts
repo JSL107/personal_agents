@@ -558,6 +558,24 @@ describe('ReviewPullRequestUsecase', () => {
       );
     });
 
+    it('diff 가 잘렸으면 옛 경로를 놓칠 수 있어 모든 표면을 본문째 싣는다', async () => {
+      load.mockResolvedValue({
+        path: source.path,
+        content: `${source.content}\n### S2 Docs\npaths: \`docs/**\`\n문서`,
+      });
+      githubClient.getPullRequestDiff.mockResolvedValue({
+        diff: 'diff --git a/src/a.ts b/src/a.ts',
+        truncated: true,
+        bytes: 120_000,
+      });
+      const outcome = await build(true).execute({
+        prRef: 'foo/bar#34',
+        slackUserId: 'U1',
+        targetRepoRules: false,
+      });
+      expect(outcome.threatModel?.touchedSurfaceIds).toEqual(['S1', 'S2']);
+    });
+
     it('로더가 실패하면 경고하고 모델 없이 리뷰한다', async () => {
       load.mockRejectedValue(new Error('boom'));
       const warn = jest
