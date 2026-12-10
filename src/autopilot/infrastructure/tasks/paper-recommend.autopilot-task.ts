@@ -13,12 +13,12 @@ import {
 } from '../../../agent/paper-recommend/domain/paper-recommendation.type';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { isKrxTradingDay } from '../../../holiday/domain/business-calendar';
 import {
   HOLIDAY_CALENDAR_PORT,
   HolidayCalendarPort,
 } from '../../../holiday/domain/port/holiday-calendar.port';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   AutopilotTask,
   AutopilotTaskContext,

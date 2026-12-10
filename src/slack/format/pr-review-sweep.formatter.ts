@@ -1,3 +1,4 @@
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   ADOPTION_WINDOW_DAYS,
   CategoryAdoption,
@@ -10,7 +11,6 @@ import {
   PublishOutcome,
   SweepPullRequestResult,
 } from '../../pr-review-loop/domain/publish-outcome.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 // 직전 구간 대비 변화. 두 구간 중 하나라도 표본이 미달이면 null 이 와서 아무것도 붙지 않는다 —
 // 기준선이 없는 화살표는 추세처럼 보이지만 사실은 잡음이다.

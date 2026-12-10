@@ -4,7 +4,7 @@ import {
   SecretariatDecision,
   SecretariatDigest,
 } from '../../autopilot/domain/secretariat.digest';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 // 승인 대기·막힌 것 목록에 붙는 상세 줄 수 상한. 넘으면 "외 N건" 으로 접는다.
 // 비서실의 목적이 "한 장" 이라 목록이 길어지면 그 자체로 실패다.

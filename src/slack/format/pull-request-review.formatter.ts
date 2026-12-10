@@ -2,7 +2,7 @@ import { PullRequestPublication } from '../../agent/code-reviewer/application/re
 import { PullRequestReview } from '../../agent/code-reviewer/domain/code-reviewer.type';
 import { hasNoReviewFindings } from '../../agent/code-reviewer/domain/review-emptiness';
 import { redactPii } from '../../common/util/pii-redaction.util';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 const shortIssue = (value: string): string => {
   const firstLine = value.split('\n')[0].trim();

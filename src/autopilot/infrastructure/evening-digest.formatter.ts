@@ -1,12 +1,12 @@
 import { Prisma } from '@prisma/client';
 
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import type {
   EveningLine,
   EveningTodoSummary,
 } from '../../schedule/application/build-evening-todo-summary.usecase';
 import { EVENING_LIST_MAX } from '../../schedule/domain/daily-todo.constant';
 import {
-  escapeSlackMrkdwn,
   isSafeHttpUrl,
   sanitizeForSlackLink,
 } from '../../slack/format/mrkdwn.util';

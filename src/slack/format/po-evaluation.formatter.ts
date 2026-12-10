@@ -1,6 +1,6 @@
 import { EvaluationOutput } from '../../agent/po-eval/domain/po-eval.type';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { FormattedReport } from './formatted-report.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 const readableText = (text: string): string =>
   escapeSlackMrkdwn(

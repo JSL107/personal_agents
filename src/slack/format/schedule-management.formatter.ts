@@ -1,4 +1,5 @@
 import { formatKstDateTime } from '../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   FormatManagementReplyInput,
   ManagementAction,
@@ -7,7 +8,6 @@ import {
   FollowUpTrigger,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 const formatKstShort = (date: Date): string => {
   const [day, time] = formatKstDateTime(date).split(' ');

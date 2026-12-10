@@ -1,8 +1,8 @@
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   ScheduleCategory,
   ScheduleItemRecord,
 } from '../../schedule/domain/schedule.type';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
 
 // dateDefaulted: 대화에서 날짜를 못 찾아 오늘로 채웠다는 사실을 답에 밝힌다(설계 §3-6).
 // memo: 대화에서 옮긴 원인 메모 — 외부 글에서 왔을 수 있어 escape 하고 앞부분만 보인다.

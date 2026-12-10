@@ -3,11 +3,8 @@ import {
   PoShadowRecoverySummary,
   PoShadowReport,
 } from '../../agent/po-shadow/domain/po-shadow.type';
-import {
-  escapeSlackMrkdwn,
-  isSafeHttpUrl,
-  sanitizeForSlackLink,
-} from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
+import { isSafeHttpUrl, sanitizeForSlackLink } from './mrkdwn.util';
 
 const readableText = (value: string): string =>
   escapeSlackMrkdwn(value).replace(

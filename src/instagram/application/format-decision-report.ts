@@ -1,6 +1,6 @@
 import { match, P } from 'ts-pattern';
 
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   DecisionStatsRecord,
   ExclusionReason,

@@ -1,5 +1,5 @@
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { formatHeldWrite } from '../../../router/domain/hypothetical-utterance';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import { plainDateToIso } from '../../vacation/domain/plain-date';
 import {
   ApplicationStatus,

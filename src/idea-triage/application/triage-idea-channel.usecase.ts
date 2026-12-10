@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { plainDateToIso } from '../../agent/vacation/domain/plain-date';
 import { utcMidnightOf } from '../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { HolidayCalendar } from '../../holiday/domain/business-calendar';
 import {
   HOLIDAY_CALENDAR_PORT,
@@ -18,7 +19,6 @@ import {
   SLACK_NOTIFIER_PORT,
   SlackNotifierPort,
 } from '../../slack/domain/port/slack-notifier.port';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import { addPublicBusinessDays } from '../domain/idea-due-date';
 import {
   EFFORT_BUSINESS_DAYS,

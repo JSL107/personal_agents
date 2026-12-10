@@ -1,5 +1,5 @@
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { NotionPlanBlock } from '../../../notion/domain/port/notion-client.port';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   CalibrationResultData,
   CareerProfileData,

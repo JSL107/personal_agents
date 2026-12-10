@@ -3,6 +3,7 @@ import { isMatching, P } from 'ts-pattern';
 
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
 import { extractJsonObjectText } from '../../../common/util/llm-json-extract.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { detectYesNoIntent } from '../../../common/util/yes-no-intent.util';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { AgentType } from '../../../model-router/domain/model-router.type';
@@ -18,7 +19,6 @@ import {
   PreviewAction,
 } from '../../../preview-gate/domain/preview-action.type';
 import { todayInKst } from '../../../schedule/domain/parse-due-date';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   formatGoalCreatePreview,
   formatGoalProblem,

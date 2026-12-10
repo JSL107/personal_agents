@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { PAPER_ACCOUNT_LABEL } from '../../autopilot/infrastructure/evening-digest.formatter';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { EvaluateAccountResult } from '../application/evaluate-paper-account.usecase';
 import { PaperTradingStatusResult } from '../application/get-paper-trading-status.usecase';
 

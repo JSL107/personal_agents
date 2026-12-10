@@ -11,7 +11,7 @@ import {
   ProductGoalDraft,
   ProductGoalRecord,
 } from '../../agent/po-shadow/domain/product-goal';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 const DECLARE_EXAMPLE =
   '이번 분기 목표는 보존기간 파일 파기, 달성 기준은 acme-api-v5 운영 배포 완료, 기한 12월 31일';

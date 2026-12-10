@@ -3,7 +3,7 @@ import {
   BLOCK_REASON_PHRASES,
   statesRecoveryAlready,
 } from '../../common/domain/block-reason';
-import { escapeSlackMrkdwn } from './mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 const MAX_NOTES = 3;
 

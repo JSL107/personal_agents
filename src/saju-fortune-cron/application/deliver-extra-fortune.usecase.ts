@@ -2,11 +2,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { CronIdempotencyService } from '../../common/queue/cron-idempotency.service';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import {
   SLACK_NOTIFIER_PORT,
   SlackNotifierPort,
 } from '../../slack/domain/port/slack-notifier.port';
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
 import {
   buildExtraFortunePrompt,
   expectedSectionCount,

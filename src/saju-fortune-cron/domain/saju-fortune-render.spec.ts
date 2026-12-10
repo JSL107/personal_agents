@@ -1,4 +1,4 @@
-import { escapeSlackMrkdwn } from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { analyzeSajuDay } from './saju-analysis';
 import {
   composeFortuneBody,

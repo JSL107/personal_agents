@@ -1,8 +1,6 @@
 import { comparePlainDate } from '../../agent/vacation/domain/plain-date';
-import {
-  escapeSlackMrkdwn,
-  sanitizeForSlackLink,
-} from '../../slack/format/mrkdwn.util';
+import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
+import { sanitizeForSlackLink } from '../../slack/format/mrkdwn.util';
 import {
   ART_JOB_EXCLUDE_LABEL,
   ART_JOB_INTEREST_LABEL,

@@ -8,6 +8,7 @@ import {
   getKstDateOf,
   kstDayStartOf,
 } from '../../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import {
   PublishStoryUsecase,
   StoryPublishOutcome,
@@ -37,7 +38,6 @@ import { parseReelPublishPayload } from '../../../instagram/domain/reel-publish-
 import { CountPreviewsByPayloadUsecase } from '../../../preview-gate/application/count-previews-by-payload.usecase';
 import { FindPreviewByIdUsecase } from '../../../preview-gate/application/find-preview-by-id.usecase';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   AutopilotPreviewRequest,
   AutopilotTask,

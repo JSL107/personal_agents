@@ -1,12 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import {
   PREVIEW_ACTION_REPOSITORY_PORT,
   PreviewActionRepositoryPort,
 } from '../../../preview-gate/domain/port/preview-action.repository.port';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   JudgeStudyApplicabilityUsecase,
   StudyApplicabilityRunResult,

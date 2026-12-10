@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
+import { escapeSlackMrkdwn } from '../../../common/util/slack-mrkdwn-escape.util';
 import { isKrxTradingDay } from '../../../holiday/domain/business-calendar';
 import {
   HOLIDAY_CALENDAR_PORT,
@@ -13,7 +14,6 @@ import {
 } from '../../../paper-trading/application/fill-pending-orders.usecase';
 import { TradeSide } from '../../../paper-trading/domain/paper-account.type';
 import { getKstClock } from '../../../paper-trading/domain/trade-calendar';
-import { escapeSlackMrkdwn } from '../../../slack/format/mrkdwn.util';
 import {
   AutopilotTask,
   AutopilotTaskContext,
