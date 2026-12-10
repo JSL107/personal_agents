@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import {
-  DETAIL_REQUEST_TIMEOUT_MS,
-  JSON_REQUEST_HEADERS,
-  LIST_REQUEST_TIMEOUT_MS,
-} from '../domain/http-constants';
 import { JobSourceId, RawJobDetail } from '../domain/job-feed.type';
 import { JobDetailSourcePort } from '../domain/port/job-detail-source.port';
 import { JobSourceListResult } from '../domain/port/job-source.port';
 import { fetchJsonWithRetry } from './fetch-with-retry';
+import {
+  DETAIL_REQUEST_TIMEOUT_MS,
+  JSON_REQUEST_HEADERS,
+  LIST_REQUEST_TIMEOUT_MS,
+} from './http-constants';
 import { mapJumpitDetail, mapJumpitList } from './jumpit.mapper';
 
 const LIST_ENDPOINT = 'https://jumpit-api.saramin.co.kr/api/positions';

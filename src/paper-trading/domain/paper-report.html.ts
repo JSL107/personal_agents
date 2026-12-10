@@ -57,8 +57,12 @@ interface AccountIndexOfInput {
 }
 
 // 이 선보다 앞에 있는 계좌 선의 수 — 계좌 색 슬롯 번호다. 벤치마크는 슬롯을 쓰지 않는다.
-const accountIndexOf = ({ lines, index }: AccountIndexOfInput): number =>
-  lines.slice(0, index).filter((entry) => entry.kind === 'ACCOUNT').length;
+const accountIndexOf = ({ lines, index }: AccountIndexOfInput): number => {
+  const accountLinesBefore = lines
+    .slice(0, index)
+    .filter((entry) => entry.kind === 'ACCOUNT');
+  return accountLinesBefore.length;
+};
 
 const formatPercent = (value: number): string =>
   `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;

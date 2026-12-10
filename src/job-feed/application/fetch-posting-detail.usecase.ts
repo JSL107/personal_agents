@@ -1,12 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { DETAIL_REQUEST_DELAY_MS } from '../domain/http-constants';
 import { supportsDetail } from '../domain/port/job-detail-source.port';
 import {
   JOB_POSTING_REPOSITORY_PORT,
   JobPostingRepositoryPort,
 } from '../domain/port/job-posting.repository.port';
 import { JOB_SOURCES, JobSourcePort } from '../domain/port/job-source.port';
+import { DETAIL_REQUEST_DELAY_MS } from '../domain/request-pacing';
 import { normalizeSkillTags } from '../domain/skill-dictionary';
 
 export interface FetchDetailInput {

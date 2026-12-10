@@ -1,7 +1,9 @@
 import { WindowOutcome } from './parameter-search';
 import {
   formatParameterSearchReport,
+  formatRobustnessReport,
   ParameterSearchReport,
+  RobustnessReport,
   SearchWindowSummary,
 } from './parameter-search.formatter';
 
@@ -102,5 +104,42 @@ describe('formatParameterSearchReport', () => {
 
     expect(report).toContain('—');
     expect(report).not.toContain('+0.00%');
+  });
+});
+
+describe('formatRobustnessReport', () => {
+  const BASELINE = '+10/-5 · 5억 · 20%';
+  const CANDIDATE = '+5/-3 · 5억 · 20%';
+  // 창별 후보 초과수익. 기준값은 늘 0 이다. 1·2 창은 학습 구간이라 후보가 앞서 판정 대상이 된다.
+  // 3 창: 승·패·판정 불가 / 4 창: 전 조건 승 / 5 창: 승·패·승.
+  const CANDIDATE_EXCESS: Record<string, Array<number | null>> = {
+    '슬리피지 0': [5, 5, 5, 5, 5],
+    '슬리피지 0.1%': [5, 5, -1, 5, -1],
+    '슬리피지 0.3%': [5, 5, null, 5, 5],
+  };
+  const ROBUSTNESS: RobustnessReport = {
+    strategy: 'SWING',
+    baselineLabel: BASELINE,
+    conditions: Object.entries(CANDIDATE_EXCESS).map(
+      ([conditionLabel, excesses]) => ({
+        conditionLabel,
+        outcomes: excesses.flatMap((excess, position) => [
+          outcomeOf(position + 1, BASELINE, 0),
+          outcomeOf(position + 1, CANDIDATE, excess),
+        ]),
+      }),
+    ),
+  };
+
+  it('조건별 승·패·판정 불가와 전 조건 판정을 표시한다', () => {
+    const report = formatRobustnessReport(ROBUSTNESS);
+
+    expect(report).toMatchSnapshot();
+  });
+
+  it('하나라도 판정 불가인 창은 전 조건 승으로 세지 않는다', () => {
+    const report = formatRobustnessReport(ROBUSTNESS);
+
+    expect(report).toContain('판정 2회 중 전 조건 승 1회');
   });
 });

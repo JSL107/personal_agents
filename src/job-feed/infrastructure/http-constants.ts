@@ -5,9 +5,6 @@ export const BROWSER_USER_AGENT =
 export const LIST_REQUEST_TIMEOUT_MS = 15_000;
 export const DETAIL_REQUEST_TIMEOUT_MS = 8_000;
 
-// 대상 서버에 무리를 주지 않기 위한 요청 간 고정 지연 (CODE_RULES §12).
-export const DETAIL_REQUEST_DELAY_MS = 500;
-
 export const JSON_REQUEST_HEADERS: Readonly<Record<string, string>> = {
   'User-Agent': BROWSER_USER_AGENT,
   Accept: 'application/json',
