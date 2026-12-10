@@ -11,6 +11,7 @@ import { ModelRouterUsecase } from '../../../model-router/application/model-rout
 import { ModelProviderName } from '../../../model-router/domain/model-router.type';
 import { OpenPaperAccountUsecase } from '../../../paper-trading/application/open-paper-account.usecase';
 import { PaperTradingRepositoryPort } from '../../../paper-trading/domain/port/paper-trading.repository.port';
+import { CorporateActionKind } from '../../../paper-trading/domain/port/paper-trading.repository.port';
 import { BuildScreeningScorecardUsecase } from '../../../screener/application/build-screening-scorecard.usecase';
 import { ScreenUniverseUsecase } from '../../../screener/application/screen-universe.usecase';
 import { ResolveStrategyParametersUsecase } from '../../../strategy-parameter/application/resolve-strategy-parameters.usecase';
@@ -555,7 +556,7 @@ describe('GeneratePaperRecommendationUsecase', () => {
       },
       corporateActions: [
         {
-          kind: 'DIVIDEND',
+          kind: CorporateActionKind.DIVIDEND,
           tickerId: 178,
           cashDelta: new Prisma.Decimal('1330319'),
           quantityDelta: new Prisma.Decimal('0'),

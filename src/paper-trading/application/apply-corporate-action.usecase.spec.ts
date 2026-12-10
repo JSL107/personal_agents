@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
 import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
+import { CorporateActionKind } from '../domain/port/paper-trading.repository.port';
 import { ApplyCorporateActionUsecase } from './apply-corporate-action.usecase';
 
 const decimal = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
@@ -32,7 +33,7 @@ describe('ApplyCorporateActionUsecase', () => {
     const result = await usecase.execute({
       accountName: 'LONG_TERM',
       tickerCode: '417310',
-      kind: 'DIVIDEND',
+      kind: CorporateActionKind.DIVIDEND,
       exDate: new Date('2026-08-28T00:00:00.000Z'),
       payDate: new Date('2026-11-27T00:00:00.000Z'),
       perShareAmount: '8640',
@@ -89,7 +90,7 @@ describe('ApplyCorporateActionUsecase', () => {
     const result = await usecase.execute({
       accountName: 'LONG_TERM',
       tickerCode: '417310',
-      kind: 'DIVIDEND',
+      kind: CorporateActionKind.DIVIDEND,
       exDate: new Date('2026-08-28T00:00:00.000Z'),
       perShareAmount: '8640',
       dryRun: false,
@@ -129,7 +130,7 @@ describe('ApplyCorporateActionUsecase 수동 권리 수량 가드', () => {
     await expect(
       usecase.execute({
         tickerCode: '417310',
-        kind: 'DIVIDEND',
+        kind: CorporateActionKind.DIVIDEND,
         exDate: new Date('2026-08-28T00:00:00.000Z'),
         perShareAmount: '8640',
         eligibleQuantity: '182',
@@ -181,7 +182,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
     const result = await usecase.execute({
       accountName: 'LONG_TERM',
       tickerCode: '417310',
-      kind: 'SPLIT',
+      kind: CorporateActionKind.SPLIT,
       exDate: new Date('2026-09-10T00:00:00.000Z'),
       quantityRatio: '2',
       dryRun: false,
@@ -211,7 +212,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
       usecase.execute({
         accountName: 'LONG_TERM',
         tickerCode: '417310',
-        kind: 'MERGE',
+        kind: CorporateActionKind.MERGE,
         exDate: new Date('2026-09-10T00:00:00.000Z'),
         quantityRatio: '0.333',
         dryRun: false,
@@ -260,7 +261,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
 
     await usecase.execute({
       tickerCode: '417310',
-      kind: 'SPLIT',
+      kind: CorporateActionKind.SPLIT,
       exDate: new Date('2026-09-10T00:00:00.000Z'),
       quantityRatio: '2',
       dryRun: false,
@@ -282,7 +283,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
     await expect(
       usecase.execute({
         tickerCode: '417310',
-        kind: 'MERGE',
+        kind: CorporateActionKind.MERGE,
         exDate: new Date('2026-09-10T00:00:00.000Z'),
         quantityRatio: '0.5',
         dryRun: false,
@@ -305,7 +306,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
       usecase.execute({
         accountName: 'LONG_TERM',
         tickerCode: '417310',
-        kind: 'SPLIT',
+        kind: CorporateActionKind.SPLIT,
         exDate: new Date('2026-09-10T00:00:00.000Z'),
         quantityRatio: '2',
         dryRun: true,
@@ -334,7 +335,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
     const result = await usecase.execute({
       accountName: 'LONG_TERM',
       tickerCode: '417310',
-      kind: 'DIVIDEND',
+      kind: CorporateActionKind.DIVIDEND,
       exDate: new Date('2026-08-28T00:00:00.000Z'),
       perShareAmount: '8640',
       dryRun: true,
