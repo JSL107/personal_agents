@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import {
+  DOC_EXCERPT_MAX_CHARS,
+  DocTarget,
+  extractDocSection,
+} from '../domain/doc-section';
+import {
   precheckEdits,
   REQUIRED_RUBRIC_KEYS,
   simulateEdits,
@@ -23,10 +28,20 @@ export type DocExcerptReader = (filePath: string) => Promise<string>;
 // 문서 드리프트를 일으키는 SoT → 대조/수정 대상 문서(hand-curated) 매핑.
 // 운영 상세(에이전트 목록·환경변수·모델 라우팅)는 README 가 아니라 OPERATIONS.md 에 있다.
 // README 는 소개 문서라 SoT 변경을 따라 고치지 않는다. 생성 카탈로그(agent-catalog/env-catalog)는 Layer1 담당이라 제외.
-export const SOT_TO_DOC: Readonly<Record<string, string>> = {
-  'src/agent-registry/agent-registry.ts': 'OPERATIONS.md',
-  'src/config/app.config.ts': 'OPERATIONS.md',
-  'src/model-router/application/model-router.usecase.ts': 'OPERATIONS.md',
+// 판정 모델에는 문서 전체가 아니라 해당 절만 넘긴다 — 앞에서부터 자르면 뒤쪽 절(환경변수)이 통째로 빠졌다.
+export const SOT_TO_DOC: Readonly<Record<string, DocTarget>> = {
+  'src/agent-registry/agent-registry.ts': {
+    doc: 'OPERATIONS.md',
+    section: '### 에이전트 목록',
+  },
+  'src/config/app.config.ts': {
+    doc: 'OPERATIONS.md',
+    section: '## 환경변수',
+  },
+  'src/model-router/application/model-router.usecase.ts': {
+    doc: 'OPERATIONS.md',
+    section: '### 기반 — Model Router · AgentRun · Preview Gate',
+  },
 };
 
 interface BestProposal {
@@ -171,13 +186,19 @@ export class RunDocsAuditUseCase implements DocsAuditPort {
     docState,
   }: AuditOneFileParams): Promise<DocsRevisionProposal | null> {
     const sotContext = await this.readExcerpt(sotFile);
-    const targetDoc = SOT_TO_DOC[sotFile];
-    if (!targetDoc) {
+    const target = SOT_TO_DOC[sotFile];
+    if (!target) {
       return null; // 매핑 없는 SoT 는 skip
     }
-    const docExcerpt = await this.readExcerpt(targetDoc);
+    const targetDoc = target.doc;
     const fullDoc =
       docState.get(targetDoc) ?? (await this.readFullDoc(targetDoc));
+    // 앞선 SoT 의 확정 제안이 반영된 문서에서 자른다 — 판정 모델이 보는 본문과 적용 기준이 같아진다.
+    const docExcerpt = extractDocSection({
+      fullDoc,
+      heading: target.section,
+      maxChars: DOC_EXCERPT_MAX_CHARS,
+    });
     const proposal = await this.iterate({
       context: { targetDoc, sotContext, docExcerpt, fullDoc },
       remaining: this.maxIterations,
