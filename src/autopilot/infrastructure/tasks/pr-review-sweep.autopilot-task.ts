@@ -15,7 +15,7 @@ import {
 } from '../../domain/autopilot-task.port';
 
 // PR 리뷰 루프 Phase 1 — 열린 PR 을 찾아 리뷰하고 지적을 카드로 게시한다.
-// 15분마다 돌기 때문에 할 일이 없으면 반드시 skip 해 빈 알림을 만들지 않는다.
+// 3분마다(`DEFAULT_PR_REVIEW_SWEEP_CRON`) 돌기 때문에 할 일이 없으면 반드시 skip 해 빈 알림을 만들지 않는다.
 // enable 판정·allowlist·연습 모드는 usecase 안에 있다(env 단일 소유).
 @Injectable()
 export class PrReviewSweepAutopilotTask implements AutopilotTask {

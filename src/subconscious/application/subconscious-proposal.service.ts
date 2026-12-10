@@ -139,8 +139,8 @@ export class SubconsciousProposalService implements ProposalEmitter {
   // 이미 뜬 카드 중 스윕이 대신 리뷰한 것을 닫는다.
   //
   // shouldEmit 의 생성 시점 판정은 "지금 이미 게시됐나" 만 본다. 새 PR 은 아직 아니므로
-  // 카드가 뜨고, 스윕(5분 주기)이 곧 같은 PR 을 리뷰하면서 그 카드가 무의미해진다. 이 창은
-  // 구조적으로 항상 열려 있어(잠재의식 20분 > 스윕 5분) 생성 시점만으로는 막을 수 없다.
+  // 카드가 뜨고, 스윕(3분 주기, `DEFAULT_PR_REVIEW_SWEEP_CRON`)이 곧 같은 PR 을 리뷰하면서 그 카드가 무의미해진다. 이 창은
+  // 구조적으로 항상 열려 있어(잠재의식 20분 > 스윕 3분) 생성 시점만으로는 막을 수 없다.
   // 판정 근거는 shouldEmit 과 동일한 원장 기록이라, 레포 allowlist 로 자를 때 생기는
   // "스윕이 조회하지 않는 PR(남이 작성해 나에게 할당 등)의 리뷰 경로 상실" 이 없다.
   async dismissSweptPending(ownerUserId: string): Promise<number> {
