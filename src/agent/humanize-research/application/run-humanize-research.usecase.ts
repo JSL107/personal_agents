@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { buildContractPreamble } from '../../../agent-registry/agent-contract';
@@ -45,17 +45,21 @@ import {
   quickRuleIds,
 } from '../domain/humanize-research-output';
 import {
+  ARXIV_ABSTRACT_COLLECTOR,
+  BLOG_REVISION_COLLECTOR,
+  CANON_CHECK_PORT,
+  CANON_LOG_COLLECTOR,
+  CanonCheckPort,
+  HUMANIZER_SIGNALS_COLLECTOR,
+  ResearchCollectorPort,
+  REVIEW_CANDIDATE_COLLECTOR,
+  UPSTREAM_RULE_DIFF_COLLECTOR,
+} from '../domain/port/humanize-research-source.port';
+import {
   HUMANIZE_RESEARCH_OUTPUT_SCHEMA,
   HUMANIZE_RESEARCH_SYSTEM_PROMPT,
 } from '../domain/prompt/humanize-research.prompt';
 import { gateProposal } from '../domain/proposal-gate';
-import { CanonCheckRunner } from '../infrastructure/canon-check.runner';
-import { ArxivAbstractCollector } from '../infrastructure/collectors/arxiv-abstract.collector';
-import { BlogRevisionCollector } from '../infrastructure/collectors/blog-revision.collector';
-import { CanonLogCollector } from '../infrastructure/collectors/canon-log.collector';
-import { HumanizerSignalsCollector } from '../infrastructure/collectors/humanizer-signals.collector';
-import { ReviewCandidateCollector } from '../infrastructure/collectors/review-candidate.collector';
-import { UpstreamRuleDiffCollector } from '../infrastructure/collectors/upstream-rule-diff.collector';
 
 // 직전 ARXIV_DEDUP_ROUNDS 회차를 찾는 기간. 회차가 몇 주 끊겨도 처리 기록을 잃지 않게 넉넉히 둔다.
 const HISTORY_LOOKBACK_DAYS = 180;
@@ -127,13 +131,20 @@ export class RunHumanizeResearchUsecase {
     private readonly agentRunService: AgentRunService,
     private readonly modelRouter: ModelRouterUsecase,
     private readonly configService: ConfigService,
-    private readonly humanizer: HumanizerSignalsCollector,
-    private readonly blog: BlogRevisionCollector,
-    private readonly upstream: UpstreamRuleDiffCollector,
-    private readonly arxiv: ArxivAbstractCollector,
-    private readonly canon: CanonLogCollector,
-    private readonly reviewCandidate: ReviewCandidateCollector,
-    private readonly canonCheckRunner: CanonCheckRunner,
+    @Inject(HUMANIZER_SIGNALS_COLLECTOR)
+    private readonly humanizer: ResearchCollectorPort,
+    @Inject(BLOG_REVISION_COLLECTOR)
+    private readonly blog: ResearchCollectorPort,
+    @Inject(UPSTREAM_RULE_DIFF_COLLECTOR)
+    private readonly upstream: ResearchCollectorPort,
+    @Inject(ARXIV_ABSTRACT_COLLECTOR)
+    private readonly arxiv: ResearchCollectorPort,
+    @Inject(CANON_LOG_COLLECTOR)
+    private readonly canon: ResearchCollectorPort,
+    @Inject(REVIEW_CANDIDATE_COLLECTOR)
+    private readonly reviewCandidate: ResearchCollectorPort,
+    @Inject(CANON_CHECK_PORT)
+    private readonly canonCheckRunner: CanonCheckPort,
   ) {}
 
   async execute(): Promise<HumanizeResearchRunResult> {

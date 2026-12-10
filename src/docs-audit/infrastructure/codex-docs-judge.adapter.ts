@@ -11,7 +11,10 @@ import {
 } from '../domain/docs-audit-rubric.type';
 import {
   DocEdit,
+  DocsJudgePort,
+  EvaluateInput,
   EvaluatorVerdict,
+  OptimizeInput,
   OptimizerOutput,
 } from '../domain/port/docs-audit.port';
 import {
@@ -22,26 +25,12 @@ import {
   OPTIMIZER_SYSTEM_PROMPT,
 } from '../domain/prompt/docs-audit.prompt';
 
-interface OptimizeInput {
-  filePath: string;
-  codeContext: string;
-  docExcerpt: string;
-  evaluatorFeedback?: string;
-}
-
-interface EvaluateInput {
-  filePath: string;
-  codeContext: string;
-  docExcerpt: string;
-  editsSummary: string;
-}
-
 // Layer 2 LLM — codex(ChatGPT) optimizer/evaluator. model-router 경유(쿼터 소진은 route 가
 // ModelRouterException 으로 감싸 전파 → usecase 에서 circuit break). JudgeContradictionUsecase 미러.
 // 호출마다 AgentRun 을 남긴다 — 없으면 매주 돌아도 원장이 두 워커를 NEVER_RUN 으로 본다.
 // execute 는 실패를 FAILED 로 마감한 뒤 같은 에러를 다시 던지므로 circuit break 는 그대로다.
 @Injectable()
-export class CodexDocsJudgeAdapter {
+export class CodexDocsJudgeAdapter implements DocsJudgePort {
   constructor(
     private readonly modelRouter: ModelRouterUsecase,
     private readonly agentRunService: AgentRunService,

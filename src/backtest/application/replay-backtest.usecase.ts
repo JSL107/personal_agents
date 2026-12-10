@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { constrainPaperRecommendation } from '../../agent/paper-recommend/domain/paper-recommendation.constraint';
@@ -45,9 +45,12 @@ import {
   BacktestMetricSummary,
   summarizeBacktestMetrics,
 } from '../domain/backtest-metric';
+import {
+  BACKTEST_REPOSITORY_PORT,
+  BacktestRepositoryPort,
+} from '../domain/port/backtest.repository.port';
 import { applySlippage } from '../domain/slippage';
 import { selectDeterministicRecommendation } from '../domain/top-scored-selection';
-import { BacktestPrismaRepository } from '../infrastructure/backtest.prisma.repository';
 import { InMemoryPaperLedger } from '../infrastructure/in-memory-paper-ledger';
 
 // 지표는 최대 200봉을 본다. 재생 시작일보다 이만큼 앞선 봉을 미리 읽어야 첫날부터
@@ -276,7 +279,10 @@ const nextWeekdayText = (dateText: string): string => {
 
 @Injectable()
 export class ReplayBacktestUsecase {
-  constructor(private readonly repository: BacktestPrismaRepository) {}
+  constructor(
+    @Inject(BACKTEST_REPOSITORY_PORT)
+    private readonly repository: BacktestRepositoryPort,
+  ) {}
 
   async execute(
     command: ReplayBacktestCommand,

@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { BenchmarkCloseInput } from '../../paper-trading/domain/shadow-performance';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BacktestBar, BacktestTicker } from '../domain/backtest-bar.type';
+import { BacktestRepositoryPort } from '../domain/port/backtest.repository.port';
 
 // 전 종목 5년치를 한 쿼리로 읽으면 Prisma 엔진이 결과를 문자열 하나로 넘기다 한도를 넘긴다
 // (`Failed to convert rust String into napi string`). 2026-09-30 실측: 2021-11-01~2026-09-29
@@ -12,7 +13,7 @@ import { BacktestBar, BacktestTicker } from '../domain/backtest-bar.type';
 const BAR_READ_TICKER_CHUNK_SIZE = 300;
 
 @Injectable()
-export class BacktestPrismaRepository {
+export class BacktestPrismaRepository implements BacktestRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   // 유니버스는 재생 시작일 기준이다. `delistedAt: null` 로 좁히면 구간 안에 폐지된 종목이

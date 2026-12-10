@@ -14,11 +14,10 @@ import {
   REPO_SNAPSHOT_MAX_EXTRACTED_BYTES,
 } from '../../agent/code-reviewer/infrastructure/repo-snapshot';
 import { buildSafeChildEnv } from '../../model-router/infrastructure/cli-process.util';
-
-interface SnapshotLease {
-  root: string;
-  release: () => void;
-}
+import {
+  LocalRepoSnapshotPort,
+  SnapshotLease,
+} from '../domain/port/local-repo-snapshot.port';
 
 interface CachedSnapshot {
   commit: string;
@@ -44,7 +43,7 @@ interface RunGitInput {
 // 끝난 뒤 지운다.
 @Injectable()
 export class LocalRepoSnapshotService
-  implements OnApplicationBootstrap, OnModuleDestroy
+  implements OnApplicationBootstrap, OnModuleDestroy, LocalRepoSnapshotPort
 {
   private readonly logger = new Logger(LocalRepoSnapshotService.name);
   private repositoryRootPromise?: Promise<string | null>;

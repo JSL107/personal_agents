@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { Injectable } from '@nestjs/common';
 
 import { DeterministicDriftReport } from '../domain/port/docs-audit.port';
+import { DeterministicDocsCheckPort } from '../domain/port/docs-audit.port';
 
 interface CommandResult {
   exitCode: number;
@@ -36,7 +37,7 @@ const CHECKS: ReadonlyArray<{ label: string; args: string[] }> = [
 ];
 
 @Injectable()
-export class DeterministicDocsChecker {
+export class DeterministicDocsChecker implements DeterministicDocsCheckPort {
   constructor(private readonly runner: CommandRunner = DEFAULT_RUNNER) {}
 
   async check(): Promise<DeterministicDriftReport> {

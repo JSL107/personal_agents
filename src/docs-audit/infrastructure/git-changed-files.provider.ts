@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
+import { ChangedSotFilesPort } from '../domain/port/docs-audit.port';
 import { CommandRunner } from './deterministic-docs.checker';
 
 // 문서 드리프트를 잘 일으키는 SoT 파일 화이트리스트 — sync-docs.ts 의 생성 소스와 일치.
@@ -14,7 +15,7 @@ const DEFAULT_GIT_RUNNER: CommandRunner = () =>
   Promise.reject(new Error('GitChangedFilesProvider 는 runner 주입 필요'));
 
 @Injectable()
-export class GitChangedFilesProvider {
+export class GitChangedFilesProvider implements ChangedSotFilesPort {
   constructor(private readonly runner: CommandRunner = DEFAULT_GIT_RUNNER) {}
 
   async recentlyChangedSotFiles(maxFiles: number): Promise<string[]> {

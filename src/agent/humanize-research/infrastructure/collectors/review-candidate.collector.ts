@@ -16,6 +16,7 @@ import {
   HumanizeResearchSource,
   Processed,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 
 // 스킬 Phase D 가 `scripts/record_review_candidates.py` 로 덧붙이는 장부(gitignore).
 export const REVIEW_CANDIDATE_LEDGER = 'tasks/review-candidates.jsonl';
@@ -34,7 +35,7 @@ interface LedgerEntry {
 }
 
 @Injectable()
-export class ReviewCandidateCollector {
+export class ReviewCandidateCollector implements ResearchCollectorPort {
   constructor(private readonly configService: ConfigService) {}
 
   async collect(processed: Processed): Promise<CollectionResult> {

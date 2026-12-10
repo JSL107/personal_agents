@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { stubOf } from '../../common/testing/stub.helper';
 import { SCREENER_RULE_VERSION } from '../../screener/domain/screener-rule';
 import { BacktestBar, BacktestTicker } from '../domain/backtest-bar.type';
-import { BacktestPrismaRepository } from '../infrastructure/backtest.prisma.repository';
+import { BacktestRepositoryPort } from '../domain/port/backtest.repository.port';
 import { InMemoryPaperLedger } from '../infrastructure/in-memory-paper-ledger';
 import {
   createReplayWindowCache,
@@ -186,8 +186,8 @@ const manyTickerBarsWithRange = (): Map<number, BacktestBar[]> =>
 const repositoryOf = (
   bars: Map<number, BacktestBar[]>,
   tickers: BacktestTicker[] = TICKERS,
-): BacktestPrismaRepository =>
-  stubOf<BacktestPrismaRepository>({
+): BacktestRepositoryPort =>
+  stubOf<BacktestRepositoryPort>({
     findUniverse: jest.fn().mockResolvedValue(tickers),
     findBarsInRange: jest.fn().mockResolvedValue(bars),
     findBenchmarkCloses: jest.fn().mockResolvedValue([]),

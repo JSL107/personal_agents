@@ -16,7 +16,7 @@ import { stubOf } from '../../common/testing/stub.helper';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
 import { getRealHomeDir } from '../../model-router/infrastructure/cli-process.util';
 import { SlackDeliveryRepositoryPort } from '../../slack/domain/port/slack-delivery.repository.port';
-import { LocalRepoSnapshotService } from '../infrastructure/local-repo-snapshot.service';
+import { LocalRepoSnapshotPort } from '../domain/port/local-repo-snapshot.port';
 import { ConversationLookupService } from './conversation-lookup.service';
 
 describe('ConversationLookupService', () => {
@@ -30,7 +30,7 @@ describe('ConversationLookupService', () => {
     stubOf<ConfigService>({ get }),
     stubOf<AgentRunService>({ findActiveRuns, findFinishedRunsSince }),
     stubOf<SlackDeliveryRepositoryPort>({ findRecent, findActivitySince }),
-    stubOf<LocalRepoSnapshotService>({ acquire }),
+    stubOf<LocalRepoSnapshotPort>({ acquire }),
   );
 
   beforeEach(() => {
