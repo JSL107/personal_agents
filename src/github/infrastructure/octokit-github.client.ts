@@ -2084,9 +2084,13 @@ const diffSectionPaths = (section: string): DiffSectionPaths | undefined => {
 // 상한으로 자르기 전에 뺀다 — 뺀 만큼 동작 코드가 상한 안에 더 들어온다. 뺀 경로는 프롬프트에 알린다.
 // 이름이 바뀐 섹션은 옛 경로와 새 경로가 둘 다 노이즈일 때만 뺀다 — 소스 파일을 dist/ 로 옮긴
 // 변경을 새 경로만 보고 숨기지 않는다.
-const omitNoiseFiles = (
-  diff: string,
-): { diff: string; omittedPaths: string[]; omittedDiff: string } => {
+interface OmittedNoiseFiles {
+  diff: string;
+  omittedPaths: string[];
+  omittedDiff: string;
+}
+
+const omitNoiseFiles = (diff: string): OmittedNoiseFiles => {
   const kept: string[] = [];
   const omitted: string[] = [];
   const omittedPaths: string[] = [];

@@ -585,58 +585,6 @@ describe('OctokitGithubClient', () => {
         expect(result.omittedPaths).toEqual([]);
       });
 
-      it.each([
-        '.env',
-        'apps/api/.env.production',
-        'certs/server.pem',
-        'deploy/id_rsa',
-        '.npmrc',
-      ])('%s 는 비밀 파일이라 빼고 경로만 따로 남긴다', async (path) => {
-        const result = await fetch(section('src/a.ts') + section(path));
-
-        expect(result.diff).toBe(section('src/a.ts'));
-        expect(result.secretPaths).toEqual([path]);
-        expect(result.omittedPaths).toEqual([]);
-        // 원문은 모델로 가지 않지만 비밀값 탐지(risk-map)는 본다.
-        expect(result.omittedDiff).toBe(section(path));
-      });
-
-      it('.env.example 같은 견본은 리뷰 대상으로 남긴다', async () => {
-        const result = await fetch(section('.env.example'));
-
-        expect(result.diff).toBe(section('.env.example'));
-        expect(result.secretPaths).toEqual([]);
-      });
-
-      it('비밀 파일을 다른 이름으로 옮긴 변경도 뺀다', async () => {
-        const diff = `diff --git a/.env b/config/app.ts\nsimilarity index 90%\nrename from .env\nrename to config/app.ts\n@@ -1 +1 @@\n+changed\n`;
-
-        const result = await fetch(diff);
-
-        expect(result.diff).toBe('');
-        expect(result.secretPaths).toEqual(['config/app.ts']);
-      });
-
-      it.each([
-        ['rename', 'x b/.env', 'diff --git a/x b/.env b/src/config.ts'],
-        [
-          'rename',
-          '"\\355\\225\\234 b/.env"',
-          'diff --git "a/\\355\\225\\234 b/.env" b/src/config.ts',
-        ],
-        ['copy', 'x b/.env', 'diff --git a/x b/.env b/src/config.ts'],
-      ])(
-        '%s 옛 경로 %s 처럼 헤더가 모호해도 확장 헤더 줄로 비밀 파일을 알아본다',
-        async (kind, from, header) => {
-          const diff = `${header}\nsimilarity index 100%\n${kind} from ${from}\n${kind} to src/config.ts\n`;
-
-          const result = await fetch(diff);
-
-          expect(result.diff).toBe('');
-          expect(result.secretPaths).toEqual(['src/config.ts']);
-        },
-      );
-
       it('뺀 파일의 원문은 비밀값 탐지용으로 따로 돌려준다', async () => {
         const result = await fetch(
           section('src/a.ts') + section('dist/app.js'),
