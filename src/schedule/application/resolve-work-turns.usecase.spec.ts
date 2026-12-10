@@ -75,6 +75,27 @@ describe('ResolveWorkTurnsUsecase', () => {
       });
     },
   );
+  it.each([
+    ['behind', 'MY_TURN', '브랜치 갱신 필요'],
+    ['blocked', 'WAITING_OTHERS', '리뷰어 미지정'],
+    ['unknown', 'WAITING_OTHERS', '리뷰어 미지정'],
+  ] as const)(
+    '개인 레포라도 병합 상태가 %s 면 바로 머지할 수 없어 %s/%s 다',
+    async (mergeableState, turn, reason) => {
+      github.fetchAuthorPullRequestSignals.mockResolvedValue([
+        signal(7, {
+          ref: { repo: 'me/tool', number: 7 },
+          mergeableState,
+          lastAuthorActivityAt: '2026-11-03T03:00:00Z',
+        }),
+      ]);
+      const result = await usecase.execute({
+        items: [prItem('me/tool', 7)],
+        now,
+      });
+      expect(result.get(7)).toEqual(expect.objectContaining({ turn, reason }));
+    },
+  );
   it('개인 레포여도 draft·리뷰어 지정은 그 사유를 따르고, 회사 레포는 리뷰어 미지정 남 기다림이다', async () => {
     github.fetchAuthorPullRequestSignals.mockResolvedValue([
       signal(1, { ref: { repo: 'me/tool', number: 1 }, draft: true }),
