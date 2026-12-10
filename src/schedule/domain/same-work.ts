@@ -59,14 +59,12 @@ const workKeysOf = (item: WorkSource): string[] => {
       ? [item.shortTitle]
       : []),
   ];
-  return [
-    ...new Set(
-      titles.map(
-        (title) =>
-          `${repository}\u0000${title.replace(BRANCH_SUFFIX, '').trim()}`,
-      ),
-    ),
-  ];
+  const keys = titles.map((title) => {
+    const stripped = title.replace(BRANCH_SUFFIX, '').trim();
+    return `${repository}\u0000${stripped}`;
+  });
+  const uniqueKeys = [...new Set(keys)];
+  return uniqueKeys;
 };
 
 // 같은 변경을 dev·master 등으로 따로 낸 PR 은 일정 항목도 둘이라 같은 일이 두 줄로 찍혔다
