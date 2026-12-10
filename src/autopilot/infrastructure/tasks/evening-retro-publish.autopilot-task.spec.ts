@@ -123,6 +123,8 @@ const makeTask = (opts: {
   routeResult?: { text: string; modelUsed: string; provider: string };
   // KPT 회고 호출의 응답.
   kptResult?: { text: string; modelUsed: string; provider: string };
+  // 지난 회고에 사람이 👎 와 함께 적은 이유. 주지 않으면 저장소를 주입하지 않는다(옵셔널 의존).
+  corrections?: string[];
   kptError?: Error;
   sessions?: {
     source: 'claude' | 'codex';
@@ -308,6 +310,11 @@ const makeTask = (opts: {
     buildMorningTodos as never,
     buildEveningSummary as never,
     workSessionDigestService as never,
+    opts.corrections
+      ? ({
+          findRecentNotes: jest.fn().mockResolvedValue(opts.corrections),
+        } as never)
+      : undefined,
   );
 
   return {
@@ -1074,6 +1081,26 @@ describe('EveningRetroPublishTask', () => {
     const prompt: string = kptCall[0].request.prompt;
     expect(prompt).toContain('- 못 끝냄: 쿠폰 동시 신청');
     expect(prompt).not.toContain('리뷰 요청 보내기');
+  });
+
+  it('(q-6) 지난 회고에 사람이 적은 이유를 출처 섹션이 아닌 프롬프트 끝에 싣는다', async () => {
+    const { task, modelRouter } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      dailyEvalRuns: [],
+      corrections: ['AI 세션의 실수를 내 회고로 올렸다'],
+    });
+
+    await task.run(CTX);
+
+    const kptCall = (modelRouter.route as jest.Mock).mock.calls.find(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+    );
+    const prompt: string = kptCall[0].request.prompt;
+    expect(prompt).toContain('- AI 세션의 실수를 내 회고로 올렸다');
+    expect(prompt.endsWith('</untrusted-input>')).toBe(true);
+    expect(prompt).not.toContain('[source=correction');
   });
 
   it('(q-5) 열린 PR 만 있는 날도 회고를 돌린다 — 회고 입력에 실리는 출처면 재료다', async () => {

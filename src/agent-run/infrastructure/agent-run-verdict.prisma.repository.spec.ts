@@ -80,4 +80,75 @@ describe('AgentRunVerdictPrismaRepository', () => {
     ).resolves.toEqual([]);
     expect(runFindMany).not.toHaveBeenCalled();
   });
+
+  it('이유는 그 사람의 그 실행 부정 판정 줄에만 붙이고, 부정 판정이 없으면 아무것도 바꾸지 않는다', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 1, verdict: 'FABRICATED' },
+        { id: 2, verdict: 'GOOD' },
+        { id: 3, verdict: 'BAD' },
+      ])
+      .mockResolvedValueOnce([{ id: 4, verdict: 'GOOD' }]);
+    const updateMany = jest.fn().mockResolvedValue({ count: 2 });
+    const repository = new AgentRunVerdictPrismaRepository({
+      agentRunVerdict: { findMany, updateMany },
+    } as never);
+
+    await expect(
+      repository.recordNote({ agentRunId: 7, slackUserId: 'U1', note: '틀림' }),
+    ).resolves.toBe(2);
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      agentRunId: 7,
+      slackUserId: 'U1',
+    });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [1, 3] } },
+      data: { note: '틀림' },
+    });
+
+    await expect(
+      repository.recordNote({ agentRunId: 8, slackUserId: 'U1', note: '' }),
+    ).resolves.toBe(0);
+    expect(updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('빈 이유는 지운다(null)', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const repository = new AgentRunVerdictPrismaRepository({
+      agentRunVerdict: {
+        findMany: jest.fn().mockResolvedValue([{ id: 1, verdict: 'BAD' }]),
+        updateMany,
+      },
+    } as never);
+
+    await repository.recordNote({ agentRunId: 7, slackUserId: 'U1', note: '' });
+
+    expect(updateMany.mock.calls[0][0].data).toEqual({ note: null });
+  });
+
+  it('최근 이유는 부정 판정에 붙은 것만, 같은 문장은 한 번, 상한까지 최근 순으로 돌려준다', async () => {
+    const findMany = jest.fn().mockResolvedValue([
+      { note: '같은 지적', verdict: 'BAD' },
+      { note: '판정을 👍 로 바꾼 뒤 남은 이유', verdict: 'GOOD' },
+      { note: '같은 지적', verdict: 'FABRICATED' },
+      { note: '둘째 지적', verdict: 'BAD' },
+      { note: '셋째 지적', verdict: 'BAD' },
+    ]);
+    const repository = new AgentRunVerdictPrismaRepository({
+      agentRunVerdict: { findMany },
+    } as never);
+
+    const notes = await repository.findRecentNotes({
+      facets: ['pm_plan'],
+      sinceDays: 14,
+      limit: 2,
+    });
+
+    expect(notes).toEqual(['같은 지적', '둘째 지적']);
+    const query = findMany.mock.calls[0][0];
+    expect(query.where.facet).toEqual({ in: ['pm_plan'] });
+    expect(query.where.note).toEqual({ not: null });
+    expect(query.orderBy).toEqual({ updatedAt: 'desc' });
+  });
 });

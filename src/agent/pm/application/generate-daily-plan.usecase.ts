@@ -6,6 +6,16 @@ import {
   AgentRunService,
 } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import {
+  formatHumanCorrectionBlock,
+  HUMAN_CORRECTION_LIMIT,
+  HUMAN_CORRECTION_LOOKBACK_DAYS,
+  PM_CORRECTION_FACETS,
+} from '../../../agent-run/domain/human-correction';
+import {
+  AGENT_RUN_VERDICT_REPOSITORY_PORT,
+  AgentRunVerdictRepositoryPort,
+} from '../../../agent-run/domain/port/agent-run-verdict.repository.port';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
 import { DailyPlanService } from '../../../daily-plan/application/daily-plan.service';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -85,6 +95,10 @@ export class GenerateDailyPlanUsecase {
     @Optional()
     @Inject(PREFERENCE_PROFILE_PORT)
     private readonly preferenceProfile?: PreferenceProfilePort,
+    // 사람 판정의 「무엇이 틀렸나」 한 줄(옵셔널) — 미주입·조회 실패면 지금처럼 그 블록 없이 만든다.
+    @Optional()
+    @Inject(AGENT_RUN_VERDICT_REPOSITORY_PORT)
+    private readonly verdictRepository?: AgentRunVerdictRepositoryPort,
   ) {}
 
   async execute({
@@ -140,6 +154,13 @@ export class GenerateDailyPlanUsecase {
     const systemPrompt = planPreference
       ? `${PM_SYSTEM_PROMPT}\n\n${planPreference}`
       : PM_SYSTEM_PROMPT;
+    // 사람이 적은 이유는 외부 입력이라 시스템 프롬프트가 아니라 사용자 프롬프트 끝에 경계와 함께 붙인다.
+    const corrections = formatHumanCorrectionBlock(
+      await this.loadCorrections(),
+    );
+    const promptWithCorrections = corrections
+      ? `${prompt}\n\n${corrections}`
+      : prompt;
 
     const outcome = await this.agentRunService.execute<DailyPlan>({
       agentType: AgentType.PM,
@@ -154,7 +175,7 @@ export class GenerateDailyPlanUsecase {
       run: async ({ agentRunId }) => {
         const completion = await this.modelRouter.route({
           agentType: AgentType.PM,
-          request: { prompt, systemPrompt },
+          request: { prompt: promptWithCorrections, systemPrompt },
         });
         const parsedPlan = parseDailyPlan(completion.text);
         const openIds = collectOpenGithubTaskIds(context.githubTasks);
@@ -229,6 +250,25 @@ export class GenerateDailyPlanUsecase {
           '오늘 할 일이 비어있고 GitHub / Notion 자동 수집도 비어있습니다. `/today <할 일>` 형식으로 입력하거나 GITHUB_TOKEN / NOTION_TOKEN 을 설정해주세요.',
         status: DomainStatus.BAD_REQUEST,
       });
+    }
+  }
+
+  // 지난 아침 계획에 사람이 👎 와 함께 적은 이유. 실패해도 계획은 만든다 — 없던 블록이 빠질 뿐이다.
+  private async loadCorrections(): Promise<string[]> {
+    if (!this.verdictRepository) {
+      return [];
+    }
+    try {
+      return await this.verdictRepository.findRecentNotes({
+        facets: PM_CORRECTION_FACETS,
+        sinceDays: HUMAN_CORRECTION_LOOKBACK_DAYS,
+        limit: HUMAN_CORRECTION_LIMIT,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `판정 이유 조회 실패, 그 블록 없이 진행: ${String(error)}`,
+      );
+      return [];
     }
   }
 

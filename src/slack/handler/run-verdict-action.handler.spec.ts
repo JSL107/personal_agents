@@ -67,6 +67,8 @@ const setup = (
   const repository: jest.Mocked<AgentRunVerdictRepositoryPort> = {
     record: jest.fn().mockResolvedValue(undefined),
     findByRun: jest.fn().mockResolvedValue([]),
+    recordNote: jest.fn().mockResolvedValue(0),
+    findRecentNotes: jest.fn().mockResolvedValue([]),
     countByAgentType: jest.fn().mockResolvedValue([]),
     ...repositoryOverride,
   };

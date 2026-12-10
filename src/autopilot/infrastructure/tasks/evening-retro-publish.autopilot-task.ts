@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -26,6 +26,16 @@ import { groupPrRefsByRepo } from '../../../agent/career-mate/domain/group-pr-re
 import { formatPmPlanQuote } from '../../../agent/pm/domain/pm-plan-quote';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
+import {
+  formatHumanCorrectionBlock,
+  HUMAN_CORRECTION_LIMIT,
+  HUMAN_CORRECTION_LOOKBACK_DAYS,
+  RETRO_CORRECTION_FACETS,
+} from '../../../agent-run/domain/human-correction';
+import {
+  AGENT_RUN_VERDICT_REPOSITORY_PORT,
+  AgentRunVerdictRepositoryPort,
+} from '../../../agent-run/domain/port/agent-run-verdict.repository.port';
 import { RunVerdictFacet } from '../../../agent-run/domain/run-verdict';
 import { wrapUntrustedInput } from '../../../common/llm/untrusted-input.util';
 import {
@@ -143,6 +153,10 @@ export class EveningRetroPublishTask implements AutopilotTask {
     private readonly buildMorningTodos: BuildMorningTodosUsecase,
     private readonly buildEveningSummary: BuildEveningTodoSummaryUsecase,
     private readonly workSessionDigestService: WorkSessionDigestService,
+    // 사람 판정의 「무엇이 틀렸나」 한 줄(옵셔널) — 미주입·조회 실패면 지금처럼 그 블록 없이 회고한다.
+    @Optional()
+    @Inject(AGENT_RUN_VERDICT_REPOSITORY_PORT)
+    private readonly verdictRepository?: AgentRunVerdictRepositoryPort,
   ) {}
 
   async run({
@@ -355,11 +369,18 @@ export class EveningRetroPublishTask implements AutopilotTask {
         run: async () => {
           // 회고와 블로그 후보는 서로의 출력을 쓰지 않아 나란히 부른다. 블로그 후보가 실패해도
           // 회고는 나가야 한다 — 후보 쪽만 비우고 이유를 로그로 남긴다.
+          // 사람 지적은 인용 근거가 될 수 없는 참고라 출처 섹션이 아니라 프롬프트 끝에 붙인다.
+          const corrections = formatHumanCorrectionBlock(
+            await this.loadCorrections(),
+          );
+          const kptPrompt = [buildEveningKptPrompt(kptSections), corrections]
+            .filter((block) => block.length > 0)
+            .join('\n\n');
           const [kptCompletion, candidates] = await Promise.all([
             this.modelRouter.route({
               agentType: AgentType.EVENING_RETRO,
               request: {
-                prompt: buildEveningKptPrompt(kptSections),
+                prompt: kptPrompt,
                 systemPrompt: EVENING_KPT_SYSTEM_PROMPT,
               },
               // EVENING_RETRO 계약 머리말은 조립된 최종 산출물(retrospective·candidates·prNotes)의
@@ -527,6 +548,25 @@ export class EveningRetroPublishTask implements AutopilotTask {
         ...doneDetail,
         ...(pmPlanVerdict.length > 0 ? { runVerdicts: pmPlanVerdict } : {}),
       };
+    }
+  }
+
+  // 지난 회고에 사람이 👎·지어낸 것과 함께 적은 이유. 실패해도 회고는 나간다 — 그 블록이 빠질 뿐이다.
+  private async loadCorrections(): Promise<string[]> {
+    if (!this.verdictRepository) {
+      return [];
+    }
+    try {
+      return await this.verdictRepository.findRecentNotes({
+        facets: RETRO_CORRECTION_FACETS,
+        sinceDays: HUMAN_CORRECTION_LOOKBACK_DAYS,
+        limit: HUMAN_CORRECTION_LIMIT,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `판정 이유 조회 실패, 그 블록 없이 회고: ${String(error)}`,
+      );
+      return [];
     }
   }
 
