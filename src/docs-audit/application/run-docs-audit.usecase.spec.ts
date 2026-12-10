@@ -1,3 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  DOC_EXCERPT_MAX_CHARS,
+  extractDocSection,
+} from '../domain/doc-section';
 import { RubricItemKey } from '../domain/docs-audit-rubric.type';
 import { RunDocsAuditUseCase, SOT_TO_DOC } from './run-docs-audit.usecase';
 
@@ -76,22 +83,64 @@ it('평가자는 고치기 전 문서 발췌도 받는다 (빠짐없음 판정 �
   d.judge.evaluate.mockResolvedValue(verdict([]));
   await build(d).runAudit();
   const call = d.judge.evaluate.mock.calls[0][0];
-  expect(call.docExcerpt).toContain('OPERATIONS.md');
+  expect(call.docExcerpt).toBe('문서 a 끝');
   expect(call.editsSummary).toContain('a');
 });
 
-it('codeContext=SoT, docExcerpt=매핑된 targetDoc(OPERATIONS.md) 로 분리 로드', async () => {
-  const d = makeDeps();
+it('codeContext=SoT, docExcerpt=매핑된 문서의 해당 절만 잘라 넘긴다', async () => {
+  const d = makeDeps({
+    fullReader: jest
+      .fn()
+      .mockResolvedValue(
+        [
+          '## 진입 경로',
+          '앞 절',
+          '## 환경변수',
+          '| `A` |',
+          '## Slack 봇 최초 설정',
+          '뒤 절',
+        ].join('\n'),
+      ),
+  });
   d.judge.optimize.mockResolvedValue({
     needsRevision: false,
-    filePath: 'README.md',
+    filePath: 'OPERATIONS.md',
     edits: [],
     rationale: '',
   });
   await build(d).runAudit();
   const call = d.judge.optimize.mock.calls[0][0];
+  expect(d.fullReader).toHaveBeenCalledWith('OPERATIONS.md');
   expect(call.codeContext).toContain('src/config/app.config.ts');
-  expect(call.docExcerpt).toContain(SOT_TO_DOC['src/config/app.config.ts']);
+  expect(call.docExcerpt).toBe(['## 환경변수', '| `A` |'].join('\n'));
+});
+
+// 실제 운영 문서로 확인한다 — 절 제목이 바뀌면 발췌가 문서 앞부분으로 떨어져 감사가 엉뚱한 곳을 보므로 여기서 끊는다.
+describe('실제 OPERATIONS.md 에 대한 발췌', () => {
+  const operations = readFileSync(join(process.cwd(), 'OPERATIONS.md'), 'utf8');
+
+  it.each(Object.entries(SOT_TO_DOC))(
+    '%s 의 대상 절 제목이 문서에 있다',
+    (_sot, target) => {
+      expect(operations.split('\n')).toContain(target.section);
+    },
+  );
+
+  it('환경변수 절은 앞 8,000자 밖에서 시작해도 표 끝까지 통째로 들어온다', () => {
+    const target = SOT_TO_DOC['src/config/app.config.ts'];
+    expect(operations.indexOf(target.section)).toBeGreaterThan(8000);
+
+    const excerpt = extractDocSection({
+      fullDoc: operations,
+      heading: target.section,
+      maxChars: DOC_EXCERPT_MAX_CHARS,
+    });
+
+    expect(excerpt.startsWith('## 환경변수')).toBe(true);
+    expect(excerpt).toContain('`STUDY_APPLY_ISSUE_REPO`');
+    expect(excerpt).toContain('**Model provider**');
+    expect(excerpt).not.toContain('## Slack 봇 최초 설정');
+  });
 });
 
 it('(b) 실패 항목이 줄기만 하고 통과 못 하면 maxIterations 후 미확정 — 가장 나았던 회차를 남긴다', async () => {
@@ -298,4 +347,43 @@ it('후보 파일이 0건이면 candidateFileCount=0 (LLM 미호출)', async () 
   const result = await build(d).runAudit();
   expect(result.candidateFileCount).toBe(0);
   expect(d.judge.optimize).not.toHaveBeenCalled();
+});
+
+// 한 회차에 SoT 가 둘이면, 뒤 SoT 의 발췌는 앞 SoT 의 확정 수정이 반영된 문서에서 잘라야 한다.
+it('앞 SoT 의 확정 수정이 다음 SoT 의 문서 발췌에 반영된다', async () => {
+  const d = makeDeps({
+    gitFiles: {
+      recentlyChangedSotFiles: jest
+        .fn()
+        .mockResolvedValue([
+          'src/config/app.config.ts',
+          'src/agent-registry/agent-registry.ts',
+        ]),
+    },
+    fullReader: jest
+      .fn()
+      .mockResolvedValue(
+        ['### 에이전트 목록', 'OLD 목록', '## 환경변수', 'env 값'].join('\n'),
+      ),
+  });
+  d.judge.optimize
+    .mockResolvedValueOnce(revise('OLD', 'NEW'))
+    .mockResolvedValueOnce({
+      needsRevision: false,
+      filePath: 'OPERATIONS.md',
+      edits: [],
+      rationale: '',
+    });
+  d.judge.evaluate.mockResolvedValue(verdict([]));
+
+  const result = await build(d).runAudit();
+
+  expect(result.proposals[0].confirmed).toBe(true);
+  expect(d.judge.optimize.mock.calls[0][0].docExcerpt).toBe(
+    ['## 환경변수', 'env 값'].join('\n'),
+  );
+  expect(d.judge.optimize.mock.calls[1][0].docExcerpt).toBe(
+    ['### 에이전트 목록', 'NEW 목록'].join('\n'),
+  );
+  expect(d.fullReader).toHaveBeenCalledTimes(1);
 });
