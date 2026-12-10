@@ -107,7 +107,7 @@ export const extractTargetRepoRuleSection = (
   );
 
 // 멀티바이트 문자 중간이면 문자 경계까지 물린다. UTF-8 연속 바이트는 최대 3개라 재귀가 깊지 않다.
-const charBoundary = ({
+export const charBoundary = ({
   buffer,
   end,
 }: {

@@ -51,6 +51,7 @@ import {
   RepoReadStatus,
   RepoSnapshotAttempt,
   ReviewPullRequestInput,
+  ThreatModelUsage,
 } from '../domain/code-reviewer.type';
 import { CodeReviewerErrorCode } from '../domain/code-reviewer-error-code.enum';
 import {
@@ -110,8 +111,14 @@ import {
 } from '../domain/related-code';
 import { isRepoReadConfigured } from '../domain/repo-read-repos';
 import { TargetRepoRules } from '../domain/target-repo-rules';
+import {
+  collectChangedPaths,
+  renderThreatModelBlock,
+  ThreatModelSource,
+} from '../domain/threat-model';
 import { classifyRepoReadFailure } from './repo-read-fallback';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
+import { ThreatModelLoader } from './threat-model.loader';
 
 const DEFAULT_INLINE_MAX = 4;
 // 직접 조회한 스냅샷이 섞였을 때 다시 받는 횟수(첫 조회 포함). 그래도 섞이면 잠시 뒤 재실행을 안내한다.
@@ -140,6 +147,7 @@ export type ReviewPullRequestOutcome = AgentRunOutcome<PullRequestReview> & {
   publication?: PullRequestPublication;
   // repoRead 를 켠 회차만 있다.
   repoRead?: RepoReadStatus;
+  threatModel?: ThreatModelUsage;
 };
 // 이름 하나당 사용처를 실을 파일 수와 파일당 구간 수. 검색 결과는 관련도 순이다.
 const USAGE_FILES_PER_SYMBOL = 3;
@@ -205,6 +213,9 @@ export class ReviewPullRequestUsecase {
     @Optional()
     @Inject(TargetRepoRulesLoader)
     private readonly targetRepoRulesLoader?: TargetRepoRulesLoader,
+    @Optional()
+    @Inject(ThreatModelLoader)
+    private readonly threatModelLoader?: ThreatModelLoader,
   ) {}
 
   async execute({
@@ -240,6 +251,7 @@ export class ReviewPullRequestUsecase {
     let reviewedDetail: PullRequestDetail | undefined;
     let reviewedDiff: PullRequestDiff | undefined;
     let repoReadStatus: RepoReadStatus | undefined;
+    const threatModelResult: { usage?: ThreatModelUsage } = {};
     const inputSnapshot = {
       prRef,
       repo: ref.repo,
@@ -273,18 +285,40 @@ export class ReviewPullRequestUsecase {
         reviewedDiff = diff;
 
         // 스냅샷 경로(스윕)도 여기를 지나므로 같은 맥락이 붙는다.
-        const [learnedConventions, { companionSpecs, relatedCode }, repoRules] =
-          await Promise.all([
-            this.buildLearnedConventions(
-              detail.repo,
-              excludeConventionFindingIds,
-            ),
-            this.buildDiffContext(detail, diff),
-            this.loadTargetRepoRules({
-              detail,
-              enabled: targetRepoRules !== false,
-            }),
-          ]);
+        const [
+          learnedConventions,
+          { companionSpecs, relatedCode },
+          repoRules,
+          source,
+        ] = await Promise.all([
+          this.buildLearnedConventions(
+            detail.repo,
+            excludeConventionFindingIds,
+          ),
+          this.buildDiffContext(detail, diff),
+          this.loadTargetRepoRules({
+            detail,
+            enabled: targetRepoRules !== false,
+          }),
+          this.loadThreatModel(detail),
+        ]);
+        const threatModel = renderThreatModelBlock({
+          source,
+          changedPaths: collectChangedPaths({
+            changedFiles: detail.changedFiles,
+            diff: diff.diff,
+          }),
+          // 이동의 옛 경로는 diff 헤더에서만 얻으므로 diff 가 잘려도 건드린 표면을 알 수 없다.
+          changedFilesTruncated: detail.changedFilesTruncated || diff.truncated,
+        });
+        if (threatModel.block !== '' && threatModel.path !== undefined) {
+          threatModelResult.usage = {
+            path: threatModel.path,
+            touchedSurfaceIds: threatModel.touchedSurfaceIds,
+            parsed: threatModel.parsed,
+            truncated: threatModel.truncated,
+          };
+        }
 
         const repoSnapshot = openSnapshot
           ? await this.openRepoSnapshot(detail)
@@ -315,6 +349,7 @@ export class ReviewPullRequestUsecase {
               companionSpecs,
             }) +
             (root === undefined ? '' : buildRepoSnapshotSection(root)) +
+            threatModel.block +
             repoRules.block +
             buildRepoConventions(detail.repo) +
             learnedConventions;
@@ -391,6 +426,7 @@ export class ReviewPullRequestUsecase {
             detail,
             diff,
             snapshotRoot: verifierRoot,
+            threatModelBlock: threatModel.block,
           });
 
           return {
@@ -408,6 +444,9 @@ export class ReviewPullRequestUsecase {
 
     const outcome: ReviewPullRequestOutcome = {
       ...executed,
+      ...(threatModelResult.usage === undefined
+        ? {}
+        : { threatModel: threatModelResult.usage }),
       ...(repoReadStatus === undefined ? {} : { repoRead: repoReadStatus }),
       ...(reviewedDetail === undefined
         ? {}
@@ -530,6 +569,25 @@ export class ReviewPullRequestUsecase {
     }
   }
 
+  private async loadThreatModel(
+    detail: PullRequestDetail,
+  ): Promise<ThreatModelSource | null> {
+    if (this.threatModelLoader === undefined) {
+      return null;
+    }
+    try {
+      return await this.threatModelLoader.load({
+        repo: detail.repo,
+        baseSha: detail.baseSha,
+      });
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Threat model 조회 실패 (${detail.repo}#${detail.number}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  }
+
   // 머지 필수 지적을 사본으로 한 번 더 따져 반증된 것을 뺀다. 사본이 없거나(검증 꺼짐·후퇴) 머지 필수
   // 지적이 없으면 그대로 돌려준다. 검증이 실패해도 리뷰는 잃지 않는다 — 원래 리뷰를 쓰고 실패만 남긴다.
   private async verifyMustFixFindings({
@@ -538,12 +596,14 @@ export class ReviewPullRequestUsecase {
     detail,
     diff,
     snapshotRoot,
+    threatModelBlock,
   }: {
     ref: ParsedPrReference;
     review: PullRequestReview;
     detail: PullRequestDetail;
     diff: PullRequestDiff;
     snapshotRoot: string | undefined;
+    threatModelBlock: string;
   }): Promise<PullRequestReview> {
     const targets = mustFixFindingsOf(review);
     if (snapshotRoot === undefined || targets.length === 0) {
@@ -558,6 +618,7 @@ export class ReviewPullRequestUsecase {
             diff: diff.diff,
             findings: targets,
             snapshotRoot,
+            threatModelBlock,
           }),
           systemPrompt: MUST_FIX_VERIFY_SYSTEM_PROMPT,
           readableRoots: [snapshotRoot],
