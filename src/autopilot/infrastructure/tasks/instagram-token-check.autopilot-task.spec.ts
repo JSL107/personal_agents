@@ -32,7 +32,7 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     await expect(task.run()).resolves.toEqual({
       skip: false,
       summaryText:
-        '⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. README 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
+        '⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
     });
   });
 
@@ -46,7 +46,7 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     await expect(task.run()).resolves.toEqual({
       skip: false,
       summaryText:
-        '⏳ 인스타 토큰 재동의 D-5 (2026-11-10). README 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.\n⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. README 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
+        '⏳ 인스타 토큰 재동의 D-5 (2026-11-10). OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.\n⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
     });
   });
 
@@ -63,7 +63,7 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     await expect(task.run()).resolves.toMatchObject({
       skip: false,
       summaryText:
-        '⏳ 인스타 토큰 재동의 D-13 (2026-11-18). README 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.',
+        '⏳ 인스타 토큰 재동의 D-13 (2026-11-18). OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.',
     });
   });
 
@@ -75,7 +75,7 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     await expect(task.run()).resolves.toMatchObject({
       skip: false,
       summaryText:
-        '⏳ 인스타 토큰 재동의 D-5 (2026-11-10). README 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.',
+        '⏳ 인스타 토큰 재동의 D-5 (2026-11-10). OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.',
     });
   });
 
@@ -91,7 +91,7 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     await expect(task.run()).resolves.toMatchObject({
       skip: false,
       summaryText:
-        '⚠️ 인스타 토큰이 무효입니다. 릴스 게시가 멈춥니다. README 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
+        '⚠️ 인스타 토큰이 무효입니다. 릴스 게시가 멈춥니다. OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.',
     });
   });
 

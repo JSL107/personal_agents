@@ -960,7 +960,7 @@ export class RouterMessageHandler implements SlackHandler {
   // 조회 실패는 기존 동작(부모 없이 진행)으로 넘긴다 — 맥락 보강 때문에 답변 자체를 막지 않는다.
   //
   // 채널 스레드는 봇 토큰에 `channels:history`(비공개 채널은 `groups:history`)가 있어야 읽힌다.
-  // 없으면 missing_scope 로 실패해 아래 warn 로그만 남고 부모 없이 진행한다(README Slack 설정 참조).
+  // 없으면 missing_scope 로 실패해 아래 warn 로그만 남고 부모 없이 진행한다(OPERATIONS.md 「Slack 봇 최초 설정」 참조).
   private async fetchThreadRootText({
     client,
     channelId,

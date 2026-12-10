@@ -14,10 +14,10 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOKEN_INVALID_TEXT =
-  '⚠️ 인스타 토큰이 무효입니다. 릴스 게시가 멈춥니다. README 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.';
+  '⚠️ 인스타 토큰이 무효입니다. 릴스 게시가 멈춥니다. OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.';
 
 const INSIGHTS_SCOPE_MISSING_TEXT =
-  '⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. README 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.';
+  '⚠️ 인스타 인사이트 권한(instagram_manage_insights)이 빠졌습니다. 릴스 성과 수집이 멈춥니다. OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 다시 발급해 주세요.';
 
 @Injectable()
 export class InstagramTokenCheckAutopilotTask implements AutopilotTask {
@@ -85,6 +85,6 @@ export class InstagramTokenCheckAutopilotTask implements AutopilotTask {
       month: '2-digit',
       day: '2-digit',
     }).format(new Date(expiresAtMs));
-    return `⏳ 인스타 토큰 재동의 D-${days} (${date}). README 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.`;
+    return `⏳ 인스타 토큰 재동의 D-${days} (${date}). OPERATIONS.md 「인스타 토큰 재동의」 절을 따라 갱신해 주세요.`;
   }
 }

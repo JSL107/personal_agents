@@ -2,7 +2,7 @@
 
 자동화 에이전트(Codex CLI, Claude Code, Cursor 등)가 이 레포를 건드릴 때 따르는 **공통 규칙의 단일 소스**다. Claude Code 는 `CLAUDE.md` 가 이 파일을 `@AGENTS.md` 로 import 하므로, 공통 규칙은 여기에만 쓰고 `CLAUDE.md` 에는 Claude 전용 내용만 둔다.
 
-- 사람용 README: [`README.md`](./README.md)
+- 사람용 소개: [`README.md`](./README.md) · 운영 상세(환경변수·시간표·슬래시 커맨드·Slack 설정): [`OPERATIONS.md`](./OPERATIONS.md)
 - 세부 코드 규칙: [`CODE_RULES.md`](./CODE_RULES.md) — 자동 로드되지 않는다. **코드를 새로 작성하거나 리뷰할 때 해당 절을 직접 읽는다** (빈출 위반은 §2 요약).
 - 상위 기획서 `jarvis_agents_plan_2026.md` 는 owner 로컬에만 있고 git 추적 제외다. 이 문서가 없다고 가정하고 동작한다.
 
@@ -35,7 +35,7 @@
 | 모듈 DI 연결 검사 (build 후, DB 연결 없이 그래프만) | `node --env-file=.env scripts/check-di.cjs` (CI 는 `pnpm check:di`) |
 | 완료 조건 한 번에 (CI `verify` job 과 같은 순서, 종료 코드 하나) | `pnpm verify` — 출력이 길어도 파이프 없이 돌려 종료 코드로 판정한다 |
 | schema 변경 시 | `pnpm prisma format` |
-| 변이 검사 (수동, 파일 하나, 완료 조건 아님 — README 「변이 검사」) | `pnpm mutate src/<경로>/<파일>.ts` |
+| 변이 검사 (수동, 파일 하나, 완료 조건 아님 — OPERATIONS.md 「명령어」) | `pnpm mutate src/<경로>/<파일>.ts` |
 
 **완료 조건** — 하나라도 exit 0 이 아니면 끝난 것 X. 고치거나, 보고하고 멈춘다.
 
@@ -159,9 +159,9 @@ if (a) { if (b) { ... } }        // → ts-pattern 의 match 검토
    앞 셋은 `Record<AgentType, ...>` 라 빠뜨리면 빌드가 끊는다. **`AGENT_REGISTRY` 만 `readonly AgentRegistryEntry[]` 라 컴파일러가 못 잡고 `agent-registry.spec.ts` 가 잡는다.** 이 표를 하나로만 알고 계획하면 작업 범위를 과소 추정한다.
 9. `src/run-replay/application/replay-failed-run.usecase.ts` 의 switch 에 새 `case '{AGENT_TYPE}'` 추가 (FAILURE_REPLAY 라우팅) — 새 에이전트가 FAILED 되면 재실행 가능해야 함. 재실행을 지원하면 `src/run-replay/domain/run-replay.type.ts` 의 `REPLAYABLE_AGENT_TYPES`(콘솔 재시도 버튼 기준)와 `src/slack/handler/retry-run.handler.ts` 의 Slack 포맷 case 도 함께 추가
 10. spec: parser / usecase / formatter 단위 테스트 (CODE_RULES §5)
-11. README 의 슬래시 커맨드 표 + Slack 봇 설정 단계에 명령 추가
+11. OPERATIONS.md 의 슬래시 커맨드 표 + Slack 봇 최초 설정 단계에 명령 추가 (README 는 사용자가 체감하는 대표 기능만 다루므로, 새 명령이 그 급일 때만 함께 고친다)
 12. 새 환경변수가 필요하면 §5 환경변수 규칙의 4곳 동기 갱신
-13. Slack manifest 에 슬래시 커맨드 등록 (사용자 액션, README 에 가이드 포함)
+13. Slack manifest 에 슬래시 커맨드 등록 (사용자 액션, OPERATIONS.md 에 가이드 포함)
 14. **자연어 멘션도 호출 가능해야 하면** `src/agent/{name}/infrastructure/{name}.dispatcher.ts` (AgentDispatcher) 작성 + `src/router/router.module.ts` 의 `AGENT_DISPATCHER_PORT` useFactory `inject` 배열 끝에 등록 + `src/router/domain/prompt/intent-classifier-system.prompt.ts` 의 분류 후보 표에 한 줄 추가. **같은 파일의 「UNKNOWN 으로 분류할 케이스」에 새 워커가 맡아야 할 발화가 예시로 박혀 있지 않은지 함께 확인** — 박혀 있으면 그 줄을 **치환**한다 (덧붙이면 충돌 라인이 이겨서, 워커를 등록해도 영영 호출되지 않는다. 실례: `DELAY_REPORT` 등록 때 UNKNOWN 예시에 `"지금 뭐해?"` · `"잘 되고 있어?"` 가 있었다). 분산 multi-provider 패턴 X (§0). 자세한 lesson 은 [`docs/superpowers/plans/2026-05-27-router-step-1-to-8-impl-notes.md`](./docs/superpowers/plans/2026-05-27-router-step-1-to-8-impl-notes.md) §2.1
 
 ## 5. 인프라 / 보안 규칙 (절대 위반 금지)
@@ -185,7 +185,7 @@ if (a) { if (b) { ... } }        // → ts-pattern 의 match 검토
 
 ### 환경변수
 - `process.env` 직접 참조 금지 → `ConfigService.get(...)` (DI 컨텍스트 밖만 예외, [CODE_RULES §9](./CODE_RULES.md)).
-- 새 env 추가 시 `.env.example` + `.env` + `src/config/app.config.ts` (class-validator) + README 표 4곳 동기 갱신.
+- 새 env 추가 시 `.env.example` + `.env` + `src/config/app.config.ts` (class-validator) + OPERATIONS.md 환경변수 표 4곳 동기 갱신. README 에는 처음 띄울 때 필요한 키만 둔다.
 
 ### 이 레포에서 안 하는 것
 - `MockModelProvider` 외 production 분기, prod 배포 자동화, 사용자 요청 없는 commit.
@@ -261,6 +261,6 @@ CLI latency 10~40초 → Slack 3초 안 ack 강제: 즉시 `ack(body)` → 모�
 - CLI 자식 프로세스 env 는 `buildSafeChildEnv` 만 쓰고, 프롬프트는 stdin 으로 넘긴다 (argv 금지 — `ps aux` 노출).
 - ORM 은 Prisma 전용. `@nestjs/typeorm`·TypeORM import 는 금지.
 - `process.env` 직접 참조 금지 → `ConfigService.get(...)` (DI 컨텍스트 밖만 예외).
-- 새 env 추가 시 `.env.example`·`.env`·`src/config/app.config.ts`·README 4곳을 함께 갱신했는지 확인한다.
+- 새 env 추가 시 `.env.example`·`.env`·`src/config/app.config.ts`·OPERATIONS.md 4곳을 함께 갱신했는지 확인한다.
 - 새 슬래시·에이전트 추가 시 `AgentType` exhaustive 4곳(§4 체크리스트 #8)·재실행 switch(`replay-failed-run.usecase.ts`)·`ResponseCode` enum 이 함께 갱신됐는지 확인한다.
 - NestJS 생성자에 기본값 파라미터를 두지 않는다 (`timeoutMs: number = 180_000` → `Number` provider 오류). 기본값은 클래스 필드로.
