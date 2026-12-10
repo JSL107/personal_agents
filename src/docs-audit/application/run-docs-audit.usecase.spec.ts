@@ -54,7 +54,8 @@ function makeDeps(over: any = {}) {
 const build = (d: any) =>
   new RunDocsAuditUseCase(
     d.checker,
-    d.gitFiles,
+    // diff 가 비면 예전처럼 SoT 파일 앞부분을 쓴다 — diff 를 다루지 않는 테스트는 그 경로를 탄다.
+    { recentSotDiff: jest.fn().mockResolvedValue(''), ...d.gitFiles },
     d.judge,
     d.reader,
     d.maxFiles,
@@ -386,4 +387,42 @@ it('앞 SoT 의 확정 수정이 다음 SoT 의 문서 발췌에 반영된다', 
     ['### 에이전트 목록', 'NEW 목록'].join('\n'),
   );
   expect(d.fullReader).toHaveBeenCalledTimes(1);
+});
+
+describe('SoT 코드 맥락', () => {
+  const noRevision = {
+    needsRevision: false,
+    filePath: 'OPERATIONS.md',
+    edits: [],
+    rationale: '',
+  };
+
+  it('최근 diff 가 있으면 파일 앞부분 대신 diff 를 넘긴다', async () => {
+    const d = makeDeps({
+      gitFiles: {
+        recentlyChangedSotFiles: jest
+          .fn()
+          .mockResolvedValue(['src/config/app.config.ts']),
+        recentSotDiff: jest.fn().mockResolvedValue('+  NEW_ENV?: string;'),
+      },
+    });
+    d.judge.optimize.mockResolvedValue(noRevision);
+
+    await build(d).runAudit();
+
+    const call = d.judge.optimize.mock.calls[0][0];
+    expect(call.codeContext).toContain('최근 7일 동안 바뀐 부분');
+    expect(call.codeContext).toContain('+  NEW_ENV?: string;');
+    expect(d.reader).not.toHaveBeenCalledWith('src/config/app.config.ts');
+  });
+
+  it('diff 가 비면 SoT 파일 앞부분으로 돌아간다', async () => {
+    const d = makeDeps();
+    d.judge.optimize.mockResolvedValue(noRevision);
+
+    await build(d).runAudit();
+
+    const call = d.judge.optimize.mock.calls[0][0];
+    expect(call.codeContext).toBe('발췌:src/config/app.config.ts');
+  });
 });
