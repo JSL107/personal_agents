@@ -18,9 +18,10 @@ import {
   HumanizeResearchSource,
   Processed,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 
 @Injectable()
-export class BlogRevisionCollector {
+export class BlogRevisionCollector implements ResearchCollectorPort {
   constructor(
     private readonly measureBlogRevision: MeasureBlogRevisionUsecase,
   ) {}

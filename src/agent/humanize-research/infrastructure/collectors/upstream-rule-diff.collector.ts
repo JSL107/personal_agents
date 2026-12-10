@@ -14,6 +14,7 @@ import {
   Processed,
   UpstreamCommit,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 import {
   chooseUpstreamRange,
   selectUpstreamCommits,
@@ -64,7 +65,7 @@ export const runGit = ({
 };
 
 @Injectable()
-export class UpstreamRuleDiffCollector {
+export class UpstreamRuleDiffCollector implements ResearchCollectorPort {
   constructor(private readonly configService: ConfigService) {}
 
   async collect(processed: Processed): Promise<CollectionResult> {

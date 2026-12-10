@@ -7,15 +7,15 @@ import {
 } from '../domain/docs-audit-rubric';
 import { RubricItemKey } from '../domain/docs-audit-rubric.type';
 import {
+  ChangedSotFilesPort,
+  DeterministicDocsCheckPort,
   DocEdit,
   DocsAuditPort,
   DocsAuditResult,
+  DocsJudgePort,
+  DocsRevisionPort,
   DocsRevisionProposal,
 } from '../domain/port/docs-audit.port';
-import { CodexDocsJudgeAdapter } from '../infrastructure/codex-docs-judge.adapter';
-import { DeterministicDocsChecker } from '../infrastructure/deterministic-docs.checker';
-import { DocsRevisionApplier } from '../infrastructure/docs-revision.applier';
-import { GitChangedFilesProvider } from '../infrastructure/git-changed-files.provider';
 
 // 코드/문서 발췌 로더 — 테스트 주입용. 실제 구현은 모듈에서 fs.readFile 래퍼 주입.
 export type DocExcerptReader = (filePath: string) => Promise<string>;
@@ -123,13 +123,13 @@ interface PickBetterParams {
 @Injectable()
 export class RunDocsAuditUseCase implements DocsAuditPort {
   constructor(
-    private readonly checker: DeterministicDocsChecker,
-    private readonly gitFiles: GitChangedFilesProvider,
-    private readonly judge: CodexDocsJudgeAdapter,
+    private readonly checker: DeterministicDocsCheckPort,
+    private readonly gitFiles: ChangedSotFilesPort,
+    private readonly judge: DocsJudgePort,
     private readonly readExcerpt: DocExcerptReader,
     private readonly maxFiles: number = 5,
     private readonly maxIterations: number = 3,
-    private readonly revisionApplier: DocsRevisionApplier,
+    private readonly revisionApplier: DocsRevisionPort,
     private readonly readFullDoc: DocExcerptReader,
   ) {}
 

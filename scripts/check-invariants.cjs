@@ -161,24 +161,8 @@ const LAYER_IMPORT_ALLOWLIST = {
   'src/agent/code-reviewer/application/review-pull-request.usecase.ts': [
     '../infrastructure/repo-snapshot',
   ],
-  'src/agent/humanize-research/application/run-humanize-research.usecase.ts': [
-    '../infrastructure/canon-check.runner',
-    '../infrastructure/collectors/arxiv-abstract.collector',
-    '../infrastructure/collectors/blog-revision.collector',
-    '../infrastructure/collectors/canon-log.collector',
-    '../infrastructure/collectors/humanizer-signals.collector',
-    '../infrastructure/collectors/review-candidate.collector',
-    '../infrastructure/collectors/upstream-rule-diff.collector',
-  ],
   'src/backtest/application/replay-backtest.usecase.ts': [
-    '../infrastructure/backtest.prisma.repository',
     '../infrastructure/in-memory-paper-ledger',
-  ],
-  'src/docs-audit/application/run-docs-audit.usecase.ts': [
-    '../infrastructure/codex-docs-judge.adapter',
-    '../infrastructure/deterministic-docs.checker',
-    '../infrastructure/docs-revision.applier',
-    '../infrastructure/git-changed-files.provider',
   ],
   'src/local-sessions/application/local-session.service.ts': [
     '../infrastructure/claude-session.reader',
@@ -192,7 +176,6 @@ const LAYER_IMPORT_ALLOWLIST = {
   ],
   'src/router/application/conversation-lookup.service.ts': [
     '../../model-router/infrastructure/cli-process.util',
-    '../infrastructure/local-repo-snapshot.service',
   ],
 };
 

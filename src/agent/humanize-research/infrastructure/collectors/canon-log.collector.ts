@@ -8,6 +8,7 @@ import {
   HumanizeResearchSource,
   Processed,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 import { runGit } from './upstream-rule-diff.collector';
 
 const COMMIT_BODY_LIMIT = 500;
@@ -28,7 +29,7 @@ interface CanonCommit {
 }
 
 @Injectable()
-export class CanonLogCollector {
+export class CanonLogCollector implements ResearchCollectorPort {
   constructor(private readonly configService: ConfigService) {}
 
   async collect(processed: Processed): Promise<CollectionResult> {

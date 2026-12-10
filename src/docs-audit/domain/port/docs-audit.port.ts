@@ -71,3 +71,43 @@ export interface DocsAuditPort {
 }
 
 export const DOCS_AUDIT_PORT = Symbol('DOCS_AUDIT_PORT');
+
+// 아래 네 port 는 RunDocsAuditUseCase 가 쓰는 하위 기능이다. 모듈이 usecase 를 직접 생성하며
+// 구현 인스턴스를 넘기므로 DI 토큰은 두지 않는다.
+
+// Layer 1 결정론 게이트 실행기.
+export interface DeterministicDocsCheckPort {
+  check(): Promise<DeterministicDriftReport>;
+}
+
+// 최근 바뀐 SoT 문서 목록.
+export interface ChangedSotFilesPort {
+  recentlyChangedSotFiles(maxFiles: number): Promise<string[]>;
+}
+
+export interface OptimizeInput {
+  filePath: string;
+  codeContext: string;
+  docExcerpt: string;
+  evaluatorFeedback?: string;
+}
+
+export interface EvaluateInput {
+  filePath: string;
+  codeContext: string;
+  docExcerpt: string;
+  editsSummary: string;
+}
+
+// Layer 2 LLM 판정기 — optimizer 가 고칠 안을 내고 evaluator 가 채점한다.
+export interface DocsJudgePort {
+  optimize(input: OptimizeInput): Promise<OptimizerOutput>;
+  evaluate(input: EvaluateInput): Promise<EvaluatorVerdict>;
+}
+
+// 확정된 수정 제안을 하나의 문서 수정본으로 묶는다. 묶을 것이 없으면 null.
+export interface DocsRevisionPort {
+  buildRevision(
+    confirmed: DocsRevisionProposal[],
+  ): Promise<DocsRevision | null>;
+}

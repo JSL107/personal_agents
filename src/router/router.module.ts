@@ -54,6 +54,7 @@ import {
   AGENT_DISPATCHER_PORT,
   AgentDispatcher,
 } from './domain/port/agent-dispatcher.port';
+import { LOCAL_REPO_SNAPSHOT_PORT } from './domain/port/local-repo-snapshot.port';
 import { ROUTING_NO_RUN_PORT } from './domain/port/routing-no-run.port';
 import { LocalRepoSnapshotService } from './infrastructure/local-repo-snapshot.service';
 import { RoutingNoRunPrismaRepository } from './infrastructure/routing-no-run.prisma.repository';
@@ -100,6 +101,10 @@ import { RoutingNoRunPrismaRepository } from './infrastructure/routing-no-run.pr
     ConversationalReplyUsecase,
     ConversationLookupService,
     LocalRepoSnapshotService,
+    {
+      provide: LOCAL_REPO_SNAPSHOT_PORT,
+      useExisting: LocalRepoSnapshotService,
+    },
     HandleConversationTurnUsecase,
     // V3 §봇 쪼개기 follow-up — ConversationMemory 는 Redis 백엔드로 multi-instance / 재시작 안전.
     // REDIS_HOST/PORT 는 BullMQ 와 동일 env 재사용 (별도 connection — bullmq 의 maxRetries=null

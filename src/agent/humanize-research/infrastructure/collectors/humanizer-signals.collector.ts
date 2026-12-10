@@ -9,6 +9,7 @@ import {
   HumanizeResearchSource,
   Processed,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 
 // 실측 주당 54~74회(2026-09-21~10-19). 4주치를 넉넉히 덮는다.
 const RUN_LIMIT = 500;
@@ -88,7 +89,7 @@ const formatTally = (tally: Map<string, number>): string => {
 };
 
 @Injectable()
-export class HumanizerSignalsCollector {
+export class HumanizerSignalsCollector implements ResearchCollectorPort {
   constructor(private readonly agentRunService: AgentRunService) {}
 
   async collect(processed: Processed): Promise<CollectionResult> {

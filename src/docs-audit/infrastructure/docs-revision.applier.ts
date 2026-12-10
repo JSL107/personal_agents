@@ -9,6 +9,7 @@ import {
   DocsRevision,
   DocsRevisionProposal,
 } from '../domain/port/docs-audit.port';
+import { DocsRevisionPort } from '../domain/port/docs-audit.port';
 
 // 전체 문서 content 로더 — 모듈에서 fs.readFile 래퍼 주입. (DocsRevision 은 port 에 정의됨 — Task 1.)
 export type FullDocReader = (path: string) => Promise<string>;
@@ -16,7 +17,7 @@ export type FullDocReader = (path: string) => Promise<string>;
 // 순수 — confirmed 제안의 edits 를 대상 문서에 정확·유일 매칭으로 적용해 전체 새 content 산출.
 // octokit 무관(테스트 용이). 매칭 0/다중 edit 은 skip(부작용 회피). 적용 0건이면 null.
 @Injectable()
-export class DocsRevisionApplier {
+export class DocsRevisionApplier implements DocsRevisionPort {
   constructor(private readonly readDoc: FullDocReader) {}
 
   async buildRevision(

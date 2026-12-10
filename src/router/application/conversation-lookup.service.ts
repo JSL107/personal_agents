@@ -17,7 +17,10 @@ import {
   LatestActivity,
   summarizeLatestDeliveries,
 } from '../../slack/domain/slack-delivery-summary';
-import { LocalRepoSnapshotService } from '../infrastructure/local-repo-snapshot.service';
+import {
+  LOCAL_REPO_SNAPSHOT_PORT,
+  LocalRepoSnapshotPort,
+} from '../domain/port/local-repo-snapshot.port';
 
 export interface ConversationLookups {
   ledgerText?: string;
@@ -49,7 +52,8 @@ export class ConversationLookupService {
     private readonly agentRunService: AgentRunService,
     @Inject(SLACK_DELIVERY_REPOSITORY)
     private readonly deliveryRepository: SlackDeliveryRepositoryPort,
-    private readonly repoSnapshotService: LocalRepoSnapshotService,
+    @Inject(LOCAL_REPO_SNAPSHOT_PORT)
+    private readonly repoSnapshotService: LocalRepoSnapshotPort,
   ) {}
 
   async collect({

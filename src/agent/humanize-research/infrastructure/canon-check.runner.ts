@@ -12,6 +12,10 @@ import {
   ProposalSkipReason,
 } from '../domain/humanize-research.type';
 import {
+  CanonCheckPort,
+  CanonCheckResult,
+} from '../domain/port/humanize-research-source.port';
+import {
   CANON_RULES_FILE,
   findQuickRuleIds,
   gateCanonText,
@@ -23,14 +27,8 @@ const GOLDEN_DIRECTORY = 'tests/golden/fixtures';
 
 export const CANON_GOLDEN_EXPECTED = [0, 2, 0, 1];
 
-export interface CanonCheckResult {
-  reason: ProposalSkipReason | null;
-  baseSha: string;
-  ruleIds: string[];
-}
-
 @Injectable()
-export class CanonCheckRunner {
+export class CanonCheckRunner implements CanonCheckPort {
   private readonly logger = new Logger(CanonCheckRunner.name);
   private checkChain: Promise<void> = Promise.resolve();
 

@@ -13,6 +13,7 @@ import {
   HumanizeResearchSource,
   Processed,
 } from '../../domain/humanize-research.type';
+import { ResearchCollectorPort } from '../../domain/port/humanize-research-source.port';
 
 const ENDPOINT = 'https://export.arxiv.org/api/query';
 const SEARCH_QUERY =
@@ -21,7 +22,7 @@ const SEARCH_QUERY =
 const REQUEST_TIMEOUT_MS = 30_000;
 
 @Injectable()
-export class ArxivAbstractCollector {
+export class ArxivAbstractCollector implements ResearchCollectorPort {
   async collect(processed: Processed): Promise<CollectionResult> {
     try {
       const url = new URL(ENDPOINT);
