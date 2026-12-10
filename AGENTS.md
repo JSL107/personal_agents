@@ -14,7 +14,7 @@
 
 - **패키지 매니저: `pnpm@9.15.9`** — `npm` / `yarn` 사용 금지 (`packageManager` 필드로 강제).
 - Node 22.13+ (`engines` 로 명시 — puppeteer 25 는 22.12, `eslint-visitor-keys@5` 는 22.13 을 요구), NestJS 11, Prisma 6, Slack Bolt 4, BullMQ. **NestJS 11 은 Express 5** — 라우트 와일드카드 문법과 `req.query` 파서가 4 와 다르다.
-- DB: **PostgreSQL @ 5434**, Redis @ 6381 (로컬 docker). 앱은 `PORT=3002`. 다른 포트 가정 X.
+- DB: **PostgreSQL @ 5434**, Redis @ 6381 (로컬 docker). 앱은 `.env` 의 `PORT=3002` 로 뜬다. 단 `pnpm dev`(콘솔 개발 실행)는 백엔드를 `PORT=3099`(`CONSOLE_PORT` 로 변경)로 띄운다. 그 밖의 포트는 가정하지 않는다.
 - LLM: `codex` CLI (ChatGPT 구독) + `claude` CLI (Claude Max 구독). 자식 프로세스 spawn 으로만 호출 — 직접 API SDK 사용 X, API key 불필요. 라우팅은 §6.
 - **Router (Hierarchical Manager Pattern)**: 자연어 멘션 (`@이대리 ...`) → `IdaeriRouterUsecase` → `IntentClassifierUsecase` (multi-turn 5 turn / TTL 30분) → 등록된 worker dispatcher 중 1 (목록은 `router.module.ts` 의 `inject` 배열이 정본) → handoff chain (audit log via `AgentRun.parentId`). 슬래시는 기존 핸들러 유지 (병행).
 - **NestJS multi-provider 는 single module scope** — 분산 등록 X. dispatcher 류는 PreviewGate.forRoot 패턴처럼 한 모듈 (RouterModule) 의 useFactory + inject 로 중앙 등록.
@@ -27,7 +27,8 @@
 | 의존성 설치 | `pnpm install` |
 | 인프라 기동 | `pnpm db:up` |
 | 스키마 동기화 | `pnpm db:push` |
-| 개발 서버 | `pnpm dev` |
+| 개발 서버 (백엔드만, watch) | `pnpm dev:server` |
+| 백엔드(3099) + macOS 콘솔 앱 함께 | `pnpm dev` |
 | 린트 검사 / 자동수정 | `pnpm lint:check` / `pnpm lint` |
 | 단위 테스트 | `pnpm test` |
 | 빌드 (type 검증 포함) | `pnpm build` |
@@ -61,7 +62,7 @@
 | Router 본체 (manager + handoff chain) | `src/router/application/idaeri-router.usecase.ts` |
 | Router dispatcher 중앙 등록 (useFactory + `inject` 배열) | `src/router/router.module.ts` |
 | AgentDispatcher 인터페이스 + `AGENT_DISPATCHER_PORT` | `src/router/domain/port/agent-dispatcher.port.ts` |
-| Conversation memory (in-memory, key=slackUserId:channelId) | `src/router/application/conversation-memory.service.ts` |
+| Conversation memory (Redis, 미주입 시 in-memory Map. key=slackUserId:channelId[:threadTs]) | `src/router/application/conversation-memory.service.ts` |
 | Autopilot 워크데이 플레이북 (모든 cron 통합 — 출근/퇴근/주간) | `src/autopilot/domain/autopilot.playbook.ts`, `src/autopilot/application/autopilot.orchestrator.ts` |
 | 모델 선택·CLI 호출 | `src/model-router/application/model-router.usecase.ts` → `infrastructure/codex-cli.provider.ts` · `claude-cli.provider.ts` |
 | 에이전트 → 모델 매핑 | `src/model-router/domain/agent-provider.map.ts` (`AGENT_TO_PROVIDER`) |
@@ -134,7 +135,7 @@ if (a) { if (b) { ... } }        // → ts-pattern 의 match 검토
 |---|---|---|
 | `agent-run/` | 모든 에이전트 실행의 라이프사이클 (begin → run → finish) + EvidenceRecord 기록 | `AgentRunService.execute({...})` |
 | `model-router/` | AgentType → ChatGPT primary 라우팅 + Claude 단방향 fallback, CLI provider 어댑터 | `ModelRouterUsecase.route({ agentType, request })` |
-| `github/` | Octokit 기반 read-only GitHub 클라이언트 (assigned issues/PRs, PR detail/diff) | `ListAssignedTasksUsecase`, `OctokitGithubClient` |
+| `github/` | Octokit 기반 GitHub 클라이언트 — 조회(assigned issues/PRs, PR detail/diff 등)와 쓰기(코멘트·이슈·리뷰 코멘트·라벨·브랜치 push 후 PR 생성·파일 커밋) | `ListAssignedTasksUsecase`, `OctokitGithubClient` |
 | `agent/*/` | 워커별 도메인 — 슬래시·usecase 는 §1 표 | 각 `application/*.usecase.ts` |
 | `slack/` | Slack Bolt Socket Mode 어댑터 + 슬래시 핸들러 + `app_mention` 진입 + 응답 포맷터 | `SlackService` |
 | `router/` | 자연어 멘션 → intent classifier → worker dispatcher → handoff chain (§0) | `IdaeriRouterUsecase.dispatch({...})` (`IDAERI_ROUTER_PORT`) |
@@ -145,7 +146,7 @@ if (a) { if (b) { ... } }        // → ts-pattern 의 match 검토
 1. `src/agent/{name}/domain/` 에 type / error-code enum / exception / system prompt / output parser 작성
 2. `src/agent/{name}/application/{usecase}.usecase.ts` 가 `AgentRunService.execute` 안에서 `ModelRouterUsecase.route` 호출
 3. 모든 외부 의존성(GitHub 등) 호출은 **graceful fallback** — 실패해도 사용자 입력만으로 진행
-4. Slack 슬래시 커맨드 추가 시 `SlackService.registerCommands` 에 핸들러 + `formatXxx` 포맷터 + `ack(body)` + `respond(replace_original)` 패턴 (§6)
+4. Slack 슬래시 커맨드 추가 시 `SlackHandler` 를 구현한 핸들러(`register(app)` 안에서 `app.command`)를 만들어 `src/slack/slack.module.ts` 의 `providers` 와 `SLACK_HANDLER_PORT` useFactory `inject` 배열 양쪽에 등록 + `formatXxx` 포맷터 + `ack(body)` + `respond(replace_original)` 패턴 (§6). `SlackService` 는 부팅 시 등록된 핸들러의 `register(app)` 만 부른다
 5. `AppModule` / `SlackModule` 에 모듈 등록
 6. `ResponseCode` enum 에 도메인 ErrorCode 와 1:1 동기화 항목 추가 (AllExceptionsFilter 가 매칭에 씀)
 7. `src/agent-run/domain/agent-run.type.ts` 의 `TriggerType` enum 에 `SLACK_COMMAND_*` 추가
@@ -192,7 +193,7 @@ if (a) { if (b) { ... } }        // → ts-pattern 의 match 검토
 ## 6. 모델 라우팅과 Slack 응답 패턴
 
 - **전체 에이전트** → ChatGPT (`codex exec`) 가 primary (`AGENT_TO_PROVIDER`).
-- **Fallback** — `CHATGPT → CLAUDE` 단방향. primary 실패 시 `ClaudeCliProvider` 로 한 번 재시도하고, 둘 다 실패해야 `MODEL_COMPLETION_FAILED` throw (쿼터 소진 시 reset 시각 안내). **폴백을 타지 않는 예외 둘**: `noFallback: true` (HUMANIZER 등 best-effort 후처리), `outputSchema` 를 건 요청 (claude CLI 에 형태 강제 인자가 없어 "스키마를 걸었으니 파싱은 안전하다" 는 전제가 깨진다).
+- **Fallback** — `CHATGPT → CLAUDE` 단방향. primary 실패 시 `ClaudeCliProvider` 로 한 번 재시도하고, 둘 다 실패해야 `MODEL_COMPLETION_FAILED` throw (쿼터 소진 시 reset 시각 안내). **폴백을 타지 않는 예외 셋**: `noFallback: true` (HUMANIZER 등 best-effort 후처리), `outputSchema` 를 건 요청 (claude CLI 에 형태 강제 인자가 없어 "스키마를 걸었으니 파싱은 안전하다" 는 전제가 깨진다), 이미지를 첨부했는데 `fallbackWithoutAttachments` 가 없는 요청 (claude CLI 는 이미지를 받지 못한다).
 - 인증: 각 CLI 의 keychain/OAuth (구독). Claude token env 경로는 §8.
 
 CLI latency 10~40초 → Slack 3초 안 ack 강제: 즉시 `ack(body)` → 모델 호출 → `respond({ replace_original: true })` 로 덮어쓰기.
