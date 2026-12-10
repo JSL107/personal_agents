@@ -22,11 +22,13 @@ const SECTIONS: EveningKptSections = {
 };
 
 const KEEP = {
+  subject: '첨부 누락',
   text: '재현부터 하고 원인을 고쳤다.',
   source: 'worklog',
   quote: '첨부 누락을 재현한 뒤',
 };
 const PROBLEM = {
+  subject: '대구 SSO 클릭 취소',
   text: 'SSO 조사에서 운영 자료 조회가 막혔다.',
   source: 'session',
   // 공백·문장부호 차이는 같은 인용으로 본다.
@@ -44,20 +46,68 @@ describe('parseEveningKptOutput', () => {
 
     expect(dropped).toEqual([]);
     expect(reflection.items).toEqual({
-      keep: [{ text: KEEP.text, source: 'worklog', quote: KEEP.quote }],
+      keep: [
+        {
+          text: KEEP.text,
+          source: 'worklog',
+          quote: KEEP.quote,
+          subject: KEEP.subject,
+        },
+      ],
       problem: [
         {
           text: PROBLEM.text,
           source: 'session',
           quote: PROBLEM.quote,
+          subject: PROBLEM.subject,
           tryNext: PROBLEM.tryNext,
         },
       ],
     });
-    // 아침 계획·다이제스트가 읽는 문자열 칸.
-    expect(reflection.keep).toBe(KEEP.text);
-    expect(reflection.problem).toBe(PROBLEM.text);
+    // 아침 계획·다이제스트가 읽는 문자열 칸 — 어느 일 얘기인지 이름을 앞에 붙인다.
+    expect(reflection.keep).toBe(`[첨부 누락] ${KEEP.text}`);
+    expect(reflection.problem).toBe(`[대구 SSO 클릭 취소] ${PROBLEM.text}`);
     expect(reflection.tryNext).toBe(PROBLEM.tryNext);
+  });
+
+  it('어느 일인지 이름이 없거나 근거 섹션에 없으면 버린다', () => {
+    const { reflection, dropped } = parse({
+      keep: [
+        { ...KEEP, subject: '' },
+        // session 에만 있는 이름을 worklog 근거 항목에 단 경우.
+        { ...KEEP, subject: '대구 SSO 클릭 취소' },
+      ],
+      problem: [],
+    });
+
+    expect(reflection.keep).toBeUndefined();
+    expect(dropped.map((item) => item.reason)).toEqual([
+      RetroDropReason.MISSING_SUBJECT,
+      RetroDropReason.MISSING_SUBJECT,
+    ]);
+  });
+
+  it.each([
+    '두 달 전 의견을 새 검토 의견으로 오인해 첨부 누락을 할 일에 올렸다.',
+    '첨부 누락의 원인 가설이 틀렸음을 확인했다.',
+  ])('AI 세션 자신의 오인·가설 실패는 어느 칸이든 버린다: %s', (text) => {
+    const { dropped } = parse({
+      keep: [{ ...KEEP, text }],
+      problem: [
+        {
+          ...PROBLEM,
+          text,
+          quote: KEEP.quote,
+          source: 'worklog',
+          subject: KEEP.subject,
+        },
+      ],
+    });
+
+    expect(dropped.map((item) => item.reason)).toEqual([
+      RetroDropReason.AGENT_SELF,
+      RetroDropReason.AGENT_SELF,
+    ]);
   });
 
   it('인용이 다른 섹션에만 있거나, 비어 있는 섹션을 가리키거나, 모르는 출처면 버린다', () => {
@@ -127,6 +177,7 @@ describe('parseEveningKptOutput', () => {
         {
           text,
           source: 'worklog',
+          subject: '재시작 중 작업 지속',
           quote: '재시작 중 작업 지속은 결과를',
           tryNext: '내일 다시 본다.',
         },
@@ -149,6 +200,7 @@ describe('parseEveningKptOutput', () => {
         {
           text,
           source: 'todo',
+          subject: '쿠폰 동시 신청 적용',
           quote: '아침 목록 6건 중 끝낸 일 2건',
           tryNext: '내일 아침 우선순위를 정한다.',
         },
@@ -168,6 +220,7 @@ describe('parseEveningKptOutput', () => {
         {
           text: '통합 테스트 실패로 문자 인증 검증이 멈췄다.',
           source: 'worklog',
+          subject: '문자 인증 검증',
           quote: '통합 테스트 실패로 문자 인증',
           tryNext: '내일 실패한 테스트를 재현해 원인을 확인한다.',
         },
@@ -175,7 +228,7 @@ describe('parseEveningKptOutput', () => {
     });
 
     expect(reflection.problem).toBe(
-      '통합 테스트 실패로 문자 인증 검증이 멈췄다.',
+      '[문자 인증 검증] 통합 테스트 실패로 문자 인증 검증이 멈췄다.',
     );
   });
 

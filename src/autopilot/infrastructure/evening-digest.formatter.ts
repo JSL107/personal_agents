@@ -58,7 +58,8 @@ export interface EveningDigestInput
   todoSummary?: EveningTodoSummary;
 }
 
-const KEEP_MAX_LENGTH = 60;
+// 회고 문장 앞에 「어느 일」 이름이 붙어(withSubject) 60자로는 문장이 잘렸다.
+const KEEP_MAX_LENGTH = 90;
 // 본문 「한 일」에 싣는 묶음 수. 나머지는 「그 밖에 N건」 한 줄이다.
 const EVENING_GROUP_MAX = 4;
 
@@ -257,16 +258,21 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
     }
   }
 
-  for (const [heading, text] of [
+  // 칸마다 소제목을 달았더니 한 줄짜리 섹션 셋이 선·여백으로 갈라져 읽기 불편했다(2026-12-10 피드백).
+  // 한 섹션 안에서 라벨로 가른다.
+  const retroColumns: [string, string | null][] = [
     ['아쉬운 점', input.problem],
     ['잘한 점', input.keep],
-    ['내일 추천', input.tryNext],
-  ]) {
-    if (text) {
-      sections.push(
-        `*${heading}*\n• ${escapeSlackMrkdwn(firstSentence(text))}`,
-      );
+    ['내일', input.tryNext],
+  ];
+  const retroLines = retroColumns.flatMap(([label, text]) => {
+    if (!text) {
+      return [];
     }
+    return [`• ${label}: ${escapeSlackMrkdwn(firstSentence(text))}`];
+  });
+  if (retroLines.length > 0) {
+    sections.push(['*회고*', ...retroLines].join('\n'));
   }
 
   const rest = [

@@ -4,7 +4,7 @@ import {
 } from './message-blocks.builder';
 
 describe('buildReadableBlocks', () => {
-  it('제목만 있는 줄을 header 로 올리고 그 앞에 divider 를 깐다', () => {
+  it('제목만 있는 줄을 header 로 올리고 divider 는 깔지 않는다', () => {
     const blocks = buildReadableBlocks(
       [
         '*판단 근거*: 어제 미완료를 앞으로 당겼다',
@@ -16,11 +16,10 @@ describe('buildReadableBlocks', () => {
 
     expect(blocks?.map((block) => block.type)).toEqual([
       'section',
-      'divider',
       'header',
       'section',
     ]);
-    expect(blocks?.[2]).toEqual({
+    expect(blocks?.[1]).toEqual({
       type: 'header',
       text: { type: 'plain_text', text: '오전', emoji: true },
     });

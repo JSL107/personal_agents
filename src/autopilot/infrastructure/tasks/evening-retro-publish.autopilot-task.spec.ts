@@ -73,11 +73,13 @@ const WORKLOG_TEXT =
   '첨부 누락을 재현한 뒤 원인을 고쳤다. 배포 검사가 실패해 변경을 되돌렸다.';
 const WORKLOG_RUNS = [{ id: 1, output: WORKLOG_TEXT, endedAt: new Date() }];
 const KEEP_ITEM = {
+  subject: '첨부 누락',
   text: '재현부터 하고 원인을 고쳤다.',
   source: 'worklog',
   quote: '첨부 누락을 재현한 뒤 원인을 고쳤다',
 };
 const PROBLEM_ITEM = {
+  subject: '배포 검사',
   text: '배포 검사가 실패해 변경을 되돌렸다.',
   source: 'worklog',
   quote: '배포 검사가 실패해 변경을 되돌렸다',
@@ -951,7 +953,7 @@ describe('EveningRetroPublishTask', () => {
   // 이유로 스레드를 건너뛰면 키워드가 보고 어디에도 남지 않는다.
   // 빈 칸을 숨기면 "오늘 문제가 없었다" 와 "그런 칸이 원래 없다" 가 화면에서 같아진다.
   // 그러면 모델이 없는 문제를 지어내기 시작해도 사람이 알아챌 표면이 사라진다.
-  it('(q) 항목마다 출처를 달고, 문제 아래에 그 문제의 내일 행동을 붙인다', async () => {
+  it('(q) 항목마다 어느 일인지와 출처를 달고, 문제 줄 끝에 그 문제의 내일 행동을 잇는다', async () => {
     const { task } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: WORKLOG_RUNS,
@@ -962,11 +964,13 @@ describe('EveningRetroPublishTask', () => {
     const result = await task.run(CTX);
 
     expect(result.detailText).toContain(
-      '*유지*\n• 재현부터 하고 원인을 고쳤다. _(worklog)_',
+      '*유지*\n• *첨부 누락*: 재현부터 하고 원인을 고쳤다. _(worklog)_',
     );
     expect(result.detailText).toContain(
-      '*문제 → 내일 할 것*\n• 배포 검사가 실패해 변경을 되돌렸다. _(worklog)_\n   ↳ 내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
+      '*문제 → 내일 할 것*\n• *배포 검사*: 배포 검사가 실패해 변경을 되돌렸다. _(worklog)_ 내일: 내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
     );
+    // 들여 쓴 `↳` 둘째 줄은 모바일에서 줄바꿈이 깨졌다.
+    expect(result.detailText).not.toContain('↳');
     // 빈 칸을 「없음」 으로 찍던 옛 형식은 쓰지 않는다.
     expect(result.detailText).not.toContain('*유지* 없음');
   });
@@ -1236,7 +1240,7 @@ describe('EveningRetroPublishTask', () => {
         {
           agentRunId: 1,
           facets: ['retro_problem', 'overall'],
-          quote: '배포 검사가 실패해 변경을 되돌렸다.',
+          quote: '[배포 검사] 배포 검사가 실패해 변경을 되돌렸다.',
         },
       ]);
     });
@@ -1258,7 +1262,7 @@ describe('EveningRetroPublishTask', () => {
         '배포 검사 실패로 변경을 되돌렸다(윤문).',
       );
       expect(result.runVerdicts?.[0].quote).toBe(
-        '배포 검사 실패로 변경을 되돌렸다(윤문).',
+        '[배포 검사] 배포 검사 실패로 변경을 되돌렸다(윤문).',
       );
     });
 
@@ -1276,7 +1280,9 @@ describe('EveningRetroPublishTask', () => {
       const result = await task.run(CTX);
 
       expect(result.detailText).not.toContain('기록되지 않았다');
-      expect(result.runVerdicts?.[0].quote).toBe(PROBLEM_ITEM.text);
+      expect(result.runVerdicts?.[0].quote).toBe(
+        `[${PROBLEM_ITEM.subject}] ${PROBLEM_ITEM.text}`,
+      );
     });
 
     it('(s-2) 문제 칸이 비면 회고 전체 축만 낸다', async () => {
@@ -1545,6 +1551,7 @@ describe('EveningRetroPublishTask', () => {
         kptResult: kptResponse({
           keep: [
             {
+              subject: '오실행 방지 가드',
               text: '자연어 오실행 방지 가드를 넣었다. 이어서 정리했다.',
               source: 'worklog',
               quote: '자연어 오실행 방지 가드를 넣었다',
@@ -1577,8 +1584,8 @@ describe('EveningRetroPublishTask', () => {
           '',
           '*한 일*\n• PR 1건 머지',
           '',
-          '*잘한 점*',
-          '• 자연어 오실행 방지 가드를 넣었다.',
+          '*회고*',
+          '• 잘한 점: [오실행 방지 가드] 자연어 오실행 방지 가드를 넣었다.',
           '',
           '*그 밖에*',
           '• 장기투자 수익률 -0.06%',
