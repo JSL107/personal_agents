@@ -1,8 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
+import {
+  classifyRepoSource,
+  parsePersonalRepositories,
+} from '../../common/util/repo-source.util';
 import {
   AuthorPullRequestSignals,
   AuthorTurnReason,
+  AuthorTurnResult,
 } from '../../github/domain/author-pr-signals.type';
 import { classifyAuthorPullRequestTurn } from '../../github/domain/classify-author-pr-turn';
 import {
@@ -10,6 +16,7 @@ import {
   GithubClientPort,
   PullRequestRef,
 } from '../../github/domain/port/github-client.port';
+import { MergeableState } from '../../github/domain/pr-engagement.type';
 import {
   describeQuietPullRequest,
   describeReviewWait,
@@ -37,6 +44,15 @@ interface ResolveWorkTurnsInput {
   now: Date;
 }
 const NO_REVIEWER_REASON: AuthorTurnReason = '리뷰어 미지정';
+// 개인 레포에서 리뷰어 없이 열린 PR — 남을 기다리는 게 아니라 내가 머지할 차례다(2026-12-10 결정).
+// 병합 상태가 바로 머지할 수 있을 때만 바꾼다. blocked·unknown 은 지금 머지할 수 없어 종전 분류를 둔다
+// (#1137 리뷰: 막힌 PR 까지 「머지하기」로 적었다). dirty·unstable 은 판정 규칙이 먼저 충돌·CI 로 가른다.
+const PERSONAL_NO_REVIEWER_TURN: Partial<
+  Record<MergeableState, AuthorTurnResult>
+> = {
+  clean: { turn: 'MY_TURN', reason: '머지 대기' },
+  behind: { turn: 'MY_TURN', reason: '브랜치 갱신 필요' },
+};
 const keyOf = (ref: PullRequestRef): string =>
   `${ref.repo.toLowerCase()}#${ref.number}`;
 const unknown = (observed: boolean): ResolvedTurn => ({
@@ -54,6 +70,7 @@ export class ResolveWorkTurnsUsecase {
     @Inject(SCHEDULE_REPOSITORY_PORT)
     private readonly repository: ScheduleRepositoryPort,
     @Inject(GITHUB_CLIENT_PORT) private readonly github: GithubClientPort,
+    private readonly config: ConfigService,
   ) {}
 
   async execute({
@@ -100,6 +117,7 @@ export class ResolveWorkTurnsUsecase {
       }
       return result;
     }
+    const classify = this.buildClassifier();
     const signalMap = new Map(
       signals.map((signal) => [keyOf(signal.ref), signal]),
     );
@@ -108,7 +126,7 @@ export class ResolveWorkTurnsUsecase {
       (signal) =>
         signal.open &&
         signal.pendingReviewers.length > 0 &&
-        classifyAuthorPullRequestTurn(signal).turn === 'WAITING_OTHERS' &&
+        classify(signal).turn === 'WAITING_OTHERS' &&
         refs.has(keyOf(signal.ref)),
     );
     const waitMap = new Map<string, ReviewWaitDescription>();
@@ -143,7 +161,7 @@ export class ResolveWorkTurnsUsecase {
         .filter((signal): signal is AuthorPullRequestSignals =>
           Boolean(signal?.observed),
         )
-        .map(classifyAuthorPullRequestTurn);
+        .map(classify);
       const quiet = describeQuietPullRequest({
         lastAuthorActivityAts: itemSignals.map(
           (signal) => signal?.lastAuthorActivityAt,
@@ -203,6 +221,30 @@ export class ResolveWorkTurnsUsecase {
       }
     }
     return result;
+  }
+
+  // 판정 규칙(classifyAuthorPullRequestTurn) 위에 저장소 소유 규칙을 얹는다. 개인 레포 판별은 저녁 회고의
+  // 출처 라벨과 같은 규칙(소유자 = IMPACT_REPORT_GITHUB_AUTHOR, 예외는 PERSONAL_REPOS)이다.
+  private buildClassifier(): (
+    signal: AuthorPullRequestSignals,
+  ) => AuthorTurnResult {
+    const personalRepositories = parsePersonalRepositories(
+      this.config.get<string>('PERSONAL_REPOS'),
+    );
+    const authorLogin = this.config.get<string>('IMPACT_REPORT_GITHUB_AUTHOR');
+    return (signal) => {
+      const result = classifyAuthorPullRequestTurn(signal);
+      const personal =
+        classifyRepoSource(
+          signal.ref.repo,
+          personalRepositories,
+          authorLogin,
+        ) === 'personal';
+      if (!personal || result.reason !== NO_REVIEWER_REASON) {
+        return result;
+      }
+      return PERSONAL_NO_REVIEWER_TURN[signal.mergeableState] ?? result;
+    };
   }
 
   private async findLinks(

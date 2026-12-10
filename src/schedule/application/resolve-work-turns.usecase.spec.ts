@@ -1,3 +1,5 @@
+import { ConfigService } from '@nestjs/config';
+
 import { stubOf } from '../../common/testing/stub.helper';
 import { AuthorPullRequestSignals } from '../../github/domain/author-pr-signals.type';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
@@ -29,15 +31,112 @@ describe('ResolveWorkTurnsUsecase', () => {
     fetchAuthorPullRequestSignals: jest.fn(),
     fetchReviewWaits: jest.fn(),
   };
+  // 개인 레포 판별 설정. a/b 는 회사 저장소, me/* 는 소유자 규칙, org/side 는 PERSONAL_REPOS 예외로 개인이다.
+  // resetAllMocks 가 지우지 않게 jest.fn 이 아닌 함수로 둔다.
+  const settings: Record<string, string> = {
+    IMPACT_REPORT_GITHUB_AUTHOR: 'me',
+    PERSONAL_REPOS: 'org/side',
+  };
   const usecase = new ResolveWorkTurnsUsecase(
     stubOf<ScheduleRepositoryPort>(repository),
     stubOf<GithubClientPort>(github),
+    stubOf<ConfigService>({ get: (key: string) => settings[key] }),
   );
+  const prItem = (repo: string, number: number) =>
+    buildScheduleItemRecord({
+      id: number,
+      source: ScheduleSource.GITHUB_PR,
+      sourceKey: `https://github.com/${repo}/pull/${number}`,
+    });
   beforeEach(() => {
     jest.resetAllMocks();
     repository.findOpenLinkedPullRequestUrls.mockResolvedValue(new Map());
     github.fetchAuthorPullRequestSignals.mockResolvedValue([]);
     github.fetchReviewWaits.mockResolvedValue([]);
+  });
+  it.each([
+    ['소유자 = 작성자', 'me/tool'],
+    ['PERSONAL_REPOS 예외', 'org/side'],
+  ])(
+    '개인 레포(%s)에서 리뷰어·승인 없이 열린 PR 은 내 차례 머지 대기다',
+    async (_, repo) => {
+      github.fetchAuthorPullRequestSignals.mockResolvedValue([
+        signal(7, {
+          ref: { repo, number: 7 },
+          lastAuthorActivityAt: '2026-11-03T03:00:00Z',
+        }),
+      ]);
+      const result = await usecase.execute({ items: [prItem(repo, 7)], now });
+      expect(result.get(7)).toEqual({
+        turn: 'MY_TURN',
+        reason: '머지 대기',
+        observed: true,
+        wait: null,
+      });
+    },
+  );
+  it.each([
+    ['behind', 'MY_TURN', '브랜치 갱신 필요'],
+    ['blocked', 'WAITING_OTHERS', '리뷰어 미지정'],
+    ['unknown', 'WAITING_OTHERS', '리뷰어 미지정'],
+  ] as const)(
+    '개인 레포라도 병합 상태가 %s 면 바로 머지할 수 없어 %s/%s 다',
+    async (mergeableState, turn, reason) => {
+      github.fetchAuthorPullRequestSignals.mockResolvedValue([
+        signal(7, {
+          ref: { repo: 'me/tool', number: 7 },
+          mergeableState,
+          lastAuthorActivityAt: '2026-11-03T03:00:00Z',
+        }),
+      ]);
+      const result = await usecase.execute({
+        items: [prItem('me/tool', 7)],
+        now,
+      });
+      expect(result.get(7)).toEqual(expect.objectContaining({ turn, reason }));
+    },
+  );
+  it('개인 레포여도 draft·리뷰어 지정은 그 사유를 따르고, 회사 레포는 리뷰어 미지정 남 기다림이다', async () => {
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(1, { ref: { repo: 'me/tool', number: 1 }, draft: true }),
+      signal(2, {
+        ref: { repo: 'me/tool', number: 2 },
+        pendingReviewers: ['kim'],
+      }),
+      signal(3, { ref: { repo: 'a/b', number: 3 } }),
+    ]);
+    const result = await usecase.execute({
+      items: [prItem('me/tool', 1), prItem('me/tool', 2), prItem('a/b', 3)],
+      now,
+    });
+    expect(result.get(1)?.reason).toBe('드래프트');
+    expect(result.get(2)).toEqual(
+      expect.objectContaining({ turn: 'WAITING_OTHERS', reason: '리뷰 대기' }),
+    );
+    expect(result.get(3)).toEqual(
+      expect.objectContaining({
+        turn: 'WAITING_OTHERS',
+        reason: '리뷰어 미지정',
+      }),
+    );
+  });
+  it('개인 레포 PR 이 14일 넘게 움직임이 없으면 머지 대기에 움직임 없음 라벨을 붙인다', async () => {
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(7, {
+        ref: { repo: 'me/tool', number: 7 },
+        lastAuthorActivityAt: '2026-10-21T03:00:00Z',
+      }),
+    ]);
+    const result = await usecase.execute({
+      items: [prItem('me/tool', 7)],
+      now,
+    });
+    expect(result.get(7)).toEqual({
+      turn: 'MY_TURN',
+      reason: '머지 대기',
+      observed: true,
+      wait: { label: '14일째 움직임 없음', days: 14 },
+    });
   });
   it('연결 PR 이 없는 업무는 UNKNOWN observed=true', async () => {
     const result = await usecase.execute({
