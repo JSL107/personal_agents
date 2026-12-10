@@ -122,11 +122,11 @@ export const parseThreatModel = (
   if (!surfaceSection) {
     return null;
   }
-  const alwaysSections = ALWAYS_HEADINGS.flatMap((heading) =>
-    sections
-      .filter((section) => section.heading === heading)
-      .map((section) => section.body),
-  ).join('\n\n');
+  const alwaysSections = ALWAYS_HEADINGS.flatMap((heading) => {
+    const matched = sections.filter((section) => section.heading === heading);
+    const bodies = matched.map((section) => section.body);
+    return bodies;
+  }).join('\n\n');
   const firstHeading = /^## /m.exec(normalized);
   const preamble = normalized
     .slice(0, firstHeading?.index ?? normalized.length)
