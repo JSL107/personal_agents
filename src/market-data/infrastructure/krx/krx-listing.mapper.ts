@@ -1,12 +1,5 @@
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
-export interface KrxListing {
-  code: string;
-  name: string;
-  market: 'KOSPI' | 'KOSDAQ';
-  sector: string | null;
-  listedAt: Date | null;
-}
-
+import { KrxListing } from '../../domain/krx.type';
 export const parseKrxListingHtml = (
   html: string,
   market: 'KOSPI' | 'KOSDAQ',

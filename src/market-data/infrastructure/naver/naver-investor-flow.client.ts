@@ -6,6 +6,7 @@ import {
   NaverInvestorFlowHttpError,
   NaverInvestorFlowParseError,
 } from '../../domain/naver-investor-flow.error';
+import { InvestorFlowSourcePort } from '../../domain/port/investor-flow-source.port';
 
 const MINIMUM_REQUEST_INTERVAL_MS = 250;
 const PAGE_SIZE = 60;
@@ -90,7 +91,7 @@ export const exclusiveBizdateOf = (throughDate: string): string => {
 };
 
 @Injectable()
-export class NaverInvestorFlowClient {
+export class NaverInvestorFlowClient implements InvestorFlowSourcePort {
   private lastRequestAt: number | null = null;
 
   // `throughDate`(YYYY-MM-DD) 당일을 포함해 그 이전 거래일을 최신순으로 돌려준다.

@@ -1,9 +1,9 @@
 import { stubOf } from '../../common/testing/stub.helper';
+import { InvestorFlowSourcePort } from '../../market-data/domain/port/investor-flow-source.port';
 import {
-  MarketDataPrismaRepository,
+  MarketDataRepositoryPort,
   UniverseTicker,
-} from '../../market-data/infrastructure/market-data.prisma.repository';
-import { NaverInvestorFlowClient } from '../../market-data/infrastructure/naver/naver-investor-flow.client';
+} from '../../market-data/domain/port/market-data.repository.port';
 import {
   CollectInvestorFlowUsecase,
   MAXIMUM_CONSECUTIVE_FAILURES,
@@ -26,8 +26,8 @@ describe('CollectInvestorFlowUsecase', () => {
       .mockResolvedValueOnce([]);
     const updateInvestorFlow = jest.fn().mockResolvedValue(0);
     const usecase = new CollectInvestorFlowUsecase(
-      stubOf<NaverInvestorFlowClient>({ fetchRows }),
-      stubOf<MarketDataPrismaRepository>({
+      stubOf<InvestorFlowSourcePort>({ fetchRows }),
+      stubOf<MarketDataRepositoryPort>({
         findUniverseTickers: jest
           .fn()
           .mockResolvedValue([ticker(1), ticker(2)]),
@@ -54,8 +54,8 @@ describe('CollectInvestorFlowUsecase', () => {
       (_, index) => ticker(index + 1),
     );
     const usecase = new CollectInvestorFlowUsecase(
-      stubOf<NaverInvestorFlowClient>({ fetchRows }),
-      stubOf<MarketDataPrismaRepository>({
+      stubOf<InvestorFlowSourcePort>({ fetchRows }),
+      stubOf<MarketDataRepositoryPort>({
         findUniverseTickers: jest.fn().mockResolvedValue(tickers),
         updateInvestorFlow: jest.fn(),
       }),
@@ -84,8 +84,8 @@ describe('CollectInvestorFlowUsecase', () => {
       (_, index) => ticker(index + 1),
     );
     const usecase = new CollectInvestorFlowUsecase(
-      stubOf<NaverInvestorFlowClient>({ fetchRows }),
-      stubOf<MarketDataPrismaRepository>({
+      stubOf<InvestorFlowSourcePort>({ fetchRows }),
+      stubOf<MarketDataRepositoryPort>({
         findUniverseTickers: jest.fn().mockResolvedValue(tickers),
         updateInvestorFlow: jest.fn().mockResolvedValue(0),
       }),

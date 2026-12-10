@@ -1,13 +1,15 @@
 import { stubOf } from '../../common/testing/stub.helper';
-import { KrxDelistingClient } from '../../market-data/infrastructure/krx/krx-delisting.client';
-import { KrxListingClient } from '../../market-data/infrastructure/krx/krx-listing.client';
-import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
+import {
+  KrxDelistingSourcePort,
+  KrxListingSourcePort,
+} from '../../market-data/domain/port/krx-source.port';
+import { MarketDataRepositoryPort } from '../../market-data/domain/port/market-data.repository.port';
 import { SyncUniverseUsecase } from './sync-universe.usecase';
 
 const delistingClientOf = (
-  overrides?: Partial<KrxDelistingClient>,
-): KrxDelistingClient => {
-  return stubOf<KrxDelistingClient>({
+  overrides?: Partial<KrxDelistingSourcePort>,
+): KrxDelistingSourcePort => {
+  return stubOf<KrxDelistingSourcePort>({
     fetchDelistings: jest.fn().mockResolvedValue([]),
     ...overrides,
   });
@@ -22,7 +24,7 @@ describe('SyncUniverseUsecase', () => {
       sector: null,
       listedAt: null,
     }));
-    const client = stubOf<KrxListingClient>({
+    const client = stubOf<KrxListingSourcePort>({
       fetchListings: jest.fn().mockResolvedValue(listings),
     });
     const delistings = [
@@ -37,7 +39,7 @@ describe('SyncUniverseUsecase', () => {
     const delistingClient = delistingClientOf({
       fetchDelistings: jest.fn().mockResolvedValue(delistings),
     });
-    const repository = stubOf<MarketDataPrismaRepository>({
+    const repository = stubOf<MarketDataRepositoryPort>({
       upsertUniverseTickers: jest.fn().mockResolvedValue(1_000),
       markDelistedExcept: jest.fn().mockResolvedValue(3),
       applyDelistingHistory: jest.fn().mockResolvedValue(1),
@@ -62,10 +64,10 @@ describe('SyncUniverseUsecase', () => {
   });
 
   it('상장폐지 안전 하한이 발동하면 실패한다', async () => {
-    const client = stubOf<KrxListingClient>({
+    const client = stubOf<KrxListingSourcePort>({
       fetchListings: jest.fn().mockResolvedValue([]),
     });
-    const repository = stubOf<MarketDataPrismaRepository>({
+    const repository = stubOf<MarketDataRepositoryPort>({
       upsertUniverseTickers: jest.fn().mockResolvedValue(0),
       markDelistedExcept: jest.fn().mockResolvedValue(-1),
       applyDelistingHistory: jest.fn(),
@@ -91,7 +93,7 @@ describe('SyncUniverseUsecase', () => {
       sector: null,
       listedAt: null,
     }));
-    const client = stubOf<KrxListingClient>({
+    const client = stubOf<KrxListingSourcePort>({
       fetchListings: jest.fn().mockResolvedValue(listings),
     });
     const delistingClient = delistingClientOf({
@@ -99,7 +101,7 @@ describe('SyncUniverseUsecase', () => {
         .fn()
         .mockRejectedValue(new Error('KIND 상장폐지 목록 요청 실패: HTTP 503')),
     });
-    const repository = stubOf<MarketDataPrismaRepository>({
+    const repository = stubOf<MarketDataRepositoryPort>({
       upsertUniverseTickers: jest.fn().mockResolvedValue(1_000),
       markDelistedExcept: jest.fn().mockResolvedValue(0),
       applyDelistingHistory: jest.fn(),

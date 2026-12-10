@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
-import { KrxListing, parseKrxListingHtml } from './krx-listing.mapper';
+import { KrxListing } from '../../domain/krx.type';
+import { KrxListingSourcePort } from '../../domain/port/krx-source.port';
+import { parseKrxListingHtml } from './krx-listing.mapper';
 
 const KRX_LISTING_URL =
   'https://kind.krx.co.kr/corpgeneral/corpList.do?method=download';
@@ -14,7 +16,7 @@ const ENDPOINTS = [
 ];
 
 @Injectable()
-export class KrxListingClient {
+export class KrxListingClient implements KrxListingSourcePort {
   async fetchListings(): Promise<KrxListing[]> {
     const listings: KrxListing[] = [];
 

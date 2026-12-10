@@ -1,12 +1,5 @@
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
-export interface KrxDelisting {
-  code: string;
-  name: string;
-  market: 'KOSPI' | 'KOSDAQ';
-  delistedAt: Date;
-  reason: string;
-}
-
+import { KrxDelisting } from '../../domain/krx.type';
 const stripTags = (cell: string): string => {
   return cell
     .replace(/<[^>]*>/g, '')

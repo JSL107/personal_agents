@@ -11,9 +11,10 @@ import {
 import {
   DailyPriceWriteInput,
   DailyPriceWriteResult,
-  MarketDataPrismaRepository,
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
   UniverseTicker,
-} from '../../market-data/infrastructure/market-data.prisma.repository';
+} from '../../market-data/domain/port/market-data.repository.port';
 
 const DEFAULT_INCREMENTAL_DAYS = 5;
 const DEFAULT_INITIAL_DAYS = 200;
@@ -95,7 +96,8 @@ export class CollectUniversePricesUsecase {
 
   constructor(
     @Inject(MARKET_DATA_PORT) private readonly marketData: MarketDataPort,
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
   ) {}
 
   async execute(

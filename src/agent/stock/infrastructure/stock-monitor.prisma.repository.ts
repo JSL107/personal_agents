@@ -1,10 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { DecimalValue } from '../../../market-data/domain/market-data.type';
-import {
-  DailyPriceWriteInput,
-  MarketDataPrismaRepository,
-} from '../../../market-data/infrastructure/market-data.prisma.repository';
+import { DailyPriceWriteInput } from '../../../market-data/domain/port/market-data.repository.port';
+import { MarketDataPrismaRepository } from '../../../market-data/infrastructure/market-data.prisma.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { HoldingPosition } from '../domain/holding-change';
 import {

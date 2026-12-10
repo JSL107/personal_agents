@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
 import { getTodayKstDate } from '../../../common/util/kst-date.util';
+import { KrxDelisting } from '../../domain/krx.type';
+import { KrxDelistingSourcePort } from '../../domain/port/krx-source.port';
 import {
-  KrxDelisting,
   parseKrxDelistingHtml,
   pickLatestByCode,
 } from './krx-delisting.mapper';
@@ -32,7 +33,7 @@ const ENDPOINTS = [
 ];
 
 @Injectable()
-export class KrxDelistingClient {
+export class KrxDelistingClient implements KrxDelistingSourcePort {
   async fetchDelistings(): Promise<KrxDelisting[]> {
     const delistings: KrxDelisting[] = [];
 

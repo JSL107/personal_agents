@@ -12,9 +12,10 @@ import {
 } from '../../market-data/domain/port/market-data.port';
 import {
   DailyPriceWriteInput,
-  MarketDataPrismaRepository,
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
   UniverseTicker,
-} from '../../market-data/infrastructure/market-data.prisma.repository';
+} from '../../market-data/domain/port/market-data.repository.port';
 import {
   buildBackfillCursor,
   calculateBackfillStartDate,
@@ -81,7 +82,8 @@ export class BackfillUniversePricesUsecase {
 
   constructor(
     @Inject(MARKET_DATA_PORT) private readonly marketData: MarketDataPort,
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
   ) {}
 
   async execute(

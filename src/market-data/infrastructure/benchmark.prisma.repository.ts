@@ -1,16 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { DecimalValue } from '../domain/market-data.type';
-
-export interface BenchmarkCloseWriteInput {
-  symbol: string;
-  tradeDate: Date;
-  close: DecimalValue;
-}
+import {
+  BenchmarkCloseWriteInput,
+  BenchmarkRepositoryPort,
+} from '../domain/port/benchmark.repository.port';
 
 @Injectable()
-export class BenchmarkPrismaRepository {
+export class BenchmarkPrismaRepository implements BenchmarkRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async findLatestTradeDate(symbol: string): Promise<Date | null> {

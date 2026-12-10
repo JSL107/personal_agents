@@ -194,31 +194,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../../model-router/infrastructure/cli-process.util',
     '../infrastructure/local-repo-snapshot.service',
   ],
-  'src/screener/application/backfill-investor-flow.usecase.ts': [
-    '../../market-data/infrastructure/market-data.prisma.repository',
-    '../../market-data/infrastructure/naver/naver-investor-flow.client',
-  ],
-  'src/screener/application/backfill-universe-prices.usecase.ts': [
-    '../../market-data/infrastructure/market-data.prisma.repository',
-  ],
-  'src/screener/application/collect-benchmark-closes.usecase.ts': [
-    '../../market-data/infrastructure/benchmark.prisma.repository',
-  ],
-  'src/screener/application/collect-investor-flow.usecase.ts': [
-    '../../market-data/infrastructure/market-data.prisma.repository',
-    '../../market-data/infrastructure/naver/naver-investor-flow.client',
-  ],
-  'src/screener/application/collect-universe-prices.usecase.ts': [
-    '../../market-data/infrastructure/market-data.prisma.repository',
-  ],
-  'src/screener/application/screen-universe.usecase.ts': [
-    '../../market-data/infrastructure/market-data.prisma.repository',
-  ],
-  'src/screener/application/sync-universe.usecase.ts': [
-    '../../market-data/infrastructure/krx/krx-delisting.client',
-    '../../market-data/infrastructure/krx/krx-listing.client',
-    '../../market-data/infrastructure/market-data.prisma.repository',
-  ],
 };
 
 const INFRASTRUCTURE_IMPORT = /from\s+['"]((?:\.\.\/)+(?:[\w-]+\/)*infrastructure(?:\/[^'"]*)?)['"]/g;

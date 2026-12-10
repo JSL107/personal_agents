@@ -1,8 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { getTodayKstDate } from '../../common/util/kst-date.util';
-import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
-import { NaverInvestorFlowClient } from '../../market-data/infrastructure/naver/naver-investor-flow.client';
+import {
+  INVESTOR_FLOW_SOURCE_PORT,
+  InvestorFlowSourcePort,
+} from '../../market-data/domain/port/investor-flow-source.port';
+import {
+  MARKET_DATA_REPOSITORY_PORT,
+  MarketDataRepositoryPort,
+} from '../../market-data/domain/port/market-data.repository.port';
 
 const FAILURE_SAMPLE_LIMIT = 20;
 const PROGRESS_INTERVAL = 200;
@@ -31,8 +37,10 @@ export class CollectInvestorFlowUsecase {
   private readonly logger = new Logger(CollectInvestorFlowUsecase.name);
 
   constructor(
-    private readonly client: NaverInvestorFlowClient,
-    private readonly repository: MarketDataPrismaRepository,
+    @Inject(INVESTOR_FLOW_SOURCE_PORT)
+    private readonly client: InvestorFlowSourcePort,
+    @Inject(MARKET_DATA_REPOSITORY_PORT)
+    private readonly repository: MarketDataRepositoryPort,
   ) {}
 
   async execute(

@@ -6,9 +6,17 @@ import {
   InvestorFlowPriceTarget,
   InvestorFlowRow,
 } from '../domain/investor-flow.type';
+import { KrxDelisting, KrxListing } from '../domain/krx.type';
+import {
+  DailyPriceWriteInput,
+  DailyPriceWriteResult,
+  InvestorFlowBackfillTicker,
+  MarketDataRepositoryPort,
+  StoredBarStat,
+  UniverseTicker,
+} from '../domain/port/market-data.repository.port';
 import { IndicatorBar } from '../domain/stock-indicator';
-import { KrxDelisting, pickLatestByCode } from './krx/krx-delisting.mapper';
-import { KrxListing } from './krx/krx-listing.mapper';
+import { pickLatestByCode } from './krx/krx-delisting.mapper';
 
 const WRITE_CHUNK_SIZE = 200;
 const MINIMUM_ACTIVE_UNIVERSE_SIZE = 1_000;
@@ -17,51 +25,8 @@ const MINIMUM_ACTIVE_UNIVERSE_RATIO = 0.95;
 // 200거래일은 약 290일이므로 휴장·장기 연휴 여유를 포함한 400일만 DB에서 읽는다.
 const BAR_READ_LOOKBACK_CALENDAR_DAYS = 400;
 
-export interface DailyPriceWriteInput {
-  tickerId: number;
-  tradeDate: Date;
-  // 토스 응답에 시가가 없는 캔들이 섞일 수 있어 optional 이다.
-  open?: string;
-  // 고가·저가도 같은 이유로 optional 이다. 셋은 같은 캔들에서 함께 오지만,
-  // 하나가 빠진 응답에서 나머지까지 버리면 그 종목의 그날이 통째로 사라진다.
-  high?: string;
-  low?: string;
-  close: string;
-  adjClose: string;
-  volume: bigint;
-}
-
-export interface DailyPriceWriteResult {
-  written: number;
-  // 장중 차단을 조용한 0건과 구분해야 호출자가 운영 로그로 원인을 남길 수 있다.
-  blockedIntraday: number;
-}
-
-export interface InvestorFlowBackfillTicker {
-  id: number;
-  code: string;
-}
-
-export interface UniverseTicker {
-  id: number;
-  code: string;
-  name: string;
-  tossSymbol: string;
-  krxMarket: string | null;
-  // KRX 상장법인 목록의 업종. 순위 계산에는 쓰이지 않고 추천 프롬프트까지 실려 가
-  // 모델이 업종 분산을 판단하는 재료가 된다. 미분류(null)는 그대로 넘긴다 —
-  // 임의로 채우면 없는 업종이 분산 근거로 쓰인다.
-  sector: string | null;
-}
-
-export interface StoredBarStat {
-  barCount: number;
-  latestTradeDate: string;
-  oldestTradeDate: string;
-}
-
 @Injectable()
-export class MarketDataPrismaRepository {
+export class MarketDataPrismaRepository implements MarketDataRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async findBarsForTickers(
