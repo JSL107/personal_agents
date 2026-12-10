@@ -24,3 +24,19 @@ ${S2_INVARIANT_LINE}
 ## Global invariants
 - G1 전역 불변식
 `;
+
+export const buildFixtureWithSurfaces = (count: number): string => {
+  const surfaces = Array.from(
+    { length: count },
+    (_, index) =>
+      `### S${index + 1} 표면 ${'긴 제목'.repeat(15)}\n- paths: \`surface/${index}/**\`\n- I${index + 1} 불변식`,
+  ).join('\n');
+  const fixture = FIXTURE.replace(
+    '### S1: 첫 표면\n- paths: `src/a/**`, `src/b/*.ts`\n' +
+      S1_INVARIANT_LINE +
+      '\n### S2 두 번째 표면\n' +
+      S2_INVARIANT_LINE,
+    surfaces,
+  );
+  return fixture;
+};
