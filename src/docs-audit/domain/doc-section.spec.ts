@@ -53,3 +53,35 @@ it('절이 상한보다 길면 상한에서 자른다', () => {
     extractDocSection({ fullDoc: DOC, heading: '## 가', maxChars: 4 }),
   ).toBe('## 가');
 });
+
+it('물결표 울타리 안의 # 줄도 제목으로 보지 않는다', () => {
+  const doc = ['## 가', '~~~', '## 안쪽', '~~~', '가 본문', '## 나'].join('\n');
+  expect(
+    extractDocSection({ fullDoc: doc, heading: '## 가', maxChars: 1000 }),
+  ).toBe(['## 가', '~~~', '## 안쪽', '~~~', '가 본문'].join('\n'));
+});
+
+it('긴 울타리 안의 짧은 울타리 줄은 블록을 닫지 않는다', () => {
+  const doc = [
+    '## 가',
+    '````md',
+    '```',
+    '## 안쪽',
+    '```',
+    '````',
+    '가 본문',
+    '## 나',
+  ].join('\n');
+  expect(
+    extractDocSection({ fullDoc: doc, heading: '## 가', maxChars: 1000 }),
+  ).toBe(
+    ['## 가', '````md', '```', '## 안쪽', '```', '````', '가 본문'].join('\n'),
+  );
+});
+
+it('다른 문자의 울타리는 열린 블록을 닫지 않는다', () => {
+  const doc = ['## 가', '```', '~~~', '## 안쪽', '```', '## 나'].join('\n');
+  expect(
+    extractDocSection({ fullDoc: doc, heading: '## 가', maxChars: 1000 }),
+  ).toBe(['## 가', '```', '~~~', '## 안쪽', '```'].join('\n'));
+});

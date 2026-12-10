@@ -348,3 +348,42 @@ it('후보 파일이 0건이면 candidateFileCount=0 (LLM 미호출)', async () 
   expect(result.candidateFileCount).toBe(0);
   expect(d.judge.optimize).not.toHaveBeenCalled();
 });
+
+// 한 회차에 SoT 가 둘이면, 뒤 SoT 의 발췌는 앞 SoT 의 확정 수정이 반영된 문서에서 잘라야 한다.
+it('앞 SoT 의 확정 수정이 다음 SoT 의 문서 발췌에 반영된다', async () => {
+  const d = makeDeps({
+    gitFiles: {
+      recentlyChangedSotFiles: jest
+        .fn()
+        .mockResolvedValue([
+          'src/config/app.config.ts',
+          'src/agent-registry/agent-registry.ts',
+        ]),
+    },
+    fullReader: jest
+      .fn()
+      .mockResolvedValue(
+        ['### 에이전트 목록', 'OLD 목록', '## 환경변수', 'env 값'].join('\n'),
+      ),
+  });
+  d.judge.optimize
+    .mockResolvedValueOnce(revise('OLD', 'NEW'))
+    .mockResolvedValueOnce({
+      needsRevision: false,
+      filePath: 'OPERATIONS.md',
+      edits: [],
+      rationale: '',
+    });
+  d.judge.evaluate.mockResolvedValue(verdict([]));
+
+  const result = await build(d).runAudit();
+
+  expect(result.proposals[0].confirmed).toBe(true);
+  expect(d.judge.optimize.mock.calls[0][0].docExcerpt).toBe(
+    ['## 환경변수', 'env 값'].join('\n'),
+  );
+  expect(d.judge.optimize.mock.calls[1][0].docExcerpt).toBe(
+    ['### 에이전트 목록', 'NEW 목록'].join('\n'),
+  );
+  expect(d.fullReader).toHaveBeenCalledTimes(1);
+});

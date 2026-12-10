@@ -15,11 +15,13 @@ interface ExtractDocSectionInput {
 }
 
 interface HeadingScan {
-  inFence: boolean;
+  // 열린 코드 블록의 울타리('```', '~~~~' 등). 블록 밖이면 null.
+  openFence: string | null;
   levels: number[];
 }
 
-const FENCE = '```';
+// CommonMark 울타리: 들여쓰기 3칸까지, 같은 문자(` 또는 ~) 3개 이상.
+const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 const HEADING_PATTERN = /^(#{1,6}) /;
 
 // heading 절을 잘라 낸다. 제목을 못 찾으면 문서 앞부분을 준다 — 절 이름이 바뀌어도 감사는 멈추지 않는다.
@@ -29,7 +31,7 @@ export function extractDocSection({
   maxChars,
 }: ExtractDocSectionInput): string {
   const lines = fullDoc.split('\n');
-  const initial: HeadingScan = { inFence: false, levels: [] };
+  const initial: HeadingScan = { openFence: null, levels: [] };
   const { levels } = lines.reduce(
     (scan, line) => scanLine({ scan, line }),
     initial,
@@ -59,15 +61,37 @@ interface ScanLineInput {
 
 // 줄마다 제목 급을 매긴다. 제목이 아니거나 코드 블록 안의 '# 주석' 줄이면 0 이다.
 function scanLine({ scan, line }: ScanLineInput): HeadingScan {
-  const isFence = line.trimStart().startsWith(FENCE);
-  if (isFence || scan.inFence) {
+  const fence = FENCE_PATTERN.exec(line)?.[1] ?? null;
+  if (scan.openFence !== null) {
     scan.levels.push(0);
-    // 여는 줄·닫는 줄이면 상태가 뒤집히고, 블록 안 줄이면 그대로다.
-    const inFence = isFence !== scan.inFence;
-    return { inFence, levels: scan.levels };
+    const closed = closesFence({ openFence: scan.openFence, fence, line });
+    const openFence = closed ? null : scan.openFence;
+    return { openFence, levels: scan.levels };
+  }
+  if (fence !== null) {
+    scan.levels.push(0);
+    return { openFence: fence, levels: scan.levels };
   }
   scan.levels.push(headingLevel(line));
   return scan;
+}
+
+interface ClosesFenceInput {
+  openFence: string;
+  fence: string | null;
+  line: string;
+}
+
+// 닫는 울타리는 여는 것과 같은 문자에 길이가 같거나 길고, 뒤에 공백 말고는 없어야 한다.
+function closesFence({ openFence, fence, line }: ClosesFenceInput): boolean {
+  if (fence === null) {
+    return false;
+  }
+  const sameChar = fence[0] === openFence[0];
+  const longEnough = fence.length >= openFence.length;
+  const bare = line.trim() === fence;
+  const closed = sameChar && longEnough && bare;
+  return closed;
 }
 
 function headingLevel(line: string): number {
