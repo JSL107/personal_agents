@@ -58,7 +58,7 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
   - I1 두 웹훅 경로 모두 본문을 JSON 으로 파싱하기 전에 HMAC-SHA256 서명을 상수 시간 비교로 검증한다. Enforced: `src/webhook/interface/webhook.controller.ts` `verifySignature`.
   - I2 비밀이 설정되지 않았으면 모든 요청을 거부한다 (fail-closed). Enforced: `src/webhook/interface/webhook.controller.ts` `verifySignature`.
   - I3 서명 계산은 express 가 파싱하기 전의 raw text 로 한다. Enforced: `src/main.ts` `express.text` 마운트.
-  - I4 큐 작업은 jobId 로 중복이 제거되어, 재전달이 중복 실행을 만들지 않는다. Enforced: `src/webhook/interface/webhook.controller.ts`.
+  - I4 큐 작업은 jobId 로 중복을 제거한다. 단 완료·실패 작업은 큐별 최근 50개만 남으므로(`removeOnComplete`·`removeOnFail: 50`), 그보다 오래된 이벤트가 재전달되면 다시 실행된다. Enforced: `src/webhook/interface/webhook.controller.ts`.
 - sinks: impact-report·code-reviewer·pr-careerlog 큐 적재 → LLM 호출
 
 ### S2 로컬 HTTP 콘솔·일정·크롤러
@@ -92,7 +92,7 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
 - invariants:
   - I14 자식 프로세스 env 는 `buildSafeChildEnv` allowlist 로만 만든다. Enforced: `src/model-router/infrastructure/cli-process.util.ts` `buildSafeChildEnv`.
   - I15 프롬프트는 argv 가 아니라 stdin 으로 넘긴다 (`ps` 노출 방지). Enforced: `src/model-router/infrastructure/codex-cli.provider.ts`, `claude-cli.provider.ts`.
-  - I16 codex 읽기 범위는 권한 프로필로 workDir·codex 바이너리만 허용하고, `--sandbox` 와 섞지 않는다. 부팅 canary 가 실패하면 통과할 때까지 codex 호출을 막는다. Enforced: `src/model-router/infrastructure/codex-cli.provider.ts` `buildCodexPermissionArgs`·`verifyCodexReadLock`.
+  - I16 codex 읽기 허용 경로는 workDir, 호출자가 넘긴 `readableRoots`(현재 코드 리뷰어의 레포 스냅샷), `~/.local/bin`, `$CODEX_HOME/packages` 다. `/private/tmp` 는 거부한다. 이 목록에 경로를 더하는 변경은 이 불변식의 변경이다. 권한 프로필은 `--sandbox` 와 섞지 않는다. 부팅 canary 가 실패하면 통과할 때까지 codex 호출을 막는다. Enforced: `src/model-router/infrastructure/codex-cli.provider.ts` `buildCodexPermissionArgs`·`verifyCodexReadLock`.
   - I17 CLI 실패 출력의 꼬리는 로그·예외·원장에 싣기 전에 마스킹한다. Enforced: `src/common/util/pii-redaction.util.ts` `redactPii` (각 provider, `model-router.usecase.ts`).
   - I18 `outputSchema` 를 건 요청과 `noFallback` 요청은 claude 로 폴백하지 않는다. Enforced: `src/model-router/application/model-router.usecase.ts`.
 - sinks: 자식 프로세스 spawn, 파일 시스템 읽기 (claude 폴백 경로는 I16 의 권한 프로필 대상이 아니다)
@@ -125,4 +125,4 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
 
 ## Global invariants
 - G1 ORM 은 Prisma 만 쓴다. `$queryRawUnsafe`·`$executeRawUnsafe` 에는 변수 보간이나 문자열 결합을 넣지 않는다 (동적 값은 `Prisma.sql` 태그). Enforced: `scripts/check-invariants.cjs` `checkNoUnsafeRawSql`.
-- G3 LLM 출력은 명령이 아니라 제안이다. 외부 부작용으로 이어지는 값은 코드가 다시 검증하고, Preview Gate 승인을 거친다. Enforced: `src/preview-gate/**`.
+- G3 LLM 출력은 명령이 아니라 제안이다. 되돌리기 어려운 외부 쓰기(GitHub 파일·이슈·PR 변경, Instagram 게시)는 Preview Gate 승인을 거친다. 예외로 리뷰 코멘트 게시(I12)와 Slack 메시지는 승인 없이 나간다. 그 밖에 승인 없이 나가는 쓰기(예: Notion 적재)가 있는지는 owner 확인이 필요하다 (assumed). Enforced: `src/preview-gate/**`.
