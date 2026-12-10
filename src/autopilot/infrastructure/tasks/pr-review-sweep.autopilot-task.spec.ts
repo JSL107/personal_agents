@@ -1,6 +1,11 @@
 import { stubOf } from '../../../common/testing/stub.helper';
 import { HarvestReviewSignalsUsecase } from '../../../pr-review-loop/application/harvest-review-signals.usecase';
 import { SweepPrReviewsUsecase } from '../../../pr-review-loop/application/sweep-pr-reviews.usecase';
+import {
+  SweepExecution,
+  SweepPullRequestResult,
+} from '../../../pr-review-loop/domain/publish-outcome.type';
+import { AutopilotTaskResult } from '../../domain/autopilot-task.port';
 import { PrReviewSweepAutopilotTask } from './pr-review-sweep.autopilot-task';
 
 const CONTEXT = { ownerSlackUserId: 'U123', firedAtKst: '2026-07-31' };
@@ -92,14 +97,142 @@ describe('PrReviewSweepAutopilotTask', () => {
     expect(harvestUsecase.execute).toHaveBeenCalledTimes(1);
     expect(sweepUsecase.execute).toHaveBeenCalledTimes(1);
 
-    finishFirst({ results: [], quotaStopped: false });
-    await first;
     sweepUsecase.execute.mockResolvedValue({
       results: [],
       quotaStopped: false,
     });
-    await task.run(CONTEXT);
+    finishFirst({ results: [], quotaStopped: false });
+    await first;
+    // skip 된 회차 몫을 이어서 한 번 돌았다.
     expect(sweepUsecase.execute).toHaveBeenCalledTimes(2);
+
+    await task.run(CONTEXT);
+    // 다음 회차는 skip 된 회차가 없었으니 이어 돌지 않는다.
+    expect(sweepUsecase.execute).toHaveBeenCalledTimes(3);
+  });
+
+  describe('도는 동안 skip 된 회차 이어 돌기', () => {
+    const resultFor = (pullNumber: number): SweepPullRequestResult => ({
+      prRef: `JSL107/personal_agents#${pullNumber}`,
+      riskLevel: 'high',
+      outcome: {
+        inline: 1,
+        file: 0,
+        issueComment: 0,
+        dryRun: 0,
+        notPosted: 0,
+        dropped: 0,
+        duplicate: 0,
+      },
+    });
+
+    // 다음 mockImplementationOnce 를 손으로 끝낼 수 있는 스윕으로 세운다.
+    const holdNextSweep = (sweep: SweepExecution): (() => void) => {
+      let finish: () => void = () => undefined;
+      sweepUsecase.execute.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(sweep);
+          }),
+      );
+      return () => finish();
+    };
+
+    // 첫 스윕이 끝나기 전에 정규 회차 하나가 들어와 skip 되는 상황을 만든다.
+    const runWithSkippedTick = async (
+      firstSweep: SweepExecution,
+    ): Promise<AutopilotTaskResult> => {
+      const finishFirst = holdNextSweep(firstSweep);
+      const first = task.run(CONTEXT);
+      await Promise.resolve();
+      await expect(task.run(CONTEXT)).resolves.toEqual({ skip: true });
+      finishFirst();
+      return await first;
+    };
+
+    it('이어 돈 회차의 결과를 앞 회차 결과와 합쳐 한 요약으로 낸다', async () => {
+      sweepUsecase.execute.mockResolvedValue({
+        results: [resultFor(182)],
+        quotaStopped: false,
+      });
+
+      const result = await runWithSkippedTick({
+        results: [resultFor(181)],
+        quotaStopped: false,
+      });
+
+      expect(sweepUsecase.execute).toHaveBeenCalledTimes(2);
+      // 수확은 회차당 한 번이면 된다 — 이어 돌기는 리뷰 스윕만 다시 돈다.
+      expect(harvestUsecase.execute).toHaveBeenCalledTimes(1);
+      expect(result.summaryText).toContain('JSL107/personal_agents#181');
+      expect(result.summaryText).toContain('JSL107/personal_agents#182');
+    });
+
+    it('이어 돌기는 한 번뿐이다: 이어 도는 중에 또 skip 돼도 더 돌지 않는다', async () => {
+      const finishFirst = holdNextSweep({
+        results: [resultFor(181)],
+        quotaStopped: false,
+      });
+      const finishCatchUp = holdNextSweep({
+        results: [resultFor(182)],
+        quotaStopped: false,
+      });
+      sweepUsecase.execute.mockResolvedValue({
+        results: [],
+        quotaStopped: false,
+      });
+
+      const first = task.run(CONTEXT);
+      await Promise.resolve();
+      await task.run(CONTEXT);
+      finishFirst();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(sweepUsecase.execute).toHaveBeenCalledTimes(2);
+      // 이어 도는 중에 정규 회차가 또 들어왔다.
+      await expect(task.run(CONTEXT)).resolves.toEqual({ skip: true });
+      finishCatchUp();
+      await first;
+
+      expect(sweepUsecase.execute).toHaveBeenCalledTimes(2);
+    });
+
+    it('앞 회차가 쿼터로 끊겼으면 이어 돌지 않는다', async () => {
+      const result = await runWithSkippedTick({
+        results: [],
+        quotaStopped: true,
+      });
+
+      expect(sweepUsecase.execute).toHaveBeenCalledTimes(1);
+      expect(result.skip).toBe(false);
+    });
+
+    it('이어 돈 회차가 실패하면 앞 회차 결과만으로 요약을 낸다', async () => {
+      sweepUsecase.execute.mockRejectedValue(new Error('boom'));
+
+      const result = await runWithSkippedTick({
+        results: [resultFor(181)],
+        quotaStopped: false,
+      });
+
+      expect(sweepUsecase.execute).toHaveBeenCalledTimes(2);
+      expect(result.skip).toBe(false);
+      expect(result.summaryText).toContain('JSL107/personal_agents#181');
+    });
+
+    it('이어 돈 회차가 쿼터로 끊기면 쿼터 중단으로 알린다', async () => {
+      sweepUsecase.execute.mockResolvedValue({
+        results: [],
+        quotaStopped: true,
+      });
+
+      const result = await runWithSkippedTick({
+        results: [],
+        quotaStopped: false,
+      });
+
+      expect(result.skip).toBe(false);
+      expect(result.guardKeySuffix).toContain('quota-stopped');
+    });
   });
 
   it('회차가 실패해도 다음 회차를 막지 않는다', async () => {
