@@ -4,7 +4,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   AgentRunVerdictRepositoryPort,
   AgentVerdictCountRow,
+  FindRecentNotesInput,
   RecordRunVerdictInput,
+  RecordRunVerdictNoteInput,
   RunVerdictRow,
 } from '../domain/port/agent-run-verdict.repository.port';
 import { getRunVerdictPolarity } from '../domain/run-verdict';
@@ -37,6 +39,52 @@ export class AgentRunVerdictPrismaRepository implements AgentRunVerdictRepositor
       select: { facet: true, verdict: true, slackUserId: true },
       orderBy: { createdAt: 'asc' },
     });
+  }
+
+  async recordNote({
+    agentRunId,
+    slackUserId,
+    note,
+  }: RecordRunVerdictNoteInput): Promise<number> {
+    const rows = await this.prisma.agentRunVerdict.findMany({
+      where: { agentRunId, slackUserId },
+      select: { id: true, verdict: true },
+    });
+    const ids = rows
+      .filter((row) => getRunVerdictPolarity(row.verdict) === 'bad')
+      .map((row) => row.id);
+    if (ids.length === 0) {
+      return 0;
+    }
+    await this.prisma.agentRunVerdict.updateMany({
+      where: { id: { in: ids } },
+      data: { note: note.length > 0 ? note : null },
+    });
+    return ids.length;
+  }
+
+  async findRecentNotes({
+    facets,
+    sinceDays,
+    limit,
+  }: FindRecentNotesInput): Promise<string[]> {
+    const since = new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000);
+    const rows = await this.prisma.agentRunVerdict.findMany({
+      where: {
+        facet: { in: facets },
+        note: { not: null },
+        updatedAt: { gte: since },
+      },
+      select: { note: true, verdict: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    // 이유를 적은 뒤 판정을 👍 로 바꿨으면 그 이유는 더는 「틀린 점」이 아니다.
+    const notes = rows
+      .filter((row) => getRunVerdictPolarity(row.verdict) === 'bad')
+      .map((row) => row.note ?? '')
+      .filter((note) => note.length > 0);
+    const recent = [...new Set(notes)].slice(0, limit);
+    return recent;
   }
 
   // agent_run_verdict 에는 agent_run 관계가 선언돼 있지 않다(스키마를 건드리면 db:push 가 FK 를

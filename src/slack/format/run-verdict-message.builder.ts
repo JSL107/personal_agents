@@ -1,3 +1,4 @@
+import { HUMAN_CORRECTION_MAX_CHARS } from '../../agent-run/domain/human-correction';
 import {
   getRunVerdictHeading,
   getRunVerdictLabel,
@@ -196,7 +197,62 @@ export const buildRunVerdictBlocks = ({
       chosen: verdicts.get(facet) ?? [],
     }),
   );
-  return [heading, ...quote, ...facetBlocks];
+  return [
+    heading,
+    ...quote,
+    ...facetBlocks,
+    buildRunVerdictNoteBlock(agentRunId),
+  ];
+};
+
+// 부정 판정의 「무엇이 틀렸나」 한 줄. 버튼만으로는 다음 생성이 무엇을 고칠지 몰랐다(2026-12-10 피드백).
+// 모달이 아니라 댓글 위 입력칸인 이유는 경력 맥락 입력칸(career-context-input.builder)과 같다 — 적은 값이
+// 곧 결과라 view_submission 배선이 필요 없다. 실행 하나에 칸 하나 — 이유는 그 실행의 부정 판정 전부에 붙는다.
+// action_id 는 판정 버튼 패턴(`run_verdict:`)에 걸리지 않게 콜론 없이 둔다.
+export const RUN_VERDICT_NOTE_ACTION_ID = 'run_verdict_note';
+const RUN_VERDICT_NOTE_BLOCK_ID_PATTERN = /^run-verdict-note:(\d+)$/;
+
+const buildRunVerdictNoteBlock = (agentRunId: number): SlackBlock => ({
+  type: 'input',
+  block_id: `run-verdict-note:${agentRunId}`,
+  // 메시지 안의 input 은 제출 버튼이 없다. 이 값이 없으면 적어도 전달되지 않는다.
+  dispatch_action: true,
+  label: {
+    type: 'plain_text',
+    text: '👎 를 눌렀다면 무엇이 틀렸나요? (선택)',
+  },
+  element: {
+    type: 'plain_text_input',
+    action_id: RUN_VERDICT_NOTE_ACTION_ID,
+    max_length: HUMAN_CORRECTION_MAX_CHARS,
+    placeholder: {
+      type: 'plain_text',
+      text: '예: 이미 머지한 PR 을 오늘 할 일로 올렸다',
+    },
+    dispatch_action_config: { trigger_actions_on: ['on_enter_pressed'] },
+  },
+  hint: {
+    type: 'plain_text',
+    text: '적고 Enter 를 누르면 저장되고, 다음 날 같은 보고를 만들 때 반영됩니다.',
+  },
+});
+
+// 입력 이벤트의 block_id 에서 실행 id 를 복원한다. 형식이 다르면 null — 다른 블록의 이벤트를 처리하지 않게.
+export const parseRunVerdictNoteBlockId = (
+  blockId: string | null,
+): number | null => {
+  if (blockId === null) {
+    return null;
+  }
+  const matched = RUN_VERDICT_NOTE_BLOCK_ID_PATTERN.exec(blockId);
+  if (!matched) {
+    return null;
+  }
+  const agentRunId = Number(matched[1]);
+  if (!Number.isSafeInteger(agentRunId) || agentRunId <= 0) {
+    return null;
+  }
+  return agentRunId;
 };
 
 const parseRunVerdictStatusBlockId = (

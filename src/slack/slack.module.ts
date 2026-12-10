@@ -41,6 +41,7 @@ import { PreviewActionHandler } from './handler/preview-action.handler';
 import { RetryRunHandler } from './handler/retry-run.handler';
 import { RouterMessageHandler } from './handler/router-message.handler';
 import { RunVerdictActionHandler } from './handler/run-verdict-action.handler';
+import { RunVerdictNoteActionHandler } from './handler/run-verdict-note-action.handler';
 import { SajuMissionActionHandler } from './handler/saju-mission-action.handler';
 import { SlackInboxReactionHandler } from './handler/slack-inbox-reaction.handler';
 import { SlackPushpinReactionHandler } from './handler/slack-pushpin-reaction.handler';
@@ -121,6 +122,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     VacationHandler,
     SubconsciousProposalActionHandler,
     RunVerdictActionHandler,
+    RunVerdictNoteActionHandler,
     {
       provide: SLACK_HANDLER_PORT,
       useFactory: (...handlers: SlackHandler[]) => handlers,
@@ -144,6 +146,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
         VacationHandler,
         SubconsciousProposalActionHandler,
         RunVerdictActionHandler,
+        RunVerdictNoteActionHandler,
       ],
     },
   ],

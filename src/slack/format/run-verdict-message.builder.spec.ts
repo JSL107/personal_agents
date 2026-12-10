@@ -2,11 +2,13 @@ import {
   buildRunVerdictBlocks,
   buildRunVerdictFallbackText,
   formatRunVerdictQuote,
+  parseRunVerdictNoteBlockId,
   parseRunVerdictValue,
   readRunVerdictQuote,
   readRunVerdictStatusTargets,
   refreshRunVerdictStatuses,
   RUN_VERDICT_ACTION_PATTERN,
+  RUN_VERDICT_NOTE_ACTION_ID,
   RUN_VERDICT_QUOTE_BLOCK_ID,
 } from './run-verdict-message.builder';
 
@@ -20,6 +22,29 @@ const buttonsOf = (blocks: Block[]) =>
   blocks.flatMap((block) => block.elements ?? []);
 
 describe('run-verdict-message.builder', () => {
+  it('댓글 끝에 실행 하나당 「무엇이 틀렸나」 입력칸을 하나 두고, 그 action_id 는 판정 버튼 패턴에 걸리지 않는다', () => {
+    const blocks = buildRunVerdictBlocks({
+      agentRunId: 6300,
+      facets: ['retro_problem', 'overall'],
+      verdicts: new Map(),
+    }) as (Block & { block_id?: string; element?: { action_id: string } })[];
+
+    const inputs = blocks.filter((block) => block.type === 'input');
+    expect(inputs).toHaveLength(1);
+    expect(blocks[blocks.length - 1]).toBe(inputs[0]);
+    expect(inputs[0].block_id).toBe('run-verdict-note:6300');
+    expect(inputs[0].element?.action_id).toBe(RUN_VERDICT_NOTE_ACTION_ID);
+    expect(RUN_VERDICT_ACTION_PATTERN.test(RUN_VERDICT_NOTE_ACTION_ID)).toBe(
+      false,
+    );
+    expect(parseRunVerdictNoteBlockId('run-verdict-note:6300')).toBe(6300);
+    expect(parseRunVerdictNoteBlockId('run-verdict-note:x')).toBeNull();
+    expect(
+      parseRunVerdictNoteBlockId('run-verdict-status:6300:overall'),
+    ).toBeNull();
+    expect(parseRunVerdictNoteBlockId(null)).toBeNull();
+  });
+
   it('축마다 버튼 줄을 만들고, 버튼 값은 다시 읽으면 같은 판정이 된다', () => {
     const blocks = buildRunVerdictBlocks({
       agentRunId: 6300,
