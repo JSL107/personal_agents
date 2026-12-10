@@ -15,6 +15,10 @@ import {
   WORK_SESSION_DIGEST_CONFIG,
   WorkSessionDigestService,
 } from './application/work-session-digest.service';
+import { LOCAL_SESSION_SOURCE_PORT } from './domain/port/local-session-source.port';
+import { WORK_SESSION_TRANSCRIPT_PORT } from './domain/port/work-session-transcript.port';
+import { LocalSessionFileReader } from './infrastructure/local-session-source.adapter';
+import { WorkSessionTranscriptFileReader } from './infrastructure/work-session-transcript.adapter';
 
 // 로컬 CLI 세션(Claude/Codex) 조회 + inject 큐잉 모듈. 조회는 부작용 0, inject 는 파일 큐 쓰기.
 @Module({
@@ -28,6 +32,11 @@ import {
       useFactory: defaultWorkSessionDigestConfig,
     },
     WorkSessionDigestService,
+    { provide: LOCAL_SESSION_SOURCE_PORT, useClass: LocalSessionFileReader },
+    {
+      provide: WORK_SESSION_TRANSCRIPT_PORT,
+      useClass: WorkSessionTranscriptFileReader,
+    },
   ],
   exports: [
     LocalSessionService,

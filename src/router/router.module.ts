@@ -54,8 +54,10 @@ import {
   AGENT_DISPATCHER_PORT,
   AgentDispatcher,
 } from './domain/port/agent-dispatcher.port';
+import { HOME_DIRECTORY_PORT } from './domain/port/home-directory.port';
 import { LOCAL_REPO_SNAPSHOT_PORT } from './domain/port/local-repo-snapshot.port';
 import { ROUTING_NO_RUN_PORT } from './domain/port/routing-no-run.port';
+import { RealHomeDirectory } from './infrastructure/home-directory.adapter';
 import { LocalRepoSnapshotService } from './infrastructure/local-repo-snapshot.service';
 import { RoutingNoRunPrismaRepository } from './infrastructure/routing-no-run.prisma.repository';
 
@@ -100,6 +102,7 @@ import { RoutingNoRunPrismaRepository } from './infrastructure/routing-no-run.pr
     // intent classifier 가 UNKNOWN 반환 시 RouterMessageHandler 가 fallback 으로 호출 — 자연어 응답.
     ConversationalReplyUsecase,
     ConversationLookupService,
+    { provide: HOME_DIRECTORY_PORT, useClass: RealHomeDirectory },
     LocalRepoSnapshotService,
     {
       provide: LOCAL_REPO_SNAPSHOT_PORT,

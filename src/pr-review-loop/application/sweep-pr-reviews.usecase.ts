@@ -9,9 +9,12 @@ import { ConfigService } from '@nestjs/config';
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
 import { CodeReviewerException } from '../../agent/code-reviewer/domain/code-reviewer.exception';
 import { CodeReviewerErrorCode } from '../../agent/code-reviewer/domain/code-reviewer-error-code.enum';
+import {
+  REPO_SNAPSHOT_PORT,
+  RepoSnapshotPort,
+} from '../../agent/code-reviewer/domain/port/repo-snapshot.port';
 import { parseRepoReadRepos } from '../../agent/code-reviewer/domain/repo-read-repos';
 import { hasNoReviewFindings } from '../../agent/code-reviewer/domain/review-emptiness';
-import { removeOrphanRepoSnapshots } from '../../agent/code-reviewer/infrastructure/repo-snapshot';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import {
   AgentRunStatus,
@@ -124,13 +127,15 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
     private readonly publishService: PublishFindingsService,
     private readonly configService: ConfigService,
     private readonly writers: ReviewWriterResolver,
+    @Inject(REPO_SNAPSHOT_PORT)
+    private readonly repoSnapshot: RepoSnapshotPort,
   ) {}
 
   // 리뷰 도중 프로세스가 죽으면 사본(회사 코드 포함)이 임시 폴더에 남는다 — 부팅 때 치운다.
   // 재생 CLI 는 이 모듈을 불러오지 않으므로 재생 부팅에는 돌지 않는다. 정리 실패로 부팅을 막지 않는다.
   async onApplicationBootstrap(): Promise<void> {
     try {
-      const removed = await removeOrphanRepoSnapshots();
+      const removed = await this.repoSnapshot.removeOrphans();
       if (removed.length > 0) {
         this.logger.log(`남은 레포 사본 ${removed.length}개 정리`);
       }

@@ -10,6 +10,7 @@ import {
 import { open } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
+import { ReadWorkSessionsParams } from '../domain/port/work-session-transcript.port';
 import {
   parseClaudeTranscript,
   parseCodexRollout,
@@ -17,14 +18,6 @@ import {
   WORK_SESSION_MAX_FILES,
   WorkSessionDigest,
 } from '../domain/work-session-digest';
-
-export interface ReadWorkSessionsParams {
-  readonly claudeProjectsDir: string;
-  readonly codexSessionsDir: string;
-  readonly since: Date;
-  // 열어 볼 파일 수 상한. 기본은 /today·/worklog 용 WORK_SESSION_MAX_FILES — 저녁 회고는 하루 전체를 본다.
-  readonly maxFiles?: number;
-}
 
 const CLAUDE_SESSION_NAME =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jsonl$/i;

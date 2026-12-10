@@ -26,14 +26,21 @@ import {
   RepoReadStatus,
 } from '../domain/code-reviewer.type';
 import { CodeReviewerErrorCode } from '../domain/code-reviewer-error-code.enum';
+import { RepoSnapshotPort } from '../domain/port/repo-snapshot.port';
 import { buildRepoSnapshotSection } from '../domain/prompt/code-reviewer-system.prompt';
 import { MIN_REASON_LENGTH } from '../domain/prompt/learned-conventions';
-import * as repoSnapshotModule from '../infrastructure/repo-snapshot';
 import {
   buildReviewPrompt,
   ReviewPullRequestUsecase,
 } from './review-pull-request.usecase';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
+
+// 레포 사본 port. repoRead 묶음만 extract 결과를 정해 쓴다.
+const repoSnapshotExtract = jest.fn();
+const repoSnapshot = stubOf<RepoSnapshotPort>({
+  extract: repoSnapshotExtract,
+  removeOrphans: jest.fn(),
+});
 
 describe('ReviewPullRequestUsecase', () => {
   const validReview: PullRequestReview = {
@@ -117,6 +124,7 @@ describe('ReviewPullRequestUsecase', () => {
       stubOf<ModelRouterUsecase>(modelRouter),
       stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
+      repoSnapshot,
       undefined,
       stubOf<ConfigService>({ get: configGet }),
       stubOf<PublishFindingsService>({
@@ -468,6 +476,7 @@ describe('ReviewPullRequestUsecase', () => {
       stubOf<ModelRouterUsecase>(modelRouter),
       stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
+      repoSnapshot,
       undefined,
       stubOf<ConfigService>({ get: configGet }),
       stubOf<PublishFindingsService>({
@@ -498,6 +507,7 @@ describe('ReviewPullRequestUsecase', () => {
         stubOf<ModelRouterUsecase>(modelRouter),
         stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
         githubClient,
+        repoSnapshot,
         undefined,
         stubOf<ConfigService>({ get: configGet }),
         undefined,
@@ -631,6 +641,7 @@ describe('ReviewPullRequestUsecase', () => {
       stubOf<ModelRouterUsecase>(modelRouter),
       stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
+      repoSnapshot,
       undefined,
     );
 
@@ -819,16 +830,16 @@ describe('ReviewPullRequestUsecase', () => {
     ).rejects.toBeInstanceOf(CodeReviewerException);
   });
   describe('repoRead (리뷰 재생 전용 레포 사본)', () => {
-    let extract: jest.SpyInstance;
+    let extract: jest.Mock;
     let dispose: jest.Mock;
     let updateInputSnapshot: jest.Mock;
 
     beforeEach(() => {
       dispose = jest.fn().mockResolvedValue(undefined);
-      // jest setup 이 usecase 를 먼저 로드해 jest.mock 이 안 먹는다 — 모듈 속성을 갈아끼운다.
-      extract = jest
-        .spyOn(repoSnapshotModule, 'extractRepoSnapshot')
-        .mockResolvedValue({ root: '/var/snap', dispose });
+      extract = repoSnapshotExtract.mockResolvedValue({
+        root: '/var/snap',
+        dispose,
+      });
       updateInputSnapshot = jest.fn().mockResolvedValue(undefined);
       agentRunServiceExecute.mockImplementation(async (input) => {
         const execution = await input.run({
@@ -848,7 +859,7 @@ describe('ReviewPullRequestUsecase', () => {
     });
 
     afterEach(() => {
-      extract.mockRestore();
+      extract.mockReset();
     });
 
     const routedRequest = (): {
@@ -1347,6 +1358,7 @@ describe('ReviewPullRequestUsecase — conversationContext', () => {
       stubOf<ModelRouterUsecase>(modelRouter),
       stubOf<AgentRunService>({ execute: agentRunServiceExecute }),
       githubClient,
+      repoSnapshot,
       undefined,
     );
 
@@ -1775,6 +1787,7 @@ describe('ReviewPullRequestUsecase × 학습 규약', () => {
       deps.modelRouter as never,
       { execute: deps.agentRunServiceExecute } as never,
       deps.githubClient as never,
+      repoSnapshot,
       withRepository ? (deps.findingRepository as never) : undefined,
       { get: (key: string) => env[key] } as never,
     );
@@ -2112,6 +2125,7 @@ describe('ReviewPullRequestUsecase × diff 밖 맥락', () => {
         }),
       } as never,
       githubClient as never,
+      repoSnapshot,
     );
     const promptOf = (): string => route.mock.calls[0][0].request.prompt;
     return { usecase, githubClient, promptOf };
@@ -2362,6 +2376,7 @@ describe('ReviewPullRequestUsecase × 기존 테스트 첨부', () => {
         }),
       } as never,
       githubClient as never,
+      repoSnapshot,
     );
     const promptOf = (): string => route.mock.calls[0][0].request.prompt;
     return { usecase, githubClient, promptOf };
@@ -2617,6 +2632,7 @@ describe('ReviewPullRequestUsecase × 기존 테스트 첨부 — 상한', () =>
         }),
       } as never,
       githubClient as never,
+      repoSnapshot,
     );
     const promptOf = (): string => route.mock.calls[0][0].request.prompt;
     return { usecase, githubClient, promptOf };

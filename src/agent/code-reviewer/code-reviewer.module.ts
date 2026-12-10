@@ -9,8 +9,10 @@ import { ReviewPullRequestUsecase } from './application/review-pull-request.usec
 import { SaveReviewOutcomeUsecase } from './application/save-review-outcome.usecase';
 import { TargetRepoRulesLoader } from './application/target-repo-rules.loader';
 import { PR_REVIEW_OUTCOME_REPOSITORY_PORT } from './domain/port/pr-review-outcome.repository.port';
+import { REPO_SNAPSHOT_PORT } from './domain/port/repo-snapshot.port';
 import { CodeReviewerDispatcher } from './infrastructure/code-reviewer.dispatcher';
 import { PrReviewOutcomePrismaRepository } from './infrastructure/pr-review-outcome.prisma.repository';
+import { RepoSnapshotAdapter } from './infrastructure/repo-snapshot.adapter';
 
 @Module({
   imports: [
@@ -29,11 +31,13 @@ import { PrReviewOutcomePrismaRepository } from './infrastructure/pr-review-outc
       useClass: PrReviewOutcomePrismaRepository,
     },
     CodeReviewerDispatcher,
+    { provide: REPO_SNAPSHOT_PORT, useClass: RepoSnapshotAdapter },
   ],
   exports: [
     ReviewPullRequestUsecase,
     SaveReviewOutcomeUsecase,
     CodeReviewerDispatcher,
+    REPO_SNAPSHOT_PORT,
   ],
 })
 export class CodeReviewerModule {}

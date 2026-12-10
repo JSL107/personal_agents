@@ -2,16 +2,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { LocalSession } from '../domain/local-session.type';
+import { ReadCodexSessionsParams } from '../domain/port/local-session-source.port';
 import { deriveSessionState } from '../domain/session-activity';
-
-interface ReadCodexSessionsParams {
-  readonly sessionsDir: string;
-  readonly now: () => Date;
-  readonly isAlive: (pid: number) => boolean;
-  readonly procStartsOf: (pids: number[]) => Map<number, string>;
-  readonly argsOf: (pids: number[]) => Map<number, string>;
-  readonly removeFile: (path: string) => void;
-}
 
 interface LiveCodexSessionRecord {
   readonly path: string;
