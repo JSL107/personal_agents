@@ -1,4 +1,7 @@
-import { HUMAN_CORRECTION_MAX_CHARS } from '../../agent-run/domain/human-correction';
+import {
+  CORRECTION_CONSUMED_FACETS,
+  HUMAN_CORRECTION_MAX_CHARS,
+} from '../../agent-run/domain/human-correction';
 import {
   getRunVerdictHeading,
   getRunVerdictLabel,
@@ -197,12 +200,11 @@ export const buildRunVerdictBlocks = ({
       chosen: verdicts.get(facet) ?? [],
     }),
   );
-  return [
-    heading,
-    ...quote,
-    ...facetBlocks,
-    buildRunVerdictNoteBlock(agentRunId),
-  ];
+  const readsNote = facets.some((facet) =>
+    CORRECTION_CONSUMED_FACETS.includes(facet),
+  );
+  const note = readsNote ? [buildRunVerdictNoteBlock(agentRunId)] : [];
+  return [heading, ...quote, ...facetBlocks, ...note];
 };
 
 // 부정 판정의 「무엇이 틀렸나」 한 줄. 버튼만으로는 다음 생성이 무엇을 고칠지 몰랐다(2026-12-10 피드백).

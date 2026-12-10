@@ -163,7 +163,7 @@ describe('GenerateDailyPlanUsecase', () => {
     } satisfies CompletionResponse);
   });
 
-  it('지난 아침 계획에 사람이 👎 와 함께 적은 이유를 시스템 프롬프트 끝에 싣는다', async () => {
+  it('지난 아침 계획에 사람이 👎 와 함께 적은 이유를 시스템 프롬프트가 아닌 사용자 프롬프트 끝에 경계와 함께 싣는다', async () => {
     findRecentNotes.mockResolvedValue(['이미 머지한 PR 을 할 일로 올렸다']);
 
     await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
@@ -171,10 +171,12 @@ describe('GenerateDailyPlanUsecase', () => {
     expect(findRecentNotes).toHaveBeenCalledWith(
       expect.objectContaining({ facets: ['pm_plan'] }),
     );
-    const { systemPrompt } = modelRouter.route.mock.calls[0][0].request;
-    expect(systemPrompt.endsWith('- 이미 머지한 PR 을 할 일로 올렸다')).toBe(
-      true,
+    const { prompt, systemPrompt } = modelRouter.route.mock.calls[0][0].request;
+    expect(systemPrompt).not.toContain('이미 머지한 PR');
+    expect(prompt).toContain(
+      '<untrusted-input>\n- 이미 머지한 PR 을 할 일로 올렸다\n</untrusted-input>',
     );
+    expect(prompt.endsWith('</untrusted-input>')).toBe(true);
   });
 
   it('이유 조회가 실패해도 계획은 그 블록 없이 만든다', async () => {
@@ -182,8 +184,8 @@ describe('GenerateDailyPlanUsecase', () => {
 
     await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
 
-    const { systemPrompt } = modelRouter.route.mock.calls[0][0].request;
-    expect(systemPrompt).not.toContain('사용자가 최근 결과에 단 지적');
+    const { prompt } = modelRouter.route.mock.calls[0][0].request;
+    expect(prompt).not.toContain('사용자가 최근 결과에 단 지적');
   });
 
   it('GitHub 자동 수집 성공 시 prompt 에 [사용자 입력] + GitHub 섹션이 모두 포함된다', async () => {

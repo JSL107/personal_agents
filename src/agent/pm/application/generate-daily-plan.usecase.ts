@@ -151,12 +151,16 @@ export class GenerateDailyPlanUsecase {
     const planPreference = this.preferenceProfile
       ? await this.preferenceProfile.getInjectionBlock('plan')
       : '';
+    const systemPrompt = planPreference
+      ? `${PM_SYSTEM_PROMPT}\n\n${planPreference}`
+      : PM_SYSTEM_PROMPT;
+    // 사람이 적은 이유는 외부 입력이라 시스템 프롬프트가 아니라 사용자 프롬프트 끝에 경계와 함께 붙인다.
     const corrections = formatHumanCorrectionBlock(
       await this.loadCorrections(),
     );
-    const systemPrompt = [PM_SYSTEM_PROMPT, planPreference, corrections]
-      .filter((block) => block.length > 0)
-      .join('\n\n');
+    const promptWithCorrections = corrections
+      ? `${prompt}\n\n${corrections}`
+      : prompt;
 
     const outcome = await this.agentRunService.execute<DailyPlan>({
       agentType: AgentType.PM,
@@ -171,7 +175,7 @@ export class GenerateDailyPlanUsecase {
       run: async ({ agentRunId }) => {
         const completion = await this.modelRouter.route({
           agentType: AgentType.PM,
-          request: { prompt, systemPrompt },
+          request: { prompt: promptWithCorrections, systemPrompt },
         });
         const parsedPlan = parseDailyPlan(completion.text);
         const openIds = collectOpenGithubTaskIds(context.githubTasks);

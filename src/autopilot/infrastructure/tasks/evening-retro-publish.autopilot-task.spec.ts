@@ -1098,7 +1098,8 @@ describe('EveningRetroPublishTask', () => {
         args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
     );
     const prompt: string = kptCall[0].request.prompt;
-    expect(prompt.endsWith('- AI 세션의 실수를 내 회고로 올렸다')).toBe(true);
+    expect(prompt).toContain('- AI 세션의 실수를 내 회고로 올렸다');
+    expect(prompt.endsWith('</untrusted-input>')).toBe(true);
     expect(prompt).not.toContain('[source=correction');
   });
 
