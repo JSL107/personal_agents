@@ -173,24 +173,6 @@ const LAYER_IMPORT_ALLOWLIST = {
   'src/agent/paper-recommend/application/generate-paper-recommendation.usecase.ts': [
     '../../../paper-trading/infrastructure/paper-trading.prisma.repository',
   ],
-  'src/agent/stock/application/sync-holdings.usecase.ts': [
-    '../infrastructure/stock-monitor.prisma.repository',
-  ],
-  'src/agent/vacation/application/answer-vacation-question.usecase.ts': [
-    '../infrastructure/leave-usage.prisma.repository',
-  ],
-  'src/agent/vacation/application/calculate-balance.usecase.ts': [
-    '../infrastructure/leave-usage.prisma.repository',
-  ],
-  'src/agent/vacation/application/cancel-leave.usecase.ts': [
-    '../infrastructure/leave-usage.prisma.repository',
-  ],
-  'src/agent/vacation/application/list-usage.usecase.ts': [
-    '../infrastructure/leave-usage.prisma.repository',
-  ],
-  'src/agent/vacation/application/register-leave.usecase.ts': [
-    '../infrastructure/leave-usage.prisma.repository',
-  ],
   'src/backtest/application/replay-backtest.usecase.ts': [
     '../infrastructure/backtest.prisma.repository',
     '../infrastructure/in-memory-paper-ledger',
@@ -200,12 +182,6 @@ const LAYER_IMPORT_ALLOWLIST = {
     '../infrastructure/deterministic-docs.checker',
     '../infrastructure/docs-revision.applier',
     '../infrastructure/git-changed-files.provider',
-  ],
-  'src/episodic-memory/application/episodic-memory.service.ts': [
-    '../infrastructure/episodic-memory.prisma.repository',
-  ],
-  'src/episodic-memory/application/knowledge-lint.service.ts': [
-    '../infrastructure/knowledge-lint.prisma.repository',
   ],
   'src/local-sessions/application/local-session.service.ts': [
     '../infrastructure/claude-session.reader',
@@ -264,9 +240,6 @@ const LAYER_IMPORT_ALLOWLIST = {
   'src/screener/application/backfill-universe-prices.usecase.ts': [
     '../../market-data/infrastructure/market-data.prisma.repository',
   ],
-  'src/screener/application/build-screening-scorecard.usecase.ts': [
-    '../infrastructure/screening-history.prisma.repository',
-  ],
   'src/screener/application/collect-benchmark-closes.usecase.ts': [
     '../../market-data/infrastructure/benchmark.prisma.repository',
   ],
@@ -277,12 +250,8 @@ const LAYER_IMPORT_ALLOWLIST = {
   'src/screener/application/collect-universe-prices.usecase.ts': [
     '../../market-data/infrastructure/market-data.prisma.repository',
   ],
-  'src/screener/application/score-screening-outcomes.usecase.ts': [
-    '../infrastructure/screening-history.prisma.repository',
-  ],
   'src/screener/application/screen-universe.usecase.ts': [
     '../../market-data/infrastructure/market-data.prisma.repository',
-    '../infrastructure/screening-history.prisma.repository',
   ],
   'src/screener/application/sync-universe.usecase.ts': [
     '../../market-data/infrastructure/krx/krx-delisting.client',

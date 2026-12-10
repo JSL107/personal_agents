@@ -4,7 +4,7 @@ import { stubOf } from '../../../common/testing/stub.helper';
 import { BrokerHolding } from '../../../market-data/domain/broker-holdings.type';
 import { BrokerHoldingsPort } from '../../../market-data/domain/port/broker-holdings.port';
 import { HoldingPosition } from '../domain/holding-change';
-import { StockMonitorPrismaRepository } from '../infrastructure/stock-monitor.prisma.repository';
+import { HoldingSyncRepositoryPort } from '../domain/port/holding-sync.repository.port';
 import { SyncHoldingsUsecase } from './sync-holdings.usecase';
 
 const createHolding = (
@@ -47,7 +47,7 @@ describe('SyncHoldingsUsecase', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-07-22T15:30:00.000Z'));
     usecase = new SyncHoldingsUsecase(
       { fetchHoldings } as BrokerHoldingsPort,
-      stubOf<StockMonitorPrismaRepository>({
+      stubOf<HoldingSyncRepositoryPort>({
         upsertTickerFromBroker,
         upsertHolding,
         findCurrentBrokerHoldings,

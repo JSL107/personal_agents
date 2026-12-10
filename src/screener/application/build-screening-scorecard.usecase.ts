@@ -1,12 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  SCREENING_HISTORY_REPOSITORY_PORT,
+  ScreeningHistoryRepositoryPort,
+} from '../domain/port/screening-history.repository.port';
 import { SCREENING_OUTCOME_HORIZONS } from '../domain/screening-outcome';
 import {
   buildScorecardHorizon,
   ScreeningScorecardHorizon,
   SelectionGapSummary,
 } from '../domain/screening-scorecard';
-import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
 
 // "최근 7일 새로 판정된 건수" 를 세는 창. 주 경계를 계산하지 않고 고정 7일을 쓴다 —
 // 카드가 주 1회 발화하므로 결과가 같고, 경계 계산이 없으면 어긋날 자리도 없다.
@@ -36,7 +39,10 @@ export interface BuildScreeningScorecardResult {
 // 사라져, 아직 안 온 것과 채점이 고장난 것을 읽는 사람이 가릴 수 없다.
 @Injectable()
 export class BuildScreeningScorecardUsecase {
-  constructor(private readonly repository: ScreeningHistoryPrismaRepository) {}
+  constructor(
+    @Inject(SCREENING_HISTORY_REPOSITORY_PORT)
+    private readonly repository: ScreeningHistoryRepositoryPort,
+  ) {}
 
   async execute(
     options: BuildScreeningScorecardOptions,

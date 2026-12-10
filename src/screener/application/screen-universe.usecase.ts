@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import { utcMidnightOf } from '../../common/util/kst-date.util';
 import {
@@ -7,16 +7,17 @@ import {
 } from '../../market-data/domain/stock-indicator';
 import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
 import {
+  SaveScreeningRunOutcome,
+  SCREENING_HISTORY_REPOSITORY_PORT,
+  ScreeningHistoryRepositoryPort,
+} from '../domain/port/screening-history.repository.port';
+import {
   ScreenCandidate,
   ScreenedStock,
   SCREENER_RULE_VERSION,
   screenStocks,
   ScreenStrategy,
 } from '../domain/screener-rule';
-import {
-  SaveScreeningRunOutcome,
-  ScreeningHistoryPrismaRepository,
-} from '../infrastructure/screening-history.prisma.repository';
 
 const TICKER_READ_CHUNK_SIZE = 200;
 const INDICATOR_BAR_LIMIT = 200;
@@ -82,7 +83,8 @@ interface DatedScreenCandidate {
 export class ScreenUniverseUsecase {
   constructor(
     private readonly repository: MarketDataPrismaRepository,
-    private readonly historyRepository: ScreeningHistoryPrismaRepository,
+    @Inject(SCREENING_HISTORY_REPOSITORY_PORT)
+    private readonly historyRepository: ScreeningHistoryRepositoryPort,
   ) {}
 
   async execute(options: ScreenUniverseOptions): Promise<ScreenUniverseResult> {

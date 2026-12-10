@@ -1,7 +1,7 @@
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { configStub, stubOf } from '../../../common/testing/stub.helper';
 import { FactAnswerUsecase } from '../../../fact-answer/application/fact-answer.usecase';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
+import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { AnswerVacationQuestionUsecase } from './answer-vacation-question.usecase';
 
 const config = (values: Record<string, unknown>) => configStub(values);
@@ -38,7 +38,7 @@ describe('AnswerVacationQuestionUsecase', () => {
     });
     const usecase = new AnswerVacationQuestionUsecase(
       config({ VACATION_HIRE_DATE: hireDate }),
-      stubOf<LeaveUsagePrismaRepository>({
+      stubOf<LeaveUsageRepositoryPort>({
         findActiveByUser: jest.fn().mockResolvedValue(usages),
       }),
       stubOf<AgentRunService>({ execute }),

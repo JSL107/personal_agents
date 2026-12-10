@@ -2,31 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
-import { EpisodeKind } from '../domain/episode.type';
-
-interface InsertEpisodeRow {
-  kind: EpisodeKind;
-  agentRunId?: number;
-  agentType?: string;
-  content: string;
-  embedding: number[];
-  occurredAt: Date;
-  skipIfSameContent?: boolean;
-}
-
-interface VectorSearchRow {
-  id: number;
-  agentRunId: number | null;
-  agentType: string | null;
-  content: string;
-  distance: number;
-  occurredAt: Date;
-}
+import {
+  EpisodicMemoryRepositoryPort,
+  InsertEpisodeRow,
+  VectorSearchInput,
+  VectorSearchRow,
+} from '../domain/port/episodic-memory.repository.port';
 
 // pgvector 적재/검색은 Prisma 네이티브 미지원 → $queryRaw/$executeRaw 로만.
 // 벡터는 '[..]' 리터럴을 Prisma.sql 파라미터로 바인딩 후 ::vector 캐스팅(injection 안전 — 숫자 배열).
 @Injectable()
-export class EpisodicMemoryPrismaRepository {
+export class EpisodicMemoryPrismaRepository implements EpisodicMemoryRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   // 넣은 행 수(0 또는 1)를 돌려준다 — skipIfSameContent 로 건너뛰면 0.
@@ -57,13 +43,7 @@ export class EpisodicMemoryPrismaRepository {
     `;
   }
 
-  async searchByVector(input: {
-    embedding: number[];
-    kind?: EpisodeKind;
-    agentType?: string;
-    limit: number;
-    exact?: boolean;
-  }): Promise<VectorSearchRow[]> {
+  async searchByVector(input: VectorSearchInput): Promise<VectorSearchRow[]> {
     const vector = this.toVectorLiteral(input.embedding);
     // `+ 0` 은 정렬식이 HNSW 연산자와 달라지게 해 인덱스를 못 타게 한다(정확 검색). 근사 검색은
     // 후보를 먼저 뽑고 kind 로 거르므로, 행이 적은 kind 는 결과가 비어 버릴 수 있다.

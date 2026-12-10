@@ -14,8 +14,11 @@ import { AgentType } from '../../../model-router/domain/model-router.type';
 import { computeBalance } from '../domain/balance-calculator';
 import { countBusinessDays } from '../domain/business-day-counter';
 import { PlainDate, plainDateToIso } from '../domain/plain-date';
+import {
+  LEAVE_USAGE_REPOSITORY_PORT,
+  LeaveUsageRepositoryPort,
+} from '../domain/port/leave-usage.repository.port';
 import { RegisterLeaveResult } from '../domain/vacation.type';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { resolveAccrualPolicy } from './resolve-accrual-policy';
 import { resolveHireDate } from './resolve-hire-date';
 
@@ -32,7 +35,8 @@ interface RegisterLeaveCommand {
 export class RegisterLeaveUsecase {
   constructor(
     private readonly config: ConfigService,
-    private readonly repository: LeaveUsagePrismaRepository,
+    @Inject(LEAVE_USAGE_REPOSITORY_PORT)
+    private readonly repository: LeaveUsageRepositoryPort,
     private readonly agentRunService: AgentRunService,
     @Inject(HOLIDAY_CALENDAR_PORT)
     private readonly holidayCalendar: HolidayCalendarPort,

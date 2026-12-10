@@ -6,10 +6,10 @@ import {
 } from '../../../preview-gate/domain/preview-action.type';
 import { CancelLeaveUsecase } from '../application/cancel-leave.usecase';
 import { RegisterLeaveUsecase } from '../application/register-leave.usecase';
+import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
 import { VacationErrorCode } from '../domain/vacation-error-code.enum';
 import { HeldVacationWriteApplier } from './held-vacation-write.applier';
-import { LeaveUsagePrismaRepository } from './leave-usage.prisma.repository';
 
 const date = { year: 2026, month: 11, day: 25 };
 const balance = {
@@ -47,7 +47,7 @@ const preview: PreviewAction = {
   applyProgress: null,
 };
 const createMocks = () => {
-  const repository = stubOf<jest.Mocked<LeaveUsagePrismaRepository>>({
+  const repository = stubOf<jest.Mocked<LeaveUsageRepositoryPort>>({
     findActiveByUser: jest.fn().mockResolvedValue([]),
   });
   const register = stubOf<jest.Mocked<RegisterLeaveUsecase>>({

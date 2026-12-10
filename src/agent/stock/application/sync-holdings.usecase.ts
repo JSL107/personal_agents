@@ -10,7 +10,10 @@ import {
   HoldingChange,
   HoldingPosition,
 } from '../domain/holding-change';
-import { StockMonitorPrismaRepository } from '../infrastructure/stock-monitor.prisma.repository';
+import {
+  HOLDING_SYNC_REPOSITORY_PORT,
+  HoldingSyncRepositoryPort,
+} from '../domain/port/holding-sync.repository.port';
 
 export interface SyncHoldingsResult {
   synced: number;
@@ -24,7 +27,8 @@ export class SyncHoldingsUsecase {
   constructor(
     @Inject(BROKER_HOLDINGS_PORT)
     private readonly brokerHoldings: BrokerHoldingsPort,
-    private readonly repository: StockMonitorPrismaRepository,
+    @Inject(HOLDING_SYNC_REPOSITORY_PORT)
+    private readonly repository: HoldingSyncRepositoryPort,
   ) {}
 
   // 매매 판정은 이 안에서만 가능하다. 잔고는 같은 effectiveDate 행을 덮어쓰므로 동기화가

@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -10,10 +10,13 @@ import { DomainStatus } from '../../../common/exception/domain-status.enum';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { computeBalance } from '../domain/balance-calculator';
 import { PlainDate } from '../domain/plain-date';
+import {
+  LEAVE_USAGE_REPOSITORY_PORT,
+  LeaveUsageRepositoryPort,
+} from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
 import { CancelLeaveResult } from '../domain/vacation.type';
 import { VacationErrorCode } from '../domain/vacation-error-code.enum';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { resolveAccrualPolicy } from './resolve-accrual-policy';
 import { resolveHireDate } from './resolve-hire-date';
 
@@ -27,7 +30,8 @@ interface CancelLeaveCommand {
 export class CancelLeaveUsecase {
   constructor(
     private readonly config: ConfigService,
-    private readonly repository: LeaveUsagePrismaRepository,
+    @Inject(LEAVE_USAGE_REPOSITORY_PORT)
+    private readonly repository: LeaveUsageRepositoryPort,
     private readonly agentRunService: AgentRunService,
     // 테스트에서 시각 고정용 주입 (default: 실제 now). @Optional 로 Nest DI Function 오류 방지.
     @Optional() private readonly now: () => Date = () => new Date(),

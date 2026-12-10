@@ -2,69 +2,18 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import {
+  SaveScreeningItemOutcomeInput,
+  SaveScreeningRunInput,
+  SaveScreeningRunOutcome,
+  ScorecardQueryOptions,
+  ScreeningHistoryRepositoryPort,
+  ScreeningOutcomeBarRow,
+  UnscoredScreeningRun,
+} from '../domain/port/screening-history.repository.port';
 import { ScreeningScorecardRow } from '../domain/screening-scorecard';
 
 const ITEM_WRITE_CHUNK_SIZE = 200;
-
-export interface ScreeningRunItemInput {
-  tickerId: number;
-  rank: number;
-  score: number;
-  // 그날 프롬프트에 실렸는가. 통과 전체를 남기므로 이 값 없이는 "보고도 안 산 것" 과
-  // "보여준 적조차 없는 것" 이 한 덩어리가 된다.
-  presented: boolean;
-  // 레포 관례상 Json 컬럼 입력은 unknown 으로 받고 저장 직전에 좁힌다
-  // (paper_order.indicatorSnapshot 과 같은 형태).
-  indicatorSnapshot: unknown;
-}
-
-export interface SaveScreeningRunInput {
-  strategy: string;
-  asOf: Date;
-  ruleVersion: number;
-  // 이 회차를 만든 추천 실행. CLI 로 사람이 확인차 돌린 회차는 null 이다.
-  agentRunId: number | null;
-  universeCount: number;
-  evaluatedCount: number;
-  staleCount: number;
-  passedCount: number;
-  items: ScreeningRunItemInput[];
-}
-
-export type SaveScreeningRunOutcome =
-  | { saved: true; runId: number; recordedCount: number }
-  // 운영 회차가 이미 있어 남기지 않은 경우. 조용히 성공으로 돌리면 호출자가
-  // "남았다" 로 오해하므로 이유와 기존 회차를 함께 돌려준다.
-  | { saved: false; reason: 'OPERATIONAL_RUN_EXISTS'; runId: number };
-
-export interface UnscoredScreeningItem {
-  itemId: number;
-  tickerId: number;
-}
-
-export interface UnscoredScreeningRun {
-  runId: number;
-  strategy: string;
-  asOf: Date;
-  items: UnscoredScreeningItem[];
-}
-
-export interface ScreeningOutcomeBarRow {
-  tickerId: number;
-  tradeDate: Date;
-  open: Prisma.Decimal | null;
-  close: Prisma.Decimal;
-}
-
-export interface SaveScreeningItemOutcomeInput {
-  itemId: number;
-  horizonDays: number;
-  entryTradeDate: Date;
-  entryPrice: string;
-  horizonTradeDate: Date;
-  horizonPrice: string;
-  returnPct: string;
-}
 
 // 조회 상한을 달력으로 두지 않는다. 지평은 저장된 봉의 수로 세는데 달력으로 자르면
 // 스크리닝 직후 오래 거래정지됐다 재개된 종목이 봉을 다 채우고도 잘려 나가, 영영
@@ -79,7 +28,7 @@ const toBoughtKey = (
 ): string => `${strategy}|${dataAsOf.toISOString().slice(0, 10)}|${tickerId}`;
 
 @Injectable()
-export class ScreeningHistoryPrismaRepository {
+export class ScreeningHistoryPrismaRepository implements ScreeningHistoryRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   // 같은 기준일을 다시 돌리면 항목까지 통째로 갈아 끼운다. 남겨 두면 상한을 줄여 다시
@@ -258,7 +207,7 @@ export class ScreeningHistoryPrismaRepository {
   // 그 시점 이후에 확정된 성적이 섞이면 결과를 알고 내린 판단이 된다. 주간 카드는 넘기지 않는다.
   async findScorecardRows(
     horizonDays: number,
-    options: { horizonTradeDateMax?: Date } = {},
+    options: ScorecardQueryOptions = {},
   ): Promise<ScreeningScorecardRow[]> {
     const outcomes = await this.prisma.screeningItemOutcome.findMany({
       where: {
