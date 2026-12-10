@@ -6,7 +6,9 @@ import { EpisodicMemoryService } from './application/episodic-memory.service';
 import { KnowledgeLintService } from './application/knowledge-lint.service';
 import { EMBEDDER_PORT } from './domain/port/embedder.port';
 import { EPISODIC_MEMORY_PORT } from './domain/port/episodic-memory.port';
+import { EPISODIC_MEMORY_REPOSITORY_PORT } from './domain/port/episodic-memory.repository.port';
 import { KNOWLEDGE_LINT_PORT } from './domain/port/knowledge-lint.port';
+import { KNOWLEDGE_LINT_REPOSITORY_PORT } from './domain/port/knowledge-lint.repository.port';
 import { EpisodicMemoryPrismaRepository } from './infrastructure/episodic-memory.prisma.repository';
 import { KnowledgeLintPrismaRepository } from './infrastructure/knowledge-lint.prisma.repository';
 import { LocalEmbedder } from './infrastructure/local-embedder.adapter';
@@ -20,9 +22,15 @@ export const DEFAULT_EMBED_MODEL = 'Xenova/multilingual-e5-small';
   // contradiction-judge → model-router 단방향(model-router 는 episodic 미참조) → 순환 없음.
   imports: [ContradictionJudgeModule],
   providers: [
-    EpisodicMemoryPrismaRepository,
+    {
+      provide: EPISODIC_MEMORY_REPOSITORY_PORT,
+      useClass: EpisodicMemoryPrismaRepository,
+    },
     EpisodicMemoryService,
-    KnowledgeLintPrismaRepository,
+    {
+      provide: KNOWLEDGE_LINT_REPOSITORY_PORT,
+      useClass: KnowledgeLintPrismaRepository,
+    },
     KnowledgeLintService,
     {
       provide: EMBEDDER_PORT,

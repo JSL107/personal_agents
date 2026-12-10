@@ -1,6 +1,6 @@
 import { stubOf } from '../../common/testing/stub.helper';
+import { ScreeningHistoryRepositoryPort } from '../domain/port/screening-history.repository.port';
 import { ScreeningScorecardRow } from '../domain/screening-scorecard';
-import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
 import { BuildScreeningScorecardUsecase } from './build-screening-scorecard.usecase';
 
 const asOf = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
@@ -19,7 +19,7 @@ const buildStub = (): RepositoryStub => ({
 
 const buildUsecase = (stub: RepositoryStub): BuildScreeningScorecardUsecase =>
   new BuildScreeningScorecardUsecase(
-    stubOf<ScreeningHistoryPrismaRepository>(stub),
+    stubOf<ScreeningHistoryRepositoryPort>(stub),
   );
 
 describe('BuildScreeningScorecardUsecase', () => {

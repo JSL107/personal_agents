@@ -11,12 +11,16 @@ import { CollectUniversePricesUsecase } from './application/collect-universe-pri
 import { ScoreScreeningOutcomesUsecase } from './application/score-screening-outcomes.usecase';
 import { ScreenUniverseUsecase } from './application/screen-universe.usecase';
 import { SyncUniverseUsecase } from './application/sync-universe.usecase';
+import { SCREENING_HISTORY_REPOSITORY_PORT } from './domain/port/screening-history.repository.port';
 import { ScreeningHistoryPrismaRepository } from './infrastructure/screening-history.prisma.repository';
 
 @Module({
   imports: [PrismaModule, MarketDataModule],
   providers: [
-    ScreeningHistoryPrismaRepository,
+    {
+      provide: SCREENING_HISTORY_REPOSITORY_PORT,
+      useClass: ScreeningHistoryPrismaRepository,
+    },
     BuildScreeningScorecardUsecase,
     SyncUniverseUsecase,
     CollectBenchmarkClosesUsecase,

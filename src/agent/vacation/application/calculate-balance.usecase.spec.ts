@@ -2,8 +2,8 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { stubOf } from '../../../common/testing/stub.helper';
+import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { CalculateBalanceUsecase } from './calculate-balance.usecase';
 
 // 키별 설정값 — 키를 가리지 않고 같은 값을 돌려주면 선지급 일수 자리에 입사일 문자열이 들어간다.
@@ -37,7 +37,7 @@ describe('CalculateBalanceUsecase', () => {
     });
     usecase = new CalculateBalanceUsecase(
       stubOf<ConfigService>({ get: configGet }),
-      stubOf<LeaveUsagePrismaRepository>({ findActiveByUser }),
+      stubOf<LeaveUsageRepositoryPort>({ findActiveByUser }),
       stubOf<AgentRunService>({ execute }),
     );
   });

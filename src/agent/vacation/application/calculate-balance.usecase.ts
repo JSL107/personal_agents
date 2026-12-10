@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -9,8 +9,11 @@ import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { computeBalance } from '../domain/balance-calculator';
 import { PlainDate, plainDateToIso } from '../domain/plain-date';
+import {
+  LEAVE_USAGE_REPOSITORY_PORT,
+  LeaveUsageRepositoryPort,
+} from '../domain/port/leave-usage.repository.port';
 import { VacationBalance } from '../domain/vacation.type';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { resolveAccrualPolicy } from './resolve-accrual-policy';
 import { resolveHireDate } from './resolve-hire-date';
 
@@ -23,7 +26,8 @@ interface CalculateBalanceCommand {
 export class CalculateBalanceUsecase {
   constructor(
     private readonly config: ConfigService,
-    private readonly repository: LeaveUsagePrismaRepository,
+    @Inject(LEAVE_USAGE_REPOSITORY_PORT)
+    private readonly repository: LeaveUsageRepositoryPort,
     private readonly agentRunService: AgentRunService,
   ) {}
 

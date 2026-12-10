@@ -2,27 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../prisma/prisma.service';
-
-export interface NearestNeighborRow {
-  id: number;
-  relatedId: number;
-  distance: number;
-  occurredAt: Date;
-}
-
-export interface EmbeddingNullRow {
-  id: number;
-  occurredAt: Date;
-}
-
-export interface BandPairRow {
-  idA: number;
-  idB: number;
-  distance: number;
-  contentA: string;
-  contentB: string;
-  occurredAt: Date;
-}
+import {
+  BandPairQuery,
+  BandPairRow,
+  DuplicateQuery,
+  EmbeddingNullRow,
+  KnowledgeLintRepositoryPort,
+  NearestNeighborQuery,
+  NearestNeighborRow,
+} from '../domain/port/knowledge-lint.repository.port';
 
 // Knowledge-Lint 전용 조회 — episodic_memory 무결성 점검용 raw SQL.
 // 판정(임계값 적용/이슈 분류)은 service 책임 — 여기선 후보 행만 반환한다(헥사고날: 비즈니스 규칙을 SQL 로 흘리지 않음).
@@ -32,7 +20,7 @@ export interface BandPairRow {
 const LINT_KIND_FILTER = Prisma.sql`AND a.kind <> 'routing_example'`;
 
 @Injectable()
-export class KnowledgeLintPrismaRepository {
+export class KnowledgeLintPrismaRepository implements KnowledgeLintRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   // 각 행의 최근접 이웃(같은 kind, 자기 제외, 임베딩 보유) 중 maxDistance 이하인 것 전부를
@@ -43,10 +31,9 @@ export class KnowledgeLintPrismaRepository {
   // scanLimit 은 판정 임계가 아니라 폭주 안전망이다. 최근접이웃은 행당 1개라 반환 상한이 곧
   // 테이블 행 수이므로 현재 규모에서는 도달하지 않지만, 도달하면 호출자의 총계가 과소 보고된다.
   // pgvector 거리 인덱스가 있으면 LATERAL 근접쿼리가 빠르고, 없으면 풀스캔(소규모 가정 — 규모 커지면 인덱스 선행).
-  async findNearestNeighbors(input: {
-    maxDistance: number;
-    scanLimit: number;
-  }): Promise<NearestNeighborRow[]> {
+  async findNearestNeighbors(
+    input: NearestNeighborQuery,
+  ): Promise<NearestNeighborRow[]> {
     const rows = await this.prisma.$queryRaw<
       Array<{
         id: number;
@@ -127,7 +114,7 @@ export class KnowledgeLintPrismaRepository {
   }
 
   // 정리 대상 행 수만 센다(읽기 전용) — 알림에 예고할 건수.
-  async countOlderDuplicates(input: { maxDistance: number }): Promise<number> {
+  async countOlderDuplicates(input: DuplicateQuery): Promise<number> {
     const rows = await this.prisma.$queryRaw<Array<{ count: bigint }>>`
       SELECT count(*) AS count
       FROM episodic_memory a
@@ -138,9 +125,7 @@ export class KnowledgeLintPrismaRepository {
 
   // 정리 대상에 superseded_at 을 찍고 찍은 행 수를 돌려준다. 행은 지우지 않는다 —
   // 되돌리려면 이 회차에 찍힌 superseded_at 을 NULL 로 돌리면 된다.
-  async supersedeOlderDuplicates(input: {
-    maxDistance: number;
-  }): Promise<number> {
+  async supersedeOlderDuplicates(input: DuplicateQuery): Promise<number> {
     return await this.prisma.$executeRaw`
       UPDATE episodic_memory a
       SET superseded_at = now()
@@ -151,11 +136,7 @@ export class KnowledgeLintPrismaRepository {
   // L4 contradiction 후보 — 거리 밴드(minDistance < d <= maxDistance) 내 "유사하나 동일 아님" 쌍.
   // b.id > a.id 로 쌍을 SQL 단계에서 정규화(역쌍 제거) → service dedup 불필요.
   // judge 가 두 content 를 비교하므로 content + occurredAt(=a) 도 함께 반환.
-  async findBandPairs(input: {
-    minDistance: number;
-    maxDistance: number;
-    limit: number;
-  }): Promise<BandPairRow[]> {
+  async findBandPairs(input: BandPairQuery): Promise<BandPairRow[]> {
     const rows = await this.prisma.$queryRaw<
       Array<{
         id_a: number;

@@ -2,7 +2,7 @@ import { stubOf } from '../../common/testing/stub.helper';
 import { DecimalValue } from '../../market-data/domain/market-data.type';
 import { IndicatorBar } from '../../market-data/domain/stock-indicator';
 import { MarketDataPrismaRepository } from '../../market-data/infrastructure/market-data.prisma.repository';
-import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
+import { ScreeningHistoryRepositoryPort } from '../domain/port/screening-history.repository.port';
 import { ScreenUniverseUsecase } from './screen-universe.usecase';
 
 const decimal = (value: number): DecimalValue => ({
@@ -12,7 +12,7 @@ const decimal = (value: number): DecimalValue => ({
 
 const historyRepositoryStub = (): {
   saveScreeningRun: jest.Mock;
-  asRepository: ScreeningHistoryPrismaRepository;
+  asRepository: ScreeningHistoryRepositoryPort;
 } => {
   const saveScreeningRun = jest.fn().mockImplementation(
     async (input: { items: unknown[] }) =>
@@ -24,7 +24,7 @@ const historyRepositoryStub = (): {
   );
   return {
     saveScreeningRun,
-    asRepository: stubOf<ScreeningHistoryPrismaRepository>({
+    asRepository: stubOf<ScreeningHistoryRepositoryPort>({
       saveScreeningRun,
     }),
   };

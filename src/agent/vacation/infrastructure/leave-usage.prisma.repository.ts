@@ -2,13 +2,12 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import { plainDateToUtcDate, utcDateToPlainDate } from '../domain/plain-date';
-import { LeaveUsageRecord, RegisterLeaveInput } from '../domain/vacation.type';
-
-interface SoftCancelInput {
-  slackUserId: string;
-  usageId: number;
-  canceledAt: Date;
-}
+import {
+  LeaveUsageRepositoryPort,
+  SaveLeaveInput,
+  SoftCancelInput,
+} from '../domain/port/leave-usage.repository.port';
+import { LeaveUsageRecord } from '../domain/vacation.type';
 
 type LeaveUsageRow = {
   id: number;
@@ -20,13 +19,8 @@ type LeaveUsageRow = {
   createdAt: Date;
 };
 
-// businessDays 는 호출자(usecase)가 계산해 넘긴다. repo 는 저장/조회만.
-interface SaveLeaveInput extends RegisterLeaveInput {
-  businessDays: number;
-}
-
 @Injectable()
-export class LeaveUsagePrismaRepository {
+export class LeaveUsagePrismaRepository implements LeaveUsageRepositoryPort {
   constructor(private readonly prisma: PrismaService) {}
 
   async save(input: SaveLeaveInput): Promise<LeaveUsageRecord> {

@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import { ScreeningHistoryPrismaRepository } from '../infrastructure/screening-history.prisma.repository';
+import { ScreeningHistoryRepositoryPort } from '../domain/port/screening-history.repository.port';
 import { ScoreScreeningOutcomesUsecase } from './score-screening-outcomes.usecase';
 
 const decimal = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
@@ -46,7 +46,7 @@ const buildUsecase = (
   repository: ReturnType<typeof buildRepository>,
 ): ScoreScreeningOutcomesUsecase =>
   new ScoreScreeningOutcomesUsecase(
-    stubOf<ScreeningHistoryPrismaRepository>(repository),
+    stubOf<ScreeningHistoryRepositoryPort>(repository),
   );
 
 describe('ScoreScreeningOutcomesUsecase', () => {

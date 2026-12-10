@@ -19,9 +19,10 @@ interface ContradictionDetection extends ContradictionLintOutcome {
 }
 import { CodexQuotaExceededException } from '../../model-router/domain/cli-provider.exception';
 import {
-  KnowledgeLintPrismaRepository,
+  KNOWLEDGE_LINT_REPOSITORY_PORT,
+  KnowledgeLintRepositoryPort,
   NearestNeighborRow,
-} from '../infrastructure/knowledge-lint.prisma.repository';
+} from '../domain/port/knowledge-lint.repository.port';
 
 // near-duplicate 조회 폭주 안전망 — 판정 임계가 아니다. 최근접이웃은 행당 1개라 반환 상한이
 // 곧 테이블 행 수이므로 현재 규모(2026-08-31 기준 1,700행)에서는 도달하지 않는다.
@@ -36,7 +37,8 @@ export class KnowledgeLintService implements KnowledgeLintPort {
   private readonly logger = new Logger(KnowledgeLintService.name);
 
   constructor(
-    private readonly repository: KnowledgeLintPrismaRepository,
+    @Inject(KNOWLEDGE_LINT_REPOSITORY_PORT)
+    private readonly repository: KnowledgeLintRepositoryPort,
     @Optional()
     @Inject(CONTRADICTION_JUDGE_PORT)
     private readonly judge?: ContradictionJudgePort,

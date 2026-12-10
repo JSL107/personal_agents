@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { stubOf } from '../../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../../holiday/domain/business-calendar';
+import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
 import { RegisterLeaveUsecase } from './register-leave.usecase';
 
 // 키별 설정값 — 키를 가리지 않고 같은 값을 돌려주면 선지급 일수 자리에 입사일 문자열이 들어간다.
@@ -38,7 +38,7 @@ describe('RegisterLeaveUsecase', () => {
     });
     usecase = new RegisterLeaveUsecase(
       stubOf<ConfigService>({ get: configGet }),
-      stubOf<LeaveUsagePrismaRepository>({ save, findActiveByUser }),
+      stubOf<LeaveUsageRepositoryPort>({ save, findActiveByUser }),
       stubOf<AgentRunService>({ execute }),
       {
         load: async () =>

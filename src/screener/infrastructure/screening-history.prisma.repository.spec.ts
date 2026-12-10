@@ -1,9 +1,7 @@
 import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  SaveScreeningRunInput,
-  ScreeningHistoryPrismaRepository,
-} from './screening-history.prisma.repository';
+import { SaveScreeningRunInput } from '../domain/port/screening-history.repository.port';
+import { ScreeningHistoryPrismaRepository } from './screening-history.prisma.repository';
 
 interface TransactionSpies {
   findUnique: jest.Mock;

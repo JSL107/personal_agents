@@ -1,16 +1,17 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
+import {
+  SaveScreeningItemOutcomeInput,
+  SCREENING_HISTORY_REPOSITORY_PORT,
+  ScreeningHistoryRepositoryPort,
+  ScreeningOutcomeBarRow,
+} from '../domain/port/screening-history.repository.port';
 import {
   scoreScreeningItem,
   SCREENING_OUTCOME_HORIZONS,
   ScreeningOutcomeBar,
   ScreeningOutcomeSkipReason,
 } from '../domain/screening-outcome';
-import {
-  SaveScreeningItemOutcomeInput,
-  ScreeningHistoryPrismaRepository,
-  ScreeningOutcomeBarRow,
-} from '../infrastructure/screening-history.prisma.repository';
 
 export type ScreeningOutcomeSkipCounts = Record<
   ScreeningOutcomeSkipReason,
@@ -57,7 +58,10 @@ const toBarsByTicker = (
 // paper_order 와 조인해 가른다.
 @Injectable()
 export class ScoreScreeningOutcomesUsecase {
-  constructor(private readonly repository: ScreeningHistoryPrismaRepository) {}
+  constructor(
+    @Inject(SCREENING_HISTORY_REPOSITORY_PORT)
+    private readonly repository: ScreeningHistoryRepositoryPort,
+  ) {}
 
   async execute(): Promise<ScoreScreeningOutcomesResult> {
     const horizons: ScreeningOutcomeHorizonSummary[] = [];

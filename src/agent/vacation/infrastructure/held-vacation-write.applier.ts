@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
   isPositiveSafeInteger,
@@ -25,9 +25,12 @@ import {
   readPlainDate,
   todayInKst,
 } from '../domain/plain-date';
+import {
+  LEAVE_USAGE_REPOSITORY_PORT,
+  LeaveUsageRepositoryPort,
+} from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
 import { VacationErrorCode } from '../domain/vacation-error-code.enum';
-import { LeaveUsagePrismaRepository } from './leave-usage.prisma.repository';
 
 interface RegisterPayload {
   sourceRunId: number;
@@ -114,7 +117,8 @@ export class HeldVacationWriteApplier implements PreviewApplier {
   readonly resumable = true;
 
   constructor(
-    private readonly repository: LeaveUsagePrismaRepository,
+    @Inject(LEAVE_USAGE_REPOSITORY_PORT)
+    private readonly repository: LeaveUsageRepositoryPort,
     private readonly registerLeave: RegisterLeaveUsecase,
     private readonly cancelLeave: CancelLeaveUsecase,
   ) {}

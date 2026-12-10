@@ -7,7 +7,10 @@ import {
 } from '../domain/episode.type';
 import { EMBEDDER_PORT, EmbedderPort } from '../domain/port/embedder.port';
 import { EpisodicMemoryPort } from '../domain/port/episodic-memory.port';
-import { EpisodicMemoryPrismaRepository } from '../infrastructure/episodic-memory.prisma.repository';
+import {
+  EPISODIC_MEMORY_REPOSITORY_PORT,
+  EpisodicMemoryRepositoryPort,
+} from '../domain/port/episodic-memory.repository.port';
 
 const MAX_CONTENT_CHARS = 4000;
 const DEFAULT_HALF_LIFE_DAYS = 30;
@@ -27,7 +30,8 @@ export class EpisodicMemoryService
 
   constructor(
     @Inject(EMBEDDER_PORT) private readonly embedder: EmbedderPort,
-    private readonly repository: EpisodicMemoryPrismaRepository,
+    @Inject(EPISODIC_MEMORY_REPOSITORY_PORT)
+    private readonly repository: EpisodicMemoryRepositoryPort,
   ) {}
 
   async onModuleDestroy(): Promise<void> {

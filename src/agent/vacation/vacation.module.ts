@@ -9,6 +9,7 @@ import { CalculateBalanceUsecase } from './application/calculate-balance.usecase
 import { CancelLeaveUsecase } from './application/cancel-leave.usecase';
 import { ListUsageUsecase } from './application/list-usage.usecase';
 import { RegisterLeaveUsecase } from './application/register-leave.usecase';
+import { LEAVE_USAGE_REPOSITORY_PORT } from './domain/port/leave-usage.repository.port';
 import { HeldVacationWriteApplier } from './infrastructure/held-vacation-write.applier';
 import { LeaveUsagePrismaRepository } from './infrastructure/leave-usage.prisma.repository';
 import { VacationDispatcher } from './infrastructure/vacation.dispatcher';
@@ -18,7 +19,10 @@ import { VacationDispatcher } from './infrastructure/vacation.dispatcher';
 @Module({
   imports: [AgentRunModule, FactAnswerModule, HolidayModule, ModelRouterModule],
   providers: [
-    LeaveUsagePrismaRepository,
+    {
+      provide: LEAVE_USAGE_REPOSITORY_PORT,
+      useClass: LeaveUsagePrismaRepository,
+    },
     CalculateBalanceUsecase,
     RegisterLeaveUsecase,
     ListUsageUsecase,
@@ -34,7 +38,7 @@ import { VacationDispatcher } from './infrastructure/vacation.dispatcher';
     CancelLeaveUsecase,
     VacationDispatcher,
     HeldVacationWriteApplier,
-    LeaveUsagePrismaRepository,
+    LEAVE_USAGE_REPOSITORY_PORT,
   ],
 })
 export class VacationModule {}

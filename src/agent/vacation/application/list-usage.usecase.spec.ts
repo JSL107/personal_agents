@@ -1,5 +1,5 @@
 import { stubOf } from '../../../common/testing/stub.helper';
-import { LeaveUsagePrismaRepository } from '../infrastructure/leave-usage.prisma.repository';
+import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { ListUsageUsecase } from './list-usage.usecase';
 
 describe('ListUsageUsecase', () => {
@@ -17,7 +17,7 @@ describe('ListUsageUsecase', () => {
     ];
     const findActiveByUser = jest.fn().mockResolvedValue(records);
     const usecase = new ListUsageUsecase(
-      stubOf<LeaveUsagePrismaRepository>({
+      stubOf<LeaveUsageRepositoryPort>({
         findActiveByUser,
       }),
     );

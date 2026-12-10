@@ -6,25 +6,19 @@ import {
   MarketDataPrismaRepository,
 } from '../../../market-data/infrastructure/market-data.prisma.repository';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { HoldingChangeKind, HoldingPosition } from '../domain/holding-change';
+import { HoldingPosition } from '../domain/holding-change';
+import {
+  BrokerTickerInput,
+  HoldingSyncRepositoryPort,
+  HoldingWriteInput,
+  RecordedHoldingChange,
+} from '../domain/port/holding-sync.repository.port';
 import { ValuedPosition } from '../domain/portfolio-exposure';
 import {
   HoldingSnapshot,
   StockMarketCountry,
   StoredStockAlert,
 } from '../domain/stock-monitor.type';
-
-export interface RecordedHoldingChange {
-  tickerId: number;
-  kind: HoldingChangeKind;
-  previousQuantity: string | null;
-  quantity: string;
-  previousAvgPrice: string | null;
-  avgPrice: string;
-  currency: string;
-  effectiveDate: Date;
-  fingerprint: string;
-}
 
 export interface AlertNeedingOutcome {
   alertId: number;
@@ -44,7 +38,7 @@ export interface DailyPriceForOutcome {
 }
 
 @Injectable()
-export class StockMonitorPrismaRepository {
+export class StockMonitorPrismaRepository implements HoldingSyncRepositoryPort {
   private readonly logger = new Logger(StockMonitorPrismaRepository.name);
 
   constructor(
@@ -135,14 +129,7 @@ export class StockMonitorPrismaRepository {
     return current;
   }
 
-  async upsertTickerFromBroker(input: {
-    code: string;
-    market: string;
-    marketCountry: string;
-    tossSymbol: string;
-    name: string;
-    currency: string;
-  }): Promise<number> {
+  async upsertTickerFromBroker(input: BrokerTickerInput): Promise<number> {
     const ticker = await this.prisma.ticker.upsert({
       where: {
         market_code: { market: input.market, code: input.code },
@@ -163,13 +150,7 @@ export class StockMonitorPrismaRepository {
     return ticker.id;
   }
 
-  async upsertHolding(input: {
-    tickerId: number;
-    effectiveDate: Date;
-    quantity: string;
-    avgPrice: string;
-    currency: string;
-  }): Promise<void> {
+  async upsertHolding(input: HoldingWriteInput): Promise<void> {
     await this.prisma.holding.upsert({
       where: {
         tickerId_effectiveDate: {
