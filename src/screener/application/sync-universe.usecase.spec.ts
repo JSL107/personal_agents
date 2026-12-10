@@ -1,4 +1,5 @@
 import { stubOf } from '../../common/testing/stub.helper';
+import { KrxMarket } from '../../market-data/domain/krx.type';
 import {
   KrxDelistingSourcePort,
   KrxListingSourcePort,
@@ -20,7 +21,7 @@ describe('SyncUniverseUsecase', () => {
     const listings = Array.from({ length: 1_000 }, (_, index) => ({
       code: String(index).padStart(6, '0'),
       name: `종목${index}`,
-      market: 'KOSPI' as const,
+      market: KrxMarket.KOSPI,
       sector: null,
       listedAt: null,
     }));
@@ -31,7 +32,7 @@ describe('SyncUniverseUsecase', () => {
       {
         code: '000001',
         name: '종목1',
-        market: 'KOSPI' as const,
+        market: KrxMarket.KOSPI,
         delistedAt: new Date('2026-08-18T00:00:00.000Z'),
         reason: '피흡수합병',
       },
@@ -89,7 +90,7 @@ describe('SyncUniverseUsecase', () => {
     const listings = Array.from({ length: 1_000 }, (_, index) => ({
       code: String(index).padStart(6, '0'),
       name: `종목${index}`,
-      market: 'KOSPI' as const,
+      market: KrxMarket.KOSPI,
       sector: null,
       listedAt: null,
     }));

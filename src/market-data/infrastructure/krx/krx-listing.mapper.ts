@@ -1,8 +1,8 @@
 import { utcMidnightOf } from '../../../common/util/kst-date.util';
-import { KrxListing } from '../../domain/krx.type';
+import { KrxListing, KrxMarket } from '../../domain/krx.type';
 export const parseKrxListingHtml = (
   html: string,
-  market: 'KOSPI' | 'KOSDAQ',
+  market: KrxMarket,
 ): KrxListing[] => {
   const listings: KrxListing[] = [];
   const seenCodes = new Set<string>();
@@ -28,9 +28,9 @@ export const parseKrxListingHtml = (
 
     let listingMarket = market;
     if (marketCell === '유가') {
-      listingMarket = 'KOSPI';
+      listingMarket = KrxMarket.KOSPI;
     } else if (marketCell === '코스닥') {
-      listingMarket = 'KOSDAQ';
+      listingMarket = KrxMarket.KOSDAQ;
     }
 
     let listedAt: Date | null = null;

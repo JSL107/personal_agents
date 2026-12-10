@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { getTodayKstDate } from '../../../common/util/kst-date.util';
-import { KrxDelisting } from '../../domain/krx.type';
+import { KrxDelisting, KrxMarket } from '../../domain/krx.type';
 import { KrxDelistingSourcePort } from '../../domain/port/krx-source.port';
 import {
   parseKrxDelistingHtml,
@@ -19,17 +19,17 @@ const PAGE_SIZE = 5_000;
 const FROM_DATE = '2000-01-01';
 // 코스피 최소 300 · 코스닥 최소 800 은 실측(445 · 1,043)의 3분의 2 수준이다.
 // HTTP 200 인데 표가 잘려 온 응답을 정상으로 받아들이지 않기 위한 하한이다.
-const MINIMUM_DELISTING_COUNT: Record<'KOSPI' | 'KOSDAQ', number> = {
-  KOSPI: 300,
-  KOSDAQ: 800,
+const MINIMUM_DELISTING_COUNT: Record<KrxMarket, number> = {
+  [KrxMarket.KOSPI]: 300,
+  [KrxMarket.KOSDAQ]: 800,
 };
 
 // KIND 는 marketType 으로 시장을 가른다. 6 은 코넥스인데, 유니버스가 코스피·코스닥만 담으므로
 // 받지 않는다 — 코넥스를 섞으면 폐지 사유에 '지정자문인 선임계약 해지'(코넥스 전용 제도)가
 // 들어와 사유 분포가 실제와 어긋난다.
 const ENDPOINTS = [
-  { market: 'KOSPI' as const, marketType: '1' },
-  { market: 'KOSDAQ' as const, marketType: '2' },
+  { market: KrxMarket.KOSPI, marketType: '1' },
+  { market: KrxMarket.KOSDAQ, marketType: '2' },
 ];
 
 @Injectable()
