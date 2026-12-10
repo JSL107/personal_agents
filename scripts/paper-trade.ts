@@ -165,15 +165,13 @@ const parseApplyOption = (options: Map<string, string>): boolean => {
 };
 
 const parseCorporateActionKind = (value: string): CorporateActionKind => {
-  if (
-    value !== 'DIVIDEND' &&
-    value !== 'SPLIT' &&
-    value !== 'MERGE' &&
-    value !== 'BONUS_ISSUE'
-  ) {
+  const kind = Object.values(CorporateActionKind).find(
+    (candidate) => candidate === value,
+  );
+  if (kind === undefined) {
     throw new Error(`기업행동 종류가 올바르지 않습니다: ${value}\n${USAGE}`);
   }
-  return value;
+  return kind;
 };
 
 const parseUtcDateBoundary = (value: string): Date => {

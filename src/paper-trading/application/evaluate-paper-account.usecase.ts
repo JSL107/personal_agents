@@ -31,6 +31,7 @@ import {
   PaperPositionWithTicker,
   PaperTradingRepositoryPort,
 } from '../domain/port/paper-trading.repository.port';
+import { CorporateActionKind } from '../domain/port/paper-trading.repository.port';
 
 export interface EvaluateAccountCommand {
   accountName: string;
@@ -153,7 +154,7 @@ const calculateCashSettlementSummary = (input: {
     trades: input.trades,
   });
   const dividendActions = input.corporateActions.filter(
-    (corporateAction) => corporateAction.kind === 'DIVIDEND',
+    (corporateAction) => corporateAction.kind === CorporateActionKind.DIVIDEND,
   );
   const dividendNetTotal = dividendActions.reduce(
     (total, corporateAction) => total.plus(corporateAction.cashDelta),

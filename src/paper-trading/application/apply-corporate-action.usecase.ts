@@ -190,7 +190,7 @@ export class ApplyCorporateActionUsecase {
     command: ApplyCorporateActionCommand;
   }): Promise<ApplyCorporateActionMutation | null> {
     const eligibleQuantity =
-      input.command.kind === 'DIVIDEND'
+      input.command.kind === CorporateActionKind.DIVIDEND
         ? input.command.eligibleQuantity !== undefined
           ? parseAmount(input.command.eligibleQuantity, '권리 수량')
           : await this.repository.findQuantityAtDate(
@@ -203,7 +203,7 @@ export class ApplyCorporateActionUsecase {
       return null;
     }
     if (
-      input.command.kind === 'DIVIDEND' &&
+      input.command.kind === CorporateActionKind.DIVIDEND &&
       input.command.eligibleQuantity === undefined &&
       eligibleQuantity.comparedTo(0) <= 0
     ) {
@@ -213,7 +213,10 @@ export class ApplyCorporateActionUsecase {
     // 있었다면 현재 수량에는 권리와 무관한 주식이 섞여 있어, 그대로 조정하면 나중에 산
     // 주식까지 쪼개고 그 사이 판 주식은 빠뜨린다. 배당은 현금만 더해 되돌리기 쉽지만 이쪽은
     // 수량·평단을 덮어쓰므로 복구가 어렵다 — 어긋난 채 적용하느니 소급 입력을 거부한다.
-    if (input.command.kind !== 'DIVIDEND' && input.position !== null) {
+    if (
+      input.command.kind !== CorporateActionKind.DIVIDEND &&
+      input.position !== null
+    ) {
       const quantityAtExDate = await this.repository.findQuantityAtDate(
         input.accountId,
         input.tickerId,
@@ -240,7 +243,7 @@ export class ApplyCorporateActionUsecase {
     command: ApplyCorporateActionCommand;
     eligibleQuantity: string | null;
   }): ApplyCorporateActionMutation | null {
-    if (input.command.kind === 'DIVIDEND') {
+    if (input.command.kind === CorporateActionKind.DIVIDEND) {
       if (input.command.perShareAmount === undefined) {
         throw new Error('DIVIDEND에는 --per-share가 필요합니다.');
       }
@@ -281,8 +284,10 @@ export class ApplyCorporateActionUsecase {
     }
     const quantityRatio = parseAmount(input.command.quantityRatio, '수량 배율');
     if (
-      (input.command.kind === 'MERGE' && quantityRatio.comparedTo(1) >= 0) ||
-      (input.command.kind !== 'MERGE' && quantityRatio.comparedTo(1) <= 0)
+      (input.command.kind === CorporateActionKind.MERGE &&
+        quantityRatio.comparedTo(1) >= 0) ||
+      (input.command.kind !== CorporateActionKind.MERGE &&
+        quantityRatio.comparedTo(1) <= 0)
     ) {
       throw new Error(
         `${input.command.kind}의 수량 배율이 올바르지 않습니다: ${quantityRatio.toString()}`,

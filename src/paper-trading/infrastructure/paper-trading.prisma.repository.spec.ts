@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CorporateActionKind } from '../domain/port/paper-trading.repository.port';
 import { PaperTradingPrismaRepository } from './paper-trading.prisma.repository';
 
 describe('PaperTradingPrismaRepository pending orders', () => {
@@ -1306,7 +1307,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
     const result = await repository.applyCorporateActionAtomically({
       accountId: 5,
       tickerId: 178,
-      kind: 'DIVIDEND',
+      kind: CorporateActionKind.DIVIDEND,
       exDate: new Date('2026-08-28T00:00:00.000Z'),
       perShareAmount: '8640',
       decide: ({ account }) => ({
@@ -1378,7 +1379,7 @@ describe('PaperTradingPrismaRepository 기업행동·결제일', () => {
       repository.applyCorporateActionAtomically({
         accountId: 5,
         tickerId: 178,
-        kind: 'DIVIDEND',
+        kind: CorporateActionKind.DIVIDEND,
         exDate: new Date('2026-08-28T00:00:00.000Z'),
         perShareAmount: '8640',
         decide: () => ({

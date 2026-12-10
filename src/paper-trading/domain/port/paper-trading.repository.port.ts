@@ -104,10 +104,13 @@ export interface InvariantTradeRow {
   settlementDate: Date | null;
 }
 
-// DB 컬럼(corporate_action.kind)은 문자열이고 리터럴로 쓰는 곳이 spec·CLI 포함 7개 파일에 있다. enum 전환은 이 이동 PR 범위 밖이다.
-export type CorporateActionKind =
-  // eslint-disable-next-line no-restricted-syntax -- 기존 리터럴 타입을 위치만 옮겼다(위 사유).
-  'DIVIDEND' | 'SPLIT' | 'MERGE' | 'BONUS_ISSUE';
+// 기업행동 종류. 값은 DB 컬럼(corporate_action.kind)에 저장되는 문자열 그대로다.
+export enum CorporateActionKind {
+  DIVIDEND = 'DIVIDEND',
+  SPLIT = 'SPLIT',
+  MERGE = 'MERGE',
+  BONUS_ISSUE = 'BONUS_ISSUE',
+}
 
 export interface InvariantCorporateActionRow {
   kind: CorporateActionKind;
