@@ -43,6 +43,13 @@ export interface ApplyCorporateActionResult {
   accounts: CorporateActionOutcome[];
 }
 
+interface EligibleQuantityInput {
+  position: { quantity: MoneyValue } | null;
+  accountId: number;
+  tickerId: number;
+  command: ApplyCorporateActionCommand;
+}
+
 interface AccountTarget {
   id: number;
   name: string;
@@ -179,6 +186,25 @@ export class ApplyCorporateActionUsecase {
     return await this.repository.findAllAccounts();
   }
 
+  // 기업행동을 적용할 기준 수량. 배당은 입력한 권리 수량, 없으면 배당락일 보유 수량이고,
+  // 그 밖의 종류는 현재 보유 수량이다. 보유가 없으면 null.
+  private async resolveEligibleQuantity(
+    input: EligibleQuantityInput,
+  ): Promise<MoneyValue | null> {
+    if (input.command.kind !== CorporateActionKind.DIVIDEND) {
+      const heldQuantity = input.position?.quantity ?? null;
+      return heldQuantity;
+    }
+    if (input.command.eligibleQuantity !== undefined) {
+      return parseAmount(input.command.eligibleQuantity, '권리 수량');
+    }
+    return await this.repository.findQuantityAtDate(
+      input.accountId,
+      input.tickerId,
+      input.command.exDate,
+    );
+  }
+
   private async calculateMutation(input: {
     account: AccountTarget;
     position: {
@@ -189,16 +215,7 @@ export class ApplyCorporateActionUsecase {
     tickerId: number;
     command: ApplyCorporateActionCommand;
   }): Promise<ApplyCorporateActionMutation | null> {
-    const eligibleQuantity =
-      input.command.kind === CorporateActionKind.DIVIDEND
-        ? input.command.eligibleQuantity !== undefined
-          ? parseAmount(input.command.eligibleQuantity, '권리 수량')
-          : await this.repository.findQuantityAtDate(
-              input.accountId,
-              input.tickerId,
-              input.command.exDate,
-            )
-        : (input.position?.quantity ?? null);
+    const eligibleQuantity = await this.resolveEligibleQuantity(input);
     if (eligibleQuantity === null) {
       return null;
     }
