@@ -4,8 +4,8 @@
 ## System
 Slack 기반 개인 업무 자동화 봇. NestJS 앱 하나가 owner 의 맥 한 대에서 돈다 (`PORT=3002`, 운영 인스턴스는 다른 포트를 쓸 수 있다).
 Slack 은 Socket Mode 라 인바운드 HTTP 가 필요 없고, HTTP 표면은 웹훅·콘솔·크롤러뿐이다.
-LLM 은 `codex`·`claude` CLI 를 자식 프로세스로 실행해 부른다 (API SDK 없음). 외부 부작용(GitHub·Notion·Instagram 쓰기)은 Preview Gate 승인을 거친다.
-PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시스템이다 (owner 한 명) (assumed).
+LLM 은 `codex`·`claude` CLI 를 자식 프로세스로 실행해 부른다 (API SDK 없음). 되돌리기 어려운 외부 쓰기는 Preview Gate 승인을 거치고, 승인 없이 나가는 쓰기는 G3 에 적는다.
+PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시스템이다 (owner 한 명).
 배포하지 않는 것: `**/*.spec.ts`, `test/`, `scripts/`(개발·운영 보조 도구), `docs/`, `clients/idaeri-console/`(별도 macOS 앱, 이 서버의 클라이언트).
 
 ## Principals
@@ -18,7 +18,7 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
 - P4 owner 브라우저에서 열린 임의 웹사이트: 같은 맥에서 돌지만 owner 의 의도가 아니다 (CSRF, DNS rebinding).
   Controls: owner 브라우저가 localhost 로 보내는 요청. Trusted for: nothing.
 - P5 Slack 워크스페이스 멤버: 슬래시 커맨드·`@이대리` 멘션·버튼 클릭을 보낼 수 있는 사람.
-  Controls: 명령 인자, 멘션 본문, 버튼 action payload. Trusted for: 자기 요청의 실행. 워크스페이스 멤버는 owner 뿐이다 (assumed).
+  Controls: 명령 인자, 멘션 본문, 버튼 action payload. Trusted for: 자기 요청의 실행. 워크스페이스 멤버는 owner 뿐이다.
 - P6 웹훅 발신자 (GitHub, 이대리 자체 트리거): 공유 비밀을 아는 쪽. Controls: 웹훅 본문. Trusted for: 서명이 맞을 때 큐 적재.
 - P7 LLM 출력: codex·claude 가 돌려주는 텍스트. P1·P2 의 입력에 조종될 수 있으므로 신뢰 경계 밖으로 취급한다.
   Trusted for: 제안. 부작용으로 이어질 때는 코드가 다시 검증해야 한다.
@@ -33,15 +33,17 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
 - A6 LLM 구독 쿼터: 남용되면 owner 의 업무 자동화가 멈춘다.
 
 ## Wanted
-- W1 P1 의 PR 내용(diff·본문·파일명)이 LLM 을 조종해 owner 명의로 GitHub·Slack·Notion 에 의도하지 않은 쓰기를 하게 만드는 경로. 특히 Preview Gate 를 거치지 않는 쓰기. Where: S3, S5, S6. Why: 공개 레포라 P1 이 가장 쉽게 닿는 공격자다. (assumed)
-- W2 LLM 자식 프로세스가 workDir 밖의 파일(A1·A2)을 읽거나, 자식 env·argv 로 비밀이 넘어가는 경로. Where: S4. Why: 레포 불변식 1순위. (assumed)
-- W3 비밀 파일 원문이나 PII 가 LLM 프롬프트·원장·로그·Slack·PR 코멘트에 남는 경로. Where: S3, S4, S7. Why: 과거에 실제로 고친 결함 계열이다 (#946). (assumed)
-- W4 P3·P4 가 인증 없이 콘솔 write, 크롤러, 일정 API 를 부르거나 콘솔 read 데이터를 읽는 경로. Where: S2. (assumed)
-- W5 서명 없이, 또는 서명을 재사용해 웹훅이 큐 작업을 일으키는 경로. Where: S1. (assumed)
-- W6 Preview Gate 승인을 다른 사람이 하거나, 승인한 내용과 실제 적용 내용이 달라지는 경로. Where: S5. (assumed)
+- W1 P1 의 PR 내용(diff·본문·파일명)이 LLM 을 조종해 owner 명의로 GitHub·Slack·Notion 에 의도하지 않은 쓰기를 하게 만드는 경로. 특히 Preview Gate 를 거치지 않는 쓰기. Where: S3, S5, S6. Why: 공개 레포라 P1 이 가장 쉽게 닿는 공격자다.
+- W3 비밀 파일 원문이나 PII 가 LLM 프롬프트·원장·로그·Slack·PR 코멘트에 남는 경로. Where: S3, S4, S7. Why: 과거에 실제로 고친 결함 계열이다 (#946).
+- W2 LLM 자식 프로세스가 workDir 밖의 파일(A1·A2)을 읽거나, 자식 env·argv 로 비밀이 넘어가는 경로. Where: S4. Why: 레포 불변식 1순위.
+- W4 P3·P4 가 인증 없이 콘솔 write, 크롤러, 일정 API 를 부르거나 콘솔 read 데이터를 읽는 경로. Where: S2.
+- W6 Preview Gate 승인을 다른 사람이 하거나, 승인한 내용과 실제 적용 내용이 달라지는 경로. Where: S5.
+- W5 서명 없이, 또는 서명을 재사용해 웹훅이 큐 작업을 일으키는 경로. Where: S1.
 
 ## Not wanted
-(아직 없음. owner 가 닫은 리뷰 지적이 생기면 사유와 함께 여기에 적는다.)
+- N1 `scripts/` 아래 개발·운영 보조 스크립트의 결함. Reason: 배포하지 않고 owner(P8)만 실행한다. Source: owner 결정 (2026-12-10).
+- N2 owner 가 `.env` 값을 잘못 넣어야만 생기는 결함. Reason: 신뢰 주체(P8)의 설정 실수다. Source: owner 결정 (2026-12-10).
+- N3 loopback 전용 경로에 같은 맥의 비브라우저 프로세스가 거는 서비스 거부. Reason: 그 프로세스는 P8 이다. 브라우저(P4) 경유는 여전히 Wanted(W4)다. Source: owner 결정 (2026-12-10).
 
 ## Validation
 - V1 지적은 P1~P7 중 누가 어떤 입력을 보내는지, 그 입력이 지나는 파일:심볼 경로, 빠진 통제를 이름으로 밝힌다.
@@ -125,4 +127,4 @@ PostgreSQL·Redis 는 같은 맥의 docker 컨테이너다. 단일 사용자 시
 
 ## Global invariants
 - G1 ORM 은 Prisma 만 쓴다. `$queryRawUnsafe`·`$executeRawUnsafe` 에는 변수 보간이나 문자열 결합을 넣지 않는다 (동적 값은 `Prisma.sql` 태그). Enforced: `scripts/check-invariants.cjs` `checkNoUnsafeRawSql`.
-- G3 LLM 출력은 명령이 아니라 제안이다. 되돌리기 어려운 외부 쓰기(GitHub 파일·이슈·PR 변경, Instagram 게시)는 Preview Gate 승인을 거친다. 예외로 리뷰 코멘트 게시(I12)와 Slack 메시지는 승인 없이 나간다. 그 밖에 승인 없이 나가는 쓰기(예: Notion 적재)가 있는지는 owner 확인이 필요하다 (assumed). Enforced: `src/preview-gate/**`.
+- G3 LLM 출력은 명령이 아니라 제안이다. 되돌리기 어려운 외부 쓰기(GitHub 파일·이슈·PR 변경, Instagram 게시)는 Preview Gate 승인을 거친다. 예외로 리뷰 코멘트 게시(I12)와 Slack 메시지는 승인 없이 나간다. Notion 쓰기는 둘로 갈린다. 블로그 발행 본문 적재·PM 작업 회신·PO 평가 커리어로그는 승인을 거친다(`*.applier.ts`). 일일 계획·업무일지(`src/notion/application/`), PR 커리어로그(`src/pr-careerlog/`), 학습 브리프(`src/study-brief-cron/`), 이력서·포트폴리오 렌더(`src/agent/career-mate/application/render-*.usecase.ts`), 고정 작업(`src/pushpin-task/`), 블로그 초안 속성(`src/agent/blog/application/generate-blog-draft.usecase.ts`), 블로그 발행 후보 선정 중 LLM 편집 단계가 발행 부적합으로 판정한 초안의 보류 상태 변경(`src/agent/blog/application/publish-notion-draft.usecase.ts` `holdDraft`)은 승인 없이 owner 의 Notion 에 쓴다. Enforced: `src/preview-gate/**`.
