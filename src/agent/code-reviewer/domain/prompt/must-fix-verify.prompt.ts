@@ -38,6 +38,7 @@ export interface BuildMustFixVerifyPromptInput {
   diff: string;
   findings: ReviewFinding[];
   snapshotRoot: string;
+  threatModelBlock?: string;
 }
 
 export const buildMustFixVerifyPrompt = ({
@@ -45,6 +46,7 @@ export const buildMustFixVerifyPrompt = ({
   diff,
   findings,
   snapshotRoot,
+  threatModelBlock,
 }: BuildMustFixVerifyPromptInput): string => {
   const shownDiff =
     diff.length > MUST_FIX_VERIFY_DIFF_MAX_CHARS
@@ -56,7 +58,7 @@ export const buildMustFixVerifyPrompt = ({
         `${position + 1}. ${file ?? '(파일 미상)'}${line === undefined ? '' : `:${line}`}\n${body}`,
     )
     .join('\n\n');
-  return `[PR] ${prTitle}
+  const prompt = `[PR] ${prTitle}
 
 [repo snapshot]
 PR head 커밋 시점 레포 전체 사본(읽기 전용): ${snapshotRoot}
@@ -67,4 +69,6 @@ ${list}
 
 [diff]
 ${shownDiff}`;
+  const result = prompt + (threatModelBlock ?? '');
+  return result;
 };

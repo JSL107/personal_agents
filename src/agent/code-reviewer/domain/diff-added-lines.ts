@@ -28,14 +28,16 @@ export const parseHeaderPath = (
   if (!trimmed.startsWith(quoted) || !trimmed.endsWith('"')) {
     return undefined;
   }
-  // 8진수 이스케이프는 UTF-8 바이트 하나씩이다 — latin1 로 바이트를 모은 뒤 UTF-8 로 다시 읽는다.
-  const bytes = trimmed
-    .slice(quoted.length, -1)
-    .replace(/\\([0-7]{3}|.)/g, (_, code: string) =>
-      code.length === 3
-        ? String.fromCharCode(parseInt(code, 8))
-        : (GIT_PATH_ESCAPES[code] ?? code),
-    );
+  return decodeGitQuotedPath(trimmed.slice(quoted.length, -1));
+};
+
+// 따옴표 안쪽 본문을 받는다. 8진수 이스케이프는 UTF-8 바이트 하나씩이다 — latin1 로 바이트를 모은 뒤 UTF-8 로 다시 읽는다.
+export const decodeGitQuotedPath = (escaped: string): string => {
+  const bytes = escaped.replace(/\\([0-7]{3}|.)/g, (_, code: string) =>
+    code.length === 3
+      ? String.fromCharCode(parseInt(code, 8))
+      : (GIT_PATH_ESCAPES[code] ?? code),
+  );
   return Buffer.from(bytes, 'latin1').toString('utf-8');
 };
 
