@@ -27,9 +27,10 @@ import {
 import {
   InvariantCorporateActionRow,
   InvariantTradeRow,
+  PAPER_TRADING_REPOSITORY_PORT,
   PaperPositionWithTicker,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 
 export interface EvaluateAccountCommand {
   accountName: string;
@@ -226,7 +227,8 @@ const sortBars = (bars: DailyBar[]): DailyBar[] =>
 @Injectable()
 export class EvaluatePaperAccountUsecase {
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     @Inject(MARKET_DATA_PORT) private readonly marketData: MarketDataPort,
   ) {}
 

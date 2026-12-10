@@ -9,11 +9,12 @@ import {
 } from '../../market-data/domain/port/market-data.port';
 import { PaperMarket, TradeSide } from '../domain/paper-account.type';
 import { PendingOrderFillResult } from '../domain/port/paper-order-ledger.port';
-import { getKstClock } from '../domain/trade-calendar';
 import {
   DuePaperOrderRecord,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
+import { getKstClock } from '../domain/trade-calendar';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
 
 export type FillWindow = 'BEFORE_OPEN' | 'TRADING' | 'AFTER_CLOSE';
@@ -102,7 +103,8 @@ export class FillPendingOrdersUsecase {
   private readonly logger = new Logger(FillPendingOrdersUsecase.name);
 
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     @Inject(MARKET_DATA_PORT) private readonly marketData: MarketDataPort,
     private readonly executeOrder: ExecutePaperOrderUsecase,
   ) {}

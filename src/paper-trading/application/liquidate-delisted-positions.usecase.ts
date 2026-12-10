@@ -1,15 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { getKstDateOf, utcMidnightOf } from '../../common/util/kst-date.util';
 import { DELISTED_LIQUIDATION_REASON_PREFIX } from '../domain/paper-account.type';
-import { getKstClock } from '../domain/trade-calendar';
 import {
   DelistedLiquidationTradeRecord,
   DelistedPositionRecord,
+  PAPER_TRADING_REPOSITORY_PORT,
   PaperAccountNamedRecord,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
+import { getKstClock } from '../domain/trade-calendar';
 import { strategyOf } from './apply-exit-band.usecase';
 import { parseMarket } from './apply-intraday-stop.usecase';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
@@ -59,7 +60,8 @@ const labelOf = (position: DelistedPositionRecord): string =>
 @Injectable()
 export class LiquidateDelistedPositionsUsecase {
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     private readonly executeOrder: ExecutePaperOrderUsecase,
   ) {}
 

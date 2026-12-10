@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { stubOf } from '../../common/testing/stub.helper';
 import { holidayCalendarOf } from '../../holiday/domain/business-calendar';
 import { ParamTuneRunPort } from '../../param-tune/domain/port/param-tune-run.port';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { ScoreRecommendationsUsecase } from './score-recommendations.usecase';
 
 const NO_HOLIDAYS = { load: async () => holidayCalendarOf([]) };
@@ -20,7 +20,7 @@ describe('ScoreRecommendationsUsecase', () => {
 
   const createUsecase = (): ScoreRecommendationsUsecase =>
     new ScoreRecommendationsUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
       NO_HOLIDAYS,
       stubOf<ParamTuneRunPort>(tuneRuns),
     );
@@ -843,7 +843,7 @@ describe('ScoreRecommendationsUsecase', () => {
       snapshots: [],
     });
     const usecase = new ScoreRecommendationsUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
       {
         load: async () =>
           holidayCalendarOf(['2026-09-24', '2026-09-25', '2026-09-26']),

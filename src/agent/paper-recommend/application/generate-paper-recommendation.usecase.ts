@@ -22,13 +22,14 @@ import {
   summarizePendingDividends,
 } from '../../../paper-trading/domain/paper-valuation';
 import { PaperAccountRecord } from '../../../paper-trading/domain/port/paper-order-ledger.port';
-import { targetTradeDateOf } from '../../../paper-trading/domain/trade-calendar';
 import {
   InvariantCorporateActionRow,
   LockedPaperRecommendationState,
-  PaperTradingPrismaRepository,
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
   PendingPaperOrderInput,
-} from '../../../paper-trading/infrastructure/paper-trading.prisma.repository';
+} from '../../../paper-trading/domain/port/paper-trading.repository.port';
+import { targetTradeDateOf } from '../../../paper-trading/domain/trade-calendar';
 import { BuildScreeningScorecardUsecase } from '../../../screener/application/build-screening-scorecard.usecase';
 import {
   ScreenUniverseResult,
@@ -165,7 +166,8 @@ export class GeneratePaperRecommendationUsecase {
   constructor(
     private readonly screenUniverseUsecase: ScreenUniverseUsecase,
     private readonly openPaperAccountUsecase: OpenPaperAccountUsecase,
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     private readonly modelRouter: ModelRouterUsecase,
     private readonly agentRunService: AgentRunService,
     private readonly strategyParameters: ResolveStrategyParametersUsecase,

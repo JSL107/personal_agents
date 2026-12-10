@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
 import { ResolveStrategyParametersUsecase } from '../../strategy-parameter/application/resolve-strategy-parameters.usecase';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { ApplyIntradayStopUsecase } from './apply-intraday-stop.usecase';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
 
@@ -94,7 +94,7 @@ const createFixture = () => {
     }),
   };
   const usecase = new ApplyIntradayStopUsecase(
-    stubOf<PaperTradingPrismaRepository>(repository),
+    stubOf<PaperTradingRepositoryPort>(repository),
     marketData as MarketDataPort,
     stubOf<ExecutePaperOrderUsecase>(executeOrder),
     stubOf<ResolveStrategyParametersUsecase>(strategyParameters),

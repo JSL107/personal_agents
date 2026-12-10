@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
 import { MarketDataPort } from '../../market-data/domain/port/market-data.port';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
 import { FillPendingOrdersUsecase } from './fill-pending-orders.usecase';
 
@@ -49,7 +49,7 @@ const createFixture = () => {
     execute: jest.fn().mockResolvedValue({ status: 'FILLED', quantity: '10' }),
   };
   const usecase = new FillPendingOrdersUsecase(
-    stubOf<PaperTradingPrismaRepository>(repository),
+    stubOf<PaperTradingRepositoryPort>(repository),
     marketData as MarketDataPort,
     stubOf<ExecutePaperOrderUsecase>(executeOrder),
   );

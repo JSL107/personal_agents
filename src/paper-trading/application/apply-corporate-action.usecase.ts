@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { MoneyValue } from '../../market-data/domain/market-data.type';
@@ -7,8 +7,9 @@ import { assertWholeShares } from '../domain/paper-account.type';
 import {
   ApplyCorporateActionMutation,
   CorporateActionKind,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 
 export interface ApplyCorporateActionCommand {
   accountName?: string;
@@ -61,7 +62,10 @@ const parseAmount = (value: string, label: string): Prisma.Decimal => {
 
 @Injectable()
 export class ApplyCorporateActionUsecase {
-  constructor(private readonly repository: PaperTradingPrismaRepository) {}
+  constructor(
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
+  ) {}
 
   async execute(
     command: ApplyCorporateActionCommand,

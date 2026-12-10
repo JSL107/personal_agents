@@ -13,8 +13,11 @@ import {
   ExitBandThreshold,
 } from '../domain/exit-band';
 import { TradeStrategy } from '../domain/paper-account.type';
+import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 import { targetTradeDateOf } from '../domain/trade-calendar';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 import { EvaluatedAccountEntry } from './evaluate-paper-account.usecase';
 
 export interface ApplyExitBandCommand {
@@ -52,7 +55,8 @@ export const strategyOf = (accountName: string): TradeStrategy => {
 @Injectable()
 export class ApplyExitBandUsecase {
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     private readonly strategyParameters: ResolveStrategyParametersUsecase,
     @Inject(HOLIDAY_CALENDAR_PORT)
     private readonly holidayCalendar: HolidayCalendarPort,

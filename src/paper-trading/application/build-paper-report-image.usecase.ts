@@ -6,10 +6,13 @@ import {
   PAPER_REPORT_WIDTH_PX,
 } from '../domain/paper-report.html';
 import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
+import {
   REPORT_RENDERER_PORT,
   ReportRendererPort,
 } from '../domain/port/report-renderer.port';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
 
 // 리포트에 담을 기간. 시드 대비 수익률이라 계좌 개설 이후 전체가 의미 있는 구간이지만,
 // 길어지면 한 장에 압축돼 최근 움직임이 안 보인다. 4개월이면 분기 흐름과 최근 몇 주가
@@ -28,7 +31,8 @@ export class BuildPaperReportImageUsecase {
   private readonly logger = new Logger(BuildPaperReportImageUsecase.name);
 
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     @Inject(REPORT_RENDERER_PORT)
     private readonly renderer: ReportRendererPort,
   ) {}

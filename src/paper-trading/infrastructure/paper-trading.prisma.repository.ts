@@ -6,14 +6,6 @@ import { readHolidayCalendar } from '../../holiday/infrastructure/holiday-calend
 import { MoneyValue } from '../../market-data/domain/market-data.type';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
-  HoldingCorporateActionInput,
-  HoldingTradeInput,
-} from '../domain/corporate-action-guard';
-import {
-  ExitBandSellOrderRecord,
-  ExitBandThreshold,
-} from '../domain/exit-band';
-import {
   DELISTED_LIQUIDATION_REASON_PREFIX,
   OrderStatus,
   PaperMarket,
@@ -22,7 +14,6 @@ import {
 } from '../domain/paper-account.type';
 import { summarizePendingDividends } from '../domain/paper-valuation';
 import {
-  ApplyTradeMutation,
   FillPendingOrderInput,
   PaperAccountRecord,
   PaperOrderLedgerPort,
@@ -30,420 +21,59 @@ import {
   PendingOrderFillResult,
 } from '../domain/port/paper-order-ledger.port';
 import {
-  RecommendationCashEventInput,
-  RecommendationOrderInput,
-  RecommendationScoreSummary,
-  RecommendationTradeInput,
-} from '../domain/recommendation-score';
+  AccountWithCorporateActions,
+  ApplyCorporateActionInput,
+  ApplyCorporateActionResult,
+  ApplyTradeInput,
+  ApplyTradeResult,
+  BenchmarkCloseRecord,
+  BenchmarkClosesQuery,
+  CorporateActionKind,
+  CreateAccountInput,
+  CreatedRecordId,
+  CreateExitBandOrdersInput,
+  CreateExitBandOrdersResult,
+  DelistedLiquidationTradeRecord,
+  DelistedPositionRecord,
+  DuePaperOrderRecord,
+  EquityCurvePoint,
+  EquityCurveQuery,
+  EquityCurveWithBenchmark,
+  ExpireDuePendingOrdersResult,
+  ExpirePendingOrdersForTickersInput,
+  FindDelistedPositionsInput,
+  HoldingLedger,
+  InvariantTradeRow,
+  LatestRecommendationScoreQuery,
+  LoadRecommendationScoreDataInput,
+  PaperAccountNamedRecord,
+  PaperPositionWithTicker,
+  PaperTradingRepositoryPort,
+  RecommendationOrderQuery,
+  RecommendationScoreData,
+  RevalidatedPaperAccountState,
+  SaveRecommendationAtomicallyInput,
+  SaveRecommendationScoreInput,
+  SaveRecommendationScorePeriodInput,
+  SettlementBackfillResult,
+  SnapshotDecision,
+  SnapshotRow,
+  TickerRecord,
+  UpsertKrTickerInput,
+  UpsertSnapshotInput,
+} from '../domain/port/paper-trading.repository.port';
+import { RecommendationScoreSummary } from '../domain/recommendation-score';
 import { settlementDateOf } from '../domain/trade-calendar';
 import {
   ShadowedRecommendationInput,
   ShadowedRecommendationReason,
 } from '../domain/unexecuted-recommendation';
 
-// 전체 훑기(findAllAccounts)는 어느 계좌인지 밝혀야 하므로 이름을 함께 싣는다.
-export interface PaperAccountNamedRecord extends PaperAccountRecord {
-  name: string;
-}
-
-export interface CreateAccountInput {
-  name: string;
-  currency: string;
-  seedAmount: MoneyValue;
-  openedAt: Date;
-}
-
-export interface PaperPositionWithTicker extends PaperPositionRecord {
-  ticker: {
-    code: string;
-    name: string;
-    tossSymbol: string;
-  };
-}
-
-export interface FindDelistedPositionsInput {
-  accountId: number;
-  onOrBefore: Date;
-}
-
-export interface ExpirePendingOrdersForTickersInput {
-  accountId: number;
-  tickerIds: number[];
-  statusReason: string;
-}
-
-export interface DelistedLiquidationTradeRecord {
-  accountName: string;
-  tickerCode: string;
-  tickerName: string;
-  quantity: string;
-  price: string;
-}
-
-// 상장폐지된 종목의 보유분. 폐지 뒤에는 시세 공급자가 봉을 주지 않으므로 청산가의 근거는
-// 우리가 마지막으로 적재한 종가뿐이다 — 그것도 없으면 lastClose 가 null 이다.
-export interface DelistedPositionRecord {
-  tickerId: number;
-  tickerCode: string;
-  tickerName: string;
-  krxMarket: string | null;
-  quantity: Prisma.Decimal;
-  delistedAt: Date;
-  lastClose: Prisma.Decimal | null;
-  lastCloseDate: Date | null;
-}
-
-export interface ApplyTradeInput {
-  accountId: number;
-  tickerId: number;
-  orderId?: number;
-  side: TradeSide;
-  strategy: TradeStrategy;
-  reason?: string;
-  quantity: string;
-  price: string;
-  tradeDate: Date;
-  calculateMutation: (state: {
-    account: PaperAccountRecord;
-    position: PaperPositionRecord | null;
-  }) => ApplyTradeMutation;
-}
-
-export interface ApplyTradeResult extends ApplyTradeMutation {
-  tradeId: number;
-}
-
-export interface InvariantTradeRow {
-  side: TradeSide;
-  quantity: MoneyValue;
-  price: MoneyValue;
-  fee: MoneyValue;
-  tax: MoneyValue;
-  tickerId: number;
-  settlementDate: Date | null;
-}
-
-export type CorporateActionKind =
-  | 'DIVIDEND'
-  | 'SPLIT'
-  | 'MERGE'
-  | 'BONUS_ISSUE';
-
-export interface InvariantCorporateActionRow {
-  kind: CorporateActionKind;
-  tickerId: number;
-  cashDelta: MoneyValue;
-  quantityDelta: MoneyValue;
-  // 지급일. cashDelta 는 권리락일에 곧바로 cashBalance 에 반영되므로, 이 날이 오기 전까지
-  // 그 금액은 잔고에 있어도 쓸 수 없는 돈이다. 매수 여력을 가르는 유일한 입력이다.
-  payDate: Date | null;
-}
-
-export interface HoldingLedger {
-  trades: HoldingTradeInput[];
-  corporateActions: HoldingCorporateActionInput[];
-}
-
-export interface ApplyCorporateActionMutation {
-  cashBalance: string;
-  cashDelta: string;
-  quantityDelta: string;
-  avgPriceAfter: string | null;
-  eligibleQuantity: string | null;
-  grossAmount: string | null;
-  taxAmount: string | null;
-}
-
-export interface ApplyCorporateActionInput {
-  accountId: number;
-  tickerId: number;
-  kind: CorporateActionKind;
-  exDate: Date;
-  payDate?: Date;
-  perShareAmount?: string;
-  // fingerprint 재료. 명령이 준 입력이라 몇 번을 실행해도 같은 값이다 — 계산된 수량
-  // 변화는 그때그때의 보유량에 따라 달라져 중복 차단에 쓸 수 없다(fingerprint 주석 참조).
-  quantityRatio?: string;
-  note?: string;
-  decide: (state: {
-    account: PaperAccountRecord;
-    position: PaperPositionRecord | null;
-  }) => ApplyCorporateActionMutation;
-}
-
-export interface ApplyCorporateActionResult extends ApplyCorporateActionMutation {
-  corporateActionId: number;
-}
-
-export interface TickerRecord {
-  id: number;
-}
-
-export interface SettlementBackfillResult {
-  updated: number;
-}
-
-export interface PositionSnapshotInput {
-  tickerId: number;
-  quantity: string;
-  avgPrice: string;
-  price: string;
-  priceDate: Date;
-  isStale: boolean;
-}
-
-export interface UpsertSnapshotInput {
-  accountId: number;
-  tradeDate: Date;
-  cashBalance: string;
-  positionValue: string;
-  totalValue: string;
-  returnRate: string;
-  staleTickerCount: number;
-  benchmarkClose?: string | null;
-  positions: PositionSnapshotInput[];
-}
-
-export interface SnapshotRow {
-  id: number;
-  tradeDate: Date;
-  totalValue: MoneyValue;
-  returnRate: MoneyValue;
-}
-
-export interface EquityCurvePoint {
-  tradeDate: Date;
-  returnRatePercent: number;
-}
-
-export interface EquityCurveSeries {
-  accountName: string;
-  seedAmount: MoneyValue;
-  points: EquityCurvePoint[];
-}
-
-export interface BenchmarkClosePoint {
-  tradeDate: Date;
-  close: MoneyValue;
-}
-
-export interface EquityCurveWithBenchmark {
-  series: EquityCurveSeries[];
-  benchmark: BenchmarkClosePoint[];
-}
-
-export interface PendingPaperOrderInput {
-  tickerId: number;
-  side: TradeSide;
-  quantity: string;
-  strategy: TradeStrategy;
-  reason: string;
-  decidedAt: Date;
-  dataAsOf: Date;
-  targetTradeDate: Date;
-  status: 'PENDING';
-  indicatorSnapshot: unknown | null;
-  ruleVersion: number | null;
-  agentRunId: number;
-}
-
-export interface ExistingPaperOrderRecord {
-  tickerId: number;
-  side: string;
-  quantity: MoneyValue;
-  indicatorSnapshot: unknown | null;
-}
-
-export interface DuePaperOrderRecord {
-  id: number;
-  accountId: number;
-  accountName: string;
-  tickerId: number;
-  tickerCode: string;
-  tickerName: string;
-  tossSymbol: string;
-  krxMarket: string | null;
-  side: TradeSide;
-  quantity: MoneyValue;
-  strategy: Exclude<TradeStrategy, 'MANUAL'>;
-  reason: string | null;
-  targetTradeDate: Date;
-}
-
-export interface AccountWithCorporateActions {
-  account: PaperAccountRecord;
-  corporateActions: InvariantCorporateActionRow[];
-}
-
-export interface LockedPaperRecommendationState {
-  account: PaperAccountRecord;
-  positions: PaperPositionWithTicker[];
-  latestValuation: SnapshotRow | null;
-  existingOrders: ExistingPaperOrderRecord[];
-  corporateActions: InvariantCorporateActionRow[];
-}
-
-export interface PaperRecommendationSaveDecision<T> {
-  result: T;
-  orders: PendingPaperOrderInput[];
-}
-
-export interface ExitBandOrderInput {
-  tickerId: number;
-  reason: string;
-}
-
-export interface CreateExitBandOrdersInput {
-  accountId: number;
-  strategy: TradeStrategy;
-  decidedAt: Date;
-  dataAsOf: Date;
-  targetTradeDate: Date;
-  agentRunId: number | null;
-  // 이 회차가 쓴 밴드 설정. 주문마다 박아 둬야 값을 바꾼 전후 성적을 갈라 볼 수 있다.
-  // 밴드가 아닌 매도(상장폐지 청산)는 null — 밴드 값을 박으면 성적 집계가 밴드 청산으로 센다.
-  threshold: ExitBandThreshold | null;
-  orders: ExitBandOrderInput[];
-}
-
-export interface CreateExitBandOrdersResult {
-  created: number;
-  // 실제로 저장된 주문의 종목만 담는다. 판정 목록을 그대로 카드에 쓰면 중복·보유 소멸로
-  // 걸러진 종목까지 "예약됨" 으로 적혀 건수와 상세가 어긋난다.
-  createdTickerIds: number[];
-  skippedByPendingSell: number;
-  skippedByNoPosition: number;
-}
-
-export interface RevalidatedPaperAccountState {
-  account: PaperAccountRecord;
-  positions: PaperPositionWithTicker[];
-  trades: InvariantTradeRow[];
-  corporateActions: InvariantCorporateActionRow[];
-}
-
-export interface SnapshotDecision<T> {
-  snapshot: UpsertSnapshotInput | null;
-  result: T;
-}
-
-export interface RecommendationScoreAccountRecord {
-  id: number;
-  name: Exclude<TradeStrategy, 'MANUAL'>;
-  seedAmount: MoneyValue;
-}
-
-export interface RecommendationScoreDailyPriceRecord {
-  tickerId: number;
-  market: PaperMarket | null;
-  tradeDate: Date;
-  close: MoneyValue;
-}
-
-export interface RecommendationScorePortfolioTradeRecord {
-  accountId: number;
-  quantity: MoneyValue;
-  price: MoneyValue;
-  fee: MoneyValue;
-  tax: MoneyValue;
-}
-
-export interface RecommendationScoreSnapshotRecord {
-  accountId: number;
-  tradeDate: Date;
-  totalValue: MoneyValue;
-  isBackfilled: boolean;
-}
-
-export interface LoadRecommendationScoreDataInput {
-  asOf: Date;
-  from?: Date;
-}
-
-// 청산 밴드별 구간 성적. 누적 행(`SaveRecommendationScoreInput`)이 계좌 전체 지표까지 담는 것과
-// 달리 사이클 성적만 담는다 — 자산 수익률·MDD·회전율은 구간으로 자를 수 없는 축이다.
-export interface SaveRecommendationScorePeriodInput {
-  accountId: number;
-  asOf: Date;
-  periodLabel: string;
-  strategy: string;
-  closedCount: number;
-  hitCount: number;
-  hitRate: string | null;
-  meanReturnRate: string | null;
-  medianReturnRate: string | null;
-  maximumLoss: string | null;
-  averageHoldingDays: string | null;
-}
-
-export interface SaveRecommendationScoreInput {
-  accountId: number;
-  strategy: string;
-  asOf: Date;
-  ruleVersions: number[];
-  unknownRuleVersionCount: number;
-  exitBands: string[];
-  bandlessSellCount: number;
-  recommendationCount: number;
-  closedCount: number;
-  openCount: number;
-  expiredCount: number;
-  hitCount: number;
-  hitRate: string | null;
-  meanReturnRate: string | null;
-  medianReturnRate: string | null;
-  maximumLoss: string | null;
-  averageHoldingDays: string | null;
-  meanExcessReturnRate: string | null;
-  meanShadowReturnRate: string | null;
-  unexecutedCount: number;
-  unexecutedScoredCount: number;
-  unexecutedNotDueCount: number;
-  unexecutedHitCount: number;
-  unexecutedHitRate: string | null;
-  unexecutedMeanReturnRate: string | null;
-  unexecutedMeanExcessReturnRate: string | null;
-  snapshotCount: number;
-  accountReturnRate: string | null;
-  maximumDrawdown: string | null;
-  turnoverRate: string | null;
-  cumulativeCost: string;
-  exclusions: Record<string, number>;
-}
-
-// 채점 구간의 매도 주문에 박힌 밴드 설정. 매수(orders)와 달리 사이클에 귀속시키지 않고
-// `id` 는 사이클별 귀속에 쓴다 — 매도 체결의 `orderId` 와 맞춰 그 사이클이 어느 밴드에서
-// 닫혔는지 가른다(`splitCyclesByExitBand`). 구간 집계가 생기기 전에는 밴드 집합만 필요해
-// 싣지 않았다.
-export interface RecommendationScoreSellOrderRecord extends ExitBandSellOrderRecord {
-  id: number;
-  accountId: number;
-}
-
-export interface RecommendationScoreData {
-  accounts: RecommendationScoreAccountRecord[];
-  orders: RecommendationOrderInput[];
-  sellOrders: RecommendationScoreSellOrderRecord[];
-  recommendationTrades: RecommendationTradeInput[];
-  // 매수~매도 사이에 권리락일이 든 배당 등. 채점이 사이클 손익에 더한다.
-  cashEvents: RecommendationCashEventInput[];
-  portfolioTrades: RecommendationScorePortfolioTradeRecord[];
-  dailyPrices: RecommendationScoreDailyPriceRecord[];
-  benchmarkCloses: Array<{ tradeDate: Date; close: MoneyValue }>;
-  snapshots: RecommendationScoreSnapshotRecord[];
-  unexecutedRecommendations: ShadowedRecommendationInput[];
-}
-
 // 채점(초과수익)과 리포트 곡선이 같은 지수를 읽어야 한다. 값이 갈리면 조회가 0건이 되고,
 // 0건은 에러가 아니라 "지수 대비를 그릴 수 없다" 로 조용히 넘어간다.
 // 적재하는 쪽은 `screener/application/collect-benchmark-closes.usecase.ts` 다 — 그쪽 심볼을
 // 바꾸면 여기도 함께 바꿔야 한다.
 const BENCHMARK_SYMBOL = 'KOSPI';
-
-export interface BenchmarkCloseRecord {
-  tradeDate: Date;
-  close: Prisma.Decimal;
-}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -472,7 +102,9 @@ const toRateOrNull = (value: Prisma.Decimal | null): number | null =>
   value === null ? null : Number(value.toString());
 
 @Injectable()
-export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
+export class PaperTradingPrismaRepository
+  implements PaperOrderLedgerPort, PaperTradingRepositoryPort
+{
   constructor(private readonly prisma: PrismaService) {}
 
   async loadRecommendationScoreData(
@@ -838,10 +470,9 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
    * `asOfMax` 는 look-ahead 차단이다. 추천은 `decidedAt` 을 받아 과거 시점으로도 돌 수
    * 있는데, 상한이 없으면 그 시점 **이후** 성적이 프롬프트에 들어가 재현이 오염된다.
    */
-  async findLatestRecommendationScore(input: {
-    strategy: string;
-    asOfMax: Date;
-  }): Promise<RecommendationScoreSummary | null> {
+  async findLatestRecommendationScore(
+    input: LatestRecommendationScoreQuery,
+  ): Promise<RecommendationScoreSummary | null> {
     const row = await this.prisma.recommendationScore.findFirst({
       where: { strategy: input.strategy, asOf: { lte: input.asOfMax } },
       orderBy: { asOf: 'desc' },
@@ -985,7 +616,7 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
     });
   }
 
-  async createAccount(input: CreateAccountInput): Promise<{ id: number }> {
+  async createAccount(input: CreateAccountInput): Promise<CreatedRecordId> {
     try {
       return await this.prisma.paperAccount.create({
         data: {
@@ -1007,11 +638,7 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
     }
   }
 
-  async upsertKrTicker(input: {
-    code: string;
-    name?: string;
-    market: PaperMarket;
-  }): Promise<{ id: number }> {
+  async upsertKrTicker(input: UpsertKrTickerInput): Promise<CreatedRecordId> {
     // PaperMarket은 세율 계산용 시장 구분이다. Ticker identity에 섞으면 같은 토스 종목이
     // KOSPI/KOSDAQ 행과 KR 행으로 갈라지므로 토스 국내 종목은 항상 KR/TOSS로 고정한다.
     return await this.prisma.ticker.upsert({
@@ -1927,10 +1554,9 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
 
   // `asOf` 이하 KOSPI 종가를 최신 순으로 `limit` 개. 데이터가 없으면 빈 배열이고, DB 오류는 그대로
   // 던진다. 지수 이름은 채점과 같은 BENCHMARK_SYMBOL 을 쓴다 — 따로 적으면 한쪽만 바뀌어 조회가 0건이 된다.
-  async findBenchmarkClosesUntil(input: {
-    asOf: Date;
-    limit: number;
-  }): Promise<BenchmarkCloseRecord[]> {
+  async findBenchmarkClosesUntil(
+    input: BenchmarkClosesQuery,
+  ): Promise<BenchmarkCloseRecord[]> {
     return await this.prisma.benchmarkDailyClose.findMany({
       where: { symbol: BENCHMARK_SYMBOL, tradeDate: { lte: input.asOf } },
       orderBy: { tradeDate: 'desc' },
@@ -1939,14 +1565,9 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
     });
   }
 
-  async saveRecommendationAtomically<T>(input: {
-    accountId: number;
-    strategy: Exclude<TradeStrategy, 'MANUAL'>;
-    decidedAt: Date;
-    decide: (
-      state: LockedPaperRecommendationState,
-    ) => PaperRecommendationSaveDecision<T>;
-  }): Promise<T> {
+  async saveRecommendationAtomically<T>(
+    input: SaveRecommendationAtomicallyInput<T>,
+  ): Promise<T> {
     return await this.prisma.$transaction(async (transaction) => {
       // 모델 호출 뒤 계좌 행을 먼저 잠그고 모든 제약 입력을 다시 읽는다. 이 잠금은 같은
       // account의 동시 추천을 serialize해 identity 검사와 주문 생성 사이의 race도 닫는다.
@@ -2060,11 +1681,9 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
     });
   }
 
-  async hasOrdersForRecommendation(input: {
-    accountId: number;
-    strategy: Exclude<TradeStrategy, 'MANUAL'>;
-    decidedAt: Date;
-  }): Promise<boolean> {
+  async hasOrdersForRecommendation(
+    input: RecommendationOrderQuery,
+  ): Promise<boolean> {
     const order = await this.prisma.paperOrder.findFirst({
       where: input,
       select: { id: true },
@@ -2156,7 +1775,7 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
   async expireDuePendingOrders(
     tradeDate: Date,
     statusReason: string,
-  ): Promise<{ attempted: number; expired: number }> {
+  ): Promise<ExpireDuePendingOrdersResult> {
     const where: Prisma.PaperOrderWhereInput = {
       status: 'PENDING',
       targetTradeDate: { lte: tradeDate },
@@ -2196,11 +1815,9 @@ export class PaperTradingPrismaRepository implements PaperOrderLedgerPort {
    * 없는 날(평가 cron 이 실패한 날)에도 값이 있고, 그 구멍을 지수 쪽에서도 지우면 두 선의
    * 기울기가 같은 이유로 왜곡된다. 어느 날짜를 그릴지는 차트가 정한다.
    */
-  async findEquityCurveWithBenchmark(input: {
-    accountNames: string[];
-    from: Date;
-    asOf: Date;
-  }): Promise<EquityCurveWithBenchmark> {
+  async findEquityCurveWithBenchmark(
+    input: EquityCurveQuery,
+  ): Promise<EquityCurveWithBenchmark> {
     const accounts = await this.prisma.paperAccount.findMany({
       where: { name: { in: input.accountNames } },
       select: { id: true, name: true, seedAmount: true },

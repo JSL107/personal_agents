@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../domain/port/paper-trading.repository.port';
 import { ApplyCorporateActionUsecase } from './apply-corporate-action.usecase';
 
 const decimal = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
@@ -26,7 +26,7 @@ describe('ApplyCorporateActionUsecase', () => {
       applyCorporateActionAtomically: jest.fn(),
     };
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     const result = await usecase.execute({
@@ -83,7 +83,7 @@ describe('ApplyCorporateActionUsecase', () => {
       applyCorporateActionAtomically,
     };
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     const result = await usecase.execute({
@@ -123,7 +123,7 @@ describe('ApplyCorporateActionUsecase 수동 권리 수량 가드', () => {
       applyCorporateActionAtomically: jest.fn(),
     };
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     await expect(
@@ -175,7 +175,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
   it('2:1 분할은 수량을 배로 늘리고 평단을 절반으로 낮춘다', async () => {
     const repository = splitRepository();
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     const result = await usecase.execute({
@@ -203,7 +203,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
   it('병합으로 보유 수량이 소수가 되면 원장을 바꾸지 않고 거부한다', async () => {
     const repository = splitRepository();
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     // 100주 × 0.333 = 33.3주 — 단주 정산 없이 반영하면 소수 주가 매도 주문으로 흘러간다.
@@ -255,7 +255,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
   it('권리락일 전에 전량 매도해 수량이 0인 계좌는 건너뛰고 보유 계좌에만 적용한다', async () => {
     const repository = multiAccountRepository({ 5: '0', 6: '100' });
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     await usecase.execute({
@@ -276,7 +276,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
     // 100주 × 0.5 = 50주(정수) · 3주 × 0.5 = 1.5주(단주)
     const repository = multiAccountRepository({ 5: '100', 6: '3' });
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     await expect(
@@ -298,7 +298,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
       findQuantityAtDate: jest.fn().mockResolvedValue(decimal('80')),
     });
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     await expect(
@@ -328,7 +328,7 @@ describe('ApplyCorporateActionUsecase 수량 조정', () => {
       }),
     });
     const usecase = new ApplyCorporateActionUsecase(
-      stubOf<PaperTradingPrismaRepository>(repository),
+      stubOf<PaperTradingRepositoryPort>(repository),
     );
 
     const result = await usecase.execute({

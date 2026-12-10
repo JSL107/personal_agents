@@ -25,12 +25,13 @@ import {
 } from '../domain/exit-band';
 import { PaperMarket, TradeStrategy } from '../domain/paper-account.type';
 import { PendingOrderFillResult } from '../domain/port/paper-order-ledger.port';
-import { getKstClock } from '../domain/trade-calendar';
 import {
+  PAPER_TRADING_REPOSITORY_PORT,
   PaperAccountNamedRecord,
   PaperPositionWithTicker,
-  PaperTradingPrismaRepository,
-} from '../infrastructure/paper-trading.prisma.repository';
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
+import { getKstClock } from '../domain/trade-calendar';
 import { strategyOf } from './apply-exit-band.usecase';
 import { ExecutePaperOrderUsecase } from './execute-paper-order.usecase';
 
@@ -146,7 +147,8 @@ export const parseMarket = (value: string | null): PaperMarket | null => {
 @Injectable()
 export class ApplyIntradayStopUsecase {
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     @Inject(MARKET_DATA_PORT) private readonly marketData: MarketDataPort,
     private readonly executeOrder: ExecutePaperOrderUsecase,
     private readonly strategyParameters: ResolveStrategyParametersUsecase,

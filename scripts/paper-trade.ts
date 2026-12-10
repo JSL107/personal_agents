@@ -19,12 +19,10 @@ import {
   parsePaperMarket,
   parseTradeStrategy,
 } from '../src/paper-trading/domain/paper-account.type';
+import { CorporateActionKind } from '../src/paper-trading/domain/port/paper-trading.repository.port';
 import { formatPaperScoreReport } from '../src/paper-trading/infrastructure/paper-score.formatter';
 import { formatPaperTradingReport } from '../src/paper-trading/infrastructure/paper-trading.formatter';
-import {
-  CorporateActionKind,
-  PaperTradingPrismaRepository,
-} from '../src/paper-trading/infrastructure/paper-trading.prisma.repository';
+import { PaperTradingPrismaRepository } from '../src/paper-trading/infrastructure/paper-trading.prisma.repository';
 import { PaperTradingModule } from '../src/paper-trading/paper-trading.module';
 import { PrismaModule } from '../src/prisma/prisma.module';
 

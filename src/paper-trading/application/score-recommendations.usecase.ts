@@ -17,6 +17,12 @@ import {
 import { summarizeExitBandUsage } from '../domain/exit-band';
 import { TradeStrategy } from '../domain/paper-account.type';
 import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+  SaveRecommendationScoreInput,
+  SaveRecommendationScorePeriodInput,
+} from '../domain/port/paper-trading.repository.port';
+import {
   calculatePortfolioPerformance,
   PortfolioPerformance,
 } from '../domain/portfolio-performance';
@@ -35,11 +41,6 @@ import {
   ShadowedRecommendationReason,
   UnexecutedRecommendationScore,
 } from '../domain/unexecuted-recommendation';
-import {
-  PaperTradingPrismaRepository,
-  SaveRecommendationScoreInput,
-  SaveRecommendationScorePeriodInput,
-} from '../infrastructure/paper-trading.prisma.repository';
 
 export interface ScoreRecommendationsCommand {
   asOf?: Date;
@@ -154,7 +155,8 @@ export class ScoreRecommendationsUsecase {
   private readonly logger = new Logger(ScoreRecommendationsUsecase.name);
 
   constructor(
-    private readonly repository: PaperTradingPrismaRepository,
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
     @Inject(HOLIDAY_CALENDAR_PORT)
     private readonly holidayCalendar: HolidayCalendarPort,
     @Inject(PARAM_TUNE_RUN_PORT)

@@ -10,7 +10,7 @@ import {
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
 import { ModelProviderName } from '../../../model-router/domain/model-router.type';
 import { OpenPaperAccountUsecase } from '../../../paper-trading/application/open-paper-account.usecase';
-import { PaperTradingPrismaRepository } from '../../../paper-trading/infrastructure/paper-trading.prisma.repository';
+import { PaperTradingRepositoryPort } from '../../../paper-trading/domain/port/paper-trading.repository.port';
 import { BuildScreeningScorecardUsecase } from '../../../screener/application/build-screening-scorecard.usecase';
 import { ScreenUniverseUsecase } from '../../../screener/application/screen-universe.usecase';
 import { ResolveStrategyParametersUsecase } from '../../../strategy-parameter/application/resolve-strategy-parameters.usecase';
@@ -48,7 +48,7 @@ describe('GeneratePaperRecommendationUsecase', () => {
   const openPaperAccount = stubOf<jest.Mocked<OpenPaperAccountUsecase>>({
     execute: jest.fn(),
   });
-  const repository = stubOf<jest.Mocked<PaperTradingPrismaRepository>>({
+  const repository = stubOf<jest.Mocked<PaperTradingRepositoryPort>>({
     findAccountByName: jest.fn(),
     findPositionsWithTicker: jest.fn(),
     findLatestValuation: jest.fn(),

@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { PaperTradingPrismaRepository } from '../infrastructure/paper-trading.prisma.repository';
+import {
+  PAPER_TRADING_REPOSITORY_PORT,
+  PaperTradingRepositoryPort,
+} from '../domain/port/paper-trading.repository.port';
 
 export interface OpenAccountCommand {
   accountName: string;
@@ -18,7 +21,10 @@ export interface OpenAccountResult {
 
 @Injectable()
 export class OpenPaperAccountUsecase {
-  constructor(private readonly repository: PaperTradingPrismaRepository) {}
+  constructor(
+    @Inject(PAPER_TRADING_REPOSITORY_PORT)
+    private readonly repository: PaperTradingRepositoryPort,
+  ) {}
 
   async execute(command: OpenAccountCommand): Promise<OpenAccountResult> {
     const seedAmount = new Prisma.Decimal(command.seedAmount);
