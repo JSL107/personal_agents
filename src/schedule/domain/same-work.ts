@@ -2,8 +2,9 @@ import { ScheduleSource } from './schedule.type';
 
 const GITHUB_REPO = /github\.com\/([^/]+)\/([^/]+)\//i;
 // 같은 변경을 base 브랜치마다 PR 로 낼 때 짧은 제목 끝에 붙는 환경 표기. 떼고 비교한다.
+// `(dev)` 와 `[dev]` 둘 다 쓴다(2026-12-10: sbe-api-v5 #1639 「…[dev]」·#1638 이 두 줄로 찍혔다).
 const BRANCH_SUFFIX =
-  /\s*\((?:개발|운영|스테이징|dev|main|master|prod|staging)\)\s*$/i;
+  /\s*[([](?:개발|운영|스테이징|dev|main|master|prod|staging)[)\]]\s*$/i;
 
 interface WorkSource {
   title: string;
@@ -42,21 +43,30 @@ export const projectOf = (item: WorkSource): string => {
   return item.source === ScheduleSource.NOTION_TASK ? '노션' : '그 밖의 일';
 };
 
-// 같은 일인지 가르는 키. 브랜치별 PR 쌍만 묶으려는 것이라 GitHub 항목만 키를 갖는다 — 노션 카드·수동 일정은
-// 제목이 같아도 별개 일이다. 제목은 화면용으로 자른 것이 아니라 원문(검증된 shortTitle, 없으면 원 제목)으로
-// 비교한다. 40자로 자른 제목은 앞부분이 같은 다른 일을 합친다.
-const workKeyOf = (item: WorkSource): string | null => {
+// 같은 일인지 가르는 키들. 브랜치별 PR 쌍만 묶으려는 것이라 GitHub 항목만 키를 갖는다 — 노션 카드·수동 일정은
+// 제목이 같아도 별개 일이다. 원 제목과 검증된 shortTitle 을 각각 키로 삼아 하나라도 같으면 같은 일이다 —
+// shortTitle 은 PR 마다 따로 생성돼 쌍끼리 달라지고(#1639「개발 환경 …」·#1638), 원 제목은 번호가 붙어
+// 달라지기도 한다. 40자로 자른 화면용 제목은 앞부분이 같은 다른 일을 합치므로 쓰지 않는다.
+const workKeysOf = (item: WorkSource): string[] => {
   const matched = githubRepoOf(item);
   if (!matched) {
-    return null;
+    return [];
   }
-  const title =
-    item.shortTitle && item.shortTitleBasis === item.title
-      ? item.shortTitle
-      : item.title;
-  const owner = matched[1].toLowerCase();
-  const name = matched[2].toLowerCase();
-  return `${owner}/${name}\u0000${title.replace(BRANCH_SUFFIX, '').trim()}`;
+  const repository = `${matched[1].toLowerCase()}/${matched[2].toLowerCase()}`;
+  const titles = [
+    item.title,
+    ...(item.shortTitle && item.shortTitleBasis === item.title
+      ? [item.shortTitle]
+      : []),
+  ];
+  return [
+    ...new Set(
+      titles.map(
+        (title) =>
+          `${repository}\u0000${title.replace(BRANCH_SUFFIX, '').trim()}`,
+      ),
+    ),
+  ];
 };
 
 // 같은 변경을 dev·master 등으로 따로 낸 PR 은 일정 항목도 둘이라 같은 일이 두 줄로 찍혔다
@@ -71,16 +81,18 @@ export const keepOnePerWork = <T>({
   const kept = new Map<string, Slot<T>>();
   const slots: Slot<T>[] = [];
   for (const entry of entries) {
-    const key = workKeyOf(itemOf(entry));
-    if (key === null) {
+    const keys = workKeysOf(itemOf(entry));
+    if (keys.length === 0) {
       slots.push({ entry });
       continue;
     }
-    const found = kept.get(key);
+    const found = keys
+      .map((key) => kept.get(key))
+      .find((slot) => slot !== undefined);
     if (found === undefined) {
       const slot = { entry };
       slots.push(slot);
-      kept.set(key, slot);
+      keys.forEach((key) => kept.set(key, slot));
       continue;
     }
     if (prefers({ current: entry, kept: found.entry })) {

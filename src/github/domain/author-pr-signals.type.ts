@@ -12,6 +12,7 @@ export type AuthorTurnReason =
   | '승인됨'
   | '브랜치 갱신 필요'
   | '리뷰 대기'
+  | '리뷰어 미지정'
   | 'CI 실패';
 export interface AuthorPullRequestSignals {
   ref: PullRequestRef;

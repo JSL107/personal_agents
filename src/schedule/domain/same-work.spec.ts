@@ -43,6 +43,21 @@ describe('keepOnePerWork', () => {
     expect(ids(kept)).toEqual([1, 4, 5]);
   });
 
+  it('원 제목 끝의 대괄호 브랜치 표기도 떼고, shortTitle 이 서로 달라도 원 제목이 같으면 묶는다', () => {
+    const kept = keep([
+      pullRequest(1, '[api] feat(sms): 외부 링크를 막는다 [dev]', 'acme/api', {
+        shortTitle: '개발 환경 사용자 문자 외부 링크 차단',
+        shortTitleBasis: '[api] feat(sms): 외부 링크를 막는다 [dev]',
+      }),
+      pullRequest(2, '[api] feat(sms): 외부 링크를 막는다', 'acme/api', {
+        shortTitle: '사용자 문자 외부 링크 차단',
+        shortTitleBasis: '[api] feat(sms): 외부 링크를 막는다',
+      }),
+    ]);
+
+    expect(ids(kept)).toEqual([1]);
+  });
+
   it('검증된 shortTitle 이 있으면 그것으로 비교한다', () => {
     const kept = keep([
       pullRequest(1, '[api] fix: 쿠폰 1604', 'acme/api', {

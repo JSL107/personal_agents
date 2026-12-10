@@ -34,9 +34,12 @@ const todoLine = ({
   waitingOn,
 });
 
+// 정리 거리(시작 안 한 일·기한 지난 노션 카드)는 월요일 아침에만 싣는다. base 의 11/4 는 수요일이다.
+const MONDAY = '2026-11-02';
+
 const numberedTodos = (count: number): MorningTodoLine[] =>
   Array.from({ length: count }, (_, index) =>
-    todoLine({ title: `일${index}` }),
+    todoLine({ title: `일${index}`, reason: 'CI 실패' }),
   );
 
 const sectionsOf = (
@@ -89,7 +92,10 @@ describe('formatMorningDigest', () => {
             loadFailed: false,
             today: [
               {
-                ...todoLine({ title: '상벌점 입장 링크 확인' }),
+                ...todoLine({
+                  title: '상벌점 입장 링크 확인',
+                  reason: '승인됨',
+                }),
                 url: 'https://g/1',
               },
               todoLine({
@@ -111,7 +117,7 @@ describe('formatMorningDigest', () => {
       ),
     ).toBe(
       [
-        '☀️ *11/4(수) 아침* · 먼저 <https://g/1|상벌점 입장 링크 확인> → 이어서 진행 · 🔴 장애: 포트폴리오 사이트 발행 실패',
+        '☀️ *11/4(수) 아침* · 먼저 <https://g/1|상벌점 입장 링크 확인> → 머지만 하면 끝 · 🔴 장애: 포트폴리오 사이트 발행 실패',
         '',
         '*그다음 할 것*',
         '• 공지 첨부파일 저장 오류 고치기 → CI 고치기',
@@ -143,9 +149,9 @@ describe('formatMorningDigest', () => {
     const text = formatMorningDigest(
       base({ todoSections: sectionsOf({ today: numberedTodos(7) }) }),
     );
-    expect(text.split('\n')[0]).toContain('먼저 일0 → 이어서 진행');
+    expect(text.split('\n')[0]).toContain('먼저 일0 → CI 고치기');
     expect(text).toContain(
-      '*그다음 할 것*\n• 일1 → 이어서 진행\n• 일2 → 이어서 진행\n• 일3 → 이어서 진행\n• 외 3개 (목록은 댓글에)',
+      '*그다음 할 것*\n• 일1 → CI 고치기\n• 일2 → CI 고치기\n• 일3 → CI 고치기\n• 외 3개 (목록은 댓글에)',
     );
     expect(text).not.toContain('• 일4');
     expect(text).not.toContain('• 일0');
@@ -155,7 +161,7 @@ describe('formatMorningDigest', () => {
     const text = formatMorningDigest(
       base({ todoSections: sectionsOf({ today: numberedTodos(4) }) }),
     );
-    expect(text).toContain('• 일3 → 이어서 진행');
+    expect(text).toContain('• 일3 → CI 고치기');
     expect(text).not.toContain('외 ');
     expect(text).not.toContain('목록은 댓글에');
   });
@@ -174,8 +180,25 @@ describe('formatMorningDigest', () => {
     );
     expect(text.split('\n')[0]).toContain('먼저 충돌 → 충돌 풀기');
     expect(text).toContain('• 승인 → 머지만 하면 끝');
-    expect(text).toContain('• 미관측 → 이어서 진행');
+    expect(text).toContain('• 미관측 → 상태 확인 필요');
     expect(text).not.toContain('일째, ');
+  });
+
+  it('판정 못 한 일은 머리줄 「먼저」로 세우지 않고 본문 첫 줄부터 싣는다', () => {
+    const text = formatMorningDigest(
+      base({
+        todoSections: sectionsOf({
+          today: [
+            todoLine({ title: '미관측' }),
+            todoLine({ title: '노션 카드' }),
+          ],
+        }),
+      }),
+    );
+    expect(text.split('\n')[0]).not.toContain('먼저');
+    expect(text).toContain(
+      '*지금 내가 할 것*\n• 미관측 → 상태 확인 필요\n• 노션 카드 → 상태 확인 필요',
+    );
   });
 
   it('첫 줄에는 가장 급한 장애 이름을 쓰고 계획 실패도 장애로 센다', () => {
@@ -220,7 +243,7 @@ describe('formatMorningDigest', () => {
     expect(text).toContain('A · B 외 1');
     expect(text).not.toContain('*어제 장애*');
     expect(text).not.toContain('*오늘 날짜 잡힌 일*');
-    expect(text).not.toContain('*정리 필요*');
+    expect(text).not.toContain('*이번 주 정리*');
     expect(text).not.toContain('*다가오는 마감*');
   });
   it('다가오는 마감과 자산은 지정된 칸에 한 줄씩 싣는다', () => {
@@ -281,9 +304,10 @@ describe('formatMorningDigest', () => {
     expect(text).not.toContain('(리뷰 대기)');
   });
 
-  it('시작 안 한 일은 수만 표시하고 0개면 줄을 뺀다', () => {
+  it('월요일에는 시작 안 한 일을 수만 표시하고 0개면 줄을 뺀다', () => {
     const text = formatMorningDigest(
       base({
+        firedAtKst: MONDAY,
         todoSections: {
           loadFailed: false,
           today: [],
@@ -296,12 +320,31 @@ describe('formatMorningDigest', () => {
     );
     expect(text).toContain('• 시작 안 한 일 2개 (목록은 댓글에)');
     expect(text).not.toContain('• 첫째');
-    expect(formatMorningDigest(base())).not.toContain('시작 안 한 일');
+    expect(formatMorningDigest(base({ firedAtKst: MONDAY }))).not.toContain(
+      '시작 안 한 일',
+    );
+  });
+
+  it('월요일이 아니면 시작 안 한 일·기한 지난 노션 카드를 본문·댓글 어디에도 싣지 않는다', () => {
+    const input = base({
+      todoSections: sectionsOf({
+        unstarted: [todoLine({ title: '첫째' })],
+        backlogCount: 9,
+      }),
+      overdueNotionSchedules: ['• 낡은 카드 (30일 지남)'],
+    });
+    const text = formatMorningDigest(input);
+    const detail = formatMorningDetail(input);
+    expect(text).not.toContain('시작 안 한 일');
+    expect(text).not.toContain('노션 카드');
+    expect(detail).not.toContain('시작 안 한 일');
+    expect(detail).not.toContain('낡은 카드');
   });
 
   it('멈춘 일은 수만 쓰고, 시작 안 한 일 수에는 백로그 건수도 더한다', () => {
     const text = formatMorningDigest(
       base({
+        firedAtKst: MONDAY,
         todoSections: {
           loadFailed: false,
           today: [],
@@ -367,14 +410,15 @@ describe('formatMorningDigest', () => {
     expect(text).not.toContain('• 시작 전');
   });
 
-  it('기한 지난 노션 카드는 건수만 정리 필요 칸에 싣는다', () => {
+  it('월요일에는 기한 지난 노션 카드를 건수만 이번 주 정리 칸에 싣는다', () => {
     const text = formatMorningDigest(
       base({
+        firedAtKst: MONDAY,
         overdueNotionSchedules: ['• 낡은 카드 (30일 지남)', '• 또 낡음'],
       }),
     );
     expect(text).toContain(
-      '*정리 필요*\n• 기한 지난 노션 카드 2개 (목록은 댓글에)',
+      '*이번 주 정리*\n• 기한 지난 노션 카드 2개 (목록은 댓글에)',
     );
     expect(text).not.toContain('낡은 카드');
   });
@@ -390,7 +434,7 @@ describe('formatMorningDetail', () => {
       base({ todoSections: sectionsOf({ today: numberedTodos(5) }) }),
     );
     expect(five).toContain(
-      '*지금 내가 할 것 전체*\n• 일0 → 이어서 진행\n• 일1 → 이어서 진행\n• 일2 → 이어서 진행\n• 일3 → 이어서 진행\n• 일4 → 이어서 진행',
+      '*지금 내가 할 것 전체*\n• 일0 → CI 고치기\n• 일1 → CI 고치기\n• 일2 → CI 고치기\n• 일3 → CI 고치기\n• 일4 → CI 고치기',
     );
   });
 
@@ -412,9 +456,10 @@ describe('formatMorningDetail', () => {
     expect(waiting(4)).toContain('• 대기3 → kim 답 기다림');
   });
 
-  it('멈춘 일·시작 안 한 일·기한 지난 노션 카드를 목록으로 싣는다', () => {
+  it('월요일에는 멈춘 일·시작 안 한 일·기한 지난 노션 카드를 목록으로 싣는다', () => {
     const text = formatMorningDetail(
       base({
+        firedAtKst: MONDAY,
         todoSections: sectionsOf({
           stalled: [
             todoLine({ title: '오래된 초안', detail: '20일째 움직임 없음' }),
