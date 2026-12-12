@@ -25,6 +25,13 @@ const CLAUDE_DIR = path.join(HOME, '.claude');
 const CODEX_DIR = path.join(HOME, '.codex');
 const CLAUDE_JSON = path.join(HOME, '.claude.json');
 const OUT_DIR = path.resolve(process.argv[2] || 'ai-cli-env-export');
+/** codex CLI 조회 하나에 허용하는 시간. 세 번 호출하므로 합쳐도 이대리 제한(60초) 안에 들어와야 한다. */
+const CLI_TIMEOUT_MS = 10_000;
+/**
+ * 직전 회차 manifest. codex 조회가 실패한 항목은 빈 값 대신 이 값을 그대로 이어 쓴다.
+ * 빈 목록으로 덮으면 자산이 함께 바뀐 회차에 그 빈 목록이 원격 백업에 올라가 유효한 설정을 잃는다.
+ */
+const PREVIOUS_MANIFEST = readJson(path.join(OUT_DIR, 'manifest.json'));
 
 /**
  * 자산 복사 시 건너뛸 것들 — 백업 잔재와 숨김 항목.
@@ -77,6 +84,9 @@ function readCommandJson(command, commandArgs) {
       execFileSync(command, commandArgs, {
         encoding: 'utf8',
         stdio: 'pipe',
+        // CLI 가 응답하지 않으면 이 스크립트 전체가 이대리의 실행 제한(60초)에 걸려 강제 종료된다.
+        // 조회 하나만 실패로 남기고 나머지 내보내기는 끝까지 진행한다.
+        timeout: CLI_TIMEOUT_MS,
         // Windows 는 확장자 없는 런처(`codex` → `codex.cmd`)를 execFile 로 해석하지 못한다.
         // 인자가 전부 고정 리터럴이라 셸을 거쳐도 이스케이프 문제가 없다.
         shell: process.platform === 'win32',
@@ -87,6 +97,16 @@ function readCommandJson(command, commandArgs) {
     lastCommandError = (stderr || error.message || '').split('\n')[0] || '원인 불명';
     return null;
   }
+}
+
+/** 링크이면서 가리키는 대상이 없으면 true. dereference 복사가 여기서 ENOENT 로 멈춘다. */
+function isBrokenSymlink(filePath) {
+  const linkStat = fs.lstatSync(filePath, { throwIfNoEntry: false });
+  if (linkStat?.isSymbolicLink()) {
+    const targetExists = fs.existsSync(filePath);
+    return targetExists === false;
+  }
+  return false;
 }
 
 function shouldSkip(name) {
@@ -115,7 +135,18 @@ function copyAssets(sourceDir, destinationDir) {
         // 자체 git 레포인 스킬(예: humanize-korean)의 .git 까지 딸려오면, 스냅샷 레포가 그 디렉터리를
         // 서브모듈(gitlink)로 잡는다. 그러면 커밋에는 해시만 남고 내용은 한 파일도 올라가지 않아
         // 새 PC 에서 clone 했을 때 빈 디렉터리가 된다 — 스킬이 통째로 사라지는 경로다.
-        filter: (source) => path.basename(source) !== '.git',
+        filter: (source) => {
+          if (path.basename(source) === '.git') {
+            return false;
+          }
+          // 끊어진 링크 하나 때문에 그 상위 항목(예: skills/_archive) 전체가 통째로 빠지지 않도록,
+          // 링크만 건너뛰고 나머지는 계속 복사한다.
+          if (isBrokenSymlink(source)) {
+            console.warn(`  ! ${path.relative(sourceDir, source)} 건너뜀 (끊어진 링크)`);
+            return false;
+          }
+          return true;
+        },
       });
       copied.push(entry);
     } catch (error) {
@@ -154,6 +185,14 @@ function redactFields(target, tool, mcpName) {
       secretsRequired.push({ tool, mcp: mcpName, field, envKey: key });
     }
   }
+}
+
+/** 직전 MCP 정의를 이어 쓸 때, 그 정의에 딸린 비밀값 목록과 자격 증명 경고도 함께 잇는다. */
+function carryPreviousCodexMcpNotes() {
+  const previousSecrets = PREVIOUS_MANIFEST?.secretsRequired || [];
+  const previousWarnings = PREVIOUS_MANIFEST?.credentialWarnings || [];
+  secretsRequired.push(...previousSecrets.filter((item) => item.tool === 'codex'));
+  credentialWarnings.push(...previousWarnings.filter((warning) => warning.startsWith('codex/')));
 }
 
 function noteCredentialInText(tool, mcpName, values) {
@@ -216,13 +255,14 @@ function collectCodex() {
     return null;
   }
   const skipped = { marketplaces: [], plugins: [], mcpServers: [], captureFailure: [] };
+  const previousCodex = PREVIOUS_MANIFEST?.codex || {};
 
   /**
    * 캡처 실패를 항목별로 남긴다. 세 조회는 각각 실패할 수 있고(CLI 부재·버전 차이로 서브커맨드 없음),
    * 사유가 없으면 빈 값이 "이 PC 에 없다" 로 읽힌다.
    */
   function noteCaptureFailure(what) {
-    const reason = `${what} 캡처 실패 (${lastCommandError}) — 빈 값은 "없음" 이 아니다.`;
+    const reason = `${what} 캡처 실패 (${lastCommandError}) — 직전 스냅샷 값을 유지한다.`;
     skipped.captureFailure.push(reason);
     console.warn(`  ! ${reason}`);
   }
@@ -233,7 +273,8 @@ function collectCodex() {
     console.warn('    자산(agents·skills·rules·AGENTS.md)과 hooks 는 파일에서 읽으므로 유효하다.');
   }
 
-  const marketplaces = {};
+  // 마켓 목록이 없으면 아래 플러그인 필터가 전부 "기본 제공 마켓" 으로 걸러내므로 직전 값으로 채운다.
+  const marketplaces = marketplaceList ? {} : { ...previousCodex.marketplaces };
   for (const entry of marketplaceList?.marketplaces || []) {
     const source = entry.marketplaceSource || {};
     if (source.sourceType !== 'git') {
@@ -247,7 +288,7 @@ function collectCodex() {
   if (!pluginList) {
     noteCaptureFailure('플러그인');
   }
-  const plugins = [];
+  const plugins = pluginList ? [] : [...(previousCodex.plugins || [])];
   for (const entry of pluginList?.installed || []) {
     if (!entry.installed || !entry.enabled) {
       continue;
@@ -259,10 +300,11 @@ function collectCodex() {
     plugins.push(entry.pluginId);
   }
 
-  const mcpServers = {};
   const mcpList = readCommandJson('codex', ['mcp', 'list', '--json']);
+  const mcpServers = mcpList ? {} : { ...previousCodex.mcpServers };
   if (!mcpList) {
     noteCaptureFailure('MCP');
+    carryPreviousCodexMcpNotes();
   }
   for (const entry of mcpList || []) {
     const transport = entry.transport || {};
