@@ -97,7 +97,10 @@ function readCommandJson(command, commandArgs) {
 /** 링크이면서 가리키는 대상이 없으면 true. dereference 복사가 여기서 ENOENT 로 멈춘다. */
 function isBrokenSymlink(filePath) {
   try {
-    return fs.lstatSync(filePath).isSymbolicLink() && !fs.existsSync(filePath);
+    if (!fs.lstatSync(filePath).isSymbolicLink()) {
+      return false;
+    }
+    return !fs.existsSync(filePath);
   } catch {
     return false;
   }
