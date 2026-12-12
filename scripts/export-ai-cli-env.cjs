@@ -25,6 +25,8 @@ const CLAUDE_DIR = path.join(HOME, '.claude');
 const CODEX_DIR = path.join(HOME, '.codex');
 const CLAUDE_JSON = path.join(HOME, '.claude.json');
 const OUT_DIR = path.resolve(process.argv[2] || 'ai-cli-env-export');
+/** codex CLI 조회 하나에 허용하는 시간. 세 번 호출하므로 합쳐도 이대리 제한(60초) 안에 들어와야 한다. */
+const CLI_TIMEOUT_MS = 10_000;
 
 /**
  * 자산 복사 시 건너뛸 것들 — 백업 잔재와 숨김 항목.
@@ -77,6 +79,9 @@ function readCommandJson(command, commandArgs) {
       execFileSync(command, commandArgs, {
         encoding: 'utf8',
         stdio: 'pipe',
+        // CLI 가 응답하지 않으면 이 스크립트 전체가 이대리의 실행 제한(60초)에 걸려 강제 종료된다.
+        // 조회 하나만 실패로 남기고 나머지 내보내기는 끝까지 진행한다.
+        timeout: CLI_TIMEOUT_MS,
         // Windows 는 확장자 없는 런처(`codex` → `codex.cmd`)를 execFile 로 해석하지 못한다.
         // 인자가 전부 고정 리터럴이라 셸을 거쳐도 이스케이프 문제가 없다.
         shell: process.platform === 'win32',
@@ -86,6 +91,15 @@ function readCommandJson(command, commandArgs) {
     const stderr = error.stderr ? error.stderr.toString().trim() : '';
     lastCommandError = (stderr || error.message || '').split('\n')[0] || '원인 불명';
     return null;
+  }
+}
+
+/** 링크이면서 가리키는 대상이 없으면 true. dereference 복사가 여기서 ENOENT 로 멈춘다. */
+function isBrokenSymlink(filePath) {
+  try {
+    return fs.lstatSync(filePath).isSymbolicLink() && !fs.existsSync(filePath);
+  } catch {
+    return false;
   }
 }
 
@@ -115,7 +129,18 @@ function copyAssets(sourceDir, destinationDir) {
         // 자체 git 레포인 스킬(예: humanize-korean)의 .git 까지 딸려오면, 스냅샷 레포가 그 디렉터리를
         // 서브모듈(gitlink)로 잡는다. 그러면 커밋에는 해시만 남고 내용은 한 파일도 올라가지 않아
         // 새 PC 에서 clone 했을 때 빈 디렉터리가 된다 — 스킬이 통째로 사라지는 경로다.
-        filter: (source) => path.basename(source) !== '.git',
+        filter: (source) => {
+          if (path.basename(source) === '.git') {
+            return false;
+          }
+          // 끊어진 링크 하나 때문에 그 상위 항목(예: skills/_archive) 전체가 통째로 빠지지 않도록,
+          // 링크만 건너뛰고 나머지는 계속 복사한다.
+          if (isBrokenSymlink(source)) {
+            console.warn(`  ! ${path.relative(sourceDir, source)} 건너뜀 (끊어진 링크)`);
+            return false;
+          }
+          return true;
+        },
       });
       copied.push(entry);
     } catch (error) {
