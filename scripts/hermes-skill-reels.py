@@ -131,6 +131,15 @@ KNOBS = {"segments": (2, 1), "hook_frame": ("none", "big_text"), "hook_style": (
 DEFAULT_VALUES = {"segments": 2, "hook_frame": "none", "hook_style": "question", "early_card": False}
 BASE_KNOB = "early_card"  # 첫 정책부터 모든 정책 파일에 있던 손잡이. 없으면 옛 모양이 아니라 손상으로 본다
 HOOK_FRAME_SEC = 1.5  # big_text 면 이 시각까지 제목 카드·자막 없이 첫 줄만 크게 보인다(2026-11-23 시안 A 채택)
+# big_text 첫 화면 아래에 까는 원문 미디어. 원문 og:image 는 28건 중 2건만 결과물이라 쓰지 않고(제목 카드·로고·스톡),
+# X 첨부 미디어는 14건 중 9~10건이 제품 화면·시연이었다(2026-12-14 실측). X 는 로그인 없이 못 읽어 비공식 FxTwitter API 를 쓴다.
+# shortcut: FxTwitter 가 끊기면 첫 화면이 글씨만으로 돌아갈 뿐 영상은 나온다. 오래 끊기면 공식 임베드 캡처로 바꾼다.
+X_STATUS_RE = re.compile(r"^https://(?:www\.|mobile\.)?(?:x|twitter)\.com/[^/?#]+/status/(\d+)")
+FXTWITTER_STATUS_URL = "https://api.fxtwitter.com/status/{}"
+X_MEDIA_HOSTS = ("pbs.twimg.com", "video.twimg.com")  # 응답 속 미디어 주소는 외부 입력이라 이 호스트만 받는다
+VISUAL_MIN_WIDTH = 600
+VISUAL_TIMEOUT_SEC = 30
+VISUAL_VIDEO_AT = 0.4  # 영상은 이 비율 지점의 한 장면을 쓴다. 앞부분은 제목 카드인 경우가 있었다(12/12 소재 2초 지점)
 HOOK_RULES = {
     "question": "시청자가 겪는 상황을 묻는 질문 한 문장으로 시작하고 물음표로 끝낸다(숫자·고유명사로 시작하지 않는다). "
                 "질문에 숨은 주장에도 원문 근거가 있어야 한다.",
@@ -816,8 +825,11 @@ def experiment_record(assignment: dict, timeline: dict, segments: list[dict]) ->
     realized = (early == values["early_card"] and len(segments) == values["segments"]
                 and question == (values["hook_style"] == "question")
                 and (hook is not None) == (values["hook_frame"] == "big_text"))
+    # hookImageSec 은 손잡이가 아니다(배정 없음, 출처가 X 이고 미디어를 받은 날만 값이 있다). 실현 판정에 넣지 않고 사후 비교용으로만
+    # 남긴다. 이대리(reel-features.ts)가 checks 값을 숫자나 null 로만 받으므로 불리언이 아니라 초로 적는다.
     return {**assignment, "realized": realized, "checks": {"firstCardSec": first_card, "segmentCount": len(segments),
-                                                           "hookFrameSec": hook["until"] if hook else None}}
+                                                           "hookFrameSec": hook["until"] if hook else None,
+                                                           "hookImageSec": hook["until"] if hook and hook.get("image") else None}}
 
 
 def build_timeline(lines: list[dict], durations: list[float], sections: list[dict], day: str,
@@ -879,6 +891,70 @@ def build_timeline(lines: list[dict], durations: list[float], sections: list[dic
             "speech_starts": speech, "walk_in": WALK_SEC, "blinks": blinks, "sections": timeline_sections,
             "cover": {"start": round(cover_start, 3), "end": round(total, 3), "label": f"오늘의 {'·'.join(fields)} 소식",
                       "lines": [section["headline"] for section in sections if section["field"] != "all"]}}
+
+
+def x_media(tweet: dict) -> dict | None:
+    """FxTwitter 응답의 tweet 에서 첫 화면에 쓸 미디어 하나. 본문 첨부가 없으면 인용한 게시물의 첨부를 쓴다
+    (시연 영상을 인용만 하고 글을 붙이는 게시물이 14건 중 3건). 허용 호스트의 https 사진·영상이 아니거나 작으면 None."""
+    for media in ((tweet.get("media") or {}).get("all") or [], ((tweet.get("quote") or {}).get("media") or {}).get("all") or []):
+        if not media:
+            continue
+        first = media[0]
+        parsed = urllib.parse.urlparse(str(first.get("url", "")))
+        if (first.get("type") not in ("photo", "video", "gif") or parsed.scheme != "https"
+                or parsed.hostname not in X_MEDIA_HOSTS or not isinstance(first.get("width"), int)
+                or first["width"] < VISUAL_MIN_WIDTH):
+            return None
+        duration = float(first.get("duration") or 0)
+        return {"type": first["type"], "url": first["url"], "duration": duration}
+    return None
+
+
+def fetch_x_visual(source: str, out: Path) -> str:
+    """X 게시물이면 첨부 미디어 한 장을 out(jpg, 가로 1080)에 저장한다. 성공은 빈 문자열, 못 쓰면 그 사유."""
+    match = X_STATUS_RE.match(source)
+    if not match:
+        return "X 게시물 아님"
+    request = urllib.request.Request(FXTWITTER_STATUS_URL.format(match.group(1)), headers={"User-Agent": BROWSER_UA})
+    try:
+        with urllib.request.urlopen(request, timeout=VISUAL_TIMEOUT_SEC) as response:
+            tweet = json.loads(response.read(2_000_000)).get("tweet") or {}
+    except Exception as error:  # noqa: BLE001 — 미디어는 덤이다. 못 받으면 글씨 첫 화면으로 낸다
+        return f"FxTwitter 실패: {type(error).__name__}"
+    media = x_media(tweet) if isinstance(tweet, dict) else None
+    if media is None:
+        return "쓸 만한 첨부 없음"
+    seek = media["duration"] * VISUAL_VIDEO_AT if media["type"] != "photo" else 0
+    partial = out.with_suffix(".partial.jpg")
+    # 원격 주소를 ffmpeg 가 직접 읽는다. https 만 허용해 응답이 file: 같은 로컬 경로를 가리켜도 열지 않는다.
+    completed = subprocess.run(["ffmpeg", "-v", "error", "-y", "-protocol_whitelist", "https,tls,tcp",
+                                "-rw_timeout", str(VISUAL_TIMEOUT_SEC * 1_000_000), "-ss", f"{seek:.2f}", "-i", media["url"],
+                                "-frames:v", "1", "-vf", "scale=1080:-2", "-q:v", "3", str(partial)],
+                               capture_output=True, text=True, timeout=VISUAL_TIMEOUT_SEC * 2, check=False)
+    if completed.returncode != 0 or not partial.is_file():
+        partial.unlink(missing_ok=True)
+        last_error = (completed.stderr.strip().splitlines() or [""])[-1][:120]
+        return f"미디어 받기 실패: {last_error}"
+    partial.rename(out)
+    return ""
+
+
+def attach_visual(timeline: dict, source: str, out_dir: Path, fetch=fetch_x_visual) -> str:
+    """big_text 첫 화면이면 원문 미디어를 hook.image 로 붙인다. 붙였으면 빈 문자열, 아니면 사유(로그용).
+    받은 이미지는 출처별 파일(visual-<출처 해시>.jpg)로 남겨 재개 때 다시 받지 않는다. 어떤 실패도 영상 제작을 멈추지 않는다.
+    파일 이름에 출처를 넣는 이유: 첫 꼭지가 소재 없음으로 빠졌다가 재개 때 채워지면 첫 꼭지가 바뀐다(#1148 리뷰)."""
+    if not timeline.get("hook"):
+        return "big_text 아님"
+    path = out_dir / f"visual-{hashlib.sha256(source.encode()).hexdigest()[:12]}.jpg"
+    if not path.is_file():
+        try:
+            reason = fetch(source, path)
+        except Exception as error:  # noqa: BLE001 — 위와 같다
+            reason = f"{type(error).__name__}: {error}"[:160]
+        if reason:
+            return reason
+    timeline["hook"]["image"] = str(path)
+    return ""
 
 
 def normalize_wav(source: Path, out: Path, tempo: float = 1.0) -> array.array:
@@ -1024,6 +1100,14 @@ def node_binary() -> str:
     return str(max(versions)[1]) if versions else "node"
 
 
+def drop_unshown_image(timeline: dict, renderer_stdout: str) -> None:
+    """렌더러가 원문 미디어를 실제로 그렸다고 알리지 않았으면 hook.image 를 지운다. 렌더러는 그림을 못 읽으면 글씨 첫 화면으로
+    그리므로, 지우지 않으면 미디어가 안 나온 편도 hookImageSec 이 기록돼 사후 비교가 오염된다(#1148 리뷰)."""
+    hook = timeline.get("hook")
+    if hook and hook.get("image") and "hook-image shown" not in renderer_stdout.splitlines():
+        del hook["image"]
+
+
 def render(timeline: dict, voice: Path, workdir: Path, out: Path, mode: str = "reel") -> None:
     renderer = next((path for path in RENDERERS if path.exists()), None)
     if renderer is None:
@@ -1036,6 +1120,7 @@ def render(timeline: dict, voice: Path, workdir: Path, out: Path, mode: str = "r
     if completed.returncode != 0 or not out.is_file():
         tail = (completed.stderr or completed.stdout).strip().splitlines()[-1:] or [""]
         raise RuntimeError(f"렌더 실패: {tail[0][:200]}")
+    drop_unshown_image(timeline, completed.stdout)
     if mode == "reel":
         # 음성은 wav 단계에서 맞췄지만 렌더가 AAC 로 다시 압축한다. 올라갈 파일 그대로 한 번 더 잰다.
         check_loudness(out, "최종 영상 음량 범위 밖")
@@ -1347,6 +1432,7 @@ def make_daily(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, noti
         with tempfile.TemporaryDirectory() as tmp:
             stage = "음성"
             timeline, voice = synthesize_daily(picked, day, Path(tmp), voice_dir, out_dir, values)
+            visual_reason = attach_visual(timeline, picked[0][2].get("source", ""), out_dir)
             stage = "렌더"
             render(timeline, voice, Path(tmp), out_dir / "reel.partial.mp4")
             segments = [(field, segment, row) for field, segment, row, _ in picked]
@@ -1375,7 +1461,7 @@ def make_daily(day: str, voice_dir: Path | None, out_root: Path = OUT_ROOT, noti
         return {"segments": [field for field, _, _ in segments], "title": " · ".join(s["headline"] for _, s, _ in segments),
                 "news": [{"title": row["title"], "media": row["media"]} for _, _, row in segments],
                 "dir": str(out_dir), "duration": timeline["duration"], "engine": timeline["engine"],
-                "story": not story_reason, "story_reason": story_reason, "missing": missing}
+                "story": not story_reason, "story_reason": story_reason, "missing": missing, "visual_reason": visual_reason}
     except Exception as error:  # noqa: BLE001 — 단계 이름을 붙여 DM 한 줄로 알린다
         raise RuntimeError(f"{stage}: {type(error).__name__}: {error}") from error
 
@@ -1444,6 +1530,8 @@ def log_lines(result: dict | None, housekeeping: list[str]) -> list[str]:
         lines += [f"· {field} 꼭지 없음: {reason}" for field, reason in result["missing"].items()]
         if not result["story"]:
             lines.append(f"· 스토리 없음: {result['story_reason']}")
+        if "visual_reason" in result:
+            lines.append(f"· 첫 화면 미디어: {result['visual_reason'] or '원문 미디어 사용'}")
     elif result:
         lines.append(f"· 이미 만들어 둠 ({result['dir']})")
     return lines
@@ -1660,6 +1748,46 @@ def self_check() -> None:
     framed = experiment_record(frame_arm, hooked, [seg, seg_dev])
     assert framed["realized"] and framed["checks"]["hookFrameSec"] == HOOK_FRAME_SEC
     assert not experiment_record(frame_arm, timeline, [seg, seg_dev])["realized"]
+    # 첫 화면 원문 미디어: 본문 첨부 → 없으면 인용 첨부. 허용 호스트·https·최소 폭이 아니면 쓰지 않는다
+    photo = {"type": "photo", "url": "https://pbs.twimg.com/media/a.jpg", "width": 1672}
+    video = {"type": "video", "url": "https://video.twimg.com/v.mp4", "width": 1920, "duration": 22.0}
+    assert x_media({"media": {"all": [photo]}}) == {"type": "photo", "url": photo["url"], "duration": 0.0}
+    assert x_media({"media": None, "quote": {"media": {"all": [video]}}})["duration"] == 22.0
+    assert x_media({"text": "글만"}) is None and x_media({"media": {"all": []}, "quote": None}) is None
+    for bad in ({**photo, "url": "https://evil.example/a.jpg"}, {**photo, "url": "file:///etc/passwd"},
+                {**photo, "url": "http://pbs.twimg.com/a.jpg"}, {**photo, "width": 400}, {**photo, "type": "audio"}):
+        assert x_media({"media": {"all": [bad]}}) is None, bad
+    assert X_STATUS_RE.match("https://x.com/midjourney/status/2130785527070949681").group(1) == "2130785527070949681"
+    assert not X_STATUS_RE.match("https://news.hada.io/topic?id=1") and fetch_x_visual("https://bbc.com/a", Path("x")) == "X 게시물 아님"
+    with tempfile.TemporaryDirectory() as tmp:
+        plain = json.loads(json.dumps(timeline))
+        assert attach_visual(plain, "https://x.com/a/status/1", Path(tmp)) == "big_text 아님" and plain["hook"] is None
+        failed = json.loads(json.dumps(hooked))
+        assert attach_visual(failed, "s", Path(tmp), fetch=lambda source, out: "쓸 만한 첨부 없음") == "쓸 만한 첨부 없음"
+        assert "image" not in failed["hook"]
+
+        def boom(source, out):
+            raise OSError("끊김")
+        assert attach_visual(failed, "s", Path(tmp), fetch=boom).startswith("OSError") and "image" not in failed["hook"]
+        fetched = json.loads(json.dumps(hooked))
+        assert attach_visual(fetched, "s", Path(tmp), fetch=lambda source, out: out.write_bytes(b"jpg") and "") == ""
+        assert Path(fetched["hook"]["image"]).parent == Path(tmp) and Path(fetched["hook"]["image"]).is_file()
+        resumed = json.loads(json.dumps(hooked))  # 재개: 같은 출처면 이미 받은 이미지를 쓰고 다시 받지 않는다
+        assert attach_visual(resumed, "s", Path(tmp), fetch=boom) == "" and resumed["hook"]["image"] == fetched["hook"]["image"]
+        switched = json.loads(json.dumps(hooked))  # 재개 때 첫 꼭지가 바뀌면 남은 이미지를 쓰지 않고 새로 받는다
+        assert attach_visual(switched, "other", Path(tmp), fetch=boom).startswith("OSError") and "image" not in switched["hook"]
+        assert experiment_record(frame_arm, fetched, [seg, seg_dev])["checks"]["hookImageSec"] == HOOK_FRAME_SEC
+        assert experiment_record(frame_arm, fetched, [seg, seg_dev])["realized"] and framed["checks"]["hookImageSec"] is None
+        # 렌더러가 그렸다고 알린 편만 hook.image 를 남긴다(못 읽어 글씨 화면으로 그렸으면 기록하지 않는다)
+        shown = json.loads(json.dumps(fetched))
+        drop_unshown_image(shown, "hook-image shown\nframes 3 -> out.mp4\n")
+        assert shown["hook"]["image"] == fetched["hook"]["image"]
+        for stdout in ("hook-image missing\nframes 3 -> out.mp4\n", "frames 3 -> out.mp4\n"):
+            dropped = json.loads(json.dumps(fetched))
+            drop_unshown_image(dropped, stdout)
+            assert "image" not in dropped["hook"] and experiment_record(frame_arm, dropped, [seg, seg_dev])["checks"]["hookImageSec"] is None
+        drop_unshown_image(plain, "")  # hook 이 없는 타임라인은 그대로
+        assert plain["hook"] is None
     assert hook_problem(seg, "question") == "" and hook_problem(stated, "question")
     assert hook_problem(stated, "result") == "" and hook_problem(seg, "result")
     assert HOOK_RULES["result"] in build_segment_prompt("AI", {**row, "article": "본문"}, "한 문장", hook_style="result")
