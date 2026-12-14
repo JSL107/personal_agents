@@ -53,7 +53,9 @@ function html(timeline) {
     return out;
   }
   window.load=async(d)=>{
-    await Promise.all(Object.entries(d).map(([k,v])=>new Promise(r=>{const i=new Image(); i.onload=()=>{imgs[k]=i;r();}; i.src=v;})));
+    // 못 읽은 그림은 비워 두고 넘어간다. onerror 가 없으면 Promise 가 안 끝나 렌더 타임아웃까지 멈춘다. 원문 미디어(hook-image)가
+    // 깨졌으면 글씨 첫 화면으로 그리고, 새싹 그림이 깨졌으면 drawImage 에서 바로 실패해 드러난다.
+    await Promise.all(Object.entries(d).map(([k,v])=>new Promise(r=>{const i=new Image(); i.onload=()=>{imgs[k]=i;r();}; i.onerror=()=>r(); i.src=v;})));
     for(const [mark,name] of Object.entries(MOUTH)){
       talking['body-idle'+mark]=imgs[name];
       for(const body of GESTURE_BODIES) talking[body+mark]=withMouth(imgs[body], imgs[name]);
@@ -190,8 +192,9 @@ function html(timeline) {
 
   // hook_frame=big_text: 첫 hook.until 초 동안 제목 카드·포인트·자막 대신 첫 줄만 크게(2026-11-23 시안 A).
   // 대상 이름은 위 배지로 둔다. 마지막 줄을 주황으로 해 끝말(질문·결과)에 눈이 가게 한다.
-  function drawHook(c){
+  function drawHook(c,t){
     const cx=W/2;
+    if(imgs['hook-image']) return drawVisualHook(c,t);
     if(T.hook.subject){
       c.font='800 40px '+FONT; const w=c.measureText(T.hook.subject).width+56;
       c.fillStyle='#FDE3C8'; roundRect(c,cx-w/2,360,w,64,32); c.fill();
@@ -204,6 +207,33 @@ function html(timeline) {
       c.lineJoin='round'; c.lineWidth=22; c.strokeStyle='#FFFFFF'; c.strokeText(line,cx,y);
       c.fillStyle=i===lines.length-1&&lines.length>1?'#E06E10':'#3F2613'; c.fillText(line,cx,y);
     });
+  }
+
+  // 원문 미디어가 있으면(hook.image) 첫 줄을 조금 줄여 위에 두고, 그 아래를 미디어로 채운다. 매 편 같은 크림색 화면이라
+  // 피드에서 넘겨진다는 진단(2026-12-14)에 따라 0초 프레임부터 편마다 다른 그림이 보이게 한다. 새싹은 오른쪽 아래에 작게(draw 참고).
+  const VISUAL_BOTTOM=1420;
+  function drawVisualHook(c,t){
+    const cx=W/2, img=imgs['hook-image'];
+    let y=300;
+    if(T.hook.subject){
+      c.font='800 40px '+FONT; const w=c.measureText(T.hook.subject).width+56;
+      c.fillStyle='#FDE3C8'; roundRect(c,cx-w/2,y,w,64,32); c.fill();
+      c.fillStyle='#B85A12'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(T.hook.subject,cx,y+34);
+      y+=64;
+    }
+    c.font='900 92px '+FONT; c.textAlign='center'; c.textBaseline='alphabetic';
+    const lines=greedy(c,T.hook.text,960).slice(0,3);
+    lines.forEach((line,i)=>{
+      const ly=y+110+i*112;
+      c.lineJoin='round'; c.lineWidth=18; c.strokeStyle='#FFFFFF'; c.strokeText(line,cx,ly);
+      c.fillStyle=i===lines.length-1&&lines.length>1?'#E06E10':'#3F2613'; c.fillText(line,cx,ly);
+    });
+    const top=y+110+(lines.length-1)*112+60;
+    // 화면 폭에 맞추되 남은 높이를 넘지 않게 줄인다(잘라 내지 않는다 — 4분할 생성 이미지 같은 건 잘리면 뜻이 없다).
+    const scale=Math.min(W/img.width,(VISUAL_BOTTOM-top)/img.height), w=img.width*scale, h=img.height*scale;
+    const zoom=1+0.05*Math.min(1,t/T.hook.until);   // 정지 화면이 멈춰 보이지 않게 천천히 다가간다
+    c.save(); c.beginPath(); c.rect(cx-w/2,top,w,h); c.clip();
+    c.translate(cx,top+h/2); c.scale(zoom,zoom); c.drawImage(img,-w/2,-h/2,w,h); c.restore();
   }
 
   function drawSubtitle(c,t){
@@ -248,7 +278,8 @@ function html(timeline) {
     if(T.cover && t>=T.cover.start){ drawCover(c); return; }
     c.fillStyle='#FDF5E7'; c.fillRect(0,0,W,H);
     const hook=FX&&T.hook&&t<T.hook.until;
-    if(T.mode==='story') drawStoryTop(c); else if(hook) drawHook(c); else drawPoints(c,t,drawHeader(c,t));
+    if(T.mode==='story') drawStoryTop(c); else if(hook) drawHook(c,t); else drawPoints(c,t,drawHeader(c,t));
+    const visual=hook&&!!imgs['hook-image'];
 
     let cur=T.events[0]; for(const e of T.events){ if(e.start<=t) cur=e; }
     const dt=Math.max(0,t-cur.start);
@@ -269,7 +300,8 @@ function html(timeline) {
     else image=talking['body-idle'+mark];
     if(!react && (!cur.talk || cur.body==='body-idle') && T.blinks.some(b=>t>=b && t<b+0.1)) image=imgs['blink'];
 
-    const k=0.68, cx=W/2+wk.x, ground=1650;                 // 이미지 좌표 (512,905)=발바닥 중앙
+    // 미디어 첫 화면에서는 새싹이 미디어를 가리지 않게 오른쪽 아래에 작게 선다. 훅이 끝나면 원래 자리로 돌아간다.
+    const k=visual?0.42:0.68, cx=(visual?W-200:W/2)+wk.x, ground=visual?1700:1650;   // 이미지 좌표 (512,905)=발바닥 중앙
     const HIP=848;                                      // 몸 변형 기준선(이미지 y)
     const lift=m.jump*k;
     const sh=1-m.jump/170;
@@ -302,6 +334,9 @@ function html(timeline) {
     await tab.setViewport({ width: W, height: H });
     await tab.setContent(html(timeline));
     const data = Object.fromEntries(NAMES.map((n) => [n, 'data:image/png;base64,' + fs.readFileSync(path.join(timeline.rig, n + '.png')).toString('base64')]));
+    if (timeline.hook && timeline.hook.image) {
+      data['hook-image'] = 'data:image/jpeg;base64,' + fs.readFileSync(timeline.hook.image).toString('base64');
+    }
     await tab.evaluate((d) => window.load(d), data);
     const canvas = await tab.$('#c');
     for (let f = 0; f < total; f++) {
