@@ -52,6 +52,7 @@ function html(timeline) {
     o.drawImage(m,0,0);
     return out;
   }
+  window.hasImage=(k)=>!!imgs[k];
   window.load=async(d)=>{
     // 못 읽은 그림은 비워 두고 넘어간다. onerror 가 없으면 Promise 가 안 끝나 렌더 타임아웃까지 멈춘다. 원문 미디어(hook-image)가
     // 깨졌으면 글씨 첫 화면으로 그리고, 새싹 그림이 깨졌으면 drawImage 에서 바로 실패해 드러난다.
@@ -338,6 +339,11 @@ function html(timeline) {
       data['hook-image'] = 'data:image/jpeg;base64,' + fs.readFileSync(timeline.hook.image).toString('base64');
     }
     await tab.evaluate((d) => window.load(d), data);
+    if (data['hook-image']) {
+      // 파이썬 render() 가 이 줄로 실제 노출 여부를 기록한다(못 읽었으면 글씨 첫 화면으로 그린다).
+      const shown = await tab.evaluate(() => window.hasImage('hook-image'));
+      console.log(shown ? 'hook-image shown' : 'hook-image missing');
+    }
     const canvas = await tab.$('#c');
     for (let f = 0; f < total; f++) {
       await tab.evaluate((frame) => window.draw(frame), f);

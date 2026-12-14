@@ -905,7 +905,8 @@ def x_media(tweet: dict) -> dict | None:
                 or parsed.hostname not in X_MEDIA_HOSTS or not isinstance(first.get("width"), int)
                 or first["width"] < VISUAL_MIN_WIDTH):
             return None
-        return {"type": first["type"], "url": first["url"], "duration": float(first.get("duration") or 0)}
+        duration = float(first.get("duration") or 0)
+        return {"type": first["type"], "url": first["url"], "duration": duration}
     return None
 
 
@@ -932,17 +933,19 @@ def fetch_x_visual(source: str, out: Path) -> str:
                                capture_output=True, text=True, timeout=VISUAL_TIMEOUT_SEC * 2, check=False)
     if completed.returncode != 0 or not partial.is_file():
         partial.unlink(missing_ok=True)
-        return f"미디어 받기 실패: {(completed.stderr.strip().splitlines() or [''])[-1][:120]}"
+        last_error = (completed.stderr.strip().splitlines() or [""])[-1][:120]
+        return f"미디어 받기 실패: {last_error}"
     partial.rename(out)
     return ""
 
 
 def attach_visual(timeline: dict, source: str, out_dir: Path, fetch=fetch_x_visual) -> str:
     """big_text 첫 화면이면 원문 미디어를 hook.image 로 붙인다. 붙였으면 빈 문자열, 아니면 사유(로그용).
-    받은 이미지는 out_dir/visual.jpg 로 남겨 재개 때 다시 받지 않는다. 어떤 실패도 영상 제작을 멈추지 않는다."""
+    받은 이미지는 출처별 파일(visual-<출처 해시>.jpg)로 남겨 재개 때 다시 받지 않는다. 어떤 실패도 영상 제작을 멈추지 않는다.
+    파일 이름에 출처를 넣는 이유: 첫 꼭지가 소재 없음으로 빠졌다가 재개 때 채워지면 첫 꼭지가 바뀐다(#1148 리뷰)."""
     if not timeline.get("hook"):
         return "big_text 아님"
-    path = out_dir / "visual.jpg"
+    path = out_dir / f"visual-{hashlib.sha256(source.encode()).hexdigest()[:12]}.jpg"
     if not path.is_file():
         try:
             reason = fetch(source, path)
@@ -1097,6 +1100,14 @@ def node_binary() -> str:
     return str(max(versions)[1]) if versions else "node"
 
 
+def drop_unshown_image(timeline: dict, renderer_stdout: str) -> None:
+    """렌더러가 원문 미디어를 실제로 그렸다고 알리지 않았으면 hook.image 를 지운다. 렌더러는 그림을 못 읽으면 글씨 첫 화면으로
+    그리므로, 지우지 않으면 미디어가 안 나온 편도 hookImageSec 이 기록돼 사후 비교가 오염된다(#1148 리뷰)."""
+    hook = timeline.get("hook")
+    if hook and hook.get("image") and "hook-image shown" not in renderer_stdout.splitlines():
+        del hook["image"]
+
+
 def render(timeline: dict, voice: Path, workdir: Path, out: Path, mode: str = "reel") -> None:
     renderer = next((path for path in RENDERERS if path.exists()), None)
     if renderer is None:
@@ -1109,6 +1120,7 @@ def render(timeline: dict, voice: Path, workdir: Path, out: Path, mode: str = "r
     if completed.returncode != 0 or not out.is_file():
         tail = (completed.stderr or completed.stdout).strip().splitlines()[-1:] or [""]
         raise RuntimeError(f"렌더 실패: {tail[0][:200]}")
+    drop_unshown_image(timeline, completed.stdout)
     if mode == "reel":
         # 음성은 wav 단계에서 맞췄지만 렌더가 AAC 로 다시 압축한다. 올라갈 파일 그대로 한 번 더 잰다.
         check_loudness(out, "최종 영상 음량 범위 밖")
@@ -1759,11 +1771,23 @@ def self_check() -> None:
         assert attach_visual(failed, "s", Path(tmp), fetch=boom).startswith("OSError") and "image" not in failed["hook"]
         fetched = json.loads(json.dumps(hooked))
         assert attach_visual(fetched, "s", Path(tmp), fetch=lambda source, out: out.write_bytes(b"jpg") and "") == ""
-        assert fetched["hook"]["image"] == str(Path(tmp) / "visual.jpg")
-        resumed = json.loads(json.dumps(hooked))  # 재개: 이미 받은 이미지가 있으면 다시 받지 않는다
+        assert Path(fetched["hook"]["image"]).parent == Path(tmp) and Path(fetched["hook"]["image"]).is_file()
+        resumed = json.loads(json.dumps(hooked))  # 재개: 같은 출처면 이미 받은 이미지를 쓰고 다시 받지 않는다
         assert attach_visual(resumed, "s", Path(tmp), fetch=boom) == "" and resumed["hook"]["image"] == fetched["hook"]["image"]
+        switched = json.loads(json.dumps(hooked))  # 재개 때 첫 꼭지가 바뀌면 남은 이미지를 쓰지 않고 새로 받는다
+        assert attach_visual(switched, "other", Path(tmp), fetch=boom).startswith("OSError") and "image" not in switched["hook"]
         assert experiment_record(frame_arm, fetched, [seg, seg_dev])["checks"]["hookImageSec"] == HOOK_FRAME_SEC
         assert experiment_record(frame_arm, fetched, [seg, seg_dev])["realized"] and framed["checks"]["hookImageSec"] is None
+        # 렌더러가 그렸다고 알린 편만 hook.image 를 남긴다(못 읽어 글씨 화면으로 그렸으면 기록하지 않는다)
+        shown = json.loads(json.dumps(fetched))
+        drop_unshown_image(shown, "hook-image shown\nframes 3 -> out.mp4\n")
+        assert shown["hook"]["image"] == fetched["hook"]["image"]
+        for stdout in ("hook-image missing\nframes 3 -> out.mp4\n", "frames 3 -> out.mp4\n"):
+            dropped = json.loads(json.dumps(fetched))
+            drop_unshown_image(dropped, stdout)
+            assert "image" not in dropped["hook"] and experiment_record(frame_arm, dropped, [seg, seg_dev])["checks"]["hookImageSec"] is None
+        drop_unshown_image(plain, "")  # hook 이 없는 타임라인은 그대로
+        assert plain["hook"] is None
     assert hook_problem(seg, "question") == "" and hook_problem(stated, "question")
     assert hook_problem(stated, "result") == "" and hook_problem(seg, "result")
     assert HOOK_RULES["result"] in build_segment_prompt("AI", {**row, "article": "본문"}, "한 문장", hook_style="result")
