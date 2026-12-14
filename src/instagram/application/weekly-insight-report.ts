@@ -38,6 +38,13 @@ interface Group {
   breakouts: number;
 }
 
+interface ReachRank {
+  day: string;
+  title: string;
+  reach: number;
+  skipRate: number | null;
+}
+
 interface ComparableReel {
   features: ReelFeatures;
   metrics: InsightMetrics;
@@ -70,6 +77,8 @@ const GOAL_REACH = 500;
 const GOAL_RECENT_REELS = 12;
 const GOAL_REELS = 3;
 const MINUTE_MS = 60_000;
+// 요약의 도달 최고·최저를 비교하는 창(extremeLines 참고).
+const EXTREME_WINDOW = SnapshotWindow.AFTER_24_HOURS;
 const REEL_WINDOW_ORDER = [
   SnapshotWindow.AFTER_24_HOURS,
   SnapshotWindow.AFTER_3_DAYS,
@@ -204,7 +213,7 @@ export const formatWeeklyInsightReport = (
   };
   const summaryLines = [
     headerLine({ input, byPost }),
-    ...extremeLines(rows),
+    ...extremeLines({ reels, byPost }),
     firstLineComparison(comparison.rows),
     ...(input.experimentLine ? [`• ${input.experimentLine}`] : []),
   ];
@@ -309,9 +318,7 @@ const reelRow = ({
   snapshots: InsightSnapshot[];
 }): WeeklyReelRow => {
   const format = formatVersionOf(post);
-  const day = post.publishedAt
-    ? shortDate(getKstDateOf(post.publishedAt))
-    : '-';
+  const day = dayLabelOf(post);
   const latest = latestReelSnapshot(snapshots);
   if (!latest) {
     return {
@@ -374,23 +381,69 @@ const reachNote = (reach: number | null): string => {
   return '';
 };
 
-// 도달 최고·최저 편. 도달 값이 있는 편이 둘 미만이면 최저는 싣지 않는다.
-const extremeLines = (rows: WeeklyReelRow[]): string[] => {
-  const measured = rows.filter((row) => row.reach !== null);
-  if (measured.length === 0) {
-    return ['• 아직 숫자가 모이지 않았어요'];
+const dayLabelOf = (post: InstagramPost): string => {
+  if (!post.publishedAt) {
+    return '-';
   }
-  const sorted = [...measured].sort(
-    (left, right) => (right.reach ?? 0) - (left.reach ?? 0),
+  return shortDate(getKstDateOf(post.publishedAt));
+};
+
+// 도달 최고·최저 편. 같은 시점 값끼리 순위를 매긴다. 편마다 가장 늦은 값을 쓰면 7일 값과 24시간 값이
+// 한 순위에 섞인다(12/7~12/13 리포트: 12/8 의 3일 값 9명과 12/13 의 24시간 값 107명을 나란히 비교). 월요일 리포트 때
+// 지난주 편은 일요일 편까지 모두 24시간 값이 있어 그 창을 쓴다. 비교할 편이 둘 미만이면 최저는 싣지 않는다.
+const extremeLines = ({
+  reels,
+  byPost,
+}: {
+  reels: InstagramPost[];
+  byPost: Map<string, InsightSnapshot[]>;
+}): string[] => {
+  const ranked = reachRanksOf({ reels, byPost }).sort(
+    (left, right) => right.reach - left.reach,
   );
-  const lines = [`• 도달 최고: ${rowPhrase(sorted[0])}`];
-  if (sorted.length >= 2) {
-    lines.push(`• 도달 최저: ${rowPhrase(sorted[sorted.length - 1])}`);
+  if (ranked.length === 0) {
+    // 수집이 늦어 24시간 값이 전부 빠진 주도 여기로 온다. 「숫자 없음」이 아니라 무엇이 없는지 적는다.
+    return ['• 도달 비교: 제때 찍힌 24시간 값이 아직 없어요'];
+  }
+  const label = WINDOW_LABELS[EXTREME_WINDOW];
+  const lines = [`• 도달 최고(${label} 값): ${rowPhrase(ranked[0])}`];
+  if (ranked.length >= 2) {
+    const lowest = ranked[ranked.length - 1];
+    lines.push(`• 도달 최저(${label} 값): ${rowPhrase(lowest)}`);
   }
   return lines;
 };
 
-const rowPhrase = (row: WeeklyReelRow): string => {
+// 늦게 수집한 값(snapshot-window.policy 의 lateMinutesOf)은 그 창의 값이 아니라 뺀다.
+const reachRanksOf = ({
+  reels,
+  byPost,
+}: {
+  reels: InstagramPost[];
+  byPost: Map<string, InsightSnapshot[]>;
+}): ReachRank[] => {
+  const ranks: ReachRank[] = [];
+  for (const reel of reels) {
+    const found = (byPost.get(reel.id) ?? []).find(
+      (snapshot) => snapshot.snapshotWindow === EXTREME_WINDOW,
+    );
+    if (!found || found.metrics.reach === null) {
+      continue;
+    }
+    if (lateMinutesOf(found) !== null) {
+      continue;
+    }
+    ranks.push({
+      day: dayLabelOf(reel),
+      title: reel.title,
+      reach: found.metrics.reach,
+      skipRate: roundOrNull(found.metrics.skipRate),
+    });
+  }
+  return ranks;
+};
+
+const rowPhrase = (row: ReachRank): string => {
   const skip = row.skipRate === null ? '' : ` · 스킵 ${row.skipRate}%`;
   return `${row.day} 「${escapeSlackMrkdwn(row.title)}」 ${row.reach}명${skip}`;
 };

@@ -78,6 +78,13 @@ const snapshot = (
   ...patch,
 });
 
+// 제때 찍은 24시간 값(요약의 도달 최고·최저가 비교하는 창).
+const day1: Partial<InsightSnapshot> = {
+  snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+  capturedAt: new Date('2026-11-10T01:10:00Z'),
+  ageMinutes: 1450,
+};
+
 const week = {
   weekStartKst: '2026-11-09',
   weekEndKst: '2026-11-15',
@@ -144,27 +151,74 @@ describe('formatWeeklyInsightReport', () => {
     const { summaryText } = reportOf(
       [best, worst, middle],
       [
-        snapshot(best, { metrics: metrics({ reach: 300 }) }),
-        snapshot(worst, { metrics: metrics({ reach: 12, skipRate: 90.2 }) }),
+        snapshot(best),
+        snapshot(best, { ...day1, metrics: metrics({ reach: 300 }) }),
+        snapshot(worst),
+        snapshot(worst, {
+          ...day1,
+          metrics: metrics({ reach: 12, skipRate: 90.2 }),
+        }),
         snapshot(middle),
+        snapshot(middle, day1),
       ],
     );
     const lines = summaryText.split('\n');
     expect(lines.slice(1)).toEqual([
-      '• 도달 최고: 11/9 「많이 본 편」 300명 · 스킵 72%',
-      '• 도달 최저: 11/9 「적게 본 편」 12명 · 스킵 90%',
+      '• 도달 최고(24시간 값): 11/9 「많이 본 편」 300명 · 스킵 72%',
+      '• 도달 최저(24시간 값): 11/9 「적게 본 편」 12명 · 스킵 90%',
       '• 첫 줄 스킵(7일 값): 질문형 3편 72% vs 상황형 0편',
       '• 자동 실험: 동결 중(v4)',
     ]);
   });
 
+  it('도달 최고·최저는 편마다 가장 늦은 값이 아니라 같은 24시간 값끼리 비교한다', () => {
+    // 12/7~12/13 리포트 실례: 앞쪽 편은 3일 값, 뒤쪽 편은 24시간 값만 있어 3일 9명과 24시간 107명이 한 순위에 섞였다.
+    const older = post({ title: '오래된 편' });
+    const newer = post({ title: '최근 편' });
+    const { summaryText } = reportOf(
+      [older, newer],
+      [
+        snapshot(older, { metrics: metrics({ reach: 400 }) }), // 7일 값은 순위에 쓰지 않는다
+        snapshot(older, { ...day1, metrics: metrics({ reach: 10 }) }),
+        snapshot(newer, { ...day1, metrics: metrics({ reach: 107 }) }),
+      ],
+    );
+    expect(summaryText).toContain(
+      '• 도달 최고(24시간 값): 11/9 「최근 편」 107명',
+    );
+    expect(summaryText).toContain(
+      '• 도달 최저(24시간 값): 11/9 「오래된 편」 10명',
+    );
+  });
+
+  it('늦게 수집한 24시간 값은 24시간 값이 아니라 순위에서 뺀다', () => {
+    const onTime = post({ title: '제때 찍은 편' });
+    const late = post({ title: '늦게 찍은 편' });
+    const { summaryText } = reportOf(
+      [onTime, late],
+      [
+        snapshot(onTime, { ...day1, metrics: metrics({ reach: 50 }) }),
+        snapshot(late, {
+          ...day1,
+          ageMinutes: 1440 + 300,
+          metrics: metrics({ reach: 900 }),
+        }),
+      ],
+    );
+    expect(summaryText).toContain(
+      '• 도달 최고(24시간 값): 11/9 「제때 찍은 편」 50명',
+    );
+    expect(summaryText).not.toContain('늦게 찍은 편');
+    expect(summaryText).not.toContain('도달 최저');
+  });
+
   it('도달 값이 한 편뿐이면 최저를 싣지 않고, 하나도 없으면 아직이라고 적는다', () => {
     const only = post();
-    expect(reportOf([only], [snapshot(only)]).summaryText).not.toContain(
+    expect(reportOf([only], [snapshot(only, day1)]).summaryText).not.toContain(
       '도달 최저',
     );
     expect(reportOf([post()], []).summaryText).toContain(
-      '• 아직 숫자가 모이지 않았어요',
+      '• 도달 비교: 제때 찍힌 24시간 값이 아직 없어요',
     );
   });
 
@@ -373,7 +427,10 @@ describe('formatWeeklyInsightReport', () => {
     const other = post();
     const report = reportOf(
       [reel, other],
-      [snapshot(reel), snapshot(other, { metrics: metrics({ reach: 1 }) })],
+      [
+        snapshot(reel, day1),
+        snapshot(other, { ...day1, metrics: metrics({ reach: 1 }) }),
+      ],
     );
     expect(report.summaryText).toContain('「&lt;b&gt;&amp;」');
     expect(report.detailText).toContain('「&lt;b&gt;&amp;」');
