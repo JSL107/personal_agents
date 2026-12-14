@@ -23,6 +23,7 @@ const REPORT: WeeklyInsightReport = {
         saved: 0,
         basis: '7일 뒤',
         note: '',
+        topReach: true,
       },
     ],
     storyLine: null,
