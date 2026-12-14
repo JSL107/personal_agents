@@ -92,8 +92,12 @@ export const parseMustFixVerdicts = (text: string): ParsedMustFixVerdict[] => {
   return wellFormed;
 };
 
-const isGrounded = ({ verdict, evidence }: ParsedMustFixVerdict): boolean =>
-  verdict === MustFixVerdict.REFUTED && evidence.length > 0;
+const isGrounded = ({ verdict, evidence }: ParsedMustFixVerdict): boolean => {
+  if (verdict !== MustFixVerdict.REFUTED) {
+    return false;
+  }
+  return evidence.length > 0;
+};
 
 // 원인·위치만 틀리고 증상은 실재하는 지적은 남기되, 검증자가 찾은 실제 원인을 본문에 붙인다.
 const withRelocation = ({
@@ -120,21 +124,21 @@ export const applyMustFixVerdicts = ({
   const relocated = new Map<ReviewFinding, ReviewFinding>();
   targets.forEach((finding, position) => {
     const mine = verdicts.filter(({ index }) => index === position + 1);
-    const isRefuted =
-      mine.length > 0 &&
-      mine.every((item) => isGrounded(item) && !item.impactHolds);
-    if (isRefuted) {
-      refutedFindings.add(finding);
-      refuted.push({ finding, evidence: mine[0].evidence });
+    // 판정이 엇갈리면(CONFIRMED·UNCERTAIN·근거 없음이 하나라도) 지우지도, 원인 정정 문구를 붙이지도 않는다.
+    const isAllGrounded = mine.length > 0 && mine.every(isGrounded);
+    if (!isAllGrounded) {
       return;
     }
-    const misplaced = mine.find((item) => isGrounded(item) && item.impactHolds);
+    const misplaced = mine.find(({ impactHolds }) => impactHolds);
     if (misplaced !== undefined) {
       relocated.set(
         finding,
         withRelocation({ finding, evidence: misplaced.evidence }),
       );
+      return;
     }
+    refutedFindings.add(finding);
+    refuted.push({ finding, evidence: mine[0].evidence });
   });
 
   const verification: MustFixVerification = {

@@ -304,6 +304,32 @@ describe('applyMustFixVerdicts', () => {
     expect(result.findings[0].body).toContain('실제 원인 b.ts:3');
   });
 
+  it('같은 번호에 원인 일치와 원인 불일치 판정이 섞이면 정정 문구를 붙이지 않는다', () => {
+    const original = review(findings);
+    const result = applyMustFixVerdicts({
+      review: original,
+      verdicts: [
+        {
+          index: 1,
+          verdict: MustFixVerdict.CONFIRMED,
+          impactHolds: true,
+          evidence: '도달한다',
+        },
+        {
+          index: 1,
+          verdict: MustFixVerdict.REFUTED,
+          impactHolds: true,
+          evidence: '실제 원인 b.ts:3',
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      ...original,
+      mustFixVerification: { status: 'APPLIED', checked: 2, refuted: [] },
+    });
+  });
+
   it('범위 밖 번호는 무시한다', () => {
     const result = applyMustFixVerdicts({
       review: review(findings),
