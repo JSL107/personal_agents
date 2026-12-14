@@ -12,6 +12,7 @@ import {
   InstagramPost,
   InstagramPostField,
 } from '../domain/instagram-post.type';
+import { buildWeeklyInsightHtml } from '../infrastructure/weekly-insight-report.html';
 import { formatWeeklyInsightReport, median } from './weekly-insight-report';
 
 const NOW = new Date('2026-11-16T00:30:00Z');
@@ -123,24 +124,44 @@ describe('formatWeeklyInsightReport', () => {
       [reel],
       [
         snapshot(reel, {
-          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
+          snapshotWindow: SnapshotWindow.AFTER_3_DAYS,
           capturedAt: new Date('2026-11-08T14:00:00Z'),
           followersCount: 1,
         }), // 주 시작 전
         snapshot(reel, {
-          snapshotWindow: SnapshotWindow.AFTER_24_HOURS,
-          capturedAt: new Date('2026-11-10T01:00:00Z'),
+          ...day1,
           followersCount: 3,
+          metrics: metrics({ reach: 520 }),
         }),
         snapshot(reel, {
           capturedAt: new Date('2026-11-16T00:20:00Z'),
           followersCount: 5,
-          metrics: metrics({ reach: 520 }),
+          metrics: metrics({ reach: 300 }),
         }),
       ],
     );
     expect(summaryText.split('\n')[0]).toBe(
-      '📊 스킬쟁이 지난주(11/9~11/15): 최근 1편 중 도달 500+ 1편 (목표 3편) · 팔로워 5명 (+2)',
+      '📊 스킬쟁이 지난주(11/9~11/15): 최근 1편 중 24시간 도달 500+ 1편 (목표 3편) · 팔로워 5명 (+2)',
+    );
+  });
+
+  it('목표 대비는 7일 값이 아니라 제때 찍힌 24시간 값으로 센다', () => {
+    const counted = post();
+    const lateOnly = post();
+    const { summaryText } = reportOf(
+      [counted, lateOnly],
+      [
+        snapshot(counted, { ...day1, metrics: metrics({ reach: 120 }) }),
+        snapshot(counted, { metrics: metrics({ reach: 600 }) }), // 7일 값은 세지 않는다
+        snapshot(lateOnly, {
+          ...day1,
+          ageMinutes: 1440 + 300,
+          metrics: metrics({ reach: 700 }),
+        }), // 늦게 찍은 24시간 값은 편째로 뺀다
+      ],
+    );
+    expect(summaryText.split('\n')[0]).toContain(
+      '최근 1편 중 24시간 도달 500+ 0편 (목표 3편)',
     );
   });
 
@@ -175,7 +196,7 @@ describe('formatWeeklyInsightReport', () => {
     // 12/7~12/13 리포트 실례: 앞쪽 편은 3일 값, 뒤쪽 편은 24시간 값만 있어 3일 9명과 24시간 107명이 한 순위에 섞였다.
     const older = post({ title: '오래된 편' });
     const newer = post({ title: '최근 편' });
-    const { summaryText } = reportOf(
+    const { summaryText, table } = reportOf(
       [older, newer],
       [
         snapshot(older, { metrics: metrics({ reach: 400 }) }), // 7일 값은 순위에 쓰지 않는다
@@ -189,6 +210,19 @@ describe('formatWeeklyInsightReport', () => {
     expect(summaryText).toContain(
       '• 도달 최저(24시간 값): 11/9 「오래된 편」 10명',
     );
+    // 그림도 요약과 같은 편을 강조한다. 행의 최신 값(오래된 편 7일 400)으로 고르면 다른 편을 가리킨다.
+    expect(
+      table.reels.map((row) => [row.title, row.reach, row.topReach]),
+    ).toEqual([
+      ['오래된 편', 400, false],
+      ['최근 편', 107, true],
+    ]);
+    const highlighted = buildWeeklyInsightHtml(table)
+      .split('<tr')
+      .filter((row) => row.startsWith(' class="hi"'));
+    expect(highlighted).toHaveLength(1);
+    expect(highlighted[0]).toContain('최근 편');
+    expect(highlighted[0]).toContain('· 최고');
   });
 
   it('늦게 수집한 24시간 값은 24시간 값이 아니라 순위에서 뺀다', () => {

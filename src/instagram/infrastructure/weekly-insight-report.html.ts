@@ -20,13 +20,10 @@ const cell = (value: number | null): string =>
   value === null ? '-' : String(value);
 
 export const buildWeeklyInsightHtml = (table: WeeklyInsightTable): string => {
-  const reaches = table.reels
-    .map((row) => row.reach)
-    .filter((reach): reach is number => reach !== null);
-  const top = reaches.length > 0 ? Math.max(...reaches) : null;
+  // 강조할 편은 요약의 「도달 최고」(24시간 값 기준)와 같은 편이다. 행의 reach 는 편마다 시점이 달라 여기서 다시 고르지 않는다.
   const reelRows = table.reels
     .map((row) => {
-      const highlighted = row.reach !== null && row.reach === top;
+      const highlighted = row.topReach;
       return `<tr${highlighted ? ' class="hi"' : ''}>
         <td>${escapeHtml(row.day)}</td>
         <td class="sub">${escapeHtml(row.format)}</td>
