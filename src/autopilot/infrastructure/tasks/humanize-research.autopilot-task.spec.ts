@@ -27,6 +27,8 @@ it('PR 스위치가 켜지면 제안의 전문과 근거를 담은 카드를 만
         proposals: [
           {
             target: 'blog',
+            taxonomyEdits: [],
+            regression: null,
             file: 'src/humanize/domain/humanize-system.prompt.ts',
             oldString,
             newString: '새 문구',
@@ -79,6 +81,8 @@ it('PR 스위치가 꺼지면 제안이 있어도 previews 를 만들지 않는�
         proposals: [
           {
             target: 'canon',
+            taxonomyEdits: [],
+            regression: null,
             file: 'references/quick-rules.md',
             oldString:
               '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |',
@@ -124,6 +128,8 @@ it('정본 카드에 연결된 블로그 문구와 600자로 제한한 근거를
         proposals: [
           {
             target: 'canon',
+            taxonomyEdits: [],
+            regression: null,
             file: 'references/quick-rules.md',
             oldString,
             newString: '',
@@ -193,6 +199,8 @@ it('승인 카드는 160자를 넘는 여러 줄 문구도 자르지 않고 전�
         proposals: [
           {
             target: 'blog',
+            taxonomyEdits: [],
+            regression: null,
             file: 'src/agent/blog/domain/prompt/blog.prompt.ts',
             oldString: longOld,
             newString: longNew,
@@ -243,6 +251,8 @@ it('검사한 두 규칙 ID의 블로그 문구를 모두 경고한다', async (
         proposals: [
           {
             target: 'canon',
+            taxonomyEdits: [],
+            regression: null,
             file: 'references/quick-rules.md',
             oldString,
             newString: '새 문구',
@@ -297,6 +307,8 @@ it('외부 근거와 모델 문구를 카드에서 이스케이프하고 payload
         proposals: [
           {
             target: 'blog',
+            taxonomyEdits: [],
+            regression: null,
             file: 'src/humanize/domain/humanize-system.prompt.ts',
             oldString:
               '  - "~에 의해" 피동 → 행위자를 주어로("AI에 의해 생성된" → "AI가 만든")',
@@ -353,6 +365,8 @@ const runWithProposal = async (extra: Record<string, unknown>) => {
         proposals: [
           {
             target: 'canon',
+            taxonomyEdits: [],
+            regression: null,
             file: 'references/quick-rules.md',
             oldString: '4. 격식 보존',
             newString: '4. 격식 양방향 보존',
@@ -402,4 +416,50 @@ it('예문이 있으면 바뀐 줄 아래에 이스케이프한 예문 한 줄�
 it('예문이 없는 카드(도입 전 카드 포함)는 예문 줄을 생략한다', async () => {
   const preview = await runWithProposal({});
   expect(preview?.slackText).not.toContain('예: ');
+});
+
+const A10_OLD = '### A-10. 할 수 있다 [S2] · 근거:observed\n- 패턴: 4회+';
+const A10_NEW = '### A-10. 할 수 있다 [S2] · 근거:observed\n- 패턴: <5회+>';
+
+it('canon card shows full taxonomy before/after', async () => {
+  const preview = await runWithProposal({
+    taxonomyEdits: [{ oldString: A10_OLD, newString: A10_NEW }],
+  });
+  expect(preview?.slackText).toContain(`strict 이전: ${A10_OLD}`);
+  expect(preview?.slackText).toContain(
+    'strict 바뀐: ### A-10. 할 수 있다 [S2] · 근거:observed\n- 패턴: &lt;5회+&gt;',
+  );
+  expect(preview?.previewText).toContain(`strict 정본 전 문구:\n${A10_OLD}`);
+  expect(preview?.slackText).toContain('회귀 사례 없음');
+});
+
+it('canon card shows regression draft line', async () => {
+  const preview = await runWithProposal({
+    taxonomyEdits: [{ oldString: A10_OLD, newString: A10_NEW }],
+    regression: {
+      name: 'a10-five-positive',
+      input: '높일 수 있다. <줄일> 수 있다.',
+      include: [{ id: 'A-10', severity: 'S2' }],
+      exclude: [],
+    },
+  });
+  expect(preview?.slackText).toContain(
+    '회귀 사례 초안(a10-five-positive): 높일 수 있다. &lt;줄일&gt; 수 있다.',
+  );
+  expect(preview?.previewText).toContain('회귀 사례 초안(a10-five-positive)');
+  expect(preview?.slackText).toContain(
+    '회귀 기대: 나와야 함 A-10(S2) · 없어야 함 없음',
+  );
+  expect(preview?.previewText).toContain(
+    '회귀 기대: 나와야 함 A-10(S2) · 없어야 함 없음',
+  );
+});
+
+it('blog card has no strict lines', async () => {
+  const preview = await runWithProposal({
+    target: 'blog',
+    file: 'src/humanize/domain/humanize-system.prompt.ts',
+  });
+  expect(preview?.slackText).not.toContain('strict');
+  expect(preview?.slackText).not.toContain('회귀 사례');
 });

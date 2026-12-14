@@ -10,6 +10,7 @@ import { ModelRouterUsecase } from '../../../model-router/application/model-rout
 import {
   CollectionStatus,
   HumanizeResearchSource,
+  ProposalSkipReason,
   ProposalTarget,
 } from '../domain/humanize-research.type';
 import { CanonCheckRunner } from '../infrastructure/canon-check.runner';
@@ -20,6 +21,7 @@ import { HumanizerSignalsCollector } from '../infrastructure/collectors/humanize
 import { ReviewCandidateCollector } from '../infrastructure/collectors/review-candidate.collector';
 import { UpstreamRuleDiffCollector } from '../infrastructure/collectors/upstream-rule-diff.collector';
 import { RunHumanizeResearchUsecase } from './run-humanize-research.usecase';
+import { TaxonomyDraftService } from './taxonomy-draft.service';
 
 // 실제 정본(~/.claude/skills/humanize-korean)에 기대지 않는다 — CI 에는 정본이 없다.
 const createRulesRepository = (): string => {
@@ -28,6 +30,10 @@ const createRulesRepository = (): string => {
   writeFileSync(
     join(repository, 'references/quick-rules.md'),
     '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |\n## 등급 기준 (자가 채점)',
+  );
+  writeFileSync(
+    join(repository, 'references/ai-tell-taxonomy.md'),
+    '# AI 한글 티 분류 체계 v2.6\n\n## A. 번역투\n\n### A-9. 에 의해 [S2]\n- 패턴: a9\n\n## 버전 관리\n\n- **v2.6** (2026-12-14): 이전\n',
   );
   return repository;
 };
@@ -59,10 +65,15 @@ describe('RunHumanizeResearchUsecase', () => {
   const canon = { collect: jest.fn() };
   const reviewCandidate = { collect: jest.fn() };
   const canonCheck = {
-    check: jest
-      .fn()
-      .mockResolvedValue({ reason: null, baseSha: 'abc', ruleIds: ['A-8'] }),
+    check: jest.fn().mockResolvedValue({
+      reason: null,
+      baseSha: 'abc',
+      ruleIds: ['A-8'],
+      regression: null,
+    }),
   };
+  const taxonomyEdit = { oldString: '### A-9.', newString: '### A-9. 새' };
+  const taxonomyDraft = { draft: jest.fn() };
   const usecase = new RunHumanizeResearchUsecase(
     stubOf<AgentRunService>(agentRun),
     stubOf<ModelRouterUsecase>(modelRouter),
@@ -74,6 +85,7 @@ describe('RunHumanizeResearchUsecase', () => {
     stubOf<CanonLogCollector>(canon),
     stubOf<ReviewCandidateCollector>(reviewCandidate),
     stubOf<CanonCheckRunner>(canonCheck),
+    stubOf<TaxonomyDraftService>(taxonomyDraft),
   );
 
   beforeEach(() => {
@@ -90,10 +102,16 @@ describe('RunHumanizeResearchUsecase', () => {
       empty(HumanizeResearchSource.REVIEW_CANDIDATE),
     );
     config.get.mockReturnValue(rulesRepository);
+    taxonomyDraft.draft.mockImplementation(async ({ proposal }) => ({
+      ...proposal,
+      taxonomyEdits: [taxonomyEdit],
+      regression: null,
+    }));
     canonCheck.check.mockResolvedValue({
       reason: null,
       baseSha: 'abc',
       ruleIds: ['A-8'],
+      regression: null,
     });
     modelRouter.route.mockResolvedValue({
       text: '{"proposals":[],"injectionNotices":[]}',
@@ -274,10 +292,128 @@ describe('RunHumanizeResearchUsecase', () => {
     });
     const result = await usecase.execute();
     expect(canonCheck.check).not.toHaveBeenCalled();
+    expect(taxonomyDraft.draft).not.toHaveBeenCalled();
     expect(result.output.proposals[0]).toMatchObject({
       baseSha: null,
       ruleIds: [],
+      taxonomyEdits: [],
+      regression: null,
     });
     expect(result.included[0].id).toBe('blog:1');
+  });
+  it('strict 초안이 실패한 canon 제안은 정본 검사로 가지 않는다', async () => {
+    canon.collect.mockResolvedValue({
+      source: HumanizeResearchSource.CANON_LOG,
+      status: CollectionStatus.OK,
+      items: [
+        {
+          id: 'canon:abc',
+          source: HumanizeResearchSource.CANON_LOG,
+          text: 'commit',
+        },
+      ],
+    });
+    const proposal = {
+      target: ProposalTarget.CANON,
+      file: 'references/quick-rules.md',
+      oldString:
+        '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |',
+      newString: '| A-9 | 바뀐 행 | S2 | 처방 |',
+      targetMetric: 'metric',
+      rationale: 'reason',
+      evidence: ['canon:abc'],
+    };
+    modelRouter.route.mockResolvedValue({
+      text: JSON.stringify({
+        proposals: [proposal, proposal],
+        enforcementGaps: [],
+        injectionNotices: [],
+      }),
+      modelUsed: 'codex',
+    });
+    taxonomyDraft.draft.mockResolvedValueOnce(
+      ProposalSkipReason.CANON_PAIR_MISMATCH,
+    );
+    const result = await usecase.execute();
+    expect(canonCheck.check).toHaveBeenCalledTimes(1);
+    expect(canonCheck.check).toHaveBeenCalledWith(
+      expect.objectContaining({ taxonomyEdits: [taxonomyEdit] }),
+    );
+    expect(taxonomyDraft.draft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        taxonomy: expect.stringContaining('### A-9.'),
+      }),
+    );
+    expect(result.output.skipped.map((entry) => entry.reason)).toEqual([
+      ProposalSkipReason.CANON_PAIR_MISMATCH,
+    ]);
+    expect(result.output.proposals[0]).toMatchObject({
+      taxonomyEdits: [taxonomyEdit],
+      baseSha: 'abc',
+      regression: null,
+    });
+  });
+  it('taxonomy 를 못 읽으면 canon 제안만 건너뛰고 블로그 제안은 남긴다', async () => {
+    const withoutTaxonomy = mkdtempSync(join(tmpdir(), 'humanize-rules-'));
+    mkdirSync(join(withoutTaxonomy, 'references'));
+    writeFileSync(
+      join(withoutTaxonomy, 'references/quick-rules.md'),
+      '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |\n## 등급 기준 (자가 채점)',
+    );
+    config.get.mockReturnValue(withoutTaxonomy);
+    canon.collect.mockResolvedValue({
+      source: HumanizeResearchSource.CANON_LOG,
+      status: CollectionStatus.OK,
+      items: [
+        {
+          id: 'canon:abc',
+          source: HumanizeResearchSource.CANON_LOG,
+          text: 'commit',
+        },
+      ],
+    });
+    blog.collect.mockResolvedValue({
+      source: HumanizeResearchSource.BLOG,
+      status: CollectionStatus.OK,
+      items: [
+        { id: 'blog:1', source: HumanizeResearchSource.BLOG, text: '근거' },
+      ],
+    });
+    const canonProposal = {
+      target: ProposalTarget.CANON,
+      file: 'references/quick-rules.md',
+      oldString:
+        '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |',
+      newString: '| A-9 | 바뀐 행 | S2 | 처방 |',
+      targetMetric: 'metric',
+      rationale: 'reason',
+      evidence: ['canon:abc'],
+    };
+    const blogProposal = {
+      target: ProposalTarget.BLOG,
+      file: 'src/humanize/domain/humanize-system.prompt.ts',
+      oldString:
+        '  - "~에 의해" 피동 → 행위자를 주어로("AI에 의해 생성된" → "AI가 만든")',
+      newString: '새 문구',
+      targetMetric: 'metric',
+      rationale: 'reason',
+      evidence: ['blog:1'],
+    };
+    modelRouter.route.mockResolvedValue({
+      text: JSON.stringify({
+        proposals: [canonProposal, blogProposal],
+        enforcementGaps: [],
+        injectionNotices: [],
+      }),
+      modelUsed: 'codex',
+    });
+    const result = await usecase.execute();
+    expect(taxonomyDraft.draft).not.toHaveBeenCalled();
+    expect(result.output.skipped.map((entry) => entry.reason)).toEqual([
+      ProposalSkipReason.TAXONOMY_DRAFT_FAILED,
+    ]);
+    expect(result.output.proposals.map((proposal) => proposal.target)).toEqual([
+      ProposalTarget.BLOG,
+    ]);
   });
 });

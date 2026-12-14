@@ -178,6 +178,25 @@ export const findQuickRuleIds = ({
   return ids;
 };
 
+// strict 정본 짝을 맞출 패턴 ID — 바꾼(지운) 행과 newString 이 새로 넣는 행. 정렬해 집합 비교에 쓴다.
+export const touchedQuickRuleIds = ({
+  quickRules,
+  oldString,
+  newString,
+}: {
+  quickRules: string;
+  oldString: string;
+  newString: string;
+}): string[] => {
+  const replaced = findQuickRuleIds({ quickRules, oldString });
+  const added = Array.from(
+    newString.matchAll(/^\| ([A-Z]-\d+) \|/gmu),
+    (match) => match[1],
+  );
+  const ids = [...new Set([...replaced, ...added])].sort();
+  return ids;
+};
+
 // 행 앞부분만 지우면 뒤 칸이 남으므로, quick-rules 의 한 줄 전체와 같은 규칙 행만 삭제로 인정한다.
 const isWholeRuleRow = ({
   quickRules,

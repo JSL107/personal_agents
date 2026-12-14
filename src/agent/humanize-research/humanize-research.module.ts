@@ -4,6 +4,7 @@ import { AgentRunModule } from '../../agent-run/agent-run.module';
 import { ModelRouterModule } from '../../model-router/model-router.module';
 import { BlogModule } from '../blog/blog.module';
 import { RunHumanizeResearchUsecase } from './application/run-humanize-research.usecase';
+import { TaxonomyDraftService } from './application/taxonomy-draft.service';
 import {
   ARXIV_ABSTRACT_COLLECTOR,
   BLOG_REVISION_COLLECTOR,
@@ -25,6 +26,7 @@ import { UpstreamRuleDiffCollector } from './infrastructure/collectors/upstream-
   imports: [AgentRunModule, BlogModule, ModelRouterModule],
   providers: [
     RunHumanizeResearchUsecase,
+    TaxonomyDraftService,
     CanonCheckRunner,
     HumanizerSignalsCollector,
     BlogRevisionCollector,

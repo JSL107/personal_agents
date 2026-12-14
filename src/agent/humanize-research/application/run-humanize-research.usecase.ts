@@ -59,7 +59,9 @@ import {
   HUMANIZE_RESEARCH_OUTPUT_SCHEMA,
   HUMANIZE_RESEARCH_SYSTEM_PROMPT,
 } from '../domain/prompt/humanize-research.prompt';
-import { gateProposal } from '../domain/proposal-gate';
+import { CANON_RULES_FILE, gateProposal } from '../domain/proposal-gate';
+import { TAXONOMY_RULES_FILE } from '../domain/taxonomy-section';
+import { TaxonomyDraftService } from './taxonomy-draft.service';
 
 // 직전 ARXIV_DEDUP_ROUNDS 회차를 찾는 기간. 회차가 몇 주 끊겨도 처리 기록을 잃지 않게 넉넉히 둔다.
 const HISTORY_LOOKBACK_DAYS = 180;
@@ -145,6 +147,7 @@ export class RunHumanizeResearchUsecase {
     private readonly reviewCandidate: ResearchCollectorPort,
     @Inject(CANON_CHECK_PORT)
     private readonly canonCheckRunner: CanonCheckPort,
+    private readonly taxonomyDraft: TaxonomyDraftService,
   ) {}
 
   async execute(): Promise<HumanizeResearchRunResult> {
@@ -258,7 +261,7 @@ export class RunHumanizeResearchUsecase {
     items: CollectedItem[],
   ): Promise<ResearchInputSelection> {
     const preamble = buildContractPreamble(AgentType.HUMANIZE_RESEARCH) ?? '';
-    const quickRules = await this.readQuickRules();
+    const quickRules = await this.readRulesFile(CANON_RULES_FILE);
     const texts = blogEditableTexts(HUMANIZE_RULE_LINKS);
     const blogSurface = renderBlogEditableSurface(texts);
     return selectResearchInput({
@@ -296,22 +299,55 @@ export class RunHumanizeResearchUsecase {
         }),
     });
     const proposals: GatedProposal[] = [];
+    const hasCanon = constrained.proposals.some(
+      (proposal) => proposal.target === ProposalTarget.CANON,
+    );
+    // canon 제안이 있을 때만 읽는다 — strict 정본 짝을 만들 원문이다. 못 읽으면 canon 만 건너뛴다.
+    const taxonomy = hasCanon ? await this.readTaxonomySafely() : null;
     for (const proposal of constrained.proposals) {
       if (proposal.target === ProposalTarget.BLOG) {
-        proposals.push({ ...proposal, baseSha: null, ruleIds: [] });
+        proposals.push({
+          ...proposal,
+          taxonomyEdits: [],
+          regression: null,
+          baseSha: null,
+          ruleIds: [],
+        });
+        continue;
+      }
+      if (taxonomy === null) {
+        constrained.skipped.push({
+          proposal: { ...proposal },
+          reason: ProposalSkipReason.TAXONOMY_DRAFT_FAILED,
+        });
         continue;
       }
       try {
-        const check = await this.canonCheckRunner.check(proposal);
-        if (check.reason !== null) {
+        // fast(quick-rules) 만 고치는 제안은 strict 와 기준이 갈린다 — 같은 패턴 절을 함께 만든다.
+        const drafted = await this.taxonomyDraft.draft({
+          proposal,
+          quickRules: selection.quickRules,
+          taxonomy,
+        });
+        if (typeof drafted === 'string') {
           constrained.skipped.push({
             proposal: { ...proposal },
+            reason: drafted,
+          });
+          continue;
+        }
+        const check = await this.canonCheckRunner.check(drafted);
+        if (check.reason !== null) {
+          constrained.skipped.push({
+            proposal: { ...drafted },
             reason: check.reason,
           });
           continue;
         }
+        // 회귀 사례 이름 중복은 검사 SHA 기준으로 거른 값을 쓴다.
         proposals.push({
-          ...proposal,
+          ...drafted,
+          regression: check.regression,
           baseSha: check.baseSha,
           ruleIds: check.ruleIds,
         });
@@ -395,13 +431,20 @@ export class RunHumanizeResearchUsecase {
     }
   }
 
-  private async readQuickRules(): Promise<string> {
+  private async readTaxonomySafely(): Promise<string | null> {
+    try {
+      return await this.readRulesFile(TAXONOMY_RULES_FILE);
+    } catch (error: unknown) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`strict 정본(taxonomy) 읽기 실패: ${detail}`);
+      return null;
+    }
+  }
+
+  private async readRulesFile(relativePath: string): Promise<string> {
     const repositoryPath = resolveHumanizeRulesRepoPath(
       this.configService.get<string>('HUMANIZE_RULES_REPO_PATH'),
     );
-    return await readFile(
-      join(repositoryPath, 'references/quick-rules.md'),
-      'utf8',
-    );
+    return await readFile(join(repositoryPath, relativePath), 'utf8');
   }
 }

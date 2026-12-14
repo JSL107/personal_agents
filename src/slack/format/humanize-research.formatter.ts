@@ -5,6 +5,7 @@ import {
   ProposalSkipReason,
   ProposalTarget,
 } from '../../agent/humanize-research/domain/humanize-research.type';
+import { strictIdsOf } from '../../agent/humanize-research/domain/taxonomy-section';
 import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 
 const EDIT_PREVIEW_LENGTH = 120;
@@ -41,6 +42,8 @@ const SKIP_LABELS: Record<ProposalSkipReason, string> = {
   [ProposalSkipReason.GOLDEN_FAILED]: '골든 검사 실패',
   [ProposalSkipReason.CANON_CHECK_ERROR]: '정본 검사 실행 오류',
   [ProposalSkipReason.WEAK_REVIEW_EVIDENCE]: '리뷰 후보 반복 근거 부족',
+  [ProposalSkipReason.CANON_PAIR_MISMATCH]: 'strict 정본 짝 불일치',
+  [ProposalSkipReason.TAXONOMY_DRAFT_FAILED]: 'strict 정본 초안 실패',
 };
 
 const escapeField = (value: string): string =>
@@ -70,8 +73,11 @@ export const formatHumanizeResearch = (
       proposal.newString.length > 0
         ? preview(proposal.newString)
         : '(규칙 행 삭제)';
+    const strictIds = strictIdsOf(proposal.taxonomyEdits);
+    const strict =
+      strictIds.length > 0 ? ` (+strict ${strictIds.join('·')})` : '';
     lines.push(
-      `${index + 1}. ${TARGET_LABELS[proposal.target]}: ${preview(proposal.oldString)} → ${after}`,
+      `${index + 1}. ${TARGET_LABELS[proposal.target]}: ${preview(proposal.oldString)} → ${after}${strict}`,
     );
   }
 

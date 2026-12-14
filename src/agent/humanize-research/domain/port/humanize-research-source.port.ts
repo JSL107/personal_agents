@@ -1,8 +1,9 @@
 import {
+  CanonProposal,
   CollectionResult,
-  HumanizeResearchProposal,
   Processed,
   ProposalSkipReason,
+  RegressionCaseDraft,
 } from '../humanize-research.type';
 
 // 리서치 재료 수집기. 이미 처리한 항목(processed)을 받아 새 후보와 처리 표시를 돌려준다.
@@ -26,11 +27,13 @@ export interface CanonCheckResult {
   reason: ProposalSkipReason | null;
   baseSha: string;
   ruleIds: string[];
+  // 검사 SHA 에 같은 사례 폴더가 이미 있으면 null — 사례만 버리고 제안은 통과시킨다.
+  regression: RegressionCaseDraft | null;
 }
 
 export const CANON_CHECK_PORT = Symbol('CANON_CHECK_PORT');
 
 // 규칙 제안을 규칙 저장소의 canon 검사에 돌려 통과 여부를 판정한다.
 export interface CanonCheckPort {
-  check(proposal: HumanizeResearchProposal): Promise<CanonCheckResult>;
+  check(proposal: CanonProposal): Promise<CanonCheckResult>;
 }
