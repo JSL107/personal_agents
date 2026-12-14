@@ -31,6 +31,9 @@ export enum ProposalSkipReason {
   GOLDEN_FAILED = 'GOLDEN_FAILED',
   CANON_CHECK_ERROR = 'CANON_CHECK_ERROR',
   WEAK_REVIEW_EVIDENCE = 'WEAK_REVIEW_EVIDENCE',
+  // fast(quick-rules) 편집과 strict(taxonomy) 절의 패턴 ID 가 맞지 않거나 절 형태가 틀림.
+  CANON_PAIR_MISMATCH = 'CANON_PAIR_MISMATCH',
+  TAXONOMY_DRAFT_FAILED = 'TAXONOMY_DRAFT_FAILED',
 }
 
 export enum UpstreamRangeKind {
@@ -92,7 +95,43 @@ export interface HumanizeResearchProposal {
   exampleAfter?: string;
 }
 
-export interface GatedProposal extends HumanizeResearchProposal {
+export interface TextEdit {
+  oldString: string;
+  newString: string;
+}
+
+// 값은 humanize-korean expect.json 의 심각도 문자열과 같다.
+export enum DetectionSeverity {
+  S1 = 'S1',
+  S2 = 'S2',
+  S3 = 'S3',
+}
+
+export interface RegressionCaseInclude {
+  id: string;
+  severity: DetectionSeverity;
+}
+
+// humanize-korean tests/detection/<name>/ 사례 초안. 탐지기 대조는 사람이 한다.
+export interface RegressionCaseDraft {
+  name: string;
+  input: string;
+  include: RegressionCaseInclude[];
+  exclude: string[];
+}
+
+export interface TaxonomySectionDraft {
+  id: string;
+  text: string;
+}
+
+// strict 정본(taxonomy) 짝까지 갖춘 제안. blog 제안은 빈 배열과 null 이다.
+export interface CanonProposal extends HumanizeResearchProposal {
+  taxonomyEdits: TextEdit[];
+  regression: RegressionCaseDraft | null;
+}
+
+export interface GatedProposal extends CanonProposal {
   baseSha: string | null;
   ruleIds: string[];
 }

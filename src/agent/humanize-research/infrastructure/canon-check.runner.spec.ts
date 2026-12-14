@@ -4,7 +4,8 @@ import { ConfigService } from '@nestjs/config';
 
 import { stubOf } from '../../../common/testing/stub.helper';
 import {
-  HumanizeResearchProposal,
+  CanonProposal,
+  DetectionSeverity,
   ProposalSkipReason,
   ProposalTarget,
 } from '../domain/humanize-research.type';
@@ -15,7 +16,7 @@ const NEXT_RULE_ROW =
   '| A-9 | "~에 의해" 피동 | S2 | 행위자를 주어로("AI에 의해 생성" → "AI가 만든") |';
 const HEAD = 'a'.repeat(40);
 const TEMP_DIRECTORY = '/tmp/humanize-canon-test';
-const proposal: HumanizeResearchProposal = {
+const proposal: CanonProposal = {
   target: ProposalTarget.CANON,
   file: 'references/quick-rules.md',
   oldString: QUICK_RULE_ROW,
@@ -23,6 +24,32 @@ const proposal: HumanizeResearchProposal = {
   targetMetric: 'A-8 severity',
   rationale: '실측 근거',
   evidence: ['canon:abc'],
+  taxonomyEdits: [],
+  regression: null,
+};
+const A8_SECTION = '### A-8. 이중 피동 [S1] · 근거:observed\n- 패턴: a8';
+const TAXONOMY = [
+  '# AI 한글 티 분류 체계 v2.6 (Korean AI-Tell Taxonomy)',
+  '',
+  '## A. 번역투',
+  '',
+  A8_SECTION,
+  '',
+  '## 버전 관리',
+  '',
+  '- **v2.6** (2026-12-14): 이전',
+  '',
+].join('\n');
+const NEW_A8_SECTION = '### A-8. 이중 피동 [S2] · 근거:observed\n- 패턴: a8';
+const strictProposal: CanonProposal = {
+  ...proposal,
+  taxonomyEdits: [{ oldString: A8_SECTION, newString: NEW_A8_SECTION }],
+  regression: {
+    name: 'a8-double-passive',
+    input: '판단되어진다.',
+    include: [{ id: 'A-8', severity: DetectionSeverity.S2 }],
+    exclude: [],
+  },
 };
 
 const git = jest.fn();
@@ -31,6 +58,7 @@ const writeFile = jest.fn();
 const makeTemp = jest.fn();
 const readDirectory = jest.fn();
 const remove = jest.fn();
+const makeDirectory = jest.fn();
 const spawnPython = jest.fn();
 
 let CanonCheckRunner: typeof import('./canon-check.runner').CanonCheckRunner;
@@ -51,6 +79,7 @@ describe('CanonCheckRunner', () => {
       writeFile,
       readdir: readDirectory,
       rm: remove,
+      mkdir: makeDirectory,
     }));
     jest.doMock('node:child_process', () => ({ spawn: spawnPython }));
     ({ CanonCheckRunner } = await import('./canon-check.runner'));
@@ -68,6 +97,7 @@ describe('CanonCheckRunner', () => {
       { name: 'fixture-a', isDirectory: () => true },
     ]);
     remove.mockReset().mockResolvedValue(undefined);
+    makeDirectory.mockReset().mockResolvedValue(undefined);
     pythonExitCodes([0, 0, 0, 2, 0, 1]);
   });
 
@@ -92,6 +122,7 @@ describe('CanonCheckRunner', () => {
       reason: ProposalSkipReason.SELFCHECK_FAILED,
       baseSha: HEAD,
       ruleIds: [],
+      regression: null,
     });
     expect(git).toHaveBeenCalledWith({
       directory: '/tmp/humanize-repository',
@@ -126,7 +157,12 @@ describe('CanonCheckRunner', () => {
 
     const result = await runner.check(proposal);
 
-    expect(result).toEqual({ reason: null, baseSha: HEAD, ruleIds: ['A-8'] });
+    expect(result).toEqual({
+      reason: null,
+      baseSha: HEAD,
+      ruleIds: ['A-8'],
+      regression: null,
+    });
     const expectedOptions = expect.objectContaining({
       cwd: TEMP_DIRECTORY,
       env: expect.objectContaining({
@@ -251,6 +287,7 @@ describe('CanonCheckRunner', () => {
       reason: null,
       baseSha: HEAD,
       ruleIds: ['A-8', 'A-9'],
+      regression: null,
     });
   });
 
@@ -397,6 +434,7 @@ describe('CanonCheckRunner', () => {
       reason: ProposalSkipReason.SELFCHECK_FAILED,
       baseSha: HEAD,
       ruleIds: [],
+      regression: null,
     });
   });
 
@@ -443,5 +481,125 @@ describe('CanonCheckRunner', () => {
     } finally {
       delete process.env[secretKey];
     }
+  });
+  describe('strict 정본', () => {
+    const contentOf = (path: string): string =>
+      path.endsWith('ai-tell-taxonomy.md')
+        ? TAXONOMY
+        : `앞\n${QUICK_RULE_ROW}\n뒤`;
+
+    beforeEach(() => {
+      readFile.mockImplementation(async (path: string) => contentOf(path));
+    });
+
+    it('writes taxonomy edit and version before severity sync', async () => {
+      const runner = new CanonCheckRunner(configService);
+
+      const result = await runner.check({
+        ...strictProposal,
+        regression: null,
+      });
+
+      expect(result.reason).toBe(null);
+      const taxonomyWrite = writeFile.mock.calls.find(([path]) =>
+        String(path).endsWith('references/ai-tell-taxonomy.md'),
+      );
+      expect(taxonomyWrite?.[1]).toContain(NEW_A8_SECTION);
+      expect(taxonomyWrite?.[1]).toContain(
+        '# AI 한글 티 분류 체계 v2.7 (Korean AI-Tell Taxonomy)',
+      );
+      expect(taxonomyWrite?.[1]).toMatch(
+        /## 버전 관리\n\n- \*\*v2\.7\*\* \(\d{4}-\d{2}-\d{2}\): A-8 severity — A-8\. 이대리 규칙 제안\./u,
+      );
+      const writeOrder = writeFile.mock.invocationCallOrder[0];
+      expect(writeOrder).toBeLessThan(spawnPython.mock.invocationCallOrder[0]);
+    });
+
+    it('rejects taxonomy edit that does not match checked SHA', async () => {
+      readFile.mockImplementation(async (path: string) =>
+        path.endsWith('ai-tell-taxonomy.md')
+          ? TAXONOMY.replace('- 패턴: a8', '- 패턴: 바뀜')
+          : contentOf(path),
+      );
+      const runner = new CanonCheckRunner(configService);
+
+      const result = await runner.check(strictProposal);
+
+      expect(result).toEqual({
+        reason: ProposalSkipReason.MATCH_NOT_UNIQUE,
+        baseSha: HEAD,
+        ruleIds: [],
+        regression: null,
+      });
+      expect(spawnPython).not.toHaveBeenCalled();
+    });
+
+    it('writes detection case files when regression present', async () => {
+      readDirectory.mockImplementation(async (path: string) =>
+        String(path).endsWith('tests/detection')
+          ? [{ name: 'other-case', isDirectory: () => true }]
+          : [
+              { name: 'fixture-a', isDirectory: () => true },
+              { name: 'fixture-b', isDirectory: () => true },
+            ],
+      );
+      const runner = new CanonCheckRunner(configService);
+
+      const result = await runner.check(strictProposal);
+
+      expect(result.regression).toEqual(strictProposal.regression);
+      expect(writeFile).toHaveBeenCalledWith(
+        `${TEMP_DIRECTORY}/tests/detection/a8-double-passive/input.txt`,
+        '판단되어진다.\n',
+        'utf8',
+      );
+      const expectWrite = writeFile.mock.calls.find(([path]) =>
+        String(path).endsWith('a8-double-passive/expect.json'),
+      );
+      expect(JSON.parse(String(expectWrite?.[1]))).toEqual({
+        note: 'A-8 severity',
+        include: { 'A-8': 'S2' },
+        exclude: [],
+      });
+    });
+
+    it('keeps regression when detection directory is absent at checked SHA', async () => {
+      readDirectory.mockImplementation(async (path: string) => {
+        if (String(path).endsWith('tests/detection')) {
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+        return [
+          { name: 'fixture-a', isDirectory: () => true },
+          { name: 'fixture-b', isDirectory: () => true },
+        ];
+      });
+      const runner = new CanonCheckRunner(configService);
+
+      const result = await runner.check(strictProposal);
+
+      expect(result.reason).toBe(null);
+      expect(result.regression).toEqual(strictProposal.regression);
+    });
+
+    it('drops regression whose case directory exists at checked SHA', async () => {
+      readDirectory.mockImplementation(async (path: string) =>
+        String(path).endsWith('tests/detection')
+          ? [{ name: 'a8-double-passive', isDirectory: () => true }]
+          : [
+              { name: 'fixture-a', isDirectory: () => true },
+              { name: 'fixture-b', isDirectory: () => true },
+            ],
+      );
+      const runner = new CanonCheckRunner(configService);
+
+      const result = await runner.check(strictProposal);
+
+      expect(result.reason).toBe(null);
+      expect(result.regression).toBe(null);
+      const caseWrites = writeFile.mock.calls.filter(([path]) =>
+        String(path).includes('tests/detection'),
+      );
+      expect(caseWrites).toEqual([]);
+    });
   });
 });

@@ -66,6 +66,8 @@ describe('formatHumanizeResearch', () => {
         target: ProposalTarget.CANON,
         baseSha: 'abc',
         ruleIds: [],
+        taxonomyEdits: [],
+        regression: null,
         file: 'references/<quick>.md',
         targetMetric: '*gap*',
         rationale: '첫 줄\n<@U123> & `fake`',
@@ -108,5 +110,32 @@ describe('formatHumanizeResearch', () => {
       reason,
     }));
     expect(formatHumanizeResearch(output)).not.toContain('undefined');
+  });
+  it('summary appends strict ids', () => {
+    const output = baseOutput();
+    output.proposals = [
+      {
+        target: ProposalTarget.CANON,
+        baseSha: 'abc',
+        ruleIds: ['A-10'],
+        taxonomyEdits: [
+          {
+            oldString: '### A-11. 위해 [S2]',
+            newString: '### A-11. 위해 [S2]\n\n### A-99. 새 패턴 [S2]',
+          },
+          { oldString: '### A-10. 옛 [S2]', newString: '### A-10. 새 [S2]' },
+        ],
+        regression: null,
+        file: 'references/quick-rules.md',
+        targetMetric: 'metric',
+        rationale: 'reason',
+        evidence: ['canon:1'],
+        oldString: '| A-10 | 옛 |',
+        newString: '| A-10 | 새 |',
+      },
+    ];
+    expect(formatHumanizeResearch(output)).toContain(
+      '(+strict A-10·A-11·A-99)',
+    );
   });
 });

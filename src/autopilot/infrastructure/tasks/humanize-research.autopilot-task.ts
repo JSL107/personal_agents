@@ -116,6 +116,7 @@ const buildHumanizeRulePreview = ({
     `근거: ${safeRationale}`,
     `전 문구:\n${safeOldString}`,
     `후 문구:\n${replacement}`,
+    ...strictPreviewLines(proposal),
     `근거 발췌:\n${excerpts}${warning}`,
     ...disclosure,
     '✅ 적용 시 PR 이 열립니다(머지는 사람)',
@@ -137,6 +138,7 @@ const buildHumanizeRulePreview = ({
           `예: 「${escapeSlackMrkdwn(proposal.exampleBefore)}」 → 「${escapeSlackMrkdwn(proposal.exampleAfter)}」`,
         ]
       : []),
+    ...strictCardLines(proposal),
     ...(linkedBlogText
       ? ['⚠️ 블로그 쪽 같은 규칙은 이번 PR 에 들어가지 않아요.']
       : []),
@@ -148,6 +150,51 @@ const buildHumanizeRulePreview = ({
     previewText,
     slackText,
   };
+};
+
+// strict 정본(taxonomy) 절과 회귀 사례도 PR 에 커밋되므로 카드에서 자르지 않는다. blog 는 해당 없음.
+const strictCardLines = (proposal: GatedProposal): string[] => {
+  if (!hasStrictChange(proposal)) {
+    return [];
+  }
+  const edits = proposal.taxonomyEdits.flatMap((edit) => [
+    `strict 이전: ${escapeSlackMrkdwn(edit.oldString)}`,
+    `strict 바뀐: ${escapeSlackMrkdwn(edit.newString)}`,
+  ]);
+  return [...edits, ...regressionLines(proposal)];
+};
+
+const strictPreviewLines = (proposal: GatedProposal): string[] => {
+  if (!hasStrictChange(proposal)) {
+    return [];
+  }
+  const edits = proposal.taxonomyEdits.flatMap((edit) => [
+    `strict 정본 전 문구:\n${escapeSlackMrkdwn(edit.oldString)}`,
+    `strict 정본 후 문구:\n${escapeSlackMrkdwn(edit.newString)}`,
+  ]);
+  return [...edits, ...regressionLines(proposal)];
+};
+
+const hasStrictChange = (proposal: GatedProposal): boolean => {
+  const canon = proposal.target === ProposalTarget.CANON;
+  const changed = canon && proposal.taxonomyEdits.length > 0;
+  return changed;
+};
+
+// expect.json 도 PR 에 커밋되므로 기대 판정까지 보인다 — 승인자가 잘못된 기대값을 걸러야 한다.
+const regressionLines = (proposal: GatedProposal): string[] => {
+  const regression = proposal.regression;
+  if (regression === null) {
+    return ['회귀 사례 없음'];
+  }
+  const name = escapeSlackMrkdwn(regression.name);
+  const input = escapeSlackMrkdwn(regression.input);
+  const include = regression.include
+    .map((entry) => `${entry.id}(${entry.severity})`)
+    .join('·');
+  const exclude = regression.exclude.join('·');
+  const expectation = `회귀 기대: 나와야 함 ${include || '없음'} · 없어야 함 ${exclude || '없음'}`;
+  return [`회귀 사례 초안(${name}): ${input}`, escapeSlackMrkdwn(expectation)];
 };
 
 const CARD_LINE_LIMIT = 160;
