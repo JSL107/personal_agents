@@ -310,6 +310,7 @@ export class RunHumanizeResearchUsecase {
           ...proposal,
           taxonomyEdits: [],
           regression: null,
+          taxonomyVersion: null,
           baseSha: null,
           ruleIds: [],
         });

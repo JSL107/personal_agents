@@ -18,6 +18,7 @@ import {
   gateTaxonomyDraft,
   parseTaxonomyDraft,
 } from '../domain/taxonomy-draft';
+import { nextTaxonomyVersion } from '../domain/taxonomy-section';
 
 // 2단계: canon 제안마다 같은 패턴의 strict 정본 절을 다시 쓰게 해 fast·strict 를 한 PR 로 맞춘다.
 @Injectable()
@@ -60,7 +61,13 @@ export class TaxonomyDraftService {
       draft.regression === null
         ? null
         : checkRegressionCase({ regression: draft.regression, ruleIds });
-    return { ...proposal, taxonomyEdits: gate.edits, regression };
+    const taxonomyVersion = nextTaxonomyVersion(taxonomy);
+    return {
+      ...proposal,
+      taxonomyEdits: gate.edits,
+      regression,
+      taxonomyVersion,
+    };
   }
 
   private async complete({

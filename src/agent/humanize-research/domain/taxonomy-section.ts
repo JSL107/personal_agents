@@ -147,6 +147,28 @@ export const nextTaxonomyVersion = (taxonomy: string): string | null => {
   return version;
 };
 
+// 초안 뒤 다른 제안이 머지돼 정본 버전이 오르면, 대상 절은 그대로라 재검사를 통과한다 —
+// 우리 편집문 안의 초안 버전 표기만 적용 시점의 다음 버전으로 바꿔 제목·버전 줄과 맞춘다.
+export const alignDraftVersion = ({
+  edits,
+  draftVersion,
+  taxonomy,
+}: {
+  edits: TextEdit[];
+  draftVersion: string | null;
+  taxonomy: string;
+}): TextEdit[] => {
+  const version = nextTaxonomyVersion(taxonomy);
+  if (draftVersion === null || version === null || version === draftVersion) {
+    return edits;
+  }
+  const aligned = edits.map((edit) => ({
+    oldString: edit.oldString,
+    newString: edit.newString.split(draftVersion).join(version),
+  }));
+  return aligned;
+};
+
 export const stampTaxonomyVersion = ({
   taxonomy,
   targetMetric,

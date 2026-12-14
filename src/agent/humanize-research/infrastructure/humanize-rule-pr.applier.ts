@@ -40,6 +40,7 @@ import {
   touchedQuickRuleIds,
 } from '../domain/proposal-gate';
 import {
+  alignDraftVersion,
   buildDetectionCaseFiles,
   RepositoryFile,
   stampTaxonomyVersion,
@@ -56,6 +57,8 @@ interface CanonChange {
   files: RepositoryFile[];
   strictIds: string[];
   regression: RegressionCaseDraft | null;
+  // 버전 표기를 적용 시점에 맞춘 편집 — PR 본문도 실제 커밋 내용을 보인다.
+  taxonomyEdits: TextEdit[];
 }
 
 @Injectable()
@@ -116,7 +119,7 @@ export class HumanizeRulePrApplier implements PreviewApplier {
     );
     const commitMessage = `${subject}\n\n${payload.rationale}`;
     const prTitle = `윤문 규칙 제안: ${payload.targetMetric}`.slice(0, 80);
-    const prBody = buildPrBody({ payload, canonChange, taxonomyEdits });
+    const prBody = buildPrBody({ payload, canonChange });
     try {
       const result = await this.githubClient.pushBranchAndOpenPr({
         repo,
@@ -165,6 +168,7 @@ export class HumanizeRulePrApplier implements PreviewApplier {
       evidence: payload.evidence,
       taxonomyEdits,
       regression: payload.regression ?? null,
+      taxonomyVersion: payload.taxonomyVersion ?? null,
     };
     const check = await this.canonCheckRunner.check(proposal);
     if (check.reason !== null) {
@@ -185,10 +189,15 @@ export class HumanizeRulePrApplier implements PreviewApplier {
       checkedSha: check.baseSha,
       path: TAXONOMY_RULES_FILE,
     });
+    const alignedEdits = alignDraftVersion({
+      edits: taxonomyEdits,
+      draftVersion: proposal.taxonomyVersion,
+      taxonomy,
+    });
     const editedTaxonomy = applyEdits({
       path: TAXONOMY_RULES_FILE,
       content: taxonomy,
-      edits: taxonomyEdits,
+      edits: alignedEdits,
     });
     const strictIds = touchedQuickRuleIds({
       quickRules,
@@ -220,7 +229,7 @@ export class HumanizeRulePrApplier implements PreviewApplier {
         }),
       );
     }
-    return { files, strictIds, regression };
+    return { files, strictIds, regression, taxonomyEdits: alignedEdits };
   }
 
   private async keepNewRegression({
@@ -340,11 +349,9 @@ const applyEdits = ({
 const buildPrBody = ({
   payload,
   canonChange,
-  taxonomyEdits,
 }: {
   payload: HumanizeRulePrPayload;
   canonChange: CanonChange | null;
-  taxonomyEdits: TextEdit[];
 }): string => {
   const target = payload.target === ProposalTarget.CANON ? '정본' : '블로그';
   const evidence = payload.evidence.map((id) => {
@@ -359,7 +366,7 @@ const buildPrBody = ({
     ...evidence,
   ];
   if (canonChange !== null) {
-    lines.push(...buildStrictLines({ canonChange, taxonomyEdits }));
+    lines.push(...buildStrictLines(canonChange));
     const excerpts = payload.evidenceExcerpts.map((excerpt) => {
       const line = `- ${excerpt}`;
       return line;
@@ -382,18 +389,12 @@ const buildPrBody = ({
 };
 
 // 기계 검사가 못 보는 판정 조건의 의미 일치는 사람이 본다 — 두 정본 변경과 확인 목록을 앞에 둔다.
-const buildStrictLines = ({
-  canonChange,
-  taxonomyEdits,
-}: {
-  canonChange: CanonChange;
-  taxonomyEdits: TextEdit[];
-}): string[] => {
+const buildStrictLines = (canonChange: CanonChange): string[] => {
   const regressionLine =
     canonChange.regression === null
       ? '회귀 사례: 없음'
       : `회귀 사례: tests/detection/${canonChange.regression.name} (초안 — strict 탐지기 결과를 check_detection.py 로 대조한 뒤 머지)`;
-  const sections = taxonomyEdits.map(
+  const sections = canonChange.taxonomyEdits.map(
     (edit) => `taxonomy 이후:\n${edit.newString}`,
   );
   const lines = [
