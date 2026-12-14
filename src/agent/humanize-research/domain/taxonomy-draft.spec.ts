@@ -227,5 +227,6 @@ describe('buildTaxonomyDraftPrompt', () => {
     expect(prompt).toContain('A-99');
     expect(prompt).toContain(A11);
     expect(prompt).toContain(proposal.newString);
+    expect(prompt).toContain('다음 버전: v2.7');
   });
 });

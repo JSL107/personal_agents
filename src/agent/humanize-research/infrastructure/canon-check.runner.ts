@@ -32,6 +32,7 @@ import {
   touchedQuickRuleIds,
 } from '../domain/proposal-gate';
 import {
+  alignDraftVersion,
   buildDetectionCaseFiles,
   DETECTION_CASE_DIRECTORY,
   stampTaxonomyVersion,
@@ -180,13 +181,18 @@ export class CanonCheckRunner implements CanonCheckPort {
     }
     const taxonomyPath = join(worktreeDirectory, TAXONOMY_RULES_FILE);
     const taxonomy = await readFile(taxonomyPath, 'utf8');
-    const unique = proposal.taxonomyEdits.every(
+    const edits = alignDraftVersion({
+      edits: proposal.taxonomyEdits,
+      draftVersion: proposal.taxonomyVersion,
+      taxonomy,
+    });
+    const unique = edits.every(
       (edit) => countMatches({ text: taxonomy, search: edit.oldString }) === 1,
     );
     if (!unique) {
       return false;
     }
-    const edited = proposal.taxonomyEdits.reduce(
+    const edited = edits.reduce(
       (text, edit) => text.replace(edit.oldString, () => edit.newString),
       taxonomy,
     );

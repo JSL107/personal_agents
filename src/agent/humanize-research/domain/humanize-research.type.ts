@@ -129,6 +129,8 @@ export interface TaxonomySectionDraft {
 export interface CanonProposal extends HumanizeResearchProposal {
   taxonomyEdits: TextEdit[];
   regression: RegressionCaseDraft | null;
+  // 2단계가 절 안 버전 표기에 쓴 「다음 버전」. 적용 시점 정본 버전이 그 사이 올랐으면 이 값을 고쳐 쓴다.
+  taxonomyVersion: string | null;
 }
 
 export interface GatedProposal extends CanonProposal {

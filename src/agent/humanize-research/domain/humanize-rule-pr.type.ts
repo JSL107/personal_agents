@@ -27,6 +27,7 @@ export interface HumanizeRulePrPayload {
   // strict 정본 짝. 이 필드 도입 전 카드에는 없다 — blog 는 없어도 되고, canon 은 applier 가 거절한다.
   taxonomyEdits?: TextEdit[];
   regression?: RegressionCaseDraft | null;
+  taxonomyVersion?: string | null;
 }
 
 const SEVERITY_PATTERN = P.union(
@@ -57,4 +58,5 @@ export const HUMANIZE_RULE_PR_PAYLOAD_PATTERN = {
   linkedBlogText: P.union(P.string, null),
   taxonomyEdits: P.optional(P.array(TEXT_EDIT_PATTERN)),
   regression: P.optional(P.union(null, REGRESSION_PATTERN)),
+  taxonomyVersion: P.optional(P.union(P.string, null)),
 };

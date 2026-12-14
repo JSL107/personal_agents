@@ -136,6 +136,39 @@ export const buildTaxonomyEdits = ({
   return edits;
 };
 
+// 제목 `v{M}.{N}` 의 minor +1. 2단계 프롬프트(절 안 버전 표기)와 버전 줄이 같은 값을 쓴다.
+export const nextTaxonomyVersion = (taxonomy: string): string | null => {
+  const title = TITLE.exec(taxonomy);
+  if (title === null) {
+    return null;
+  }
+  const minor = Number(title[3]) + 1;
+  const version = `v${title[2]}.${minor}`;
+  return version;
+};
+
+// 초안 뒤 다른 제안이 머지돼 정본 버전이 오르면, 대상 절은 그대로라 재검사를 통과한다 —
+// 우리 편집문 안의 초안 버전 표기만 적용 시점의 다음 버전으로 바꿔 제목·버전 줄과 맞춘다.
+export const alignDraftVersion = ({
+  edits,
+  draftVersion,
+  taxonomy,
+}: {
+  edits: TextEdit[];
+  draftVersion: string | null;
+  taxonomy: string;
+}): TextEdit[] => {
+  const version = nextTaxonomyVersion(taxonomy);
+  if (draftVersion === null || version === null || version === draftVersion) {
+    return edits;
+  }
+  const aligned = edits.map((edit) => ({
+    oldString: edit.oldString,
+    newString: edit.newString.split(draftVersion).join(version),
+  }));
+  return aligned;
+};
+
 export const stampTaxonomyVersion = ({
   taxonomy,
   targetMetric,
@@ -147,23 +180,20 @@ export const stampTaxonomyVersion = ({
   ruleIds: string[];
   date: string;
 }): string => {
-  const title = TITLE.exec(taxonomy);
+  const version = nextTaxonomyVersion(taxonomy);
   const versionAt = taxonomy.indexOf(VERSION_SECTION);
-  if (title === null || versionAt < 0) {
+  if (version === null || versionAt < 0) {
     throw new Error(
       'taxonomy 제목 버전 또는 「버전 관리」 절을 찾지 못했습니다.',
     );
   }
-  const major = title[2];
-  const minor = Number(title[3]) + 1;
-  const version = `v${major}.${minor}`;
   const metric = targetMetric.replace(/\s+/gu, ' ').trim();
   const entry = `- **${version}** (${date}): ${metric} — ${ruleIds.join('·')}. 이대리 규칙 제안.\n`;
   const insertAt = versionAt + VERSION_SECTION.length;
   const withEntry = `${taxonomy.slice(0, insertAt)}${entry}${taxonomy.slice(insertAt)}`;
   const stamped = withEntry.replace(
     TITLE,
-    (_match, prefix: string) => `${prefix}${major}.${minor}`,
+    (_match, prefix: string) => `${prefix}${version.slice(1)}`,
   );
   return stamped;
 };

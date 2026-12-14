@@ -26,6 +26,7 @@ const proposal: CanonProposal = {
   evidence: ['canon:abc'],
   taxonomyEdits: [],
   regression: null,
+  taxonomyVersion: null,
 };
 const A8_SECTION = '### A-8. 이중 피동 [S1] · 근거:observed\n- 패턴: a8';
 const TAXONOMY = [

@@ -403,6 +403,30 @@ describe('HumanizeRulePrApplier', () => {
       expect(pushBranchAndOpenPr).not.toHaveBeenCalled();
     });
 
+    it('rewrites draft version when canon version moved after draft', async () => {
+      const moved = TAXONOMY.replace('v2.6 (Korean', 'v2.7 (Korean');
+      getFileFromBranch.mockImplementation(async ({ path }) => ({
+        fileUrl: path,
+        content: path === TAXONOMY_RULES_FILE ? moved : contentOf(path),
+      }));
+      const preview = makePreview(ProposalTarget.CANON);
+      const payload = preview.payload as Record<string, unknown>;
+      payload.taxonomyVersion = 'v2.7';
+      payload.taxonomyEdits = [
+        { oldString: A8_SECTION, newString: `${NEW_A8_SECTION} (v2.7, 기준)` },
+      ];
+      await applier.apply(preview);
+      const call = pushBranchAndOpenPr.mock.calls[0][0];
+      const taxonomy = call.files[1].content;
+      expect(taxonomy).toContain(`${NEW_A8_SECTION} (v2.8, 기준)`);
+      expect(taxonomy).not.toContain('(v2.7, 기준)');
+      expect(taxonomy).toContain('# AI 한글 티 분류 체계 v2.8');
+      expect(call.prBody).toContain('(v2.8, 기준)');
+      expect(check).toHaveBeenCalledWith(
+        expect.objectContaining({ taxonomyVersion: 'v2.7' }),
+      );
+    });
+
     it('rejects legacy canon payload with rerun message', async () => {
       for (const edits of [undefined, []]) {
         const preview = makePreview(ProposalTarget.CANON);

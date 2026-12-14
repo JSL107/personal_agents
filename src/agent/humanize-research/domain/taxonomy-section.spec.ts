@@ -1,6 +1,8 @@
 import {
+  alignDraftVersion,
   buildTaxonomyEdits,
   extractTaxonomySection,
+  nextTaxonomyVersion,
   stampTaxonomyVersion,
 } from './taxonomy-section';
 
@@ -113,6 +115,37 @@ describe('buildTaxonomyEdits', () => {
     expect(edits).toEqual([
       { oldString: A11, newString: `${replaced}\n\n${a98}\n\n${a99}` },
     ]);
+  });
+});
+
+describe('alignDraftVersion', () => {
+  const edits = [
+    { oldString: A10, newString: `${A10}\n- 5회 이상 (v2.7, 동사 무관)` },
+  ];
+
+  it('rewrites draft version when canon version moved', () => {
+    const moved = TAXONOMY.replace('v2.6 (Korean', 'v2.7 (Korean');
+    expect(
+      alignDraftVersion({ edits, draftVersion: 'v2.7', taxonomy: moved }),
+    ).toEqual([
+      { oldString: A10, newString: `${A10}\n- 5회 이상 (v2.8, 동사 무관)` },
+    ]);
+  });
+
+  it('keeps edits when versions match or draft version is unknown', () => {
+    expect(
+      alignDraftVersion({ edits, draftVersion: 'v2.7', taxonomy: TAXONOMY }),
+    ).toEqual(edits);
+    expect(
+      alignDraftVersion({ edits, draftVersion: null, taxonomy: TAXONOMY }),
+    ).toEqual(edits);
+  });
+});
+
+describe('nextTaxonomyVersion', () => {
+  it('returns next minor version or null', () => {
+    expect(nextTaxonomyVersion(TAXONOMY)).toBe('v2.7');
+    expect(nextTaxonomyVersion('# 제목 없음')).toBe(null);
   });
 });
 
