@@ -1276,7 +1276,12 @@ describe('ReviewPullRequestUsecase', () => {
           .mockResolvedValueOnce(
             completion({
               verdicts: [
-                { index: 1, verdict: 'CONFIRMED', evidence: '경로 확인' },
+                {
+                  index: 1,
+                  verdict: 'CONFIRMED',
+                  impactHolds: true,
+                  evidence: '경로 확인',
+                },
               ],
             }),
           );
@@ -1301,6 +1306,7 @@ describe('ReviewPullRequestUsecase', () => {
                 {
                   index: 1,
                   verdict: 'REFUTED',
+                  impactHolds: false,
                   evidence: 'src/a.ts:336 추출 정규식이 ? 꼬리를 버린다',
                 },
               ],
