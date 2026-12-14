@@ -14,6 +14,7 @@ import {
   buildTaxonomyEdits,
   extractTaxonomySection,
   lastSectionIdOfCategory,
+  nextTaxonomyVersion,
   TAXONOMY_LINE_HEADROOM,
   TAXONOMY_SECTION_TEXT_LIMIT,
 } from './taxonomy-section';
@@ -62,8 +63,10 @@ export const buildTaxonomyDraftPrompt = ({
       `quick-rules 이후:\n${proposal.newString || '(행 삭제)'}`,
     ].join('\n\n'),
   );
+  const version = nextTaxonomyVersion(taxonomy);
   const prompt = [
     `대상 패턴 ID: ${ruleIds.join(', ')}`,
+    ...(version === null ? [] : [`다음 버전: ${version}`]),
     `fast 정본 변경:\n${change}`,
     `strict 정본 절:\n${blocks.join('\n\n')}`,
   ].join('\n\n');

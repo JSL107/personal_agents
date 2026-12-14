@@ -1,6 +1,7 @@
 import {
   buildTaxonomyEdits,
   extractTaxonomySection,
+  nextTaxonomyVersion,
   stampTaxonomyVersion,
 } from './taxonomy-section';
 
@@ -113,6 +114,13 @@ describe('buildTaxonomyEdits', () => {
     expect(edits).toEqual([
       { oldString: A11, newString: `${replaced}\n\n${a98}\n\n${a99}` },
     ]);
+  });
+});
+
+describe('nextTaxonomyVersion', () => {
+  it('returns next minor version or null', () => {
+    expect(nextTaxonomyVersion(TAXONOMY)).toBe('v2.7');
+    expect(nextTaxonomyVersion('# 제목 없음')).toBe(null);
   });
 });
 
