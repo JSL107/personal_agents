@@ -78,7 +78,13 @@ export interface RefutedMustFix {
 
 // APPLIED: 판정을 받아 반영했다(뺀 것이 없어도). FAILED: 검증 호출·해석이 실패해 원래 리뷰를 그대로 썼다.
 export type MustFixVerification =
-  | { status: 'APPLIED'; checked: number; refuted: RefutedMustFix[] }
+  | {
+      status: 'APPLIED';
+      checked: number;
+      refuted: RefutedMustFix[];
+      // 쓸 만한 판정을 하나도 못 받은 지적 수 — 형태가 틀려 버린 판정·빠뜨린 번호. 그 지적은 남는다.
+      unjudged: number;
+    }
   | { status: 'FAILED'; checked: number; reason: string };
 
 // 리뷰와 게시가 함께 보는 PR 스냅샷. 상세와 diff 는 같은 커밋 기준이어야 한다.

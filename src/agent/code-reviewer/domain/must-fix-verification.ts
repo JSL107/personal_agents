@@ -141,10 +141,14 @@ export const applyMustFixVerdicts = ({
     refuted.push({ finding, evidence: mine[0].evidence });
   });
 
+  const unjudged = targets.filter(
+    (_, position) => !verdicts.some(({ index }) => index === position + 1),
+  ).length;
   const verification: MustFixVerification = {
     status: 'APPLIED',
     checked: targets.length,
     refuted,
+    unjudged,
   };
   if (refuted.length === 0 && relocated.size === 0) {
     return { ...review, mustFixVerification: verification };

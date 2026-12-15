@@ -116,6 +116,7 @@ describe('applyMustFixVerdicts', () => {
       refuted: [
         { finding: mustFix('A', 10), evidence: 'a.ts:336 에서 걸러진다' },
       ],
+      unjudged: 0,
     });
   });
 
@@ -238,7 +239,12 @@ describe('applyMustFixVerdicts', () => {
 
     expect(result).toEqual({
       ...original,
-      mustFixVerification: { status: 'APPLIED', checked: 2, refuted: [] },
+      mustFixVerification: {
+        status: 'APPLIED',
+        checked: 2,
+        refuted: [],
+        unjudged: 0,
+      },
     });
   });
 
@@ -278,6 +284,7 @@ describe('applyMustFixVerdicts', () => {
       status: 'APPLIED',
       checked: 1,
       refuted: [],
+      unjudged: 0,
     });
   });
 
@@ -326,7 +333,38 @@ describe('applyMustFixVerdicts', () => {
 
     expect(result).toEqual({
       ...original,
-      mustFixVerification: { status: 'APPLIED', checked: 2, refuted: [] },
+      mustFixVerification: {
+        status: 'APPLIED',
+        checked: 2,
+        refuted: [],
+        unjudged: 1, // 2번은 판정이 없다
+      },
+    });
+  });
+
+  it('형태가 틀려 버린 판정으로 번호가 빈 지적은 판정 누락으로 센다', () => {
+    const verdicts = parseMustFixVerdicts(
+      JSON.stringify({
+        verdicts: [
+          // impactHolds 를 빠뜨린 응답 — 파서가 버린다.
+          { index: 1, verdict: MustFixVerdict.REFUTED, evidence: '근거' },
+          {
+            index: 2,
+            verdict: MustFixVerdict.CONFIRMED,
+            impactHolds: true,
+            evidence: '도달',
+          },
+        ],
+      }),
+    );
+    const result = applyMustFixVerdicts({ review: review(findings), verdicts });
+
+    expect(result.findings).toEqual(findings);
+    expect(result.mustFixVerification).toEqual({
+      status: 'APPLIED',
+      checked: 2,
+      refuted: [],
+      unjudged: 1,
     });
   });
 
@@ -344,5 +382,6 @@ describe('applyMustFixVerdicts', () => {
     });
 
     expect(result.findings).toEqual(findings);
+    expect(result.mustFixVerification).toMatchObject({ unjudged: 2 });
   });
 });
