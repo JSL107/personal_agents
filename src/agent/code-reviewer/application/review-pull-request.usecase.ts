@@ -632,10 +632,15 @@ export class ReviewPullRequestUsecase {
         verdicts: parseMustFixVerdicts(completion.text),
       });
       if (verified.mustFixVerification?.status === 'APPLIED') {
-        const { refuted } = verified.mustFixVerification;
+        const { refuted, unjudged } = verified.mustFixVerification;
         if (refuted.length > 0) {
           this.logger.log(
             `머지 필수 지적 반증 (${ref.repo}#${ref.number}) ${refuted.length}/${targets.length}건 제외`,
+          );
+        }
+        if (unjudged > 0) {
+          this.logger.warn(
+            `머지 필수 지적 판정 누락 (${ref.repo}#${ref.number}) ${unjudged}/${targets.length}건 — 응답 형태가 틀렸거나 번호를 빠뜨렸다`,
           );
         }
       }
