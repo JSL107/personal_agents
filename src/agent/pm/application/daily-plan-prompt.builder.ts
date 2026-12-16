@@ -5,15 +5,24 @@ import {
   wrapUntrustedInput,
 } from '../../../common/llm/untrusted-input.util';
 import { AssignedTasks } from '../../../github/domain/github.type';
-import { formatWorkSessionsSection } from '../../../local-sessions/domain/work-session-digest';
+import {
+  formatWorkSessionsSection,
+  selectWorkSessionsForPrompt,
+} from '../../../local-sessions/domain/work-session-digest';
+import { NotionTask } from '../../../notion/domain/notion.type';
 import { ConversationContext } from '../../../router/domain/conversation-context.type';
+import { NotionTaskFilterConfig } from '../../../schedule/domain/notion-task-filter.type';
 import { PlanInputTruncation } from '../domain/pm-agent.type';
 import {
   formatRetroCarryOverSection,
   formatRetroTryNextSection,
 } from '../domain/prompt/evening-retro-formatter';
 import { formatGithubTasksAsPromptSection } from '../domain/prompt/github-task-formatter';
-import { formatNotionTasksAsPromptSection } from '../domain/prompt/notion-task-formatter';
+import {
+  formatNotionTasksAsPromptSection,
+  MAX_NOTION_ITEMS,
+  NotionFormatResult,
+} from '../domain/prompt/notion-task-formatter';
 import {
   coerceToDailyPlan,
   formatPreviousDailyPlanSection,
@@ -33,34 +42,31 @@ import {
 } from './daily-plan-context.collector';
 
 // 합쳐진 prompt 의 byte 길이 상한. 초과 시 lower-priority section 부터 drop.
-// Codex/Claude/Gemini CLI 모두 안전한 보수치 (~16KB UTF-8 기준 4-8K 토큰).
-const MAX_PROMPT_BYTES = 16_000;
+// 2026-12-16 합성 입력 실측: codex-cli 0.177.4 / gpt-6-sol 은 16,384·32,768B
+// 각각 4.23·4.22초에 성공했다 (단일 표본, 시스템 prompt 별도). 32KB는 운영 예산이지
+// CLI 한도는 아니다. Claude opus 폴백은 주간 한도 소진으로 동일 실측을 못 했다.
+const MAX_PROMPT_BYTES = 32_000;
 
 // section drop 우선순위 — 인덱스 0 부터 차례로 drop.
 // userText / github 은 절대 drop 하지 않는다 — empty guard 를 통과한 유일한 task source 가 잘려
 // 모델이 빈 prompt 로 호출되는 regression (codex review b1309omm0 P2) 방지.
 // V3-1: 새 섹션 recentPlanSummaries 는 7일치 패턴 (참고용) 이라 직전 plan/worklog 보다 먼저 drop.
-// OPS-3: inboxItems 는 reacted Slack 메시지로 context cap 을 단독으로 초과시킬 수 있어 가장 먼저 drop.
-// PM-3': similarPlans 는 FTS 참고용으로 가장 먼저 drop.
-// notion 도 위 절대 보호 대상이었으나 previousWorklog 앞으로 내렸다 — 보호를 유지하면 노션 DB 가
-// 묵은 항목만 들고 있어도 어제 worklog·plan 을 밀어내고 끝까지 살아남기 때문이다.
-// 단 무조건 버리지는 않는다. cap 을 넘긴 내용 자체가 notion 일 수 있어 "넘겼으니 빈 prompt 가 될 리
-// 없다" 는 성립하지 않는다 — notion 이 유일하게 남은 task source 면 trimSectionsToFit 이 건너뛴다.
+// 사용자가 직접 고른 Inbox 는 노션을 줄인 뒤에도 공간이 부족할 때에만 drop 한다.
+// notion 은 항목을 뒤에서부터 줄여 하나까지 남기고, 이후에도 초과하면 다음 섹션을 줄인다.
 // 저녁 회고 2종은 우선순위가 서로 달라 한 섹션으로 묶지 않고 순서의 양 끝에 나눠 둔다.
-//   - retroTryNext(일하는 방식 + 형식을 어긴 회차의 원문): 참고용이라 notion 보다 앞이다 —
-//     notion 은 실제 task source 이고 이쪽은 "이 문장을 할 일로 만들지 말라" 고 못박은 참고다.
+//   - retroTryNext(일하는 방식 + 형식을 어긴 회차의 원문)는 작업 맥락이라 notion 보다 보존한다.
 //   - retroCarryOver(어제 못 끝낸 것): 오늘 일정의 직접 재료이자 previousPlan 을 압축한 형태라
 //     맨 끝 — 어제 계획 전체와 둘 중 하나만 남길 수 있다면 짧은 쪽이 남아야 한다.
 // 묶어 두면 절삭이 참고 내용을 버리려다 일정 재료까지 함께 버린다. 목록에서 빼면 반대로
 // 영영 안 잘려, 정작 cap 을 넘긴 날 다른 필수 섹션을 밀어낸다.
 const TRIM_ORDER: ReadonlyArray<keyof PromptSections> = [
   'similarPlans',
+  'recentPlanSummaries',
+  'notion',
   'inboxItems',
   'slackMentions',
-  'recentPlanSummaries',
   'retroTryNext',
   'workSessions',
-  'notion',
   'previousWorklog',
   'previousPlan',
   'retroCarryOver',
@@ -88,6 +94,44 @@ interface PromptSections {
 export interface BuiltPrompt {
   prompt: string;
   truncated: PlanInputTruncation;
+  selectedPageIds: string[];
+  workSessionStats: WorkSessionStats;
+  sectionBytes: Record<string, number> | null;
+}
+
+export interface WorkSessionStats {
+  collected: number;
+  selected: number;
+  sectionBytes: number;
+  delivered: boolean | null;
+}
+
+interface TrimResult {
+  droppedSections: string[];
+  notionResult: ReturnType<typeof formatNotionTasksAsPromptSection> | null;
+}
+interface TrimInput {
+  sections: PromptSections;
+  notionTasks: NotionTask[];
+  selectionConfig?: NotionTaskFilterConfig;
+  hasOtherTaskSource: boolean;
+}
+
+interface BuildPromptInput {
+  context: DailyPlanContext;
+  conversationContext?: ConversationContext;
+  staleDemoteDays?: number;
+  selectionConfig?: NotionTaskFilterConfig;
+}
+
+interface MeasureSectionBytesInput {
+  sections: PromptSections;
+  needsTruncate: boolean;
+}
+
+interface FormatInitialNotionTasksInput {
+  notionTasks: NotionTask[];
+  selectionConfig?: NotionTaskFilterConfig;
 }
 
 // DailyPlanContext → 최종 prompt string + truncation meta.
@@ -96,11 +140,12 @@ export interface BuiltPrompt {
 export class DailyPlanPromptBuilder {
   private readonly logger = new Logger(DailyPlanPromptBuilder.name);
 
-  build(
-    context: DailyPlanContext,
-    conversationContext?: ConversationContext,
+  build({
+    context,
+    conversationContext,
     staleDemoteDays = 5,
-  ): BuiltPrompt {
+    selectionConfig,
+  }: BuildPromptInput): BuiltPrompt {
     const { userText, githubTasks, previousPlan, previousWorklog } = context;
     const { eveningRetro } = context;
     // 두 섹션이 같은 시각을 기준으로 경과일을 적도록 한 번만 읽는다.
@@ -116,10 +161,10 @@ export class DailyPlanPromptBuilder {
     const githubResult = githubTasks
       ? formatGithubTasksAsPromptSection(githubTasks)
       : null;
-    const notionResult =
-      notionTasks.length > 0
-        ? formatNotionTasksAsPromptSection(notionTasks)
-        : null;
+    const initialNotionResult = formatInitialNotionTasks({
+      notionTasks,
+      selectionConfig,
+    });
     const slackResult =
       slackMentions.length > 0
         ? formatSlackMentionsAsPromptSection({
@@ -184,7 +229,7 @@ export class DailyPlanPromptBuilder {
       }),
       userText: formatUserTextSection(userText),
       github: githubResult ? githubResult.content : null,
-      notion: notionResult ? notionResult.content : null,
+      notion: initialNotionResult ? initialNotionResult.content : null,
       recentPlanSummaries:
         formatRecentPlanSummariesSection(recentPlanSummaries),
       staleTasks: formatStaleTasksSection({
@@ -196,7 +241,25 @@ export class DailyPlanPromptBuilder {
       similarPlans: formatSimilarPlansSection(similarPlans),
     };
 
-    const droppedSections = this.trimSectionsToFit(sections);
+    const workSessionSectionBytes = Buffer.byteLength(
+      sections.workSessions ?? '',
+      'utf8',
+    );
+    const workSessionSelected = selectWorkSessionsForPrompt(
+      context.workSessions,
+    ).length;
+    const githubIssueCount = githubTasks?.issues.length ?? 0;
+    const githubPullRequestCount = githubTasks?.pullRequests.length ?? 0;
+    const hasGithubTasks = githubIssueCount + githubPullRequestCount > 0;
+    const hasOtherTaskSource = userText.length > 0 || hasGithubTasks;
+    const trimmed = this.trimSectionsToFit({
+      sections,
+      notionTasks,
+      selectionConfig,
+      hasOtherTaskSource,
+    });
+    const droppedSections = trimmed.droppedSections;
+    const notionResult = trimmed.notionResult ?? initialNotionResult;
 
     const joined = (Object.keys(sections) as Array<keyof PromptSections>)
       .map((key) => sections[key])
@@ -225,8 +288,23 @@ export class DailyPlanPromptBuilder {
       ? truncateUtf8(joined, MAX_PROMPT_BYTES)
       : joined;
 
+    const sectionBytes = measureSectionBytes({ sections, needsTruncate });
+    const selectedPageIds = needsTruncate
+      ? []
+      : (notionResult?.selectedPageIds ?? []);
+    const workSessionsDelivered = needsTruncate
+      ? null
+      : sections.workSessions !== null;
     return {
       prompt,
+      sectionBytes,
+      selectedPageIds,
+      workSessionStats: {
+        collected: context.workSessions.length,
+        selected: workSessionSelected,
+        sectionBytes: workSessionSectionBytes,
+        delivered: workSessionsDelivered,
+      },
       truncated: {
         github: githubResult?.truncatedCount ?? 0,
         notion: notionResult?.truncatedCount ?? 0,
@@ -239,16 +317,58 @@ export class DailyPlanPromptBuilder {
 
   // sections 의 byte length 합이 MAX_PROMPT_BYTES 초과 시 TRIM_ORDER 인덱스 0 부터 drop.
   // mutates sections in-place. drop 된 section 이름 배열 반환 (메트릭/로그용).
-  private trimSectionsToFit(sections: PromptSections): string[] {
+  private trimSectionsToFit({
+    sections,
+    notionTasks,
+    selectionConfig,
+    hasOtherTaskSource,
+  }: TrimInput): TrimResult {
     const dropped: string[] = [];
+    const result: TrimResult = { droppedSections: dropped, notionResult: null };
     for (const key of TRIM_ORDER) {
       if (this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES) {
-        return dropped;
+        break;
       }
-      if (key === 'notion' && this.isOnlyTaskSource(sections)) {
-        // assertNonEmptyInput (generate-daily-plan.usecase.ts) 은 userText / github / notion 중
-        // 하나만 있어도 통과시킨다. 노션이 그 하나인 회차에 버리면 할 일이 전혀 없는 prompt 가
-        // 모델에 가므로 여기서는 남긴다. 이때 cap 은 뒤의 tail truncate 가 보장한다.
+      if (key === 'notion' && sections.notion !== null) {
+        // 최신·관련도 순서를 유지하며 마지막 항목부터 줄인다. 최소 한 건은 남겨
+        // 노션이 유일한 task source 인 회차에도 근거가 사라지지 않게 한다.
+        const initialCount = Math.min(MAX_NOTION_ITEMS, notionTasks.length);
+        const limits = Array.from(
+          { length: Math.max(0, initialCount - 1) },
+          (_, index) => initialCount - index - 1,
+        );
+        for (const maxItems of limits) {
+          result.notionResult = formatNotionTasksAsPromptSection({
+            tasks: notionTasks,
+            options: {
+              maxItems,
+              selectionConfig,
+            },
+          });
+          sections.notion = result.notionResult.content;
+          if (this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES) {
+            break;
+          }
+        }
+        if (this.computeJoinedByteLength(sections) > MAX_PROMPT_BYTES) {
+          const notionSection = sections.notion;
+          sections.notion = null;
+          const inboxCanFit =
+            sections.inboxItems !== null &&
+            this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES;
+          if (hasOtherTaskSource || inboxCanFit) {
+            result.notionResult = formatNotionTasksAsPromptSection({
+              tasks: notionTasks,
+              options: {
+                maxItems: 0,
+                selectionConfig,
+              },
+            });
+            dropped.push('notion');
+          } else {
+            sections.notion = notionSection;
+          }
+        }
         continue;
       }
       if (sections[key] !== null) {
@@ -259,16 +379,7 @@ export class DailyPlanPromptBuilder {
         );
       }
     }
-    return dropped;
-  }
-
-  // notion 이 살아 있는 유일한 task source 인가 — userText / github 이 둘 다 비었을 때만 참.
-  private isOnlyTaskSource(sections: PromptSections): boolean {
-    return (
-      sections.notion !== null &&
-      sections.userText === null &&
-      sections.github === null
-    );
+    return result;
   }
 
   // 생략 안내 (없으면 생략) — tail truncate 시 사용자가 "왜 뒷부분이 잘렸는지" 알 수 있도록.
@@ -443,4 +554,34 @@ const truncateUtf8 = (text: string, maxBytes: number): string => {
     .toString('utf8')
     .replace(/�$/, '');
   return `${sliced}${TRUNCATE_SUFFIX}`;
+};
+
+const formatInitialNotionTasks = ({
+  notionTasks,
+  selectionConfig,
+}: FormatInitialNotionTasksInput): NotionFormatResult | null => {
+  if (notionTasks.length === 0) {
+    return null;
+  }
+  const result = formatNotionTasksAsPromptSection({
+    tasks: notionTasks,
+    options: { selectionConfig },
+  });
+  return result;
+};
+
+const measureSectionBytes = ({
+  sections,
+  needsTruncate,
+}: MeasureSectionBytesInput): Record<string, number> | null => {
+  if (needsTruncate) {
+    return null;
+  }
+  const sectionBytes = Object.fromEntries(
+    Object.entries(sections).map(([key, value]) => [
+      key,
+      Buffer.byteLength(value ?? '', 'utf8'),
+    ]),
+  );
+  return sectionBytes;
 };

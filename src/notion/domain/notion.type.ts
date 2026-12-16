@@ -19,6 +19,8 @@ export interface NotionTask {
   pageId: string;
   url: string;
   title: string;
+  // Notion 페이지 자체의 수정 시각. PM 이 수집 한도 안에서 최신 업무를 고를 때 사용한다.
+  lastEditedTime?: string;
   // 사람이 읽기 좋은 라벨 → 사람이 읽기 좋은 값. 빈 속성은 미포함.
   // 예: { "상태": "진행중", "우선순위": "높음", "담당자": "김준석" }
   properties: Record<string, string>;

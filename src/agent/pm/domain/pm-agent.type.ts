@@ -131,7 +131,18 @@ export interface DailyPlanInputSnapshot {
   inboxItemCount: number;
   // PM-3': FTS 로 매칭된 유사 plan 개수 (top 3 cap).
   similarPlanCount: number;
+  // builder 본문만의 기존 지표. 아래 값은 router 요청의 system + user 텍스트 합이다.
+  // provider wrapper/redaction 이후 실제 CLI stdin 크기는 아니다.
   promptByteLength: number;
+  modelRequestTextBytes: number;
+  workSessionStats: {
+    collected: number;
+    selected: number;
+    sectionBytes: number;
+    delivered: boolean | null;
+  };
+  // 최종 섹션별 길이. tail truncate 시 각 섹션 전달량을 판정할 수 없어 null.
+  sectionBytes: Record<string, number> | null;
   truncated: {
     github: number;
     notion: number;

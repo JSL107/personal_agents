@@ -178,6 +178,24 @@ export class DailyPlanContextCollector {
         ({ channelId, messageTs }) => `${channelId}:${messageTs}`,
       ),
     );
+    // Inbox 는 본문만 저장하므로 중복 멘션에서 작성자 정보를 잃지 않도록 함께 실어 보낸다.
+    const mentionByKey = new Map(
+      slackMentionsRaw.map((mention) => [
+        `${mention.channelId}:${mention.ts}`,
+        mention,
+      ]),
+    );
+    const inboxItems = inboxResult.texts.map((text, index) => {
+      const entry = inboxResult.entries[index];
+      if (!entry) {
+        return text;
+      }
+      const mention = mentionByKey.get(`${entry.channelId}:${entry.messageTs}`);
+      if (!mention?.authorUserId) {
+        return text;
+      }
+      return `[작성자 <@${mention.authorUserId}>] ${text}`;
+    });
     const slackMentions = slackMentionsRaw.filter(
       (mention) => !inboxKeys.has(`${mention.channelId}:${mention.ts}`),
     );
@@ -197,7 +215,7 @@ export class DailyPlanContextCollector {
       slackMentions,
       notionTasks,
       recentPlanSummaries,
-      inboxItems: inboxResult.texts,
+      inboxItems,
       inboxItemIds: inboxResult.ids,
       workSessions,
       workSessionsSince,
@@ -252,7 +270,7 @@ export class DailyPlanContextCollector {
 
   private async fetchNotionTasksOrEmpty(): Promise<NotionTask[]> {
     try {
-      return await this.listActiveTasksUsecase.execute();
+      return await this.listActiveTasksUsecase.execute({ newestFirst: true });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(
