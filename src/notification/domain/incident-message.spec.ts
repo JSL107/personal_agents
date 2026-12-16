@@ -137,6 +137,11 @@ describe('incident messages', () => {
     expect(describeIncidentCause('rate limit')).toBe('사용량 한도에 걸렸어요');
     expect(describeIncidentCause('ETIMEDOUT')).toBe('응답 시간이 초과됐어요');
     expect(describeIncidentCause('ECONNREFUSED')).toBe('연결이 끊겼어요');
+    expect(
+      describeIncidentCause(
+        'Hermes 비정상 종료 (exit=1): Error: Gateway starting: deadline',
+      ),
+    ).toBe('Hermes 게이트웨이가 멈춰 있어요. 다시 시작해야 해요');
     expect(describeIncidentCause('weird')).toBeNull();
   });
 });
