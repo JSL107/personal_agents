@@ -33,7 +33,7 @@ const DATE_FRAGMENTS = DATE_CORES.map(
 // 부탁형("추가해 줄래?", "넣어 주세요")과 끝 문장부호도 지시어의 일부로 본다 — 안 걷으면
 // "추가해 줄래?" 가 제목에 남는다(2026-10-13 run 8621).
 const TRAILING_INSTRUCTION =
-  /\s*(일정|스케줄|마감|리마인더)?\s*(등록|추가|잡아|넣어)\s*(?:해\s*)?(해|줘|주세요|줄래요?|주실래요|줄\s*수\s*있(?:어요?|나요)|주실\s*수\s*있어요)\s*[?？.!]*\s*$/;
+  /\s*(일정|스케줄|마감|리마인더)?\s*(등록|추가|잡아|넣어)\s*(?:좀\s*)?(?:해\s*)?(해|줘|주세요|줄래요?|주실래요|줄\s*수\s*있(?:어요?|나요)|주실\s*수\s*있어요)\s*[?？.!]*\s*$/;
 
 // "할일에 ○○ 추가" 의 "할일에" 처럼 등록할 곳을 가리키는 머리말. 문장 맨 앞, 조사와 띄어쓰기가
 // 붙었을 때만 걷어낸다 — "할일 목록 정리" 같은 제목은 남는다.
@@ -93,24 +93,49 @@ export interface ParseScheduleListInput {
   fallbackDate?: PlainDate;
 }
 
+interface ListLines {
+  itemTexts: string[];
+  restLines: string[];
+}
+
+// 머리말 줄("오늘 할일", "내일까지", "등록해줘")은 날짜·지시어·머리말 낱말을 걷으면 아무것도 안 남는다.
+const HEADER_WORDS = /할\s*일|일정|스케줄|투두|todo|목록/gi;
+const isHeaderLine = (line: string): boolean =>
+  stripTitle(line).replace(HEADER_WORDS, '').trim() === '';
+
+// 글머리 줄이 하나도 없으면 줄바꿈 자체를 항목 구분으로 본다("오늘 할일\nrecap 복구\n이력서 이터레이션"
+// 이 제목 한 건으로 저장됐다 — 2026-12-16 실행 #16858). 단 머리말 줄이 있을 때만 — 없으면 한 건을
+// 두 줄에 나눠 쓴 메시지("치과 예약\n내일 3시")까지 쪼갠다.
+const splitListLines = (text: string): ListLines | null => {
+  const lines = text.split(/\r?\n/);
+  const bulleted = lines.map((line) => LIST_ITEM.exec(line)?.[1]);
+  if (bulleted.some((item) => item !== undefined)) {
+    return {
+      itemTexts: bulleted.filter((item): item is string => item !== undefined),
+      restLines: lines.filter((_, index) => bulleted[index] === undefined),
+    };
+  }
+  const filled = lines.filter((line) => line.trim() !== '');
+  const restLines = filled.filter(isHeaderLine);
+  if (restLines.length === 0) {
+    return null;
+  }
+  return {
+    itemTexts: filled.filter((line) => !isHeaderLine(line)),
+    restLines,
+  };
+};
+
 export const parseScheduleList = ({
   text,
   today,
   fallbackDate,
 }: ParseScheduleListInput): ScheduleCommand[] | null => {
-  const itemTexts: string[] = [];
-  const restLines: string[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const matched = LIST_ITEM.exec(line);
-    if (matched) {
-      itemTexts.push(matched[1]);
-    } else {
-      restLines.push(line);
-    }
-  }
-  if (itemTexts.length < 2) {
+  const listLines = splitListLines(text);
+  if (listLines === null || listLines.itemTexts.length < 2) {
     return null;
   }
+  const { itemTexts, restLines } = listLines;
   const sharedDate = parseDueDate(restLines.join(' '), today) ?? fallbackDate;
   const withSharedDate = (command: ScheduleCommand): ScheduleCommand => {
     if (command.kind !== 'NEEDS_DATE' || !sharedDate) {

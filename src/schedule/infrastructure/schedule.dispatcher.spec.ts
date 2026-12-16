@@ -1,5 +1,6 @@
 import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { configStub, stubOf } from '../../common/testing/stub.helper';
+import { formatRunIdLine } from '../../common/util/run-id-line.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { formatNeedsDate } from '../../slack/format/schedule.formatter';
 import { AnswerScheduleQuestionUsecase } from '../application/answer-schedule-question.usecase';
@@ -251,6 +252,25 @@ describe('ScheduleDispatcher', () => {
     expect(usecase.execute).toHaveBeenCalled();
     expect(outcome.formattedText).toContain('자동차세');
     expect(outcome.modelUsed).toBe('deterministic');
+  });
+
+  it('이대리 답장을 붙여 넣은 메시지는 등록하지 않는다 (실행 #16859)', async () => {
+    const usecase = createUsecase();
+    const dispatcher = new ScheduleDispatcher(
+      usecase,
+      createAnswer(),
+      createAgentRunService() as never,
+      { execute: jest.fn().mockResolvedValue(null) } as never,
+    );
+
+    const outcome = await dispatcher.dispatch({
+      source: 'SLACK_MESSAGE',
+      slackUserId: 'U1',
+      text: `*등록했습니다*: 할일 recap 복구 · 12월 16일 (개인)\n${formatRunIdLine(16858)}\n\n줄바꿈에 따라 각각의 할일로 등록`,
+    });
+
+    expect(usecase.execute).not.toHaveBeenCalled();
+    expect(outcome.formattedText).toContain('답장을 붙여 넣은');
   });
 
   it('등록은 AgentRun 을 남기고, 되묻기는 남기지 않는다', async () => {

@@ -113,6 +113,14 @@ describe('parseScheduleCommand', () => {
     expect(command).toMatchObject({ title });
   });
 
+  it('부탁 앞의 「좀」도 지시어로 걷어낸다', () => {
+    expect(parseScheduleCommand('내일 자동차세 등록좀 해줄래', TODAY)).toEqual({
+      kind: 'REGISTER',
+      title: '자동차세',
+      dueDate: { year: 2026, month: 9, day: 19 },
+    });
+  });
+
   it('머리말이 아닌 "할일" 은 제목에 남긴다', () => {
     expect(parseScheduleCommand('내일 할일 목록 정리', TODAY)).toMatchObject({
       title: '할일 목록 정리',
@@ -219,6 +227,25 @@ describe('parseScheduleList', () => {
   it('날짜만 적힌 줄뿐이면 등록할 제목이 없어 null 이다', () => {
     expect(
       parseScheduleList({ text: '1. 9월 30일\n2. 10월 1일', today: TODAY }),
+    ).toBeNull();
+  });
+
+  it('글머리 없는 줄 목록도 머리말 줄이 있으면 항목별로 읽는다 (실행 #16858)', () => {
+    const text =
+      '오늘 할일\nrecap 복구\n이대리 헤르메스 복구\nrecap 기능 안정화 및 고도화\n이력서 이터레이션';
+    expect(parseScheduleList({ text, today: TODAY })).toEqual(
+      [
+        'recap 복구',
+        '이대리 헤르메스 복구',
+        'recap 기능 안정화 및 고도화',
+        '이력서 이터레이션',
+      ].map((title) => ({ kind: 'REGISTER', title, dueDate: TODAY })),
+    );
+  });
+
+  it('머리말 없이 두 줄로 쓴 한 건은 목록으로 쪼개지 않는다', () => {
+    expect(
+      parseScheduleList({ text: '치과 예약\n내일 3시', today: TODAY }),
     ).toBeNull();
   });
 
