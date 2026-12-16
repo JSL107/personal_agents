@@ -17,6 +17,8 @@ export interface ListActiveTasksOptions {
   databaseIds?: string[];
   // DB 한 건당 최대 결과 수 (무한 페이지네이션 방지).
   perDatabaseLimit?: number;
+  // PM 이 DB별 결과 상한에 걸리기 전 최근 수정 항목을 먼저 받는다.
+  newestFirst?: boolean;
   // 수집 커서는 모든 DB 조회 성공 시에만 전진한다. 일반 호출자는 기존 부분 실패 허용.
   requireAllDatabases?: boolean;
   // OPS-6: Notion API 의 last_edited_time on_or_after 필터에 들어갈 ISO 8601 datetime (UTC).

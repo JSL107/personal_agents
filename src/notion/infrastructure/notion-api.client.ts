@@ -55,6 +55,7 @@ interface QueryDbOrNullInput {
   client: Client | null | undefined;
   databaseId: string;
   perDatabaseLimit: number;
+  newestFirst?: boolean;
   lastEditedSinceIsoDateTime?: string;
   // 전부 받아야 하는 호출자(수집기)만 잘림을 경고한다 — PM 등은 상한이 의도라 매번 찍히면 소음이다.
   warnOnTruncation: boolean;
@@ -126,6 +127,7 @@ export class NotionApiClient implements NotionClientPort {
   async listActiveTasks({
     databaseIds,
     perDatabaseLimit = DEFAULT_PER_DB_LIMIT,
+    newestFirst,
     lastEditedSinceIsoDateTime,
     requireAllDatabases = false,
   }: ListActiveTasksOptions = {}): Promise<NotionTask[]> {
@@ -159,6 +161,7 @@ export class NotionApiClient implements NotionClientPort {
           workspace === NotionWorkspace.WORK ? this.workClient : this.client,
         databaseId,
         perDatabaseLimit,
+        newestFirst,
         lastEditedSinceIsoDateTime,
         warnOnTruncation: requireAllDatabases,
       });
@@ -450,6 +453,7 @@ export class NotionApiClient implements NotionClientPort {
     client,
     databaseId,
     perDatabaseLimit,
+    newestFirst,
     lastEditedSinceIsoDateTime,
     warnOnTruncation,
   }: QueryDbOrNullInput): Promise<QueriedDatabaseRow[] | null> {
@@ -466,6 +470,16 @@ export class NotionApiClient implements NotionClientPort {
       do {
         const response = await client.databases.query({
           database_id: databaseId,
+          ...(newestFirst
+            ? {
+                sorts: [
+                  {
+                    timestamp: 'last_edited_time' as const,
+                    direction: 'descending' as const,
+                  },
+                ],
+              }
+            : {}),
           page_size: Math.min(
             perDatabaseLimit - rows.length,
             NOTION_QUERY_PAGE_SIZE,
@@ -1004,6 +1018,7 @@ export class NotionApiClient implements NotionClientPort {
       pageId: page.id,
       url: page.url,
       title,
+      lastEditedTime: page.last_edited_time,
       properties: toNotionProperties(page.properties),
       propertiesById: toNotionPropertiesById(page.properties),
     };

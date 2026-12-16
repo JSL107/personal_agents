@@ -1,19 +1,32 @@
 import { wrapUntrustedInput } from '../../../../common/llm/untrusted-input.util';
 import { NotionTask } from '../../../../notion/domain/notion.type';
+import {
+  filterMyNotionTask,
+  isAssignedToMe,
+  readNotionStatus,
+} from '../../../../schedule/domain/notion-task-filter';
+import { NotionTaskFilterConfig } from '../../../../schedule/domain/notion-task-filter.type';
+import { comparePlainDate } from '../../../vacation/domain/plain-date';
 
 export const MAX_NOTION_ITEMS = 30;
 
 export interface NotionFormatResult {
   content: string;
   truncatedCount: number;
+  selectedPageIds: string[];
+}
+
+export interface NotionFormatOptions {
+  maxItems?: number;
+  selectionConfig?: NotionTaskFilterConfig;
 }
 
 // Notion task DB 의 row 들을 PM prompt section 으로 변환.
 // 속성 schema 는 DB 마다 달라서 generic 표기 — title 강조 + 모든 non-empty property 를 콤마 구분으로.
-// 항목 수가 maxItems 초과 시 앞에서부터만 표기하고 나머지는 "(+N건 생략)" 으로 cap (prompt context overflow 방어).
+// DB 간 섞인 항목은 최근 수정순으로 재정렬한 뒤 maxItems 까지 표기한다.
 export const formatNotionTasksAsPromptSection = (
   tasks: NotionTask[],
-  options: { maxItems?: number } = {},
+  options: NotionFormatOptions = {},
 ): NotionFormatResult => {
   const maxItems = options.maxItems ?? MAX_NOTION_ITEMS;
   // 라벨·생략 안내는 경계 밖, 페이지에서 읽어온 값만 경계 안 (github-task-formatter 와 같은 규칙).
@@ -29,11 +42,28 @@ export const formatNotionTasksAsPromptSection = (
         '\n',
       ),
       truncatedCount: 0,
+      selectedPageIds: [],
     };
   }
 
-  const visible = tasks.slice(0, maxItems);
-  const truncatedCount = Math.max(0, tasks.length - maxItems);
+  // 업무 수집기가 쓰는 동일한 담당자·상태·마감 설정으로 선정한다. 상태가 없는 DB는
+  // 미완료로 간주하고, 담당자 값이 없는 업무도 후보로 남겨 정보 손실을 피한다.
+  const config = options.selectionConfig;
+  const candidates = tasks.filter(
+    (task) => !config || readNotionStatus(task.properties, config) === 'ACTIVE',
+  );
+  if (candidates.length === 0) {
+    const content = [header, '(진행 중인 항목 없음)'].join('\n');
+    return {
+      content,
+      truncatedCount: tasks.length,
+      selectedPageIds: [],
+    };
+  }
+  const visible = [...candidates]
+    .sort((left, right) => compareNotionTasks({ left, right, config }))
+    .slice(0, maxItems);
+  const truncatedCount = tasks.length - visible.length;
 
   for (const task of visible) {
     const propsLine = formatPropertiesInline(task.properties);
@@ -46,14 +76,60 @@ export const formatNotionTasksAsPromptSection = (
   const tail =
     truncatedCount > 0
       ? [
-          `(+${truncatedCount}건 생략 — 총 ${tasks.length}건 중 ${maxItems}건만 표기)`,
+          `(+${truncatedCount}건 생략 — 총 ${tasks.length}건 중 ${visible.length}건만 표기)`,
         ]
       : [];
 
+  const selectedPageIds = visible.map((task) => task.pageId);
+  const content = [header, wrapUntrustedInput(lines.join('\n')), ...tail].join(
+    '\n',
+  );
   return {
-    content: [header, wrapUntrustedInput(lines.join('\n')), ...tail].join('\n'),
+    content,
     truncatedCount,
+    selectedPageIds,
   };
+};
+
+const compareNotionTasks = ({
+  left,
+  right,
+  config,
+}: {
+  left: NotionTask;
+  right: NotionTask;
+  config?: NotionTaskFilterConfig;
+}): number => {
+  if (config) {
+    const leftAssigned = isAssignedToMe({
+      properties: left.properties,
+      config,
+    });
+    const rightAssigned = isAssignedToMe({
+      properties: right.properties,
+      config,
+    });
+    if (leftAssigned !== rightAssigned) {
+      if (leftAssigned) {
+        return -1;
+      }
+      return 1;
+    }
+    const leftDue = filterMyNotionTask(left, config)?.dueDate;
+    const rightDue = filterMyNotionTask(right, config)?.dueDate;
+    if (leftDue && rightDue) {
+      const dueOrder = comparePlainDate(leftDue, rightDue);
+      if (dueOrder !== 0) {
+        return dueOrder;
+      }
+    } else if (leftDue || rightDue) {
+      if (leftDue) {
+        return -1;
+      }
+      return 1;
+    }
+  }
+  return (right.lastEditedTime ?? '').localeCompare(left.lastEditedTime ?? '');
 };
 
 const formatPropertiesInline = (properties: Record<string, string>): string => {

@@ -230,6 +230,7 @@ describe('DailyPlanContextCollector — excludeApprovedPullRequests', () => {
     expect(context.slackMentions[0].channelId).toBe('C2');
     // Inbox 는 그대로 보존 — 명시 신호이므로 우선.
     expect(context.inboxItems).toHaveLength(1);
+    expect(context.inboxItems[0]).toContain('작성자 <@U_AUTHOR>');
     expect(context.inboxItemIds).toEqual([1]);
   });
 

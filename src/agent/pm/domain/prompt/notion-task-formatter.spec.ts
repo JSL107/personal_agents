@@ -1,5 +1,6 @@
 import { NotionWorkspace } from '../../../../notion/domain/notion.type';
 import { NotionTask } from '../../../../notion/domain/notion.type';
+import { NotionTaskFilterConfig } from '../../../../schedule/domain/notion-task-filter.type';
 import { formatNotionTasksAsPromptSection } from './notion-task-formatter';
 
 describe('formatNotionTasksAsPromptSection', () => {
@@ -111,6 +112,120 @@ describe('formatNotionTasksAsPromptSection', () => {
 
     const { truncatedCount } = formatNotionTasksAsPromptSection(tasks);
     expect(truncatedCount).toBe(0);
+  });
+
+  it('수집 순서가 달라도 최근 수정 항목을 먼저 남기고 동률은 원래 순서를 지킨다', () => {
+    const timestamps = [
+      '2026-12-10T00:00:00.000Z',
+      '2026-12-16T00:00:00.000Z',
+      '2026-12-16T00:00:00.000Z',
+      undefined,
+    ];
+    const tasks: NotionTask[] = timestamps.map((lastEditedTime, index) => ({
+      databaseId: 'DB1',
+      workspace: NotionWorkspace.PERSONAL,
+      pageId: `p${index}`,
+      url: 'u',
+      title: `task ${index}`,
+      lastEditedTime,
+      properties: {},
+    }));
+
+    const { content, truncatedCount } = formatNotionTasksAsPromptSection(
+      tasks,
+      { maxItems: 2 },
+    );
+
+    expect(truncatedCount).toBe(2);
+    expect(content).toContain('- "task 1"\n- "task 2"');
+    expect(content).not.toContain('- "task 0"');
+    expect(content).not.toContain('- "task 3"');
+    expect(tasks.map((task) => task.pageId)).toEqual(['p0', 'p1', 'p2', 'p3']);
+  });
+
+  it('설정된 완료 상태는 빼고 내 담당·빠른 마감·최근 수정 순으로 남긴다', () => {
+    const config: NotionTaskFilterConfig = {
+      assigneeProperty: '담당자',
+      assigneeValue: '나',
+      statusProperties: ['실제 완료 여부', '진행단계', '상태'],
+      doneValues: ['완료'],
+      droppedValues: ['중지'],
+      dueProperty: '마감일',
+    };
+    const task = (
+      pageId: string,
+      properties: Record<string, string>,
+      lastEditedTime: string,
+    ): NotionTask => ({
+      databaseId: 'DB1',
+      workspace: NotionWorkspace.WORK,
+      pageId,
+      url: `https://notion.so/${pageId}`,
+      title: pageId,
+      properties,
+      lastEditedTime,
+    });
+    const tasks = [
+      task(
+        'other-new',
+        { 담당자: '동료', 상태: '진행 중' },
+        '2026-12-16T00:00:00Z',
+      ),
+      task(
+        'mine-later',
+        { 담당자: '나', 상태: '진행 중', 마감일: '2026-12-30' },
+        '2026-12-15T00:00:00Z',
+      ),
+      task(
+        'mine-sooner',
+        { 담당자: '나', 상태: '진행 중', 마감일: '2026-12-17' },
+        '2026-12-10T00:00:00Z',
+      ),
+      task('mine-done', { 담당자: '나', 상태: '완료' }, '2026-12-16T01:00:00Z'),
+      task('unknown', {}, '2026-12-16T02:00:00Z'),
+    ];
+
+    const result = formatNotionTasksAsPromptSection(tasks, {
+      maxItems: 3,
+      selectionConfig: config,
+    });
+
+    expect(result.selectedPageIds).toEqual([
+      'mine-sooner',
+      'mine-later',
+      'unknown',
+    ]);
+    expect(result.truncatedCount).toBe(2);
+    expect(result.content).not.toContain('mine-done');
+    expect(result.content).not.toContain('other-new');
+  });
+
+  it('설정된 상태가 전부 완료면 전달 항목 없이 생략 건수를 기록한다', () => {
+    const result = formatNotionTasksAsPromptSection(
+      [
+        {
+          databaseId: 'DB1',
+          workspace: NotionWorkspace.WORK,
+          pageId: 'done',
+          url: 'https://notion.so/done',
+          title: '끝난 일',
+          properties: { 상태: '완료' },
+        },
+      ],
+      {
+        selectionConfig: {
+          assigneeProperty: '담당자',
+          assigneeValue: '나',
+          statusProperties: ['상태'],
+          doneValues: ['완료'],
+          droppedValues: [],
+        },
+      },
+    );
+
+    expect(result.selectedPageIds).toEqual([]);
+    expect(result.truncatedCount).toBe(1);
+    expect(result.content).toContain('진행 중인 항목 없음');
   });
 });
 

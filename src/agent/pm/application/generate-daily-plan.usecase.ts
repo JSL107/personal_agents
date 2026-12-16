@@ -25,6 +25,7 @@ import {
   PREFERENCE_PROFILE_PORT,
   PreferenceProfilePort,
 } from '../../../preference-profile/domain/port/preference-profile.port';
+import { NotionTaskFilterConfig } from '../../../schedule/domain/notion-task-filter.type';
 import { SlackInboxService } from '../../../slack-inbox/application/slack-inbox.service';
 import { PmAgentException } from '../domain/pm-agent.exception';
 import {
@@ -37,6 +38,7 @@ import {
 } from '../domain/pm-agent.type';
 import { PmAgentErrorCode } from '../domain/pm-agent-error-code.enum';
 import { parseDailyPlan } from '../domain/prompt/daily-plan.parser';
+import { MAX_GITHUB_ITEMS } from '../domain/prompt/github-task-formatter';
 import { PM_SYSTEM_PROMPT } from '../domain/prompt/pm-system.prompt';
 import {
   collectOpenGithubTaskIds,
@@ -50,7 +52,10 @@ import {
   SLACK_MENTION_SINCE_HOURS,
 } from './daily-plan-context.collector';
 import { DailyPlanEvidenceBuilder } from './daily-plan-evidence.builder';
-import { DailyPlanPromptBuilder } from './daily-plan-prompt.builder';
+import {
+  DailyPlanPromptBuilder,
+  WorkSessionStats,
+} from './daily-plan-prompt.builder';
 import { applyStaleDemotion } from './stale-demotion.util';
 
 const KST_OFFSET_HOURS = 9;
@@ -133,19 +138,29 @@ export class GenerateDailyPlanUsecase {
       excludeApprovedPullRequests: isCron && !waitingEnabled,
     });
 
-    this.assertNonEmptyInput(context);
+    this.assertNonEmptyInput({ context });
 
-    const { prompt, truncated } = this.promptBuilder.build(
+    const selectionConfig = this.resolveNotionSelectionConfig();
+    const {
+      prompt,
+      truncated,
+      selectedPageIds,
+      workSessionStats,
+      sectionBytes,
+    } = this.promptBuilder.build(
       context,
       conversationContext,
       staleDemoteDays,
+      selectionConfig,
     );
+    if (!truncated.droppedSections.includes('__TAIL_TRUNCATED__')) {
+      this.assertNonEmptyInput({
+        context,
+        selectedNotionCount: selectedPageIds.length,
+      });
+    }
+    const sources = extractSources({ context, selectedPageIds, truncated });
     const evidence = this.evidenceBuilder.build(context);
-    const inputSnapshot = this.buildInputSnapshot({
-      context,
-      combinedPrompt: prompt,
-      truncated,
-    });
 
     // 학습된 업무 선호(우선순위·분량 등)를 시스템 프롬프트에 append — 게이트 OFF/빈 프로필이면 ''.
     const planPreference = this.preferenceProfile
@@ -161,6 +176,15 @@ export class GenerateDailyPlanUsecase {
     const promptWithCorrections = corrections
       ? `${prompt}\n\n${corrections}`
       : prompt;
+    const inputSnapshot = this.buildInputSnapshot({
+      context,
+      combinedPrompt: prompt,
+      modelPrompt: promptWithCorrections,
+      systemPrompt,
+      truncated,
+      workSessionStats,
+      sectionBytes,
+    });
 
     const outcome = await this.agentRunService.execute<DailyPlan>({
       agentType: AgentType.PM,
@@ -193,11 +217,9 @@ export class GenerateDailyPlanUsecase {
           staleIds,
           daysById,
         });
-        const innerSources = extractSources(context);
-
         await this.persistPlanGracefully({
           plan: innerPlan,
-          sources: innerSources,
+          sources,
           agentRunId,
           planDate,
         });
@@ -210,8 +232,12 @@ export class GenerateDailyPlanUsecase {
       },
     });
 
-    // Plan 성공 후에만 inbox 항목을 consumed 마킹 — 중간 단계 실패 시 reacted 메시지 손실 방지 (codex P2).
-    if (context.inboxItemIds.length > 0) {
+    // 수집한 Inbox 가 모델 입력에서 빠졌다면 성공한 plan 도 해당 부탁을 처리한 것이 아니다.
+    // tail truncate 는 섹션 중간 절단 여부를 특정할 수 없으므로 보수적으로 보류한다.
+    const inboxDelivered =
+      !truncated.droppedSections.includes('inboxItems') &&
+      !truncated.droppedSections.includes('__TAIL_TRUNCATED__');
+    if (context.inboxItemIds.length > 0 && inboxDelivered) {
       try {
         await this.slackInboxService.markConsumed(context.inboxItemIds);
       } catch (error: unknown) {
@@ -225,7 +251,7 @@ export class GenerateDailyPlanUsecase {
     return {
       result: {
         plan: outcome.result,
-        sources: extractSources(context),
+        sources,
         waitingItems: context.waitingItems,
         inputTruncation: truncated,
       },
@@ -234,7 +260,13 @@ export class GenerateDailyPlanUsecase {
     };
   }
 
-  private assertNonEmptyInput(context: DailyPlanContext): void {
+  private assertNonEmptyInput({
+    context,
+    selectedNotionCount = context.notionTasks.length,
+  }: {
+    context: DailyPlanContext;
+    selectedNotionCount?: number;
+  }): void {
     const githubItemCount = context.githubTasks
       ? context.githubTasks.issues.length +
         context.githubTasks.pullRequests.length
@@ -242,7 +274,7 @@ export class GenerateDailyPlanUsecase {
     if (
       context.userText.length === 0 &&
       githubItemCount === 0 &&
-      context.notionTasks.length === 0
+      selectedNotionCount === 0
     ) {
       throw new PmAgentException({
         code: PmAgentErrorCode.EMPTY_TASKS_INPUT,
@@ -251,6 +283,55 @@ export class GenerateDailyPlanUsecase {
         status: DomainStatus.BAD_REQUEST,
       });
     }
+  }
+
+  private resolveNotionSelectionConfig(): NotionTaskFilterConfig | undefined {
+    const assigneeProperty = this.configService
+      .get<string>('SCHEDULE_NOTION_ASSIGNEE_PROPERTY')
+      ?.trim();
+    const assigneeValue = this.configService
+      .get<string>('SCHEDULE_NOTION_ASSIGNEE_VALUE')
+      ?.trim();
+    if (!assigneeProperty || !assigneeValue) {
+      return undefined;
+    }
+    const dueProperty = this.configService
+      .get<string>('SCHEDULE_NOTION_DUE_PROPERTY')
+      ?.trim();
+    return {
+      assigneeProperty,
+      assigneeValue,
+      statusProperties: this.readConfiguredList({
+        key: 'SCHEDULE_NOTION_STATUS_PROPERTY',
+        fallback: ['상태'],
+      }),
+      doneValues: this.readConfiguredList({
+        key: 'SCHEDULE_NOTION_DONE_VALUES',
+        fallback: [],
+      }),
+      droppedValues: this.readConfiguredList({
+        key: 'SCHEDULE_NOTION_DROPPED_VALUES',
+        fallback: [],
+      }),
+      dueProperty,
+    };
+  }
+
+  private readConfiguredList({
+    key,
+    fallback,
+  }: {
+    key: string;
+    fallback: string[];
+  }): string[] {
+    const values = (this.configService.get<string>(key) ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (values.length === 0) {
+      return fallback;
+    }
+    return values;
   }
 
   // 지난 아침 계획에 사람이 👎 와 함께 적은 이유. 실패해도 계획은 만든다 — 없던 블록이 빠질 뿐이다.
@@ -321,11 +402,19 @@ export class GenerateDailyPlanUsecase {
   private buildInputSnapshot({
     context,
     combinedPrompt,
+    modelPrompt,
+    systemPrompt,
     truncated,
+    workSessionStats,
+    sectionBytes,
   }: {
     context: DailyPlanContext;
     combinedPrompt: string;
+    modelPrompt: string;
+    systemPrompt: string;
     truncated: PlanInputTruncation;
+    workSessionStats: WorkSessionStats;
+    sectionBytes: Record<string, number> | null;
   }): DailyPlanInputSnapshot {
     const {
       userText,
@@ -342,6 +431,9 @@ export class GenerateDailyPlanUsecase {
     const githubItemCount = githubTasks
       ? githubTasks.issues.length + githubTasks.pullRequests.length
       : 0;
+    const modelRequestTextBytes =
+      Buffer.byteLength(modelPrompt, 'utf8') +
+      Buffer.byteLength(systemPrompt, 'utf8');
     return {
       tasksText: userText,
       slackUserId,
@@ -362,6 +454,9 @@ export class GenerateDailyPlanUsecase {
       inboxItemCount: inboxItems.length,
       similarPlanCount: similarPlans.length,
       promptByteLength: Buffer.byteLength(combinedPrompt, 'utf8'),
+      modelRequestTextBytes,
+      workSessionStats,
+      sectionBytes,
       truncated: {
         github: truncated.github,
         notion: truncated.notion,
@@ -376,17 +471,37 @@ export class GenerateDailyPlanUsecase {
 // DailyPlanContext 에서 Slack 응답에 노출할 "참조 소스" 엔트리 추출.
 // 사용자가 plan 이 어떤 데이터에 근거해 만들어졌는지 즉시 확인할 수 있도록 제목 + URL 을 제공.
 // PM-4: notion 모듈의 `let 제거 + 선언적 변환` 컨벤션과 일관 — push 대신 source 별 배열 spread.
-const extractSources = (context: DailyPlanContext): DailyPlanSource[] => {
+const extractSources = ({
+  context,
+  selectedPageIds,
+  truncated,
+}: {
+  context: DailyPlanContext;
+  selectedPageIds: string[];
+  truncated: PlanInputTruncation;
+}): DailyPlanSource[] => {
+  const dropped = new Set(truncated.droppedSections);
+  if (dropped.has('__TAIL_TRUNCATED__')) {
+    return [];
+  }
+  const selectedNotionIds = new Set(selectedPageIds);
+  const visibleIssues =
+    context.githubTasks?.issues.slice(0, MAX_GITHUB_ITEMS) ?? [];
+  const visiblePullRequests =
+    context.githubTasks?.pullRequests.slice(
+      0,
+      Math.max(0, MAX_GITHUB_ITEMS - visibleIssues.length),
+    ) ?? [];
   const githubSources: DailyPlanSource[] = context.githubTasks
     ? [
-        ...context.githubTasks.issues.map(
+        ...visibleIssues.map(
           (issue): DailyPlanSource => ({
             type: 'github_issue',
             label: `${issue.repo}#${issue.number} — ${issue.title}`,
             url: issue.url,
           }),
         ),
-        ...context.githubTasks.pullRequests.map(
+        ...visiblePullRequests.map(
           (pr): DailyPlanSource => ({
             type: 'github_pull_request',
             label: `${pr.repo}#${pr.number} — ${pr.title}${pr.draft ? ' [draft]' : ''}`,
@@ -396,41 +511,45 @@ const extractSources = (context: DailyPlanContext): DailyPlanSource[] => {
       ]
     : [];
 
-  const notionSources: DailyPlanSource[] = context.notionTasks.map(
-    (task): DailyPlanSource => ({
-      type: 'notion_task',
-      label: task.title,
-      url: task.url,
-    }),
-  );
+  const notionSources: DailyPlanSource[] = context.notionTasks
+    .filter((task) => selectedNotionIds.has(task.pageId))
+    .map(
+      (task): DailyPlanSource => ({
+        type: 'notion_task',
+        label: task.title,
+        url: task.url,
+      }),
+    );
 
   const slackSources: DailyPlanSource[] =
-    context.slackMentions.length > 0
+    context.slackMentions.length > 0 && !dropped.has('slackMentions')
       ? [
           {
             type: 'slack_mention',
-            label: `최근 ${SLACK_MENTION_SINCE_HOURS}h 본인 멘션 ${context.slackMentions.length}건`,
+            label: `최근 ${SLACK_MENTION_SINCE_HOURS}h 본인 멘션 ${Math.max(0, context.slackMentions.length - truncated.slackMentions)}건`,
           },
         ]
       : [];
 
-  const previousPlanSources: DailyPlanSource[] = context.previousPlan
-    ? [
-        {
-          type: 'previous_plan',
-          label: `직전 PM 실행 #${context.previousPlan.agentRunId} (${context.previousPlan.endedAt.toISOString().slice(0, 10)})`,
-        },
-      ]
-    : [];
+  const previousPlanSources: DailyPlanSource[] =
+    context.previousPlan && !dropped.has('previousPlan')
+      ? [
+          {
+            type: 'previous_plan',
+            label: `직전 PM 실행 #${context.previousPlan.agentRunId} (${context.previousPlan.endedAt.toISOString().slice(0, 10)})`,
+          },
+        ]
+      : [];
 
-  const previousWorklogSources: DailyPlanSource[] = context.previousWorklog
-    ? [
-        {
-          type: 'previous_worklog',
-          label: `직전 Work Reviewer 실행 #${context.previousWorklog.agentRunId} (${context.previousWorklog.endedAt.toISOString().slice(0, 10)})`,
-        },
-      ]
-    : [];
+  const previousWorklogSources: DailyPlanSource[] =
+    context.previousWorklog && !dropped.has('previousWorklog')
+      ? [
+          {
+            type: 'previous_worklog',
+            label: `직전 Work Reviewer 실행 #${context.previousWorklog.agentRunId} (${context.previousWorklog.endedAt.toISOString().slice(0, 10)})`,
+          },
+        ]
+      : [];
 
   return [
     ...githubSources,

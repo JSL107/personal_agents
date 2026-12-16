@@ -67,6 +67,10 @@ describe('GenerateDailyPlanUsecase', () => {
   let listActiveTasksExecute: jest.Mock;
   let usecase: GenerateDailyPlanUsecase;
   let findRecentNotes: jest.Mock;
+  let peekPendingInbox: jest.Mock;
+  let markConsumedInbox: jest.Mock;
+  let promptBuilder: DailyPlanPromptBuilder;
+  let configGet: jest.Mock;
 
   beforeEach(() => {
     modelRouter = { route: jest.fn() };
@@ -96,6 +100,9 @@ describe('GenerateDailyPlanUsecase', () => {
     listAssignedTasksExecute = jest.fn();
     listMyMentionsExecute = jest.fn().mockResolvedValue([]);
     listActiveTasksExecute = jest.fn().mockResolvedValue([]);
+    peekPendingInbox = jest.fn().mockResolvedValue([]);
+    markConsumedInbox = jest.fn().mockResolvedValue(undefined);
+    configGet = jest.fn().mockReturnValue(undefined);
 
     const agentRunService = stubOf<AgentRunService>({
       execute: agentRunServiceExecute,
@@ -115,8 +122,8 @@ describe('GenerateDailyPlanUsecase', () => {
       stubOf<
         import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
       >({
-        peekPending: jest.fn().mockResolvedValue([]),
-        markConsumed: jest.fn().mockResolvedValue(undefined),
+        peekPending: peekPendingInbox,
+        markConsumed: markConsumedInbox,
       }),
       stubOf<ClassifyPullRequestEngagementUsecase>({
         execute: jest
@@ -127,7 +134,7 @@ describe('GenerateDailyPlanUsecase', () => {
         listSince: jest.fn().mockReturnValue([]),
       }),
     );
-    const promptBuilder = new DailyPlanPromptBuilder();
+    promptBuilder = new DailyPlanPromptBuilder();
     const evidenceBuilder = new DailyPlanEvidenceBuilder();
     findRecentNotes = jest.fn().mockResolvedValue([]);
 
@@ -146,12 +153,10 @@ describe('GenerateDailyPlanUsecase', () => {
       stubOf<
         import('../../../slack-inbox/application/slack-inbox.service').SlackInboxService
       >({
-        peekPending: jest.fn().mockResolvedValue([]),
-        markConsumed: jest.fn().mockResolvedValue(undefined),
+        peekPending: peekPendingInbox,
+        markConsumed: markConsumedInbox,
       }),
-      stubOf<ConfigService>({
-        get: jest.fn().mockReturnValue(undefined),
-      }),
+      stubOf<ConfigService>({ get: configGet }),
       undefined,
       stubOf<AgentRunVerdictRepositoryPort>({ findRecentNotes }),
     );
@@ -161,6 +166,182 @@ describe('GenerateDailyPlanUsecase', () => {
       modelUsed: 'codex-cli',
       provider: ModelProviderName.CHATGPT,
     } satisfies CompletionResponse);
+  });
+
+  it('Inbox 부탁이 모델 입력에 실리고 계획이 성공하면 처리 완료한다', async () => {
+    peekPendingInbox.mockResolvedValue([
+      {
+        id: 7,
+        slackUserId: 'U123',
+        channelId: 'C1',
+        messageTs: '1730000000.1',
+        text: '리뷰 부탁드립니다',
+        addedAt: new Date('2026-12-15T00:00:00Z'),
+        consumed: false,
+      },
+    ]);
+
+    await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
+
+    const prompt = modelRouter.route.mock.calls[0][0].request.prompt;
+    expect(prompt).toContain('리뷰 부탁드립니다');
+    expect(markConsumedInbox).toHaveBeenCalledWith([7]);
+  });
+
+  it('Inbox 부탁이 예산에서 빠지면 멘션 중복 제거 후에도 처리 완료하지 않는다', async () => {
+    peekPendingInbox.mockResolvedValue([
+      {
+        id: 7,
+        slackUserId: 'U123',
+        channelId: 'C1',
+        messageTs: '1730000000.1',
+        text: '리뷰 부탁드립니다',
+        addedAt: new Date('2026-12-15T00:00:00Z'),
+        consumed: false,
+      },
+    ]);
+    listMyMentionsExecute.mockResolvedValue([
+      {
+        channelId: 'C1',
+        channelName: 'team',
+        channelType: 'public_channel',
+        authorUserId: 'U2',
+        ts: '1730000000.1',
+        text: '리뷰 부탁드립니다',
+        permalink: undefined,
+      },
+    ]);
+
+    const outcome = await usecase.execute({
+      tasksText: '가'.repeat(11_000),
+      slackUserId: 'U123',
+    });
+
+    expect(outcome.result.inputTruncation.droppedSections).toContain(
+      'inboxItems',
+    );
+    expect(modelRouter.route.mock.calls[0][0].request.prompt).not.toContain(
+      '리뷰 부탁드립니다',
+    );
+    expect(markConsumedInbox).not.toHaveBeenCalled();
+  });
+
+  it('꼬리 절단이 있으면 Inbox 본문이 보여도 처리 여부를 확정하지 않고 보류한다', async () => {
+    peekPendingInbox.mockResolvedValue([
+      {
+        id: 7,
+        slackUserId: 'U123',
+        channelId: 'C1',
+        messageTs: '1730000000.1',
+        text: '리뷰 부탁드립니다',
+        addedAt: new Date('2026-12-15T00:00:00Z'),
+        consumed: false,
+      },
+    ]);
+    const originalBuild = promptBuilder.build.bind(promptBuilder);
+    jest.spyOn(promptBuilder, 'build').mockImplementation((context) => {
+      const built = originalBuild(context);
+      return {
+        ...built,
+        truncated: {
+          ...built.truncated,
+          droppedSections: ['__TAIL_TRUNCATED__'],
+        },
+      };
+    });
+
+    const outcome = await usecase.execute({
+      tasksText: '오늘 할 일',
+      slackUserId: 'U123',
+    });
+
+    expect(modelRouter.route.mock.calls[0][0].request.prompt).toContain(
+      '리뷰 부탁드립니다',
+    );
+    expect(markConsumedInbox).not.toHaveBeenCalled();
+    expect(outcome.result.sources).toEqual([]);
+  });
+
+  it('스냅샷에는 builder 본문과 실제 router 요청 텍스트 크기를 구분해 기록한다', async () => {
+    findRecentNotes.mockResolvedValue(['이미 머지한 PR 을 제외']);
+
+    await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
+
+    const snapshot = agentRunServiceExecute.mock.calls[0][0].inputSnapshot;
+    const request = modelRouter.route.mock.calls[0][0].request;
+    expect(snapshot.modelRequestTextBytes).toBe(
+      Buffer.byteLength(request.prompt, 'utf8') +
+        Buffer.byteLength(request.systemPrompt, 'utf8'),
+    );
+    expect(snapshot.modelRequestTextBytes).toBeGreaterThan(
+      snapshot.promptByteLength,
+    );
+    expect(snapshot.sectionBytes).not.toBeNull();
+    expect(snapshot.workSessionStats).toEqual({
+      collected: 0,
+      selected: 0,
+      sectionBytes: 0,
+      delivered: false,
+    });
+  });
+
+  it('절삭으로 빠진 멘션은 참조 소스에 노출하지 않는다', async () => {
+    listMyMentionsExecute.mockResolvedValue([
+      {
+        channelId: 'C1',
+        channelName: 'team',
+        channelType: 'public_channel',
+        authorUserId: 'U2',
+        ts: '1730000000.1',
+        text: '리뷰 부탁드립니다',
+        permalink: undefined,
+      },
+    ]);
+    const originalBuild = promptBuilder.build.bind(promptBuilder);
+    jest.spyOn(promptBuilder, 'build').mockImplementation((context) => {
+      const built = originalBuild(context);
+      return {
+        ...built,
+        truncated: { ...built.truncated, droppedSections: ['slackMentions'] },
+      };
+    });
+
+    const outcome = await usecase.execute({
+      tasksText: '오늘 할 일',
+      slackUserId: 'U123',
+    });
+
+    expect(
+      outcome.result.sources.some((source) => source.type === 'slack_mention'),
+    ).toBe(false);
+  });
+
+  it('GitHub 목록 상한을 넘으면 실제 표시된 앞 30건만 참조 소스로 반환한다', async () => {
+    listAssignedTasksExecute.mockResolvedValue({
+      issues: Array.from({ length: 31 }, (_, index) => ({
+        number: index + 1,
+        title: `Issue ${index + 1}`,
+        repo: 'a/b',
+        url: `https://github.com/a/b/issues/${index + 1}`,
+        labels: [],
+        updatedAt: '2026-12-15T00:00:00Z',
+      })),
+      pullRequests: [],
+    });
+
+    const outcome = await usecase.execute({
+      tasksText: '오늘 할 일',
+      slackUserId: 'U123',
+    });
+
+    expect(
+      outcome.result.sources.filter((source) => source.type === 'github_issue'),
+    ).toHaveLength(30);
+    expect(
+      outcome.result.sources.some((source) =>
+        source.label.includes('Issue 31'),
+      ),
+    ).toBe(false);
   });
 
   it('지난 아침 계획에 사람이 👎 와 함께 적은 이유를 시스템 프롬프트가 아닌 사용자 프롬프트 끝에 경계와 함께 싣는다', async () => {
@@ -874,6 +1055,10 @@ describe('GenerateDailyPlanUsecase', () => {
       expect(outcome.result.inputTruncation).toEqual(
         call.inputSnapshot.truncated,
       );
+      expect(outcome.result.sources).toContainEqual({
+        type: 'slack_mention',
+        label: `최근 24h 본인 멘션 ${MAX_SLACK_MENTIONS}건`,
+      });
     });
 
     it('mention 이 비어있으면 prompt 섹션 / evidence 모두 생략', async () => {
@@ -922,6 +1107,101 @@ describe('GenerateDailyPlanUsecase', () => {
       title: '버그 수정',
       properties: { 상태: '진행중', 우선순위: '높음' },
     };
+
+    it('설정된 완료 상태는 prompt와 참조 소스에서 제외하고 진행 중인 페이지만 표시한다', async () => {
+      const settings: Record<string, string> = {
+        SCHEDULE_NOTION_ASSIGNEE_PROPERTY: '담당자',
+        SCHEDULE_NOTION_ASSIGNEE_VALUE: '김준석',
+        SCHEDULE_NOTION_STATUS_PROPERTY: '실제 완료 여부,상태',
+        SCHEDULE_NOTION_DONE_VALUES: '완료',
+        SCHEDULE_NOTION_DROPPED_VALUES: '중지',
+      };
+      configGet.mockImplementation((key: string) => settings[key]);
+      listActiveTasksExecute.mockResolvedValue([
+        {
+          ...notionTask,
+          pageId: 'done',
+          title: '끝난 업무',
+          properties: { 담당자: '김준석', '실제 완료 여부': '완료' },
+        },
+        {
+          ...notionTask,
+          pageId: 'active',
+          title: '진행 업무',
+          properties: { 담당자: '김준석', '실제 완료 여부': '진행 중' },
+        },
+      ]);
+
+      const outcome = await usecase.execute({
+        tasksText: '오늘 할 일',
+        slackUserId: 'U123',
+      });
+
+      const prompt = modelRouter.route.mock.calls[0][0].request.prompt;
+      expect(prompt).toContain('진행 업무');
+      expect(prompt).not.toContain('끝난 업무');
+      expect(
+        outcome.result.sources.filter(
+          (source) => source.type === 'notion_task',
+        ),
+      ).toEqual([
+        {
+          type: 'notion_task',
+          label: '진행 업무',
+          url: 'https://notion.so/p1',
+        },
+      ]);
+      expect(listActiveTasksExecute).toHaveBeenCalledWith({
+        newestFirst: true,
+      });
+    });
+
+    it('30건을 넘는 노션 후보는 모델에 실린 항목만 참조 소스로 반환한다', async () => {
+      const tasks = Array.from({ length: 31 }, (_, index) => ({
+        ...notionTask,
+        pageId: `p${index}`,
+        title: `업무 ${index}`,
+        lastEditedTime: `2026-12-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+      }));
+      listActiveTasksExecute.mockResolvedValue(tasks);
+
+      const outcome = await usecase.execute({
+        tasksText: '오늘 할 일',
+        slackUserId: 'U123',
+      });
+
+      const notionSources = outcome.result.sources.filter(
+        (source) => source.type === 'notion_task',
+      );
+      expect(notionSources).toHaveLength(30);
+      expect(notionSources.some((source) => source.label === '업무 0')).toBe(
+        false,
+      );
+      expect(modelRouter.route.mock.calls[0][0].request.prompt).not.toContain(
+        '"업무 0"',
+      );
+    });
+
+    it('노션만 입력됐지만 설정상 모두 완료라면 빈 계획 호출을 거부한다', async () => {
+      const settings: Record<string, string> = {
+        SCHEDULE_NOTION_ASSIGNEE_PROPERTY: '담당자',
+        SCHEDULE_NOTION_ASSIGNEE_VALUE: '김준석',
+        SCHEDULE_NOTION_STATUS_PROPERTY: '실제 완료 여부',
+        SCHEDULE_NOTION_DONE_VALUES: '완료',
+      };
+      configGet.mockImplementation((key: string) => settings[key]);
+      listActiveTasksExecute.mockResolvedValue([
+        {
+          ...notionTask,
+          properties: { 담당자: '김준석', '실제 완료 여부': '완료' },
+        },
+      ]);
+
+      await expect(
+        usecase.execute({ tasksText: '', slackUserId: 'U123' }),
+      ).rejects.toThrow(PmAgentException);
+      expect(modelRouter.route).not.toHaveBeenCalled();
+    });
 
     it('notionTasks 가 있으면 prompt 에 [Notion task DB ...] + evidence NOTION_TASKS', async () => {
       listActiveTasksExecute.mockResolvedValue([notionTask]);

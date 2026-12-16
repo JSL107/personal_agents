@@ -237,6 +237,7 @@ describe('NotionApiClient', () => {
         {
           id: 'page-1',
           url: 'https://notion.so/p1',
+          last_edited_time: '2026-12-15T09:00:00.000Z',
           properties: {
             이름: {
               type: 'title',
@@ -276,6 +277,7 @@ describe('NotionApiClient', () => {
       pageId: 'page-1',
       url: 'https://notion.so/p1',
       title: '버그 수정',
+      lastEditedTime: '2026-12-15T09:00:00.000Z',
     });
     expect(tasks[0].properties).toEqual({
       상태: '진행중',
@@ -289,6 +291,27 @@ describe('NotionApiClient', () => {
     expect(tasks[0].propertiesById).toEqual({
       'date-property-id': '2026-04-24 → 2026-04-25',
     });
+  });
+
+  it('PM 최신순 요청이면 DB별 상한 적용 전에 수정 시각 내림차순을 요청한다', async () => {
+    const query = jest.fn().mockResolvedValue({ results: [] });
+    const adapter = new NotionApiClient(
+      stubOf<Client>({ databases: { query } }),
+      buildConfig({}),
+    );
+
+    await adapter.listActiveTasks({
+      databaseIds: ['DB1'],
+      perDatabaseLimit: 30,
+      newestFirst: true,
+    });
+
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page_size: 30,
+        sorts: [{ timestamp: 'last_edited_time', direction: 'descending' }],
+      }),
+    );
   });
 
   it('페이지의 상태·보관·휴지통·수정 시각을 기존 목록과 같은 속성 값으로 읽는다', async () => {

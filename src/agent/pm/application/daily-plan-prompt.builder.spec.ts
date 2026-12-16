@@ -114,8 +114,8 @@ describe('DailyPlanPromptBuilder', () => {
     expect(built.prompt).toContain('<untrusted-input>');
   });
 
-  it('용량 초과 시 작업 세션을 notion 보다 먼저 버린다', () => {
-    const notionTasks = Array.from({ length: 10 }, (_, index) => ({
+  it('용량 초과 시 노션 항목을 줄여 작업 세션과 일부 노션을 보존한다', () => {
+    const notionTasks = Array.from({ length: 30 }, (_, index) => ({
       databaseId: 'db',
       workspace: NotionWorkspace.PERSONAL,
       pageId: `pg${index}`,
@@ -136,10 +136,97 @@ describe('DailyPlanPromptBuilder', () => {
       }),
     );
 
-    expect(built.truncated.droppedSections).toContain('workSessions');
-    expect(
-      built.truncated.droppedSections.indexOf('workSessions'),
-    ).toBeLessThan(built.truncated.droppedSections.indexOf('notion'));
+    expect(built.truncated.droppedSections).not.toContain('notion');
+    expect(built.truncated.notion).toBeGreaterThan(0);
+    expect(built.selectedPageIds.length).toBeGreaterThan(0);
+    expect(built.truncated.droppedSections).not.toContain('workSessions');
+    expect(built.prompt).toContain('첫 요청: 테스트 작성');
+  });
+
+  it('일반 입력에서 노션과 작업 세션, 멘션, 다음 시도를 보존한다', () => {
+    const notionTasks = Array.from({ length: 30 }, (_, index) => ({
+      databaseId: 'db',
+      workspace: NotionWorkspace.PERSONAL,
+      pageId: `pg${index}`,
+      url: 'https://notion.so/pg',
+      title: `항목 ${index} ${'업무'.repeat(100)}`,
+      properties: {},
+    }));
+    const built = builder.build(
+      buildBaseContext({
+        notionTasks,
+        workSessions: [buildWorkSession()],
+        slackMentions: [
+          {
+            channelId: 'C1',
+            channelName: 'team',
+            channelType: 'public_channel',
+            authorUserId: 'U2',
+            ts: '1730000000.1',
+            text: '리뷰 부탁합니다',
+            permalink: undefined,
+          },
+        ],
+        eveningRetro: buildEveningRetro({ tryNext: '리뷰를 먼저 요청한다' }),
+      }),
+    );
+
+    expect(built.truncated.droppedSections).not.toContain('notion');
+    expect(built.prompt).toContain('첫 요청: 테스트 작성');
+    expect(built.prompt).toContain('리뷰 부탁합니다');
+    expect(built.prompt).toContain('리뷰를 먼저 요청한다');
+    for (const section of [
+      'workSessions',
+      'slackMentions',
+      'retroTryNext',
+      '__TAIL_TRUNCATED__',
+    ]) {
+      expect(built.truncated.droppedSections).not.toContain(section);
+    }
+  });
+
+  it('여러 작업 세션과 멘션이 함께 있어도 노션을 단계적으로 줄여 세 맥락을 보존한다', () => {
+    const notionTasks = Array.from({ length: 30 }, (_, index) => ({
+      databaseId: 'db',
+      workspace: NotionWorkspace.PERSONAL,
+      pageId: `pg${index}`,
+      url: 'https://notion.so/pg',
+      title: `업무 ${index} ${'계획'.repeat(200)}`,
+      properties: {},
+    }));
+    const slackMentions = Array.from({ length: 20 }, (_, index) => ({
+      channelId: 'C1',
+      channelName: 'team',
+      channelType: 'public_channel' as const,
+      authorUserId: 'U2',
+      ts: `${1730000000 + index}.1`,
+      text: `부탁 ${index} ${'확인'.repeat(30)}`,
+      permalink: undefined,
+    }));
+    const workSessions = Array.from({ length: 8 }, (_, index) => ({
+      ...buildWorkSession(),
+      sessionId: `session-${index}`,
+      firstPrompt: `작업 ${index} ${'구현'.repeat(30)}`,
+    }));
+    const built = builder.build(
+      buildBaseContext({
+        notionTasks,
+        slackMentions,
+        workSessions,
+        eveningRetro: buildEveningRetro({ tryNext: '리뷰를 먼저 요청한다' }),
+      }),
+    );
+
+    expect(built.truncated.notion).toBeGreaterThan(0);
+    expect(built.selectedPageIds.length).toBeGreaterThan(0);
+    expect(built.prompt).toContain('부탁 19');
+    expect(built.prompt).toContain('리뷰를 먼저 요청한다');
+    expect(built.workSessionStats).toMatchObject({
+      collected: 8,
+      delivered: true,
+    });
+    expect(built.sectionBytes?.workSessions).toBeGreaterThan(0);
+    expect(built.truncated.droppedSections).not.toContain('__TAIL_TRUNCATED__');
   });
 
   it('conversationContext.userInstruction 이 있으면 [사용자 지시] 섹션을 prompt 최우선(맨 앞)에 포함', () => {
@@ -344,11 +431,11 @@ describe('DailyPlanPromptBuilder', () => {
 
   // 본 변경의 핵심 — notion 이 절대 보호였을 때는 cap 을 넘기면 어제 worklog·plan 이 먼저 잘리고
   // 묵은 노션 항목이 끝까지 살아남았다. 저장값이 아니라 최종 prompt 문자열로 대조한다.
-  it('cap 초과 시 notion 이 먼저 drop 되고 어제 worklog / plan 은 살아남는다', () => {
+  it('cap 초과 시 notion 항목을 줄여 어제 worklog / plan 과 함께 남긴다', () => {
     // 크기를 노려서 잡는다 — notion 만 버리면 cap 아래로 내려오는 지점. 전부 잘리는 크기로
     // 만들면 "노션이 먼저 잘렸다" 가 아니라 "다 잘렸다" 가 되어 증명이 안 된다.
     const moderate = '가'.repeat(200);
-    const notionTasks = Array.from({ length: 10 }, (_, index) => ({
+    const notionTasks = Array.from({ length: 30 }, (_, index) => ({
       databaseId: 'db',
       workspace: NotionWorkspace.PERSONAL,
       pageId: `pg${index}`,
@@ -374,13 +461,14 @@ describe('DailyPlanPromptBuilder', () => {
       }),
     );
 
-    expect(built.truncated.droppedSections).toContain('notion');
+    expect(built.truncated.notion).toBeGreaterThan(0);
+    expect(built.selectedPageIds.length).toBeGreaterThan(0);
     expect(built.truncated.droppedSections).not.toContain('previousWorklog');
     expect(built.truncated.droppedSections).not.toContain('previousPlan');
 
     // 저장값이 아니라 최종 prompt 문자열로 대조한다.
-    expect(built.prompt).not.toContain('[Notion task DB 의 항목]');
-    expect(built.prompt).not.toContain('묵은항목0');
+    expect(built.prompt).toContain('[Notion task DB 의 항목]');
+    expect(built.prompt).toContain('묵은항목0');
     expect(built.prompt).toContain('어제 한 일 회고');
   });
 
@@ -502,7 +590,7 @@ describe('DailyPlanPromptBuilder', () => {
     // userText 단독으로 cap 을 거의 채워 retroCarryOver 까지 밀려나는지 확인한다.
     const built = builder.build(
       buildBaseContext({
-        userText: '가'.repeat(5_300), // ≈ 15.9KB
+        userText: '가'.repeat(10_635), // ≈ 31.9KB
         eveningRetro: buildEveningRetro({
           carryOver: '결제 재시도 PR 미완 — 리뷰 대기 중',
         }),
