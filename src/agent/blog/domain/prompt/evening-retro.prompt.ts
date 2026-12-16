@@ -4,6 +4,7 @@ import {
   UNTRUSTED_INPUT_NOTICE,
   wrapUntrustedInput,
 } from '../../../../common/llm/untrusted-input.util';
+import { redactPii } from '../../../../common/util/pii-redaction.util';
 import {
   REPO_SOURCE_LABEL,
   RepoSource,
@@ -17,6 +18,7 @@ export interface EveningPrInput {
   title: string;
   body: string;
   source?: RepoSource;
+  projectLabel?: string;
 }
 
 export interface EveningRetroCandidate {
@@ -260,15 +262,34 @@ export const buildEveningBlogCandidatesPrompt = (input: {
   ].join('\n');
 };
 
-/** KPT 회고 프롬프트의 PR 섹션 — 제목만 싣는다. 회고에서 PR 은 여러 출처 중 하나다. */
+// 인용과 일의 이름은 같은 줄에서 대조한다. 본문 문단마다 제목을 붙이되 서로 다른 문단은 합치지 않는다.
+const RETRO_PR_BODY_MAX_CHARS = 900;
+
+/** KPT 회고에 제목과 제한된 본문을 함께 싣는다. */
 export const formatRetroPrSection = (input: {
   mergedPrs: EveningPrInput[];
   openPrs: EveningPrInput[];
 }): string | null => {
   const label =
     (state: string) =>
-    (pullRequest: EveningPrInput): string =>
-      formatPrHeadline(pullRequest).replace(/^- /, `- ${state} `);
+    (pullRequest: EveningPrInput): string => {
+      const baseHeadline = formatPrHeadline(pullRequest).replace(
+        /^- /,
+        `- ${state} `,
+      );
+      const headline = pullRequest.projectLabel
+        ? `${baseHeadline} (프로젝트: ${pullRequest.projectLabel})`
+        : baseHeadline;
+      const body = redactPii(
+        redactInjectionPhrases(pullRequest.body ?? ''),
+      ).slice(0, RETRO_PR_BODY_MAX_CHARS);
+      const excerpts = body
+        .split(/\r?\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => `${headline} · ${line}`);
+      return [headline, ...excerpts].join('\n');
+    };
   const lines = [
     ...input.mergedPrs.map(label('머지됨')),
     ...input.openPrs.map(label('열려 있음')),

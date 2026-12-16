@@ -20,6 +20,14 @@ const base = (
 });
 
 describe('formatEveningDigest', () => {
+  it('조회 경고가 있어도 그 밖에를 맨 아래에 둔다', () => {
+    const text = formatEveningDigest(
+      base({ evidenceNotice: '조회 경고', carriedApprovalCount: 2 }),
+    );
+    expect(text.indexOf('조회 경고')).toBeLessThan(text.indexOf('*그 밖에*'));
+    expect(text.endsWith('• 승인 대기 2장')).toBe(true);
+  });
+
   it('spec 예시의 한 일, 못 한 일, 숫자를 그대로 낸다', () => {
     const text = formatEveningDigest({
       ...base(),
@@ -82,7 +90,7 @@ describe('formatEveningDigest', () => {
       '*못 한 일*\n• 알림 설정 화면 고치기 → 충돌 풀기\n• 공지 첨부파일 저장 오류 → 답 기다림\n• 상벌점 입장 링크 → 답 기다림',
     );
     expect(text).toContain(
-      '*숫자로 보면*\n• 아침 할 일 3개 중 2개 끝냄 (67%)\n• 남을 기다린 일 2개, 가장 긴 것은 리뷰 요청 후 3일째 답 없음\n• 밀린 일 3개: 내 차례 1개, 남 기다림 2개, 확인 못 함 0개',
+      '*숫자로 보면*\n• 집계 대상 아침 할 일 3개 중 2개 끝냄 (67%)\n• 남을 기다린 일 2개, 가장 긴 것은 리뷰 요청 후 3일째 답 없음\n• 밀린 일 3개: 내 차례 1개, 남 기다림 2개, 확인 못 함 0개',
     );
     expect(text).not.toContain('• PR 4건 머지');
   });
@@ -318,11 +326,67 @@ describe('formatEveningDigest (조회 실패·회고)', () => {
         '• PR 4건 머지',
         '',
         '*회고*',
-        '• 아쉬운 점: 리뷰 요청이 늦어 답이 내일로 밀렸다.',
         '• 잘한 점: 원인을 오전에 찾아 같은 날 고쳤다.',
+        '• 아쉬운 점: 리뷰 요청이 늦어 답이 내일로 밀렸다.',
+        '',
         '• 내일: 리뷰 요청은 오전에 먼저 보낸다.',
       ].join('\n'),
     );
+  });
+  it('회고의 상황과 조치 줄바꿈, 다음 행동 앞 빈 줄을 보존하고 마지막에 그 밖에를 둔다', () => {
+    const text = formatEveningDigest(
+      base({
+        problem:
+          '[학교 게시판] 본문 이미지 10개 중 하나의 다운로드가 시작되지 않아 시간 초과가 났다.\n기존 로그로는 대상 이미지를 알 수 없어 실패 식별 정보를 남겼다.',
+        tryNext:
+          '같은 오류가 나면 해당 게시물에서 재현해 다운로드 시작 실패 원인을 좁힌다.',
+        keep: '원인을 확인했다.\n조치도 기록했다.',
+        carriedApprovalCount: 1,
+      }),
+    );
+
+    expect(text).toContain(
+      '*회고*\n• 잘한 점: 원인을 확인했다.\n조치도 기록했다.\n• 아쉬운 점: [학교 게시판] 본문 이미지 10개 중 하나의 다운로드가 시작되지 않아 시간 초과가 났다.\n기존 로그로는 대상 이미지를 알 수 없어 실패 식별 정보를 남겼다.\n\n• 내일: 같은 오류가 나면 해당 게시물에서 재현해 다운로드 시작 실패 원인을 좁힌다.',
+    );
+    expect(text).toMatch(/\*회고\*[\s\S]*\*그 밖에\*\n• 승인 대기 1장$/);
+  });
+  it('회고를 자르지 않고 Slack 제어 문자를 이스케이프한다', () => {
+    const text = formatEveningDigest(
+      base({
+        problem: `[학교 게시판] ${'원인을 확인할 기록이 부족했다. '.repeat(6)}\n추가 로그를 남겼다. <대상> & 확인`,
+        tryNext: '대상 로그를 확인한다.',
+      }),
+    );
+
+    expect(text).toContain('추가 로그를 남겼다. &lt;대상&gt; &amp; 확인');
+    expect(text).toContain('\n\n• 내일: 대상 로그를 확인한다.');
+    expect(text).not.toContain('…');
+  });
+  it('아쉬운 점이 여럿이면 각 사건 바로 아래에 해당하는 내일 행동을 붙인다', () => {
+    const text = formatEveningDigest(
+      base({
+        problem: '[옛 문장] 섞이면 안 된다.',
+        tryNext: '옛 행동도 섞이면 안 된다.',
+        problemItems: [
+          {
+            subject: '학교 게시판',
+            text: '다운로드 대상이 보이지 않았다.\n실패 식별 정보를 남겼다.',
+            tryNext: '대상 이미지부터 확인한다.',
+          },
+          {
+            subject: '상벌점 알림',
+            text: '전송 실패가 확인됐다.',
+            tryNext: '실패한 전송을 재현한다.',
+          },
+        ],
+      }),
+    );
+
+    expect(text).toContain(
+      '*회고*\n• 아쉬운 점: [학교 게시판] 다운로드 대상이 보이지 않았다.\n실패 식별 정보를 남겼다.\n\n• 내일: 대상 이미지부터 확인한다.\n\n• 아쉬운 점: [상벌점 알림] 전송 실패가 확인됐다.\n\n• 내일: 실패한 전송을 재현한다.',
+    );
+    expect(text).not.toContain('옛 문장');
+    expect(text).not.toContain('옛 행동');
   });
   it('조회와 회고 실패를 알린다', () => {
     const text = formatEveningDigest(

@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
 import {
   WORK_SESSION_TRANSCRIPT_PORT,
+  WorkSessionReadDiagnostics,
   WorkSessionTranscriptPort,
 } from '../domain/port/work-session-transcript.port';
 import { WorkSessionDigest } from '../domain/work-session-digest';
@@ -39,6 +40,14 @@ export interface ListWorkSessionsParams {
   readonly maxFiles?: number;
 }
 
+export interface ListWorkSessionsAsyncParams extends ListWorkSessionsParams {
+  readonly until?: Date;
+}
+
+export interface WorkSessionReadResult extends WorkSessionReadDiagnostics {
+  readonly ownerMismatch: boolean;
+}
+
 @Injectable()
 export class WorkSessionDigestService {
   private readonly logger = new Logger(WorkSessionDigestService.name);
@@ -63,7 +72,11 @@ export class WorkSessionDigestService {
       return [];
     }
     try {
-      return this.transcript.readDigests({ ...this.config, since, maxFiles });
+      return this.transcript.readDigests({
+        ...this.config,
+        since,
+        maxFiles,
+      });
     } catch (error: unknown) {
       this.logger.warn(
         `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
@@ -75,9 +88,10 @@ export class WorkSessionDigestService {
   // 저녁 회고처럼 하루 전체를 읽는 호출용 — 파일 내용을 비동기로 읽어 이벤트 루프를 막지 않는다.
   async listSinceAsync({
     since,
+    until,
     slackUserId,
     maxFiles,
-  }: ListWorkSessionsParams): Promise<WorkSessionDigest[]> {
+  }: ListWorkSessionsAsyncParams): Promise<WorkSessionDigest[]> {
     if (!this.isOwner(slackUserId)) {
       return [];
     }
@@ -85,6 +99,7 @@ export class WorkSessionDigestService {
       return await this.transcript.readDigestsAsync({
         ...this.config,
         since,
+        until,
         maxFiles,
       });
     } catch (error: unknown) {
@@ -92,6 +107,43 @@ export class WorkSessionDigestService {
         `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
       );
       return [];
+    }
+  }
+
+  async listSinceWithDiagnosticsAsync({
+    since,
+    until,
+    slackUserId,
+    maxFiles,
+  }: ListWorkSessionsAsyncParams): Promise<WorkSessionReadResult> {
+    if (!this.isOwner(slackUserId)) {
+      return {
+        sessions: [],
+        failedFileCount: 0,
+        scanFailed: false,
+        selectionLimited: false,
+        ownerMismatch: true,
+      };
+    }
+    try {
+      const result = await this.transcript.readDigestsWithDiagnosticsAsync({
+        ...this.config,
+        since,
+        until,
+        maxFiles,
+      });
+      return { ...result, ownerMismatch: false };
+    } catch (error: unknown) {
+      this.logger.warn(
+        `작업 세션 조회 실패: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return {
+        sessions: [],
+        failedFileCount: 0,
+        scanFailed: true,
+        selectionLimited: false,
+        ownerMismatch: false,
+      };
     }
   }
 

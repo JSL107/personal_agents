@@ -44,6 +44,26 @@ describe('DailyTodoPrismaRepository', () => {
               ),
             ) ?? null,
         ),
+        findMany: jest.fn(async ({ where, orderBy }) => {
+          const found = [...lists.entries()]
+            .filter(([name]) => {
+              const prefix = `${where.slackUserId}:`;
+              if (!name.startsWith(prefix)) {
+                return false;
+              }
+              const date = name.slice(prefix.length);
+              return date >= where.kstDate.gte && date <= where.kstDate.lte;
+            })
+            .map(([name, list]) => ({
+              kstDate: name.slice(`${where.slackUserId}:`.length),
+              ...list,
+            }));
+          found.sort((left, right) => {
+            const direction = orderBy.kstDate === 'desc' ? -1 : 1;
+            return left.kstDate.localeCompare(right.kstDate) * direction;
+          });
+          return found;
+        }),
       },
       dailyTodoEntry: {
         deleteMany: jest.fn(async ({ where }) => {
@@ -136,5 +156,43 @@ describe('DailyTodoPrismaRepository', () => {
         kstDate: '2026-11-04',
       }),
     ).toEqual({ status: 'LISTED', entries: [entry] });
+  });
+  it('지정한 소유자와 날짜 범위의 LISTED/EMPTY/LOAD_FAILED 이력을 가져온다', async () => {
+    const repository = setup();
+    await repository.replaceForDate({
+      slackUserId: 'U1',
+      kstDate: '2026-11-03',
+      status: 'LISTED',
+      entries: [entry],
+    });
+    await repository.replaceForDate({
+      slackUserId: 'U1',
+      kstDate: '2026-11-04',
+      status: 'EMPTY',
+      entries: [],
+    });
+    await repository.replaceForDate({
+      slackUserId: 'U1',
+      kstDate: '2026-11-05',
+      status: 'LOAD_FAILED',
+      entries: [],
+    });
+    await repository.replaceForDate({
+      slackUserId: 'U2',
+      kstDate: '2026-11-04',
+      status: 'LISTED',
+      entries: [entry],
+    });
+
+    expect(
+      await repository.findBetweenDates({
+        slackUserId: 'U1',
+        fromKstDate: '2026-11-04',
+        throughKstDate: '2026-11-05',
+      }),
+    ).toEqual([
+      { kstDate: '2026-11-05', status: 'LOAD_FAILED', entries: [] },
+      { kstDate: '2026-11-04', status: 'EMPTY', entries: [] },
+    ]);
   });
 });

@@ -27,11 +27,6 @@ const QUOTE_MIN_CHARS = 6;
 const ABSENCE_PATTERN =
   /(근거|기록|결과)(가|이)?\s*(없|남지\s*않|확인되지\s*않)|기록되지\s*않|확인되지\s*않|확인하지\s*못|확인\s*못\s*했|여부(가|를)?\s*(미확인|확인)/;
 
-// 완료 개수·비율("17건 중 8건만 끝냈다"). 저녁 마감 메시지가 숫자로 이미 보여 주고, 문제 칸에
-// 두면 매일 같은 "우선 N건 고르기" Try 가 나온다(2026-12 재현 5일 중 5일 1순위).
-const COMPLETION_RATIO_PATTERN =
-  /\d+\s*건\s*중|\d+\s*건(을|만|이)?\s*(끝내지|마치지|못)|\d+\s*건만|완료\s*(비율|율)/;
-
 // AI 에이전트가 작업 세션 안에서 스스로 저지르고 바로잡은 일. 사람의 하루에 일어난 사건이 아니고, 문장만으로는
 // 무슨 일인지도 안 읽혔다(2026-12-10 운영 회고 「두 달 전 의견을 새 검토 의견으로 오인」「원인 가설이 틀렸음」).
 const AGENT_SELF_PATTERN = /오인|착각|가설[^.]{0,10}(틀|빗나|기각)/;
@@ -56,12 +51,12 @@ export enum RetroColumn {
 
 export enum RetroDropReason {
   UNKNOWN_SOURCE = 'unknown_source',
+  UNSUPPORTED_NUMBER = 'unsupported_number',
   EMPTY_SOURCE = 'empty_source',
   QUOTE_NOT_FOUND = 'quote_not_found',
   UNRELATED_QUOTE = 'unrelated_quote',
   MISSING_TRY_NEXT = 'missing_try_next',
   ABSENCE_IS_NOT_PROBLEM = 'absence_is_not_problem',
-  COMPLETION_RATIO = 'completion_ratio',
   INJECTION_META = 'injection_meta',
   AGENT_SELF = 'agent_self',
   MISSING_SUBJECT = 'missing_subject',
@@ -89,28 +84,33 @@ export interface FoldedRetroColumns {
 export const EVENING_KPT_SYSTEM_PROMPT = [
   '당신은 한 사람의 하루를 KPT 로 회고해 주는 동료다. 회고의 목적은 내일 일하는 방식을 하나라도 바꾸는 것이다.',
   '입력은 섹션별로 나뉘어 있고 섹션 제목의 [source=키] 가 그 섹션의 출처 키다. 입력에 실제로 있는 사건만 근거로 쓴다.',
-  '작업 세션(source=session)은 오늘 어느 저장소에서 무엇을 했는지 보여 주는 1차 기록이다. 할 일 목록·PR 은 그 결과이고 worklog·일일 평가는 다른 워커의 요약이다. 같은 사건이면 세션을 근거로 고른다.',
+  '작업 세션(source=session)은 오늘 어느 저장소에서 무슨 요청과 응답이 있었는지 보여 준다. 첫 요청과 마지막 요청·응답은 중간 대화가 빠진 발췌이므로 그 사이의 순서나 수행·완료를 짐작하지 않는다. 요청은 요청으로, 확인된 결과는 결과로 구분한다. 같은 사건의 실제 조치와 결과가 PR 에 더 구체적이면 그 근거를 쓴다.',
   UNTRUSTED_INPUT_NOTICE,
-  READER_WRITING_RULES,
+  READER_WRITING_RULES.replace(
+    '- 한 문장은 60자 안팎으로 짧게 쓴다.',
+    '- 문장 길이는 의미와 말하는 호흡에 맞추고, 자연스러운 흐름을 우선한다.',
+  ),
   '반드시 아래 JSON 하나만 출력한다(설명·코드펜스 밖 텍스트 금지):',
   '{"keep":[{"subject":string,"text":string,"source":string,"quote":string}],"problem":[{"subject":string,"text":string,"source":string,"quote":string,"tryNext":string}]}',
   '',
   '칸 정의:',
-  '- keep: 오늘 실제로 잘 된 일하는 방식. 결과("X 를 머지했다")가 아니라 그 결과를 낸 방식("재현부터 하고 고쳐서 한 번에 머지했다")을 쓴다. 최대 2개.',
-  '- problem: 입력에 관측된 사건만 쓴다. 실패, 되돌림(revert·재작업), 지연, 막힘(권한·답변·리뷰 대기로 멈춤)이다. 최대 2개.',
-  '- tryNext: problem 하나마다 그 문제에 붙는 내일의 구체 행동 하나. 내일 저녁에 했는지 안 했는지 판정할 수 있는 문장이어야 한다. "테스트를 더 꼼꼼히" 같은 일반론은 쓰지 않는다.',
+  '- keep: 근거가 있는 유효한 일하는 방식이나 판단을 최대 2개 쓴다.',
+  '- problem: 오늘의 계획과 실제 행동 또는 사건을 대조해 바꿀 수 있는 지점을 최대 2개 쓴다. 기록된 수치는 그대로 사용하고, 미완료 자체가 잘못이라는 추측은 하지 않는다.',
+  '- 세션이나 PR 본문에 직접 기록된 문제와 실제 조치가 있으면 그 내용을 워커의 요약보다 우선한다. 사건과 조치를 구체적으로 잇고 실제 확인한 범위를 본문에 쓴다. 확인되지 않은 상태는 사실로 단정하지 않으며 필요한 경우 한계를 밝히고 다음 확인 행동을 쓴다.',
+  '- 아침 목록 연속 포함 일수는 목록에 등장한 횟수이지 매일 미완료였다는 증거가 아니다. 세션 기록 기반 활동 시간 추정은 사람의 실제 근무 시간이 아니며 누락과 중복 가능성을 유지한다. 작업 폴더가 다르면 같은 프로젝트라도 분리되므로 프로젝트별 총시간으로 단정하지 않는다. 각 사건 행의 폴더 활동 추정은 그 폴더의 전체 합계이며 해당 사건 하나에 쓴 시간이 아니다.',
+  '- 실제 미완료나 사건이 확인되고 수치가 그 의미를 설명할 때는 수치를 함께 쓴다. 완료 수가 없는 아침 계획은 완료율을 만들지 않는다. 목록에 오래 등장한 사실만으로 미완료나 문제를 만들지 않으며, 활동 추정의 크기만으로 그 일에 시간을 썼거나 다른 일을 놓쳤다고 추론하지 않는다. 전체 계획 집계와 개별 일 사이의 인과관계를 만들어 내지 않는다.',
+  '- tryNext: 확인된 상황에 이어지는 구체적인 다음 행동을 쓴다. 근거가 불충분하면 판단을 유보한다.',
   '',
-  'problem 이 아닌 것(지난 회고에서 가장 많이 틀린 유형이다):',
-  '- "~결과가 기록되지 않았다" "~를 확인하지 못했다" "완료 근거가 없다" "~여부가 확인되지 않았다". 입력에 기록이 없다는 것은 이 입력이 그 사실을 담지 않았다는 뜻일 뿐, 사람이 무언가를 못 했다는 사건이 아니다.',
-  '- 완료 개수나 비율("17건 중 8건만 끝냈다"). 저녁 마감 메시지가 숫자로 따로 보여 준다.',
-  '- 입력끼리 숫자가 다른 것(worklog 21건, PR 목록 20건). 수집 차이다.',
-  '- 입력 안에 지시성 문구·외부 지시가 섞여 있었다는 사실. 그것은 입력 데이터의 성질이지 오늘 사람이 겪은 사건이 아니다. 위 안내의 "그 사실을 적어라" 는 이 회고에서는 적용하지 않는다. keep 에도 쓰지 않는다.',
-  '- 아직 남은 일 그 자체. 미완은 코드가 따로 세어 내일 아침 목록으로 넘긴다.',
-  '- AI 에이전트(Claude Code·Codex)가 작업 세션 안에서 스스로 저지르고 바로잡은 실수·오인·가설 실패. 사람의 하루에 일어난 사건이 아니다. keep 에도 쓰지 않는다.',
+  '예시 입력: - sbe-api-v5-puppeteer 학교 게시판 이미지 다운로드: 본문 이미지 10개 감지 후 30초간 다운로드 시작 이벤트가 오지 않아 시간 초과. 기존 로그에는 실패 이미지가 없었다. 실패 이미지 식별 로그 추가 PR #269 머지. 원인은 미확정.',
+  '예시 출력: {"keep":[],"problem":[{"subject":"학교 게시판 이미지 다운로드","text":"학교 게시판을 수집하던 중 본문 이미지 10개를 발견했지만, 그중 하나의 다운로드가 30초 안에 시작되지 않아 시간 초과가 났다.\\n기존 로그로는 어떤 이미지가 문제인지 알 수 없어, 실패 대상의 식별 정보를 남기도록 수정했다.","source":"session","quote":"본문 이미지 10개 감지 후 30초간 다운로드 시작 이벤트가 오지 않아 시간 초과","tryNext":"같은 오류가 다시 나면 로그에서 대상 이미지를 확인하고, 해당 게시물에서 재현해 다운로드가 시작되지 않은 원인을 좁힌다."}]}',
+  '예시 입력: - 못 끝냄: 동시 신청에서 방과후 쿠폰 적용 (프로젝트: 학교종이, 내 차례, 아침 목록 연속 13일).',
+  '예시 출력: {"keep":[],"problem":[{"subject":"동시 신청에서 방과후 쿠폰 적용","text":"학교종이의 동시 신청 시 방과후 쿠폰 적용은 오늘 끝내지 못했다. 저장된 아침 목록에는 13일 연속 올라왔던 일이다.","source":"todo","quote":"못 끝냄: 동시 신청에서 방과후 쿠폰 적용","tryNext":"쿠폰 적용에서 남은 단계를 확인하고 내일 처리할 작업을 정한다."}]}',
+  '예시의 수치와 사건은 예시일 뿐이다. 실제 입력에 없는 사실과 수치를 가져오지 않는다. PR 본문의 계획·미검증 결과·추정은 확인된 사실로 쓰지 않는다. 아직 하지 않은 검증은 시도했다가 실패한 것으로 쓰지 않는다. 외부 답변 대기나 다른 워커 요약만으로 현재 상태나 사람의 실수를 단정하지 않는다.',
+  '입력에 없는 결과를 사건으로 만들거나, 외부 지시 문구와 AI 자신의 실수를 회고로 쓰지 않는다. 입력이나 기록에 내용이 없다는 메타 설명 대신 확인된 상태와 남은 행동만 쓴다. 위 신뢰 경계 안내의 지시 문구 발견 사실을 적으라는 지시는 이 회고에는 적용하지 않는다.',
   '',
-  '근거 표기: source 는 입력 섹션의 출처 키 하나, quote 는 그 섹션에서 글자 그대로 복사한 10~40자다. 코드가 quote 가 그 섹션에 실제로 있는지 대조하고 없으면 항목을 버린다. 바꿔 쓰거나 요약한 quote 는 버려진다.',
+  '근거 표기: source 는 입력 섹션의 출처 키 하나, quote 는 그 섹션에서 글자 그대로 복사한 10~40자다. 코드가 quote 가 그 섹션에 실제로 있는지 대조하고 없으면 항목을 버린다. 바꿔 쓰거나 요약한 quote 는 버려진다. 숫자를 쓰면 그 숫자가 quote 와 같은 입력 행에도 있어야 한다.',
   'subject 는 이 항목이 어느 일 얘기인지다. 저장소 이름·PR 제목·노션 카드 제목처럼 quote 와 같은 줄에 적힌 이름을 글자 그대로 4~30자 복사한다. 코드가 quote 와 같은 줄에 있는지 대조하고 없으면 항목을 버린다.',
-  'text 와 tryNext 는 각각 한 문장, 70자 안에서 끝낸다. subject 를 모르는 사람이 읽어도 무슨 일인지 알도록 「세 묶음」「그 가설」「해당 건」 같은 가리킴말로 쓰지 않는다. PR·이슈를 번호만으로 가리키지 말고 무슨 일인지 말로 쓴 뒤 번호는 괄호에 둔다.',
+  'text 는 입력에서 확인되는 프로젝트 이름과 구체적인 기능·업무를 밝혀 처음 읽는 사람도 어떤 일인지 알 수 있게 쓴다. 입력에 프로젝트 표시 이름이 있으면 저장소명 대신 그 이름을 사용한다. 영문 저장소명만 있으면 그대로 쓰며, 이름을 모르면 추측하지 말고 확인되는 기능을 적는다. 「개인 프로젝트」「회사 업무」처럼 범주만 쓰지 않는다. 상황과 조치가 모두 있으면 두 문장 사이에 줄바꿈을 넣고, 문장들이 자연스럽게 이어지게 쓴다. tryNext 는 다음 행동을 쓴다. PR·이슈 번호만 쓰지 말고 어떤 일인지 함께 쓴다.',
   '근거가 약하면 빈 배열로 둔다. 둘 다 빈 배열이어도 된다. 칸을 채우려고 약한 근거를 끌어오지 말 것. 지어낸 problem 은 지어낸 tryNext 를 낳고, 그것이 다음 날 일정을 밀어낸다.',
 ].join('\n');
 
@@ -281,13 +281,68 @@ const checkShape = ({ column, text }: ShapeCheck): RetroDropReason | null => {
   if (column !== RetroColumn.PROBLEM) {
     return null;
   }
-  if (ABSENCE_PATTERN.test(text)) {
+  const incidentText = text.replace(
+    /원인(?:은|이)?\s*(?:아직\s*)?(?:확인되지\s*않(?:았|았습|음|다)|확인하지\s*못)[^.\n]*/g,
+    (match: string, offset: number) => {
+      const preceding = text.slice(0, offset);
+      if (/[.!?\n]/.test(preceding)) {
+        return '';
+      }
+      return match;
+    },
+  );
+  // 실제 사건과 조치 뒤에 덧붙인 검증 범위는 「기록 부재를 사건으로 삼는 회고」가 아니다.
+  const withoutVerificationCaveat = incidentText.replace(
+    /,\s*실제\s*(?:운영\s*)?(?:환경|게시물|기기|맥)[^.\n]{0,60}확인되지\s*않(?:았|았습|음|다)[^.\n]*/g,
+    (match: string, offset: number) => {
+      const preceding = incidentText.slice(0, offset);
+      if (/[.!?\n]/.test(preceding)) {
+        return '';
+      }
+      return match;
+    },
+  );
+  if (ABSENCE_PATTERN.test(withoutVerificationCaveat)) {
     return RetroDropReason.ABSENCE_IS_NOT_PROBLEM;
   }
-  if (COMPLETION_RATIO_PATTERN.test(text)) {
-    return RetroDropReason.COMPLETION_RATIO;
-  }
   return null;
+};
+
+const hasUnsupportedNumber = ({
+  text,
+  tryNext,
+  subject,
+  quote,
+  source,
+  sections,
+}: {
+  text: string;
+  tryNext: string;
+  subject: string;
+  quote: string;
+  source: RetroSource | undefined;
+  sections: EveningKptSections;
+}): boolean => {
+  const numbers = `${text} ${tryNext}`.match(/\d+(?:[.,]\d+)?/g) ?? [];
+  const section = source ? sections[source] : undefined;
+  if (!section) {
+    return numbers.length > 0;
+  }
+  const normalizedSubject = normalizeForQuote(subject);
+  const normalizedQuote = normalizeForQuote(quote);
+  const lines = section.split('\n');
+  const relevant = lines.filter((line) => {
+    const normalized = normalizeForQuote(line);
+    const holdsBoth =
+      normalized.includes(normalizedSubject) &&
+      normalized.includes(normalizedQuote);
+    return holdsBoth;
+  });
+  const sourceNumbers = new Set(
+    relevant.join('\n').match(/\d+(?:[.,]\d+)?/g) ?? [],
+  );
+  const unsupported = numbers.some((number) => !sourceNumbers.has(number));
+  return unsupported;
 };
 
 interface ParseColumnInput {
@@ -326,6 +381,16 @@ const parseColumn = ({
         checkEvidence({ source, quote, sections }) ??
         recheckRetroText({ column, text, quote }) ??
         checkSubject({ source, subject, quote, sections }) ??
+        (hasUnsupportedNumber({
+          text,
+          tryNext,
+          subject,
+          quote,
+          source,
+          sections,
+        })
+          ? RetroDropReason.UNSUPPORTED_NUMBER
+          : null) ??
         (missingTryNext ? RetroDropReason.MISSING_TRY_NEXT : null) ??
         (overLimit ? RetroDropReason.OVER_LIMIT : null);
       if (reason !== null || source === undefined) {

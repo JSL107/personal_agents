@@ -15,7 +15,7 @@ const WORKLOG = [
 ].join('\n');
 
 const SECTIONS: EveningKptSections = {
-  todo: '아침 목록 6건 중 끝낸 일 2건\n- 못 끝냄: 쿠폰 동시 신청 적용',
+  todo: '집계 대상 아침 목록 6건 중 끝낸 일 2건\n- 못 끝냄: 쿠폰 동시 신청 적용 (내 차례, 집계 대상 아침 목록 6건 중 끝낸 일 2건)',
   session:
     '- 14:02 [claude] sbe-api-v5 「[개발] 대구 SSO 클릭 취소」 · 마지막 응답: 운영 자료 조회 권한이 없어 막혔습니다',
   worklog: WORKLOG,
@@ -41,6 +41,31 @@ const parse = (body: unknown) =>
   parseEveningKptOutput({ text: output(body), sections: SECTIONS });
 
 describe('parseEveningKptOutput', () => {
+  it('실제 목록 이력을 근거로 한 연속 포함 일수와 확인 행동을 남긴다', () => {
+    const sections: EveningKptSections = {
+      todo: '- 못 끝냄: 동시 신청에서 방과후 쿠폰 적용 (프로젝트: 학교종이, 내 차례, 아침 목록 연속 13일).',
+    };
+    const result = parseEveningKptOutput({
+      sections,
+      text: output({
+        keep: [],
+        problem: [
+          {
+            subject: '동시 신청에서 방과후 쿠폰 적용',
+            text: '학교종이의 동시 신청 시 방과후 쿠폰 적용은 오늘 끝내지 못했다. 저장된 아침 목록에는 13일 연속 올라왔던 일이다.',
+            source: 'todo',
+            quote: '못 끝냄: 동시 신청에서 방과후 쿠폰 적용',
+            tryNext:
+              '쿠폰 적용에서 남은 단계를 확인하고 내일 처리할 작업을 정한다.',
+          },
+        ],
+      }),
+    });
+
+    expect(result.dropped).toEqual([]);
+    expect(result.reflection.items?.problem).toHaveLength(1);
+  });
+
   it('근거가 맞는 항목만 남기고 문자열 칸으로도 접는다', () => {
     const { reflection, dropped } = parse({ keep: [KEEP], problem: [PROBLEM] });
 
@@ -193,27 +218,138 @@ describe('parseEveningKptOutput', () => {
     ]);
   });
 
-  it.each([
-    '아침에 잡은 6건 중 2건만 끝냈다.',
-    '아침 할 일 중 4건을 끝내지 못했다.',
-  ])('문제 칸의 완료 개수·비율은 마감 메시지가 맡으므로 버린다: %s', (text) => {
+  it('근거가 있는 계획 대비 수치를 회고에 남긴다', () => {
     const { reflection, dropped } = parse({
       keep: [],
       problem: [
         {
-          text,
+          text: '아침 목록 6건 중 끝낸 일 2건에 그쳐 쿠폰 동시 신청 적용이 남았다.',
           source: 'todo',
           subject: '쿠폰 동시 신청 적용',
-          quote: '아침 목록 6건 중 끝낸 일 2건',
-          tryNext: '내일 아침 우선순위를 정한다.',
+          quote: '못 끝냄: 쿠폰 동시 신청 적용',
+          tryNext: '내일 쿠폰 동시 신청 적용을 먼저 확인한다.',
         },
       ],
     });
+    expect(dropped).toEqual([]);
+    expect(reflection.problem).toContain('6건 중 끝낸 일 2건');
+  });
 
-    expect(reflection.problem).toBeUndefined();
+  it('다른 일의 집계 수치는 인용 행에 없으면 거부한다', () => {
+    const sections: EveningKptSections = {
+      todo: '집계 대상 아침 목록 6건 중 끝낸 일 2건\n- 못 끝냄: 쿠폰 동시 신청 적용 (외부 대기)\n- 못 끝냄: 문자 링크 차단 (내 차례, 집계 대상 아침 목록 6건 중 끝낸 일 2건)',
+    };
+    const result = parseEveningKptOutput({
+      sections,
+      text: output({
+        keep: [],
+        problem: [
+          {
+            text: '쿠폰 동시 신청 적용은 아침 목록 6건 중 끝낸 일 2건에 포함됐다.',
+            source: 'todo',
+            subject: '쿠폰 동시 신청 적용',
+            quote: '못 끝냄: 쿠폰 동시 신청 적용',
+            tryNext: '내일 쿠폰 적용 상태를 확인한다.',
+          },
+        ],
+      }),
+    });
+
+    expect(result.reflection.problem).toBeUndefined();
+    expect(result.dropped[0].reason).toBe(RetroDropReason.UNSUPPORTED_NUMBER);
+  });
+
+  it('실제 사건과 같은 작업 폴더의 계산된 활동 추정을 함께 쓴다', () => {
+    const sections: EveningKptSections = {
+      session:
+        '- 14:02 [claude] sbe-api-v5 「대구 SSO 클릭 취소」 · 운영 자료 조회 권한이 없어 막혔습니다 · 같은 작업 폴더의 활동 추정 12분',
+    };
+    const { reflection, dropped } = parseEveningKptOutput({
+      sections,
+      text: output({
+        keep: [],
+        problem: [
+          {
+            ...PROBLEM,
+            text: 'SSO 조사에서 운영 자료 조회가 막혔고, 같은 작업 폴더에서 기록된 활동은 12분으로 추정된다.',
+          },
+        ],
+      }),
+    });
+    expect(dropped).toEqual([]);
+    expect(reflection.problem).toContain('12분');
+  });
+
+  it('입력에 없는 수치를 붙인 회고는 버린다', () => {
+    const { dropped } = parse({
+      keep: [],
+      problem: [
+        { ...PROBLEM, text: 'SSO 조사에서 운영 자료 조회가 99일 동안 막혔다.' },
+      ],
+    });
+    expect(dropped[0].reason).toBe(RetroDropReason.UNSUPPORTED_NUMBER);
+  });
+
+  it('다른 출처의 숫자를 사건에 붙이거나 다음 행동의 숫자를 지어내면 버린다', () => {
+    const { dropped } = parse({
+      keep: [],
+      problem: [
+        { ...PROBLEM, text: 'SSO 조사에서 운영 자료 조회가 6일 막혔다.' },
+        { ...PROBLEM, tryNext: '내일 77명에게 조회 권한을 요청한다.' },
+      ],
+    });
     expect(dropped.map((item) => item.reason)).toEqual([
-      RetroDropReason.COMPLETION_RATIO,
+      RetroDropReason.UNSUPPORTED_NUMBER,
+      RetroDropReason.UNSUPPORTED_NUMBER,
     ]);
+  });
+
+  it('같은 일의 다른 줄에 있는 숫자를 근거 인용에 끌어오지 않는다', () => {
+    const sections: EveningKptSections = {
+      session:
+        '- 대구 SSO 클릭 취소: 운영 자료 조회 권한이 없어 막혔다.\n- 대구 SSO 클릭 취소: 재시도 99회',
+    };
+    const { dropped } = parseEveningKptOutput({
+      sections,
+      text: output({
+        keep: [],
+        problem: [
+          {
+            ...PROBLEM,
+            text: 'SSO 조회가 99일 막혔다.',
+            quote: '운영 자료 조회 권한이 없어 막혔다',
+          },
+        ],
+      }),
+    });
+    expect(dropped[0].reason).toBe(RetroDropReason.UNSUPPORTED_NUMBER);
+  });
+
+  it('실제 사건 뒤에 원인 미확정을 밝힌 문장은 보존한다', () => {
+    const { reflection } = parse({
+      keep: [],
+      problem: [
+        {
+          ...PROBLEM,
+          text: 'SSO 조사에서 운영 자료 조회가 막혔다.\n조회에 실패한 원인은 확인하지 못했다.',
+        },
+      ],
+    });
+    expect(reflection.problem).toContain('원인은 확인하지 못했다');
+  });
+
+  it('실제 문제와 조치에 이어 검증하지 않은 범위를 밝힌 회고를 보존한다', () => {
+    const { reflection, dropped } = parse({
+      keep: [],
+      problem: [
+        {
+          ...PROBLEM,
+          text: 'SSO 조사에서 운영 자료 조회가 막혔다.\n대체 조회를 시도했지만, 실제 운영 환경에서 성공했는지는 확인되지 않았다.',
+        },
+      ],
+    });
+    expect(dropped).toEqual([]);
+    expect(reflection.problem).toContain('실제 운영 환경');
   });
 
   it('실제 사건 문장은 「확인」 이 들어가도 버리지 않는다', () => {
@@ -336,7 +472,8 @@ describe('EVENING_KPT_SYSTEM_PROMPT', () => {
     expect(EVENING_KPT_SYSTEM_PROMPT).toContain('keep:');
     expect(EVENING_KPT_SYSTEM_PROMPT).toContain('problem:');
     expect(EVENING_KPT_SYSTEM_PROMPT).toContain('tryNext:');
-    expect(EVENING_KPT_SYSTEM_PROMPT).toContain('problem 이 아닌 것');
-    expect(EVENING_KPT_SYSTEM_PROMPT).toContain('기록되지 않았다');
+    expect(EVENING_KPT_SYSTEM_PROMPT).toContain('예시 입력:');
+    expect(EVENING_KPT_SYSTEM_PROMPT).toContain('범주만 쓰지 않는다');
+    expect(EVENING_KPT_SYSTEM_PROMPT).toContain('기록된 수치는 그대로 사용');
   });
 });

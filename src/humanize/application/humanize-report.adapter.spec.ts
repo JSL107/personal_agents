@@ -445,6 +445,43 @@ describe('humanizeEveningRetro', () => {
     });
   });
 
+  it('윤문이 수치나 줄바꿈을 바꾸면 검증된 원문을 유지한다', async () => {
+    const item = {
+      text: '게시판 이미지 10개에서 오류가 났다.\n실패 대상을 기록했다.',
+      source: RetroSource.SESSION,
+      quote: '게시판 이미지 10개에서 오류',
+      subject: '게시판 이미지',
+      tryNext: '실패 대상을 확인한다.',
+    };
+    for (const candidate of [
+      '게시판 이미지 11개에서 오류가 났다.\n실패 대상을 기록했다.',
+      '게시판 이미지 10개에서 오류가 났다. 실패 대상을 기록했다.',
+    ]) {
+      const result = await humanizeEveningRetro(
+        retroResult({ items: { keep: [], problem: [item] } }),
+        humanizerReturning({ 'retrospective.problem.0': candidate }),
+      );
+      expect(result.retrospective.items?.problem[0].text).toBe(item.text);
+    }
+  });
+
+  it('윤문이 다음 행동에 없는 숫자를 추가하면 원문을 유지한다', async () => {
+    const item = {
+      text: '게시판 수집이 실패했다.',
+      source: RetroSource.SESSION,
+      quote: '게시판 수집이 실패했다.',
+      subject: '게시판 수집',
+      tryNext: '게시판 수집을 다시 확인한다.',
+    };
+    const result = await humanizeEveningRetro(
+      retroResult({ items: { keep: [], problem: [item] } }),
+      humanizerReturning({
+        'retrospective.tryNext.0': '게시판 수집을 77번 확인한다.',
+      }),
+    );
+    expect(result.retrospective.items?.problem[0].tryNext).toBe(item.tryNext);
+  });
+
   it('검증된 항목이 있으면 항목 문장만 윤문하고 문자열 칸을 다시 접는다 — 미완 칸은 넘기지 않는다', async () => {
     const humanizer = fakeHumanizer();
     const humanizeSpy = jest.spyOn(humanizer, 'humanize');

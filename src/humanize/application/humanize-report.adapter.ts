@@ -362,6 +362,15 @@ export const humanizeEveningRetro = async (
     if (!candidate) {
       return item.text;
     }
+    const originalNumbers = item.text.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    const candidateNumbers = candidate.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    const numbersChanged =
+      originalNumbers.join('|') !== candidateNumbers.join('|');
+    const lineBreakRemoved =
+      item.text.includes('\n') && !candidate.includes('\n');
+    if (numbersChanged || lineBreakRemoved) {
+      return item.text;
+    }
     const rejected = recheckRetroText({
       column,
       text: candidate,
@@ -369,8 +378,24 @@ export const humanizeEveningRetro = async (
     });
     return rejected ? item.text : candidate;
   };
-  const pickTryNext = ({ key, original }: { key: string; original: string }) =>
-    normalizeReflectionColumn(humanized[key]) ?? original;
+  const pickTryNext = ({
+    key,
+    original,
+  }: {
+    key: string;
+    original: string;
+  }) => {
+    const candidate = normalizeReflectionColumn(humanized[key]);
+    if (!candidate) {
+      return original;
+    }
+    const originalNumbers = original.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    const candidateNumbers = candidate.match(/\d+(?:[.,]\d+)?/g) ?? [];
+    if (originalNumbers.join('|') !== candidateNumbers.join('|')) {
+      return original;
+    }
+    return candidate;
+  };
   const retrospective: EveningRetroReflection = items
     ? {
         ...result.retrospective,

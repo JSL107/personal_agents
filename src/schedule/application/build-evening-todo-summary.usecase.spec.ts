@@ -27,6 +27,7 @@ const createDeps = () => {
   };
   const dailyTodoRepository = {
     findForDate: jest.fn().mockResolvedValue(null),
+    findBetweenDates: jest.fn().mockResolvedValue([]),
   };
   const resolve = { execute: jest.fn().mockResolvedValue(new Map()) };
   const usecase = new BuildEveningTodoSummaryUsecase(
@@ -38,6 +39,150 @@ const createDeps = () => {
 };
 
 describe('BuildEveningTodoSummaryUsecase', () => {
+  it('같은 ID가 연속 아침 목록에 있으면 날짜 경계를 넘어 일수를 센다', async () => {
+    const { usecase, repository, dailyTodoRepository } = createDeps();
+    repository.findById.mockResolvedValue(
+      item(1, '학교 게시판 이미지 오류', ScheduleStatus.IN_PROGRESS),
+    );
+    dailyTodoRepository.findForDate.mockResolvedValue({
+      status: 'LISTED',
+      entries: [
+        { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+      ],
+    });
+    dailyTodoRepository.findBetweenDates.mockResolvedValue([
+      {
+        kstDate: '2026-01-01',
+        status: 'LISTED',
+        entries: [
+          { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+        ],
+      },
+      {
+        kstDate: '2025-12-31',
+        status: 'LISTED',
+        entries: [
+          { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+        ],
+      },
+      { kstDate: '2025-12-30', status: 'EMPTY', entries: [] },
+    ]);
+
+    const result = await usecase.execute({ ...input, kstDate: '2026-01-02' });
+
+    expect(result.notDone[0].consecutiveMorningListDays).toBe(3);
+    expect(result.notDone[0].consecutiveMorningListAtLeast).toBe(false);
+    expect(dailyTodoRepository.findBetweenDates).toHaveBeenCalledWith({
+      slackUserId: 'U1',
+      fromKstDate: '2025-12-04',
+      throughKstDate: '2026-01-01',
+    });
+  });
+
+  it.each(['LOAD_FAILED', null])(
+    '전날 기록이 %s이면 확인한 오늘 하루만 최소치로 남긴다',
+    async (status) => {
+      const { usecase, repository, dailyTodoRepository } = createDeps();
+      repository.findById.mockResolvedValue(
+        item(1, '학교 게시판 이미지 오류', ScheduleStatus.IN_PROGRESS),
+      );
+      dailyTodoRepository.findForDate.mockResolvedValue({
+        status: 'LISTED',
+        entries: [
+          { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+        ],
+      });
+      if (status) {
+        dailyTodoRepository.findBetweenDates.mockResolvedValue([
+          { kstDate: '2026-11-04', status, entries: [] },
+        ]);
+      }
+
+      const result = await usecase.execute(input);
+
+      expect(result.notDone[0].consecutiveMorningListDays).toBe(1);
+      expect(result.notDone[0].consecutiveMorningListAtLeast).toBe(true);
+    },
+  );
+
+  it('전날 LISTED 목록에 해당 ID가 없으면 연속 기록이 오늘에서 끝난다', async () => {
+    const { usecase, repository, dailyTodoRepository } = createDeps();
+    repository.findById.mockResolvedValue(
+      item(1, '학교 게시판 이미지 오류', ScheduleStatus.IN_PROGRESS),
+    );
+    dailyTodoRepository.findForDate.mockResolvedValue({
+      status: 'LISTED',
+      entries: [
+        { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+      ],
+    });
+    dailyTodoRepository.findBetweenDates.mockResolvedValue([
+      {
+        kstDate: '2026-11-04',
+        status: 'LISTED',
+        entries: [
+          { scheduleItemId: 2, turn: 'MY_TURN', observed: true, position: 0 },
+        ],
+      },
+    ]);
+
+    const result = await usecase.execute(input);
+
+    expect(result.notDone[0].consecutiveMorningListDays).toBe(1);
+    expect(result.notDone[0].consecutiveMorningListAtLeast).toBe(false);
+  });
+
+  it('30일 조회 창 끝까지 포함됐으면 30일 이상으로 표시한다', async () => {
+    const { usecase, repository, dailyTodoRepository } = createDeps();
+    repository.findById.mockResolvedValue(
+      item(1, '학교 게시판 이미지 오류', ScheduleStatus.IN_PROGRESS),
+    );
+    dailyTodoRepository.findForDate.mockResolvedValue({
+      status: 'LISTED',
+      entries: [
+        { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+      ],
+    });
+    dailyTodoRepository.findBetweenDates.mockResolvedValue(
+      Array.from({ length: 29 }, (_, offset) => {
+        const date = new Date(Date.UTC(2026, 10, 4 - offset));
+        return {
+          kstDate: date.toISOString().slice(0, 10),
+          status: 'LISTED',
+          entries: [
+            { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+          ],
+        };
+      }),
+    );
+
+    const result = await usecase.execute(input);
+
+    expect(result.notDone[0].consecutiveMorningListDays).toBe(30);
+    expect(result.notDone[0].consecutiveMorningListAtLeast).toBe(true);
+  });
+
+  it('이력 조회가 실패해도 저녁 목록은 남기고 연속 일수는 최소치로 표시한다', async () => {
+    const { usecase, repository, dailyTodoRepository } = createDeps();
+    repository.findById.mockResolvedValue(
+      item(1, '학교 게시판 이미지 오류', ScheduleStatus.IN_PROGRESS),
+    );
+    dailyTodoRepository.findForDate.mockResolvedValue({
+      status: 'LISTED',
+      entries: [
+        { scheduleItemId: 1, turn: 'MY_TURN', observed: true, position: 0 },
+      ],
+    });
+    dailyTodoRepository.findBetweenDates.mockRejectedValue(
+      new Error('offline'),
+    );
+
+    const result = await usecase.execute(input);
+
+    expect(result.loadFailed).toBe(false);
+    expect(result.notDone[0].consecutiveMorningListDays).toBe(1);
+    expect(result.notDone[0].consecutiveMorningListAtLeast).toBe(true);
+  });
   it('spec 예시: 3개 중 2개 끝냄 (67%), 남을 기다린 일 2개, 밀린 일 3개 내 차례 1 남 기다림 2 확인 못 함 0', async () => {
     const { usecase, repository, dailyTodoRepository, resolve } = createDeps();
     const records = [
@@ -96,6 +241,15 @@ describe('BuildEveningTodoSummaryUsecase', () => {
     const result = await usecase.execute(input);
 
     expect(result.ratio).toEqual({ done: 2, total: 3 });
+    expect(result.done.map((line) => line.inMorningRatio)).toEqual([
+      true,
+      true,
+    ]);
+    expect(result.notDone.map((line) => line.inMorningRatio)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     expect(result.waiting).toEqual({
       count: 2,
       atLeast: false,
@@ -110,6 +264,11 @@ describe('BuildEveningTodoSummaryUsecase', () => {
       '알림 설정 화면 고치기',
       '공지 첨부파일 저장 오류',
       '상벌점 입장 링크',
+    ]);
+    expect(result.notDone.map((line) => line.turn)).toEqual([
+      'MY_TURN',
+      'WAITING_OTHERS',
+      'WAITING_OTHERS',
     ]);
     expect(result.notDone.map((line) => line.detail)).toEqual([
       '충돌 풀기',
@@ -272,6 +431,7 @@ describe('BuildEveningTodoSummaryUsecase', () => {
     const result = await usecase.execute(input);
 
     expect(result.ratio).toEqual({ done: 0, total: 1 });
+    expect(result.notDone[0].inMorningRatio).toBe(true);
   });
 
   it('오늘 완료한 PR과 linked PR 머지는 별도 머지 건수에서 중복하지 않는다', async () => {

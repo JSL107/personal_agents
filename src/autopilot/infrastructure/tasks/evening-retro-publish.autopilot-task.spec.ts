@@ -2,6 +2,7 @@ import { EVENING_KPT_SYSTEM_PROMPT } from '../../../agent/blog/domain/prompt/eve
 import { DailyPlan } from '../../../agent/pm/domain/pm-agent.type';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { stubOf } from '../../../common/testing/stub.helper';
+import { WorkSessionDigest } from '../../../local-sessions/domain/work-session-digest';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
 import { EveningRetroPublishTask } from './evening-retro-publish.autopilot-task';
@@ -128,18 +129,7 @@ const makeTask = (opts: {
   // 지난 회고에 사람이 👎 와 함께 적은 이유. 주지 않으면 저장소를 주입하지 않는다(옵셔널 의존).
   corrections?: string[];
   kptError?: Error;
-  sessions?: {
-    source: 'claude' | 'codex';
-    sessionId: string;
-    repo: string;
-    branch: string | null;
-    title: string | null;
-    pullRequests: string[];
-    firstPrompt: string;
-    lastPrompt: string | null;
-    lastReply: string | null;
-    lastActivityAt: Date;
-  }[];
+  sessions?: WorkSessionDigest[];
   humanized?: Record<string, string>;
   openPreviews?: { slackUserId: string }[];
   incidents?: { label: string; openedAt: Date }[];
@@ -233,7 +223,13 @@ const makeTask = (opts: {
       }),
   };
   const workSessionDigestService = {
-    listSinceAsync: jest.fn().mockResolvedValue(opts.sessions ?? []),
+    listSinceWithDiagnosticsAsync: jest.fn().mockResolvedValue({
+      sessions: opts.sessions ?? [],
+      failedFileCount: 0,
+      scanFailed: false,
+      selectionLimited: false,
+      ownerMismatch: false,
+    }),
   };
 
   // 기본은 통과(입력 그대로 반환) — 실패해도 원본을 돌려주는 실제 best-effort 계약과 같다.
@@ -576,6 +572,7 @@ describe('EveningRetroPublishTask', () => {
     expect(routeInput.request.prompt).toContain(
       '[개인 프로젝트][JSL107/personal_agents#142]',
     );
+    expect(routeInput.request.prompt).toContain('(프로젝트: 이대리)');
   });
 
   it('(g) summary 와 블로그 preview 에 reason/sourceRefs/sourcePrs 를 반영한다', async () => {
@@ -960,7 +957,7 @@ describe('EveningRetroPublishTask', () => {
   // 이유로 스레드를 건너뛰면 키워드가 보고 어디에도 남지 않는다.
   // 빈 칸을 숨기면 "오늘 문제가 없었다" 와 "그런 칸이 원래 없다" 가 화면에서 같아진다.
   // 그러면 모델이 없는 문제를 지어내기 시작해도 사람이 알아챌 표면이 사라진다.
-  it('(q) 항목마다 어느 일인지와 출처를 달고, 문제 줄 끝에 그 문제의 내일 행동을 잇는다', async () => {
+  it('(q) 항목마다 어느 일인지와 출처를 달고, 문제 다음 빈 줄에 그 문제의 내일 행동을 쓴다', async () => {
     const { task } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: WORKLOG_RUNS,
@@ -974,7 +971,7 @@ describe('EveningRetroPublishTask', () => {
       '*유지*\n• *첨부 누락*: 재현부터 하고 원인을 고쳤다. _(worklog)_',
     );
     expect(result.detailText).toContain(
-      '*문제 → 내일 할 것*\n• *배포 검사*: 배포 검사가 실패해 변경을 되돌렸다. _(worklog)_ 내일: 내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
+      '*문제 → 내일 할 것*\n• *배포 검사*: 배포 검사가 실패해 변경을 되돌렸다. _(worklog)_\n\n내일: 내일은 배포 전에 검사를 로컬에서 먼저 돌린다.',
     );
     // 들여 쓴 `↳` 둘째 줄은 모바일에서 줄바꿈이 깨졌다.
     expect(result.detailText).not.toContain('↳');
@@ -1066,8 +1063,22 @@ describe('EveningRetroPublishTask', () => {
       notDone: [
         {
           title: '쿠폰 동시 신청',
+          turn: 'WAITING_OTHERS',
+          turnObserved: true,
+          trackedDays: 3,
+          consecutiveMorningListDays: 2,
+          consecutiveMorningListAtLeast: true,
           url: null,
           detail: '→ 리뷰 요청 보내기',
+          outsideMorningList: false,
+        },
+        {
+          title: '문자 링크 차단',
+          inMorningRatio: true,
+          turn: 'MY_TURN',
+          turnObserved: true,
+          url: null,
+          detail: null,
           outsideMorningList: false,
         },
       ],
@@ -1084,6 +1095,15 @@ describe('EveningRetroPublishTask', () => {
     );
     const prompt: string = kptCall[0].request.prompt;
     expect(prompt).toContain('- 못 끝냄: 쿠폰 동시 신청');
+    expect(prompt).toContain(
+      '쿠폰 동시 신청 (외부 대기, 아침 목록 연속 2일 이상)',
+    );
+    expect(prompt).toContain(
+      '문자 링크 차단 (내 차례, 집계 대상 아침 목록 1건 중 끝낸 일 0건)',
+    );
+    expect(prompt).not.toContain(
+      '쿠폰 동시 신청 (외부 대기, 아침 목록 연속 2일 이상, 집계 대상',
+    );
     expect(prompt).not.toContain('리뷰 요청 보내기');
   });
 
@@ -1162,7 +1182,23 @@ describe('EveningRetroPublishTask', () => {
             firstPrompt: '재현해줘',
             lastPrompt: null,
             lastReply: '재현했습니다',
-            lastActivityAt: new Date('2026-07-03T05:00:00.000Z'),
+            lastActivityAt: new Date('2026-07-03T05:02:00.000Z'),
+            activityEventTimesMs: [
+              new Date('2026-07-03T05:00:00.000Z').getTime(),
+              new Date('2026-07-03T05:02:00.000Z').getTime(),
+            ],
+          },
+          {
+            source: 'claude',
+            sessionId: 'unmeasured',
+            repo: 'sbe-api-v5',
+            branch: 'main',
+            title: '미측정된 다른 작업',
+            pullRequests: [],
+            firstPrompt: '다른 작업',
+            lastPrompt: null,
+            lastReply: null,
+            lastActivityAt: new Date('2026-07-03T05:03:00.000Z'),
           },
           {
             // 다음 날 세션 — 늦게 회수된 회차에 섞이면 안 된다.
@@ -1183,7 +1219,9 @@ describe('EveningRetroPublishTask', () => {
     await task.run(CTX);
 
     expect(githubClient.listAuthorOpenPullRequests).toHaveBeenCalled();
-    expect(workSessionDigestService.listSinceAsync).toHaveBeenCalledWith(
+    expect(
+      workSessionDigestService.listSinceWithDiagnosticsAsync,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         since: new Date('2026-07-02T15:00:00.000Z'),
         slackUserId: 'U1',
@@ -1195,12 +1233,44 @@ describe('EveningRetroPublishTask', () => {
     );
     const prompt: string = kptCall[0].request.prompt;
     expect(prompt).toContain('[source=session]');
+    expect(prompt).toContain('실제 사람 근무시간 아님');
+    expect(prompt).toContain('짧은 간격 합계 2분');
+    expect(prompt).toContain('같은 작업 폴더의 활동 추정 2분');
+    const unmeasuredLine = prompt
+      .split('\n')
+      .find((line) => line.includes('미측정된 다른 작업'));
+    expect(unmeasuredLine).not.toContain('활동 추정');
     expect(prompt).toContain('[개발] 첨부 누락 재현');
     expect(prompt).not.toContain('[개발] 다음 날 작업');
     expect(prompt).toContain('[source=pr]');
     expect(prompt).toContain('열려 있음');
     expect(prompt).toContain('아직 안 끝난 작업');
     expect(prompt).toContain(WORKLOG_TEXT);
+  });
+
+  it('세션 조회 실패와 누락을 활동시간 0이 아닌 수집 상태로 전달한다', async () => {
+    const { task, modelRouter, workSessionDigestService } = makeTask({
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+    });
+    workSessionDigestService.listSinceWithDiagnosticsAsync.mockResolvedValue({
+      sessions: [],
+      failedFileCount: 2,
+      scanFailed: true,
+      selectionLimited: true,
+      ownerMismatch: false,
+    });
+    const result = await task.run(CTX);
+    const call = modelRouter.route.mock.calls.find(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+    );
+    const prompt: string = call[0].request.prompt;
+    expect(prompt).toContain('세션 파일 2개를 읽지 못해');
+    expect(prompt).toContain('조회 상한에 걸려');
+    expect(prompt).not.toContain('활동 시간 0분');
+    expect(result.summaryText).toContain('세션 파일 2개를 읽지 못해');
+    expect(result.summaryText).toContain('활동 시간은 미측정');
   });
 
   it('(r-2) 열린 PR 조회가 깨져도 회고는 계속 돈다', async () => {
@@ -1611,8 +1681,11 @@ describe('EveningRetroPublishTask', () => {
           '',
           '*한 일*\n• PR 1건 머지',
           '',
+          '*세션 활동 수집 상태*',
+          '조회된 세션 기록이 없어 활동 시간은 미측정이다. 실제 활동이 0이라는 뜻은 아니다.',
+          '',
           '*회고*',
-          '• 잘한 점: [오실행 방지 가드] 자연어 오실행 방지 가드를 넣었다.',
+          '• 잘한 점: [오실행 방지 가드] 자연어 오실행 방지 가드를 넣었다. 이어서 정리했다.',
           '',
           '*그 밖에*',
           '• 장기투자 수익률 -0.06%',

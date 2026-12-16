@@ -19,6 +19,9 @@ export interface WorkSessionDigest {
   readonly lastPrompt: string | null;
   readonly lastReply: string | null;
   readonly lastActivityAt: Date;
+  // undefined: 원본 이벤트가 잘려 시간 추정 불가. 빈 배열: 측정 가능하지만 관측 간격 없음.
+  readonly activityEventTimesMs?: number[];
+  readonly activityEstimateLabel?: string;
 }
 
 export interface FormatWorkSessionsParams {
@@ -50,6 +53,8 @@ export const WORK_SESSION_REPLY_EXCERPT_CHARS = 120;
 export const WORK_SESSION_MAX_PULL_REQUESTS = 3;
 export const WORK_SESSION_SECTION_MAX_BYTES = 6_000;
 export const WORK_SESSION_FILE_TAIL_BYTES = 8 * 1024 * 1024;
+export const WORK_SESSION_ACTIVITY_INCOMPLETE_MARKER =
+  '{"type":"work-session-activity-incomplete"}';
 // 파싱할 파일 수 상한 — 최근 수정 순. 읽기가 동기라 세션이 쌓일수록 /today 처리 중 이벤트 루프를
 // 막는 시간이 늘어난다(2026-10-15 실측 46개 파일 0.7~0.8초). 사람 요청이 없어 빠지는 파일
 // (이대리 자신의 claude -p 호출 등)을 감안해 표시 상한의 3배를 읽는다.
@@ -77,6 +82,7 @@ export const parseClaudeTranscript = (
   lines: string[],
   since: Date,
   sessionId: string,
+  until?: Date,
 ): WorkSessionDigest | null => {
   const prompts: string[] = [];
   const pullRequests: string[] = [];
@@ -85,6 +91,10 @@ export const parseClaudeTranscript = (
   let title: string | null = null;
   let lastReply: string | null = null;
   let lastActivityAt: Date | null = null;
+  const activityEventTimesMs: number[] = [];
+  const activityComplete = !lines.includes(
+    WORK_SESSION_ACTIVITY_INCOMPLETE_MARKER,
+  );
 
   for (const line of lines) {
     const record = parseRecord(line);
@@ -93,17 +103,17 @@ export const parseClaudeTranscript = (
     }
     if (
       record.type === 'custom-title' &&
-      typeof record.customTitle === 'string'
+      typeof record.customTitle === 'string' &&
+      (!until || parseTimestampBefore({ value: record.timestamp, until }))
     ) {
       title =
         cleanExcerpt(record.customTitle, WORK_SESSION_PROMPT_EXCERPT_CHARS) ||
         null;
     }
-    // 제목은 세션 이름이라 언제 붙었든 쓰지만, PR 링크는 기간 안에 연결된 것만 쓴다 —
-    // 2주 전에 연 세션이면 그때의 PR 이 지금 하는 일처럼 보인다.
+    // 기간 이전에 연결된 PR 은 오늘 하는 일의 근거가 아니다.
     if (
       record.type === 'pr-link' &&
-      parseRecentTimestamp(record.timestamp, since)
+      parseRecentTimestamp({ value: record.timestamp, since, until })
     ) {
       const pullRequest = parsePullRequest(record);
       if (
@@ -115,7 +125,11 @@ export const parseClaudeTranscript = (
       }
     }
 
-    const timestamp = parseRecentTimestamp(record.timestamp, since);
+    const timestamp = parseRecentTimestamp({
+      value: record.timestamp,
+      since,
+      until,
+    });
     if (!timestamp) {
       continue;
     }
@@ -138,6 +152,7 @@ export const parseClaudeTranscript = (
         continue;
       }
       prompts.push(prompt);
+      activityEventTimesMs.push(timestamp.getTime());
       // 새 요청이 오면 앞 요청의 응답은 버린다 — 답이 아직 없는 요청이 "하다 만 일" 이다.
       lastReply = null;
       repo = repositoryName(record.cwd);
@@ -148,6 +163,7 @@ export const parseClaudeTranscript = (
           : null;
     }
     if (record.type === 'assistant') {
+      activityEventTimesMs.push(timestamp.getTime());
       const message = asRecord(record.message);
       const reply = cleanExcerpt(
         readTextBlocks(message?.content),
@@ -161,6 +177,9 @@ export const parseClaudeTranscript = (
   if (prompts.length === 0 || !lastActivityAt) {
     return null;
   }
+  const activityEventTimes = activityComplete
+    ? activityEventTimesMs
+    : undefined;
   return {
     source: 'claude',
     sessionId,
@@ -172,12 +191,14 @@ export const parseClaudeTranscript = (
     lastPrompt: prompts.at(-1) === prompts[0] ? null : (prompts.at(-1) ?? null),
     lastReply,
     lastActivityAt,
+    activityEventTimesMs: activityEventTimes,
   };
 };
 
 export const parseCodexRollout = (
   lines: string[],
   since: Date,
+  until?: Date,
 ): WorkSessionDigest | null => {
   const metadata = lines
     .map(parseRecord)
@@ -195,12 +216,20 @@ export const parseCodexRollout = (
   const prompts: string[] = [];
   let lastReply: string | null = null;
   let lastActivityAt: Date | null = null;
+  const activityEventTimesMs: number[] = [];
+  const activityComplete = !lines.includes(
+    WORK_SESSION_ACTIVITY_INCOMPLETE_MARKER,
+  );
   for (const line of lines) {
     const record = parseRecord(line);
     if (record?.type !== 'event_msg') {
       continue;
     }
-    const timestamp = parseRecentTimestamp(record.timestamp, since);
+    const timestamp = parseRecentTimestamp({
+      value: record.timestamp,
+      since,
+      until,
+    });
     if (!timestamp) {
       continue;
     }
@@ -217,6 +246,7 @@ export const parseCodexRollout = (
       );
       if (prompt) {
         prompts.push(prompt);
+        activityEventTimesMs.push(timestamp.getTime());
         lastReply = null;
       }
     }
@@ -224,6 +254,7 @@ export const parseCodexRollout = (
       event?.type === 'task_complete' &&
       typeof event.last_agent_message === 'string'
     ) {
+      activityEventTimesMs.push(timestamp.getTime());
       const reply = cleanExcerpt(
         event.last_agent_message,
         WORK_SESSION_REPLY_EXCERPT_CHARS,
@@ -237,6 +268,9 @@ export const parseCodexRollout = (
     return null;
   }
   const git = asRecord(payload.git);
+  const activityEventTimes = activityComplete
+    ? activityEventTimesMs
+    : undefined;
   return {
     source: 'codex',
     sessionId: payload.id,
@@ -251,6 +285,7 @@ export const parseCodexRollout = (
     lastPrompt: prompts.at(-1) === prompts[0] ? null : (prompts.at(-1) ?? null),
     lastReply,
     lastActivityAt,
+    activityEventTimesMs: activityEventTimes,
   };
 };
 
@@ -281,8 +316,7 @@ export const formatWorkSessionsSection = ({
   return section;
 };
 
-// 저녁 회고용 — 하루 전체 세션을 시간순 한 줄씩. 세션 이름·저장소·PR 이 "어디서 무엇을 했나" 의
-// 뼈대라 /today 블록처럼 요청 발췌를 싣지 않고, 막힘(한도 소진·실패)이 드러나는 마지막 응답만 싣는다.
+// 저녁 회고용 — 하루 전체 세션을 시간순 한 줄씩. 요청과 마지막 응답을 같은 줄에 싣는다.
 // 2026-12-08 실측: 하루 51개 파일 중 /today 상한(파일 24·표시 8)으로는 저녁 세션 6개만 실렸다.
 export const WORK_SESSION_OVERVIEW_MAX_COUNT = 30;
 export const WORK_SESSION_OVERVIEW_MAX_FILES =
@@ -306,9 +340,17 @@ export const formatWorkSessionsOverview = (
     const reply = session.lastReply
       ? ` · 마지막 응답: ${session.lastReply}`
       : '';
+    const lastPrompt = session.lastPrompt
+      ? ` · 마지막 요청: ${session.lastPrompt}`
+      : '';
     const time = formatKstActivity(session.lastActivityAt).slice(-5);
+    const estimate = session.activityEstimateLabel
+      ? ` · 같은 작업 폴더의 활동 추정 ${session.activityEstimateLabel}`
+      : '';
     return redactInjectionPhrases(
-      `- ${time} [${session.source}] ${session.repo}${title}${pullRequests}${reply}`,
+      redactPii(
+        `- ${time} [${session.source}] ${session.repo}${title}${pullRequests} · 첫 요청: ${session.firstPrompt}${lastPrompt}${reply}${estimate}`,
+      ),
     );
   });
   const omitted = sessions.length - shown.length;
@@ -423,18 +465,48 @@ const asRecord = (value: unknown): Record<string, unknown> | null => {
   return value as Record<string, unknown>;
 };
 
-const parseRecentTimestamp = (value: unknown, since: Date): Date | null => {
+interface TimestampWindow {
+  readonly value: unknown;
+  readonly since: Date;
+  readonly until?: Date;
+}
+
+interface TimestampBeforeParams {
+  readonly value: unknown;
+  readonly until: Date;
+}
+
+const parseRecentTimestamp = ({
+  value,
+  since,
+  until,
+}: TimestampWindow): Date | null => {
   if (typeof value !== 'string') {
     return null;
   }
   const timestamp = new Date(value);
   if (
     Number.isNaN(timestamp.getTime()) ||
-    timestamp.getTime() < since.getTime()
+    timestamp.getTime() < since.getTime() ||
+    (until !== undefined && timestamp.getTime() >= until.getTime())
   ) {
     return null;
   }
   return timestamp;
+};
+
+const parseTimestampBefore = ({
+  value,
+  until,
+}: TimestampBeforeParams): boolean => {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const timestamp = new Date(value);
+  if (Number.isNaN(timestamp.getTime())) {
+    return false;
+  }
+  return timestamp.getTime() < until.getTime();
 };
 
 const latestDate = (current: Date | null, candidate: Date): Date => {

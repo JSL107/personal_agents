@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  DailyTodoHistoryRecord,
   DailyTodoListRecord,
   DailyTodoListStatus,
   DailyTodoTurn,
+  FindDailyTodoHistoryInput,
   FindDailyTodoInput,
   ReplaceDailyTodoInput,
 } from '../domain/daily-todo.type';
@@ -63,5 +65,31 @@ export class DailyTodoPrismaRepository implements DailyTodoRepositoryPort {
         position: entry.position,
       })),
     };
+  }
+
+  async findBetweenDates(
+    input: FindDailyTodoHistoryInput,
+  ): Promise<DailyTodoHistoryRecord[]> {
+    const lists = await this.prisma.dailyTodoList.findMany({
+      where: {
+        slackUserId: input.slackUserId,
+        kstDate: {
+          gte: input.fromKstDate,
+          lte: input.throughKstDate,
+        },
+      },
+      orderBy: { kstDate: 'desc' },
+      include: { entries: { orderBy: { position: 'asc' } } },
+    });
+    return lists.map((list) => ({
+      kstDate: list.kstDate,
+      status: list.status as DailyTodoListStatus,
+      entries: list.entries.map((entry) => ({
+        scheduleItemId: entry.scheduleItemId,
+        turn: entry.turn as DailyTodoTurn,
+        observed: entry.observed,
+        position: entry.position,
+      })),
+    }));
   }
 }
