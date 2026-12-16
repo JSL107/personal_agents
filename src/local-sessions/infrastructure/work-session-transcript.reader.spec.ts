@@ -635,6 +635,144 @@ describe('readWorkSessionDigests', () => {
     ]);
   });
 
+  it('마지막 요청 뒤 응답이 보존 한도를 넘어도 요청과 응답의 연결을 유지한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(projectDirectory);
+    mkdirSync(codexDirectory, { recursive: true });
+    const timestamp = '2026-10-14T12:00:00.000Z';
+    const claudeReply = (text: string) =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp,
+        message: { content: [{ type: 'text', text }] },
+      });
+    const codexReply = (text: string) =>
+      JSON.stringify({
+        type: 'event_msg',
+        timestamp,
+        payload: { type: 'task_complete', last_agent_message: text },
+      });
+    const codexRequest = codexLines('두 번째 요청').split('\n')[1];
+    const longText = 'x'.repeat(900_000);
+    writeFileSync(
+      join(projectDirectory, `${sessionId}.jsonl`),
+      [
+        claudeLine('첫 요청'),
+        claudeLine('두 번째 요청'),
+        ...Array.from({ length: 10 }, () => claudeReply(longText)),
+        claudeReply('두 번째 요청의 응답'),
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(codexDirectory, 'rollout-large.jsonl'),
+      [
+        ...codexLines('첫 요청').split('\n'),
+        codexRequest,
+        ...Array.from({ length: 10 }, () => codexReply(longText)),
+        codexReply('두 번째 요청의 응답'),
+      ].join('\n'),
+    );
+
+    const digests = await readWorkSessionDigestsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until: new Date('2026-10-15T00:00:00.000Z'),
+    });
+    expect(digests).toHaveLength(2);
+    expect(digests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'claude',
+          firstPrompt: '첫 요청',
+          lastPrompt: '두 번째 요청',
+          lastReply: '두 번째 요청의 응답',
+        }),
+        expect.objectContaining({
+          source: 'codex',
+          firstPrompt: '첫 요청',
+          lastPrompt: '두 번째 요청',
+          lastReply: '두 번째 요청의 응답',
+        }),
+      ]),
+    );
+  });
+
+  it('너무 긴 요청을 읽지 못하면 다음 정상 요청까지 응답을 앞 요청에 붙이지 않는다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(projectDirectory);
+    mkdirSync(codexDirectory, { recursive: true });
+    const claudePath = join(projectDirectory, `${sessionId}.jsonl`);
+    const codexPath = join(codexDirectory, 'rollout-oversized.jsonl');
+    const oversized = 'x'.repeat(1_100_000);
+    const timestamp = '2026-10-14T12:00:00.000Z';
+    const claudeReply = JSON.stringify({
+      type: 'assistant',
+      timestamp,
+      message: { content: [{ type: 'text', text: '생략된 요청의 응답' }] },
+    });
+    const codexReply = JSON.stringify({
+      type: 'event_msg',
+      timestamp,
+      payload: {
+        type: 'task_complete',
+        last_agent_message: '생략된 요청의 응답',
+      },
+    });
+    const padding = 'x'.repeat(WORK_SESSION_FILE_TAIL_BYTES);
+    const claudeRecords = [
+      claudeLine('첫 요청'),
+      padding,
+      claudeLine(oversized),
+      claudeReply,
+    ];
+    const codexRecords = [
+      ...codexLines('첫 요청').split('\n'),
+      padding,
+      codexLines(oversized).split('\n')[1],
+      codexReply,
+    ];
+    writeFileSync(claudePath, claudeRecords.join('\n'));
+    writeFileSync(codexPath, codexRecords.join('\n'));
+    const readWindow = () =>
+      readWorkSessionDigestsAsync({
+        claudeProjectsDir,
+        codexSessionsDir,
+        since,
+        until: new Date('2026-10-15T00:00:00.000Z'),
+      });
+
+    const incomplete = await readWindow();
+    expect(incomplete).toHaveLength(2);
+    expect(
+      incomplete.every(
+        (item) => item.firstPrompt === '첫 요청' && item.lastReply === null,
+      ),
+    ).toBe(true);
+
+    writeFileSync(
+      claudePath,
+      [...claudeRecords, claudeLine('새 요청'), claudeReply].join('\n'),
+    );
+    writeFileSync(
+      codexPath,
+      [...codexRecords, codexLines('새 요청').split('\n')[1], codexReply].join(
+        '\n',
+      ),
+    );
+    const recovered = await readWindow();
+    expect(recovered).toHaveLength(2);
+    expect(
+      recovered.every(
+        (item) =>
+          item.lastPrompt === '새 요청' &&
+          item.lastReply === '생략된 요청의 응답',
+      ),
+    ).toBe(true);
+  });
+
   it('스트리밍 중 첫 요청 전 응답의 순서와 최대 활동 시각을 보존한다', async () => {
     const projectDirectory = join(claudeProjectsDir, 'project');
     mkdirSync(projectDirectory);

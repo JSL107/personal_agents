@@ -8,7 +8,7 @@ import {
   readSync,
   realpathSync,
 } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { FileHandle, open } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { getKstDayStartAsUtc } from '../../common/util/kst-date.util';
@@ -689,7 +689,7 @@ const readWindowLinesAsync = async ({
   until,
   includeCodexMetadata,
 }: {
-  handle: Awaited<ReturnType<typeof open>>;
+  handle: FileHandle;
   since: Date;
   until: Date;
   includeCodexMetadata: boolean;
@@ -697,6 +697,7 @@ const readWindowLinesAsync = async ({
   const state: {
     metadata: string | null;
     firstRequest: { line: string; order: number } | null;
+    lastRequest: { line: string; order: number } | null;
     lastActivity: string | null;
     lastActivityAtMs: number;
     recent: { line: string; bytes: number; order: number }[];
@@ -705,9 +706,11 @@ const readWindowLinesAsync = async ({
     pending: string;
     oversized: boolean;
     activityIncomplete: boolean;
+    responseContextKnown: boolean;
   } = {
     metadata: null,
     firstRequest: null,
+    lastRequest: null,
     lastActivity: null,
     lastActivityAtMs: Number.NEGATIVE_INFINITY,
     recent: [],
@@ -716,12 +719,27 @@ const readWindowLinesAsync = async ({
     pending: '',
     oversized: false,
     activityIncomplete: false,
+    responseContextKnown: true,
   };
   const decoder = new TextDecoder();
   const stream = handle.createReadStream({
     autoClose: false,
     highWaterMark: 64 * 1024,
   });
+  const markOversized = (): void => {
+    state.activityIncomplete = true;
+    state.responseContextKnown = false;
+    state.recent = state.recent.filter((entry) => {
+      const record = parseStreamRecord(entry.line);
+      const keep =
+        !record || !isReplyRecord({ record, codex: includeCodexMetadata });
+      return keep;
+    });
+    state.recentBytes = state.recent.reduce(
+      (sum, entry) => sum + entry.bytes,
+      0,
+    );
+  };
   const retain = (line: string): void => {
     const record = parseStreamRecord(line);
     if (!record) {
@@ -766,14 +784,24 @@ const readWindowLinesAsync = async ({
     if (!isDigestRelevantRecord({ record, codex: includeCodexMetadata })) {
       return;
     }
+    if (isHumanRequestRecord({ record, codex: includeCodexMetadata })) {
+      state.responseContextKnown = true;
+    } else if (
+      !state.responseContextKnown &&
+      isReplyRecord({ record, codex: includeCodexMetadata })
+    ) {
+      return;
+    }
     if (
-      !state.firstRequest &&
       inWindow &&
       isHumanRequestRecord({ record, codex: includeCodexMetadata })
     ) {
-      state.firstRequest = { line, order: state.nextOrder };
-      state.nextOrder += 1;
-      return;
+      state.lastRequest = { line, order: state.nextOrder };
+      if (!state.firstRequest) {
+        state.firstRequest = state.lastRequest;
+        state.nextOrder += 1;
+        return;
+      }
     }
     const bytes = Buffer.byteLength(line, 'utf8') + 1;
     state.recent.push({ line, bytes, order: state.nextOrder });
@@ -797,7 +825,7 @@ const readWindowLinesAsync = async ({
         if (Buffer.byteLength(line, 'utf8') <= STREAM_LINE_MAX_BYTES) {
           retain(line);
         } else {
-          state.activityIncomplete = true;
+          markOversized();
         }
       }
     }
@@ -810,7 +838,7 @@ const readWindowLinesAsync = async ({
       if (Buffer.byteLength(state.pending, 'utf8') > STREAM_LINE_MAX_BYTES) {
         state.pending = '';
         state.oversized = true;
-        state.activityIncomplete = true;
+        markOversized();
       }
     }
   }
@@ -818,10 +846,15 @@ const readWindowLinesAsync = async ({
   if (!state.oversized && state.pending) {
     retain(state.pending);
   }
-  const ordered = [
-    ...state.recent,
-    ...(state.firstRequest ? [{ ...state.firstRequest, bytes: 0 }] : []),
-  ].sort((left, right) => left.order - right.order);
+  const retained = new Map(state.recent.map((entry) => [entry.order, entry]));
+  for (const request of [state.firstRequest, state.lastRequest]) {
+    if (request) {
+      retained.set(request.order, { ...request, bytes: 0 });
+    }
+  }
+  const ordered = [...retained.values()].sort(
+    (left, right) => left.order - right.order,
+  );
   const lines = [
     state.activityIncomplete ? WORK_SESSION_ACTIVITY_INCOMPLETE_MARKER : null,
     state.metadata,
@@ -829,6 +862,20 @@ const readWindowLinesAsync = async ({
     state.lastActivity,
   ];
   return lines.filter((line): line is string => line !== null);
+};
+
+const isReplyRecord = ({
+  record,
+  codex,
+}: {
+  record: Record<string, unknown>;
+  codex: boolean;
+}): boolean => {
+  if (!codex) {
+    return record.type === 'assistant';
+  }
+  const payload = isRecord(record.payload) ? record.payload : null;
+  return payload?.type === 'task_complete';
 };
 
 const isHumanRequestRecord = ({
