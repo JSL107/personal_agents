@@ -15,6 +15,11 @@ const INCIDENT_CAUSES: { pattern: RegExp; cause: string }[] = [
     cause: '로그인이 만료된 것 같아요',
   },
   { pattern: /quota|rate limit|429/i, cause: '사용량 한도에 걸렸어요' },
+  // Hermes 업데이트 뒤 옛 게이트웨이 프로세스가 남아 있으면 이 문구로 끝난다(2026-12-16).
+  {
+    pattern: /Gateway starting: deadline/,
+    cause: 'Hermes 게이트웨이가 멈춰 있어요. 다시 시작해야 해요',
+  },
   { pattern: /timeout|timed out|ETIMEDOUT/i, cause: '응답 시간이 초과됐어요' },
   {
     pattern: /ECONNREFUSED|ENOTFOUND|socket hang up/i,
