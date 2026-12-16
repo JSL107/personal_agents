@@ -1,6 +1,11 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
-import { DailyTodoEntryInput, STALLED_TURN } from '../domain/daily-todo.type';
+import { addDaysTo } from '../../common/util/kst-date.util';
+import {
+  DailyTodoEntryInput,
+  DailyTodoHistoryRecord,
+  STALLED_TURN,
+} from '../domain/daily-todo.type';
 import { displayTitle } from '../domain/display-title';
 import { nextActionOf, WAIT_ACTION } from '../domain/next-action';
 import { kstStartOfDay } from '../domain/parse-due-date';
@@ -26,10 +31,17 @@ import {
 } from './resolve-work-turns.usecase';
 
 export interface EveningLine {
+  scheduleItemId?: number;
+  inMorningRatio?: boolean;
   title: string;
   url: string | null;
   detail: string | null;
   outsideMorningList: boolean;
+  trackedDays?: number;
+  turn?: ResolvedTurn['turn'];
+  turnObserved?: boolean;
+  consecutiveMorningListDays?: number;
+  consecutiveMorningListAtLeast?: boolean;
   // 묶음 이름 — GitHub 항목은 저장소, 그 밖은 출처. 본문이 이것으로 일을 묶는다.
   project: string;
 }
@@ -61,6 +73,7 @@ interface RankedItem {
 
 interface FromMorningInput {
   ownerId: string;
+  kstDate: string;
   entries: DailyTodoEntryInput[];
   done: EveningLine[];
   extraMergedPrCount: number;
@@ -99,6 +112,7 @@ const line = ({
   item: ScheduleItemRecord;
   outsideMorningList: boolean;
 }): EveningLine => ({
+  scheduleItemId: item.id,
   title: displayTitle(item),
   url: item.sourceUrl ?? item.linkUrl,
   detail: null,
@@ -133,6 +147,47 @@ const inRange = ({
   from: Date;
   to: Date;
 }): boolean => date !== null && date >= from && date < to;
+
+const HISTORY_DAYS = 30;
+
+interface MorningListStreak {
+  days: number;
+  atLeast: boolean;
+}
+
+const morningListStreak = ({
+  scheduleItemId,
+  kstDate,
+  history,
+}: {
+  scheduleItemId: number;
+  kstDate: string;
+  history: Map<string, DailyTodoHistoryRecord>;
+}): MorningListStreak => {
+  const priorDates = Array.from({ length: HISTORY_DAYS - 1 }, (_, index) =>
+    addDaysTo(kstDate, -index - 1),
+  );
+  const firstBreak = priorDates.findIndex((date) => {
+    const list = history.get(date);
+    if (!list || list.status === 'LOAD_FAILED') {
+      return true;
+    }
+    if (list.status === 'EMPTY') {
+      return true;
+    }
+    const hasItem = list.entries.some(
+      (entry) => entry.scheduleItemId === scheduleItemId,
+    );
+    return !hasItem;
+  });
+  if (firstBreak === -1) {
+    return { days: HISTORY_DAYS, atLeast: true };
+  }
+  const firstBrokenList = history.get(priorDates[firstBreak]);
+  const atLeast = !firstBrokenList || firstBrokenList.status === 'LOAD_FAILED';
+  const days = firstBreak + 1;
+  return { days, atLeast };
+};
 
 @Injectable()
 export class BuildEveningTodoSummaryUsecase {
@@ -220,6 +275,7 @@ export class BuildEveningTodoSummaryUsecase {
       if (hasMorningList) {
         return await this.fromMorningList({
           ownerId,
+          kstDate,
           entries,
           done,
           extraMergedPrCount,
@@ -282,6 +338,7 @@ export class BuildEveningTodoSummaryUsecase {
         item.completedAt < input.from
       );
     });
+    const ratioIds = new Set(ratioEntries.map((entry) => entry.scheduleItemId));
     const ratio = ratioEntries.length
       ? {
           done: ratioEntries.filter((entry) => {
@@ -311,21 +368,70 @@ export class BuildEveningTodoSummaryUsecase {
       );
     const ranked = await this.rank({ items: remaining, now: input.now });
     const counts = this.countRemaining(ranked);
+    const history = await this.loadMorningHistory({
+      ownerId: input.ownerId,
+      kstDate: input.kstDate,
+      hasRemaining: ranked.length > 0,
+    });
+    const historyByDate = new Map(history.map((list) => [list.kstDate, list]));
     // 아침과 같은 다음 행동 문장. 「N일째」는 목록에 오른 날수라 마감으로 오독돼 싣지 않는다(2026-12-08 피드백).
-    const notDone = ranked.map(({ item, resolved }) => ({
-      ...line({ item, outsideMorningList: false }),
-      detail: notDoneAction(resolved),
-    }));
+    const notDone = ranked.map(({ item, resolved, dayCount }) => {
+      const streak = morningListStreak({
+        scheduleItemId: item.id,
+        kstDate: input.kstDate,
+        history: historyByDate,
+      });
+      return {
+        ...line({ item, outsideMorningList: false }),
+        inMorningRatio: ratioIds.has(item.id),
+        trackedDays: dayCount,
+        consecutiveMorningListDays: streak.days,
+        consecutiveMorningListAtLeast: streak.atLeast,
+        turn: resolved.turn,
+        turnObserved: resolved.observed,
+        detail: notDoneAction(resolved),
+      };
+    });
     return {
       loadFailed: false,
       hasMorningList: true,
-      done: input.done,
+      done: input.done.map((item) => ({
+        ...item,
+        inMorningRatio:
+          item.scheduleItemId !== undefined &&
+          ratioIds.has(item.scheduleItemId),
+      })),
       extraMergedPrCount: input.extraMergedPrCount,
       notDone,
       ratio,
       waiting: counts.waiting,
       backlog: counts.backlog,
     };
+  }
+
+  private async loadMorningHistory({
+    ownerId,
+    kstDate,
+    hasRemaining,
+  }: {
+    ownerId: string;
+    kstDate: string;
+    hasRemaining: boolean;
+  }): Promise<DailyTodoHistoryRecord[]> {
+    if (!hasRemaining) {
+      return [];
+    }
+    try {
+      const history = await this.dailyTodoRepository.findBetweenDates({
+        slackUserId: ownerId,
+        fromKstDate: addDaysTo(kstDate, 1 - HISTORY_DAYS),
+        throughKstDate: addDaysTo(kstDate, -1),
+      });
+      return history;
+    } catch (error) {
+      this.logger.warn(`아침 목록 이력 조회 실패: ${String(error)}`);
+      return [];
+    }
   }
 
   private async rank({

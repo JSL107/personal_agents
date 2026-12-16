@@ -27,12 +27,20 @@ export interface EveningNextOrders extends EveningPaperCount {
   tradeDate: string;
 }
 
+export interface EveningRetroProblemItem {
+  subject?: string;
+  text: string;
+  tryNext?: string;
+}
+
 // 마감 한 줄의 재료 중 회고가 채우는 것.
 export interface EveningRetroContext {
-  // 회고의 Keep 칸 — "오늘 무엇이 잘 됐나" 한 문장. 회고가 없으면 null.
+  // 회고의 Keep 칸. 회고가 없으면 null. 문장 사이의 줄바꿈은 본문에도 유지한다.
   keep: string | null;
   problem: string | null;
   tryNext: string | null;
+  // 새 회고는 사건과 다음 행동을 항목별로 묶는다. 옛 회차는 위 문자열 칸으로 읽는다.
+  problemItems?: EveningRetroProblemItem[];
   // 회고 생성에 실패했을 때의 사유. 결과 줄은 그대로 내고 이 사실만 덧붙인다.
   retroFailure: string | null;
 }
@@ -53,13 +61,13 @@ export interface EveningCarryContext {
 export interface EveningDigestInput
   extends EveningRetroContext, EveningCarryContext {
   firedAtKst: string;
+  evidenceNotice?: string;
+  sessionAvailability?: string;
   // null = 머지 PR 조회가 실패했다 — "0건" 과 구분한다.
   mergedPrCount: number | null;
   todoSummary?: EveningTodoSummary;
 }
 
-// 회고 문장 앞에 「어느 일」 이름이 붙어(withSubject) 60자로는 문장이 잘렸다.
-const KEEP_MAX_LENGTH = 90;
 // 본문 「한 일」에 싣는 묶음 수. 나머지는 「그 밖에 N건」 한 줄이다.
 const EVENING_GROUP_MAX = 4;
 
@@ -76,11 +84,9 @@ const formatRate = (value: string): string => {
   return `${sign}${rate.toDecimalPlaces(2).toString()}%`;
 };
 
-const firstSentence = (text: string): string => {
-  const sentence = text.split(/(?<=[.!?。])\s|\n/)[0]?.trim() ?? '';
-  return sentence.length <= KEEP_MAX_LENGTH
-    ? sentence
-    : `${sentence.slice(0, KEEP_MAX_LENGTH)}…`;
+const formatRetroProse = (text: string): string => {
+  const prose = text.trim().replace(/\r\n?/g, '\n');
+  return escapeSlackMrkdwn(prose);
 };
 
 const formatEveningLine = (line: EveningLine): string => {
@@ -233,7 +239,7 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
     const numbers: string[] = [];
     if (summary.ratio && summary.ratio.total > 0) {
       numbers.push(
-        `• 아침 할 일 ${summary.ratio.total}개 중 ${summary.ratio.done}개 끝냄 (${Math.round((summary.ratio.done / summary.ratio.total) * 100)}%)`,
+        `• 집계 대상 아침 할 일 ${summary.ratio.total}개 중 ${summary.ratio.done}개 끝냄 (${Math.round((summary.ratio.done / summary.ratio.total) * 100)}%)`,
       );
     }
     if (summary.waiting && summary.waiting.count > 0) {
@@ -258,21 +264,53 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
     }
   }
 
-  // 칸마다 소제목을 달았더니 한 줄짜리 섹션 셋이 선·여백으로 갈라져 읽기 불편했다(2026-12-10 피드백).
-  // 한 섹션 안에서 라벨로 가른다.
-  const retroColumns: [string, string | null][] = [
-    ['아쉬운 점', input.problem],
-    ['잘한 점', input.keep],
-    ['내일', input.tryNext],
-  ];
-  const retroLines = retroColumns.flatMap(([label, text]) => {
-    if (!text) {
-      return [];
+  if (input.sessionAvailability) {
+    sections.push(
+      [
+        '*세션 활동 수집 상태*',
+        escapeSlackMrkdwn(input.sessionAvailability),
+      ].join('\n'),
+    );
+  }
+
+  // 한 섹션 안에서 라벨로 가르되, 회고의 문장·문단 구분은 보존한다.
+  // 항목이 있는 새 회고는 각 아쉬운 점과 다음 행동을 바로 이어서 보여 준다.
+  const retroLines: string[] = [];
+  if (input.keep?.trim()) {
+    retroLines.push(`• 잘한 점: ${formatRetroProse(input.keep)}`);
+  }
+  if (input.problemItems && input.problemItems.length > 0) {
+    const items = input.problemItems.filter((item) => item.text.trim());
+    for (const [index, item] of items.entries()) {
+      if (index > 0) {
+        retroLines.push('');
+      }
+      const subject = item.subject?.trim();
+      const subjectPrefix = subject ? `[${subject}] ` : '';
+      retroLines.push(
+        `• 아쉬운 점: ${formatRetroProse(subjectPrefix + item.text)}`,
+      );
+      if (item.tryNext?.trim()) {
+        retroLines.push('', `• 내일: ${formatRetroProse(item.tryNext)}`);
+      }
     }
-    return [`• ${label}: ${escapeSlackMrkdwn(firstSentence(text))}`];
-  });
+  } else {
+    if (input.problem?.trim()) {
+      retroLines.push(`• 아쉬운 점: ${formatRetroProse(input.problem)}`);
+    }
+    if (input.tryNext?.trim()) {
+      if (retroLines.length > 0) {
+        retroLines.push('');
+      }
+      retroLines.push(`• 내일: ${formatRetroProse(input.tryNext)}`);
+    }
+  }
   if (retroLines.length > 0) {
     sections.push(['*회고*', ...retroLines].join('\n'));
+  }
+
+  if (input.evidenceNotice?.trim()) {
+    sections.push(input.evidenceNotice.trim());
   }
 
   const rest = [

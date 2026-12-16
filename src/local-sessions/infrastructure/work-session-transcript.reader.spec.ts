@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -16,6 +17,7 @@ import {
 import {
   readWorkSessionDigests,
   readWorkSessionDigestsAsync,
+  readWorkSessionDigestsWithDiagnosticsAsync,
 } from './work-session-transcript.reader';
 
 describe('readWorkSessionDigests', () => {
@@ -69,7 +71,73 @@ describe('readWorkSessionDigests', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it('목록은 열리지만 파일 stat이 거부되면 조회 실패로 표시한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    writeFileSync(
+      join(projectDirectory, `${sessionId}.jsonl`),
+      claudeLine('요청'),
+    );
+    chmodSync(projectDirectory, 0o400);
+    try {
+      const result = await readWorkSessionDigestsWithDiagnosticsAsync({
+        claudeProjectsDir,
+        codexSessionsDir,
+        since,
+      });
+      expect(result).toMatchObject({ sessions: [], scanFailed: true });
+    } finally {
+      chmodSync(projectDirectory, 0o700);
+    }
+  });
+
+  it('진단 조회는 루트 누락, 개별 파일 실패, 선택 상한을 구분한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    const failedPath = join(projectDirectory, `${sessionId}.jsonl`);
+    const selectedPath = join(
+      projectDirectory,
+      '22222222-2222-4222-8222-222222222222.jsonl',
+    );
+    writeFileSync(failedPath, claudeLine('읽기 실패'));
+    writeFileSync(selectedPath, claudeLine('정상 요청'));
+    chmodSync(failedPath, 0);
+
+    const result = await readWorkSessionDigestsWithDiagnosticsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+    });
+    expect(result).toMatchObject({
+      failedFileCount: 1,
+      scanFailed: false,
+      selectionLimited: false,
+      sessions: [{ firstPrompt: '정상 요청' }],
+    });
+
+    const limited = await readWorkSessionDigestsWithDiagnosticsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      maxFiles: 1,
+    });
+    expect(limited.selectionLimited).toBe(true);
+
+    const missingRoot = await readWorkSessionDigestsWithDiagnosticsAsync({
+      claudeProjectsDir: join(root, 'missing'),
+      codexSessionsDir,
+      since,
+    });
+    expect(missingRoot).toMatchObject({
+      sessions: [],
+      scanFailed: true,
+      failedFileCount: 0,
+      selectionLimited: false,
+    });
   });
 
   it('Claude UUID 파일만 읽고 subagents 및 심볼릭 링크는 건너뛴다', () => {
@@ -140,7 +208,12 @@ describe('readWorkSessionDigests', () => {
     writeFileSync(join(codexDirectory, 'rollout-large.jsonl'), transcript);
 
     expect(read()).toMatchObject([
-      { source: 'codex', sessionId, firstPrompt: '꼬리의 요청' },
+      {
+        source: 'codex',
+        sessionId,
+        firstPrompt: '꼬리의 요청',
+        activityEventTimesMs: undefined,
+      },
     ]);
   });
 
@@ -196,6 +269,410 @@ describe('readWorkSessionDigests', () => {
         }),
       ]),
     );
+  });
+
+  it('과거 회고는 이후의 최신 파일보다 회고 시각에 가까운 파일을 먼저 읽는다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    const olderPath = join(projectDirectory, `${sessionId}.jsonl`);
+    const newerPath = join(
+      projectDirectory,
+      '22222222-2222-4222-8222-222222222222.jsonl',
+    );
+    writeFileSync(olderPath, claudeLine('회고 당일 요청'));
+    writeFileSync(newerPath, claudeLine('나중에 수정된 파일'));
+    const relevant = new Date('2026-10-14T11:00:00.000Z');
+    const later = new Date('2026-10-20T11:00:00.000Z');
+    utimesSync(olderPath, relevant, relevant);
+    utimesSync(newerPath, later, later);
+    const digests = await readWorkSessionDigestsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until: new Date('2026-10-14T12:00:00.000Z'),
+      maxFiles: 1,
+    });
+    expect(digests.map((digest) => digest.firstPrompt)).toEqual([
+      '회고 당일 요청',
+    ]);
+  });
+
+  it('과거 회고 후보 상한은 exec rollout을 첫 줄에서 제외한 뒤 적용한다', async () => {
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(codexDirectory, { recursive: true });
+    const until = new Date('2026-10-15T00:00:00.000Z');
+    const rollout = (id: string, originator: string): string =>
+      [
+        JSON.stringify({
+          type: 'session_meta',
+          payload: {
+            id,
+            cwd: '/repo/personal_agents',
+            source: 'cli',
+            originator,
+          },
+        }),
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: '2026-10-14T10:00:00.000Z',
+          payload: {
+            type: 'item_completed',
+            item: {
+              type: 'UserMessage',
+              content: [{ type: 'text', text: id }],
+            },
+          },
+        }),
+      ].join('\n');
+    for (const [index, originator] of [
+      'codex_exec',
+      'codex_exec',
+      'codex_exec',
+      'codex_cli',
+      'codex_cli',
+    ].entries()) {
+      const id = `session-${index}`;
+      const path = join(codexDirectory, `rollout-${id}.jsonl`);
+      writeFileSync(path, rollout(id, originator));
+      const modifiedAt = new Date(Date.UTC(2026, 9, 14, 23, 59 - index));
+      utimesSync(path, modifiedAt, modifiedAt);
+    }
+
+    const digests = await readWorkSessionDigestsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until,
+      maxFiles: 2,
+    });
+
+    expect(digests.map((digest) => digest.firstPrompt)).toEqual([
+      'session-3',
+      'session-4',
+    ]);
+  });
+
+  it('과거 Codex 첫 줄 probe의 읽기 실패는 정상 exec 제외와 구분한다', async () => {
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(codexDirectory, { recursive: true });
+    const interactivePath = join(codexDirectory, 'rollout-interactive.jsonl');
+    const execPath = join(codexDirectory, 'rollout-exec.jsonl');
+    const subagentPath = join(codexDirectory, 'rollout-subagent.jsonl');
+    const failedPath = join(codexDirectory, 'rollout-unreadable.jsonl');
+    writeFileSync(interactivePath, codexLines('사람 요청'));
+    writeFileSync(
+      execPath,
+      codexLines('자동 실행').replace('"source":"cli"', '"source":"exec"'),
+    );
+    writeFileSync(
+      subagentPath,
+      codexLines('하위 에이전트').replace(
+        '"source":"cli"',
+        '"source":{"subagent":"review"}',
+      ),
+    );
+    writeFileSync(failedPath, codexLines('읽기 실패'));
+    chmodSync(failedPath, 0);
+
+    const result = await readWorkSessionDigestsWithDiagnosticsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until: new Date('2026-10-15T00:00:00.000Z'),
+    });
+
+    expect(result.sessions.map((digest) => digest.firstPrompt)).toEqual([
+      '사람 요청',
+    ]);
+    expect(result.failedFileCount).toBe(1);
+    expect(result.scanFailed).toBe(false);
+  });
+
+  it('비동기 읽기에서 파일 mtime이 다음날이어도 상한 이전 활동을 복원한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    const transcript = join(projectDirectory, `${sessionId}.jsonl`);
+    const tomorrow = '2026-10-15T00:00:00.000Z';
+    writeFileSync(
+      transcript,
+      [
+        claudeLine('오늘 요청'),
+        JSON.stringify({
+          type: 'user',
+          timestamp: tomorrow,
+          origin: { kind: 'human' },
+          message: { role: 'user', content: '내일 요청' },
+          cwd: '/repo/personal_agents',
+        }),
+      ].join('\n'),
+    );
+    utimesSync(transcript, new Date(tomorrow), new Date(tomorrow));
+    const params = {
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until: new Date(tomorrow),
+    };
+
+    expect(await readWorkSessionDigestsAsync(params)).toMatchObject([
+      {
+        firstPrompt: '오늘 요청',
+        lastPrompt: null,
+        lastActivityAt: new Date('2026-10-14T10:00:00.000Z'),
+      },
+    ]);
+    expect(() => readWorkSessionDigests(params)).toThrow(
+      'Bounded work session reads require readWorkSessionDigestsAsync',
+    );
+  });
+
+  it('8MB 꼬리보다 앞에 있는 회고일 Claude·Codex 활동을 스트리밍으로 복원한다', async () => {
+    const until = new Date('2026-10-15T00:00:00.000Z');
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    const codexDirectory = join(codexSessionsDir, '2026', '10', '14');
+    mkdirSync(projectDirectory);
+    mkdirSync(codexDirectory, { recursive: true });
+    const later = JSON.stringify({
+      type: 'event_msg',
+      timestamp: '2026-10-15T01:00:00.000Z',
+      payload: { type: 'token_count', padding: 'x'.repeat(100_000) },
+    });
+    const futureTail = Array.from({ length: 90 }, () => later).join('\n');
+    writeFileSync(
+      join(projectDirectory, `${sessionId}.jsonl`),
+      [
+        claudeLine('회고일 Claude 요청'),
+        JSON.stringify({
+          type: 'assistant',
+          timestamp: '2026-10-14T11:00:00.000Z',
+          message: { content: [{ type: 'text', text: '회고일 응답' }] },
+        }),
+        futureTail,
+        JSON.stringify({
+          type: 'user',
+          timestamp: '2026-10-15T02:00:00.000Z',
+          origin: { kind: 'human' },
+          message: { role: 'user', content: '미래 Claude 요청' },
+          cwd: '/repo/personal_agents',
+        }),
+      ].join('\n'),
+    );
+    writeFileSync(
+      join(codexDirectory, 'rollout-old-activity.jsonl'),
+      [
+        ...codexLines('회고일 Codex 요청').split('\n'),
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: '2026-10-14T11:00:00.000Z',
+          payload: {
+            type: 'task_complete',
+            last_agent_message: '회고일 Codex 응답',
+          },
+        }),
+        futureTail,
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: '2026-10-15T02:00:00.000Z',
+          payload: {
+            type: 'item_completed',
+            item: {
+              type: 'UserMessage',
+              content: [{ type: 'text', text: '미래 Codex 요청' }],
+            },
+          },
+        }),
+      ].join('\n'),
+    );
+
+    const digests = await readWorkSessionDigestsAsync({
+      claudeProjectsDir,
+      codexSessionsDir,
+      since,
+      until,
+    });
+
+    expect(digests).toHaveLength(2);
+    expect(digests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          source: 'claude',
+          firstPrompt: '회고일 Claude 요청',
+          lastPrompt: null,
+          lastReply: '회고일 응답',
+        }),
+        expect.objectContaining({
+          source: 'codex',
+          firstPrompt: '회고일 Codex 요청',
+          lastPrompt: null,
+          lastReply: '회고일 Codex 응답',
+        }),
+      ]),
+    );
+    expect(JSON.stringify(digests)).not.toContain('미래');
+    expect(
+      digests.every((digest) => digest.activityEventTimesMs?.length === 2),
+    ).toBe(true);
+  });
+
+  it('KST 당일 회차는 대형 파일의 기존 꼬리 읽기를 유지한다', async () => {
+    const now = new Date('2026-10-15T12:00:00.000Z');
+    const until = new Date('2026-10-15T00:00:00.000Z');
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+    try {
+      const projectDirectory = join(claudeProjectsDir, 'project');
+      mkdirSync(projectDirectory);
+      writeFileSync(
+        join(projectDirectory, `${sessionId}.jsonl`),
+        [
+          claudeLine('꼬리 앞의 회고일 요청'),
+          'x'.repeat(WORK_SESSION_FILE_TAIL_BYTES),
+          JSON.stringify({
+            type: 'user',
+            timestamp: '2026-10-15T01:00:00.000Z',
+            origin: { kind: 'human' },
+            message: { role: 'user', content: '다음날 요청' },
+            cwd: '/repo/personal_agents',
+          }),
+        ].join('\n'),
+      );
+
+      expect(
+        await readWorkSessionDigestsAsync({
+          claudeProjectsDir,
+          codexSessionsDir,
+          since,
+          until,
+        }),
+      ).toEqual([]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('KST 전일 회고는 10시간 전 종료여도 대형 파일 앞쪽을 읽는다', async () => {
+    const until = new Date('2026-10-14T15:00:00.000Z');
+    const nowSpy = jest
+      .spyOn(Date, 'now')
+      .mockReturnValue(new Date('2026-10-15T01:00:00.000Z').getTime());
+    try {
+      const projectDirectory = join(claudeProjectsDir, 'project');
+      mkdirSync(projectDirectory);
+      writeFileSync(
+        join(projectDirectory, `${sessionId}.jsonl`),
+        [
+          claudeLine('KST 전일 요청'),
+          'x'.repeat(WORK_SESSION_FILE_TAIL_BYTES),
+          JSON.stringify({
+            type: 'user',
+            timestamp: '2026-10-14T16:00:00.000Z',
+            origin: { kind: 'human' },
+            message: { role: 'user', content: '당일 요청' },
+            cwd: '/repo/personal_agents',
+          }),
+        ].join('\n'),
+      );
+
+      expect(
+        await readWorkSessionDigestsAsync({
+          claudeProjectsDir,
+          codexSessionsDir,
+          since,
+          until,
+        }),
+      ).toMatchObject([
+        {
+          firstPrompt: 'KST 전일 요청',
+          lastPrompt: null,
+          activityEventTimesMs: undefined,
+        },
+      ]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('기간 안의 원본 기록이 8MB를 넘어도 첫 요청과 마지막 요청·응답을 보존한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    const largeReply = JSON.stringify({
+      type: 'assistant',
+      timestamp: '2026-10-14T11:00:00.000Z',
+      message: { content: [{ type: 'text', text: 'x'.repeat(900_000) }] },
+    });
+    writeFileSync(
+      join(projectDirectory, `${sessionId}.jsonl`),
+      [
+        claudeLine('첫 요청'),
+        ...Array.from({ length: 10 }, () => largeReply),
+        JSON.stringify({
+          type: 'user',
+          timestamp: '2026-10-14T12:00:00.000Z',
+          origin: { kind: 'human' },
+          message: { role: 'user', content: '마지막 요청' },
+          cwd: '/repo/personal_agents',
+        }),
+        JSON.stringify({
+          type: 'assistant',
+          timestamp: '2026-10-14T13:00:00.000Z',
+          message: { content: [{ type: 'text', text: '마지막 응답' }] },
+        }),
+      ].join('\n'),
+    );
+
+    expect(
+      await readWorkSessionDigestsAsync({
+        claudeProjectsDir,
+        codexSessionsDir,
+        since,
+        until: new Date('2026-10-15T00:00:00.000Z'),
+      }),
+    ).toMatchObject([
+      {
+        firstPrompt: '첫 요청',
+        lastPrompt: '마지막 요청',
+        lastReply: '마지막 응답',
+      },
+    ]);
+  });
+
+  it('스트리밍 중 첫 요청 전 응답의 순서와 최대 활동 시각을 보존한다', async () => {
+    const projectDirectory = join(claudeProjectsDir, 'project');
+    mkdirSync(projectDirectory);
+    writeFileSync(
+      join(projectDirectory, `${sessionId}.jsonl`),
+      [
+        JSON.stringify({
+          type: 'assistant',
+          timestamp: '2026-10-14T09:00:00.000Z',
+          message: { content: [{ type: 'text', text: '이전 응답' }] },
+        }),
+        claudeLine('첫 요청'),
+        JSON.stringify({
+          type: 'progress',
+          timestamp: '2026-10-14T14:00:00.000Z',
+        }),
+        'x'.repeat(WORK_SESSION_FILE_TAIL_BYTES),
+        JSON.stringify({
+          type: 'progress',
+          timestamp: '2026-10-14T11:00:00.000Z',
+        }),
+      ].join('\n'),
+    );
+
+    expect(
+      await readWorkSessionDigestsAsync({
+        claudeProjectsDir,
+        codexSessionsDir,
+        since,
+        until: new Date('2026-10-15T00:00:00.000Z'),
+      }),
+    ).toMatchObject([
+      {
+        firstPrompt: '첫 요청',
+        lastReply: null,
+        lastActivityAt: new Date('2026-10-14T14:00:00.000Z'),
+      },
+    ]);
   });
 
   it('없는 디렉터리와 잘못된 항목에서도 throw 하지 않는다', () => {

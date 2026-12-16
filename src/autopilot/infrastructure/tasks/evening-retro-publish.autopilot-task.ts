@@ -58,7 +58,14 @@ import {
 } from '../../../github/domain/port/github-client.port';
 import { HumanizeService } from '../../../humanize/application/humanize.service';
 import { humanizeEveningRetro } from '../../../humanize/application/humanize-report.adapter';
-import { WorkSessionDigestService } from '../../../local-sessions/application/work-session-digest.service';
+import {
+  WorkSessionDigestService,
+  WorkSessionReadResult,
+} from '../../../local-sessions/application/work-session-digest.service';
+import {
+  estimateWorkSessionActivity,
+  formatWorkSessionActivityEstimate,
+} from '../../../local-sessions/domain/work-session-activity';
 import {
   formatWorkSessionsOverview,
   WORK_SESSION_OVERVIEW_MAX_FILES,
@@ -101,8 +108,44 @@ import {
   EveningRetroContext,
   formatEveningDigest,
   formatEveningDoneDetail,
+  PROJECT_LABEL,
 } from '../evening-digest.formatter';
 import { MorningIncident } from '../morning-digest.formatter';
+
+const formatSessionAvailability = (result: WorkSessionReadResult): string => {
+  const warnings: string[] = [];
+  if (result.ownerMismatch) {
+    warnings.push('소유자를 확인할 수 없어 세션 활동은 미측정이다.');
+  }
+  if (result.scanFailed) {
+    warnings.push(
+      '세션 목록 일부 또는 전체를 읽지 못해 활동 추정이 불완전하다.',
+    );
+  }
+  if (result.failedFileCount > 0) {
+    warnings.push(
+      `세션 파일 ${result.failedFileCount}개를 읽지 못해 활동 추정이 불완전하다.`,
+    );
+  }
+  if (result.selectionLimited) {
+    warnings.push('조회 상한에 걸려 일부 세션이 활동 추정에서 빠질 수 있다.');
+  }
+  const activity = estimateWorkSessionActivity(result.sessions);
+  if (activity.unmeasuredSessionCount > 0) {
+    warnings.push(
+      `세션 ${activity.unmeasuredSessionCount}개는 활동 시간을 추정하지 못했다.`,
+    );
+  }
+  if (result.sessions.length === 0) {
+    warnings.push(
+      '조회된 세션 기록이 없어 활동 시간은 미측정이다. 실제 활동이 0이라는 뜻은 아니다.',
+    );
+  }
+  if (warnings.length === 0) {
+    return '';
+  }
+  return warnings.join('\n');
+};
 
 const RETRO_PR_LIMIT = 20;
 // 넘어가는 장애로 올릴 사건의 관측 창 — 아침 한 통과 같은 기준(morning-briefing INCIDENT_SEEN_WINDOW_DAYS).
@@ -191,6 +234,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
       url: pullRequest.url,
       title: pullRequest.title,
       body: pullRequest.body,
+      projectLabel: PROJECT_LABEL[pullRequest.repo.split('/').at(-1) ?? ''],
       source: classifyRepoSource(
         pullRequest.repo,
         personalRepositories,
@@ -289,31 +333,35 @@ export class EveningRetroPublishTask implements AutopilotTask {
       now,
     });
     const carry = await this.loadCarryContext(ownerSlackUserId, firedAtKst);
+
+    // KPT 회고의 입력 — 하루 전체. PR 은 여러 출처 중 하나다(2026-12 사용자 피드백 "PR 만 준다").
+    const sessionRead =
+      await this.workSessionDigestService.listSinceWithDiagnosticsAsync({
+        since: dayStart,
+        until: new Date(Math.min(now.getTime(), dayStart.getTime() + DAY_MS)),
+        slackUserId: ownerSlackUserId,
+        maxFiles: WORK_SESSION_OVERVIEW_MAX_FILES,
+      });
+    const sessionAvailability = formatSessionAvailability(sessionRead);
     const buildDigest = (input: EveningRetroContext): string =>
       formatEveningDigest({
         firedAtKst,
         todoSummary,
         mergedPrCount: mergedPrFetchFailed ? null : mergedPrs.length,
+        evidenceNotice: mergedPrFetchFailed
+          ? ''
+          : this.buildEvidenceNotice(
+              authorLogin,
+              mergedPrs.length,
+              openPrFetchFailed,
+            ),
+        sessionAvailability,
         ...carry,
         ...input,
-      }) +
-      // 조회 실패는 위 결과 줄이 알린다 — "근거 PR 0건" 경고를 겹쳐 붙이면 0건으로 읽힌다.
-      (mergedPrFetchFailed
-        ? ''
-        : this.buildEvidenceNotice(
-            authorLogin,
-            mergedPrs.length,
-            openPrFetchFailed,
-          ));
-
-    // KPT 회고의 입력 — 하루 전체. PR 은 여러 출처 중 하나다(2026-12 사용자 피드백 "PR 만 준다").
+      });
     const kptSections = this.buildKptSections({
       todoSummary,
-      workSessions: await this.workSessionDigestService.listSinceAsync({
-        since: dayStart,
-        slackUserId: ownerSlackUserId,
-        maxFiles: WORK_SESSION_OVERVIEW_MAX_FILES,
-      }),
+      workSessions: sessionRead.sessions,
       dayEnd: new Date(dayStart.getTime() + DAY_MS),
       mergedPrs,
       openPrs,
@@ -374,7 +422,13 @@ export class EveningRetroPublishTask implements AutopilotTask {
           const corrections = formatHumanCorrectionBlock(
             await this.loadCorrections(),
           );
-          const kptPrompt = [buildEveningKptPrompt(kptSections), corrections]
+          const kptPrompt = [
+            buildEveningKptPrompt(kptSections),
+            sessionAvailability
+              ? `## 세션 활동 수집 상태\n${sessionAvailability}`
+              : '',
+            corrections,
+          ]
             .filter((block) => block.length > 0)
             .join('\n\n');
           const [kptCompletion, candidates] = await Promise.all([
@@ -432,6 +486,9 @@ export class EveningRetroPublishTask implements AutopilotTask {
           ? null
           : parsed.retrospective.tryNext?.trim() || null,
         retroFailure: null,
+        ...(!parsed.retrospective.malformed && parsed.retrospective.items
+          ? { problemItems: parsed.retrospective.items.problem }
+          : {}),
       });
       // 스레드에는 KPT 만 싣는다. 블로그 후보는 아래 승인 카드(최고점 1건)가 맡고, 나머지 후보는
       // 원장(outcome.result.candidates)에만 남는다 — 회고와 후보가 섞여 메시지가 길었다(2026-12 결정).
@@ -615,7 +672,8 @@ export class EveningRetroPublishTask implements AutopilotTask {
         [
           '*유지*',
           ...keep.map(
-            (item) => `• ${subjectOf(item)}${item.text}${sourceTag(item)}`,
+            (item) =>
+              `• ${subjectOf(item)}${escapeSlackMrkdwn(item.text)}${sourceTag(item)}`,
           ),
         ].join('\n'),
       );
@@ -624,10 +682,9 @@ export class EveningRetroPublishTask implements AutopilotTask {
       sections.push(
         [
           '*문제 → 내일 할 것*',
-          // 내일 할 것은 같은 줄 끝에 문장으로 잇는다. `↳` 를 들여 쓴 둘째 줄은 모바일에서 줄바꿈이 깨졌다.
           ...problem.map(
             (item) =>
-              `• ${subjectOf(item)}${item.text}${sourceTag(item)}${item.tryNext ? ` 내일: ${item.tryNext}` : ''}`,
+              `• ${subjectOf(item)}${escapeSlackMrkdwn(item.text)}${sourceTag(item)}${item.tryNext ? `\n\n내일: ${escapeSlackMrkdwn(item.tryNext)}` : ''}`,
           ),
         ].join('\n'),
       );
@@ -658,13 +715,38 @@ export class EveningRetroPublishTask implements AutopilotTask {
       sections.todo = todo;
     }
     // 늦게 회수된 회차가 다음 날 세션을 섞지 않게 예정일 끝에서 자른다.
-    const session = formatWorkSessionsOverview(
-      input.workSessions.filter(
-        (workSession) => workSession.lastActivityAt < input.dayEnd,
-      ),
+    const daySessions = input.workSessions.filter(
+      (workSession) => workSession.lastActivityAt < input.dayEnd,
     );
-    if (session) {
-      sections.session = session;
+    const activitySessions = daySessions.map((workSession) => ({
+      ...workSession,
+      repo: PROJECT_LABEL[workSession.repo] ?? workSession.repo,
+    }));
+    const estimate = estimateWorkSessionActivity(activitySessions);
+    const activityByFolder = new Map(
+      estimate.repositories.map((entry) => [entry.repo, entry.seconds]),
+    );
+    const overviewSessions = daySessions.map((workSession) => {
+      const ownActivity = estimateWorkSessionActivity([workSession]);
+      if (ownActivity.measuredSessionCount === 0) {
+        return workSession;
+      }
+      const folder = PROJECT_LABEL[workSession.repo] ?? workSession.repo;
+      const seconds = activityByFolder.get(folder);
+      if (!seconds) {
+        return workSession;
+      }
+      const label = seconds < 60 ? '1분 미만' : `${Math.floor(seconds / 60)}분`;
+      return { ...workSession, activityEstimateLabel: label };
+    });
+    const overview = formatWorkSessionsOverview(overviewSessions);
+    const activity = formatWorkSessionActivityEstimate(activitySessions);
+    const sessionParts = [
+      overview,
+      activity ? wrapUntrustedInput(activity) : null,
+    ].filter((part): part is string => part !== null);
+    if (sessionParts.length > 0) {
+      sections.session = sessionParts.join('\n\n');
     }
     const pr = formatRetroPrSection({
       mergedPrs: input.mergedPrs,
@@ -700,15 +782,38 @@ export class EveningRetroPublishTask implements AutopilotTask {
     // 들어가면 모델이 "리뷰 요청을 보내지 않았다" 같은 사건으로 오인한다. 제목과 목록 안팎만 사실이다.
     const describe = (line: EveningTodoSummary['done'][number]): string =>
       line.outsideMorningList ? `${line.title} (아침 목록 밖)` : line.title;
+    const turnLabels = {
+      MY_TURN: '내 차례',
+      WAITING_OTHERS: '외부 대기',
+      UNKNOWN: '차례 미확인',
+    };
+    const ratioFor = (line: EveningTodoSummary['done'][number]): string => {
+      if (!summary.ratio || !line.inMorningRatio) {
+        return '';
+      }
+      return `, 집계 대상 아침 목록 ${summary.ratio.total}건 중 끝낸 일 ${summary.ratio.done}건`;
+    };
     const lines = [
-      ...summary.done.map((line) => `- 끝냄: ${describe(line)}`),
-      ...summary.notDone.map((line) => `- 못 끝냄: ${describe(line)}`),
+      ...summary.done.map(
+        (line) => `- 끝냄: ${describe(line)}${ratioFor(line)}`,
+      ),
+      ...summary.notDone.map((line) => {
+        const turn =
+          line.turnObserved && line.turn
+            ? turnLabels[line.turn]
+            : '차례 미확인';
+        const lowerBound = line.consecutiveMorningListAtLeast ? ' 이상' : '';
+        const consecutive = line.consecutiveMorningListDays
+          ? `, 아침 목록 연속 ${line.consecutiveMorningListDays}일${lowerBound}`
+          : '';
+        return `- 못 끝냄: ${describe(line)} (${turn}${consecutive}${ratioFor(line)})`;
+      }),
     ];
     if (lines.length === 0) {
       return null;
     }
     const header = summary.ratio
-      ? `아침 목록 ${summary.ratio.total}건 중 끝낸 일 ${summary.ratio.done}건`
+      ? `집계 대상 아침 목록 ${summary.ratio.total}건 중 끝낸 일 ${summary.ratio.done}건 (외부 대기·멈춘 일·건너뛴 일·이전 완료 제외)`
       : null;
     const longestWaiting = summary.waiting?.longest
       ? ` (가장 오래: ${summary.waiting.longest})`

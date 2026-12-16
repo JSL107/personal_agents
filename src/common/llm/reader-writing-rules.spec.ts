@@ -23,11 +23,17 @@ import { FACT_ANSWER_SYSTEM_PROMPT } from '../../fact-answer/domain/fact-answer.
 import { READER_WRITING_RULES } from './reader-writing-rules';
 
 describe('READER_WRITING_RULES', () => {
+  it('저녁 회고는 공통 규칙을 따르되 문장 길이는 호흡에 맞춘다', () => {
+    expect(EVENING_KPT_SYSTEM_PROMPT).toContain(
+      '문장 길이는 의미와 말하는 호흡에 맞추고',
+    );
+    expect(EVENING_KPT_SYSTEM_PROMPT).not.toContain('한 문장은 60자 안팎');
+  });
+
   it.each([
     ['work reviewer', WORK_REVIEWER_SYSTEM_PROMPT],
     ['PO evaluation', PO_EVAL_SYSTEM_PROMPT],
     ['impact report', IMPACT_REPORTER_SYSTEM_PROMPT],
-    ['evening retro', EVENING_KPT_SYSTEM_PROMPT],
     ['evening blog candidates', EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT],
     ['evening blog', EVENING_BLOG_BODY_SYSTEM_PROMPT],
     ['career intent', CAREER_MATE_INTENT_SYSTEM_PROMPT],

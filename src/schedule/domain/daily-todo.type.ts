@@ -17,5 +17,13 @@ export interface FindDailyTodoInput {
   slackUserId: string;
   kstDate: string;
 }
+export interface FindDailyTodoHistoryInput {
+  slackUserId: string;
+  fromKstDate: string;
+  throughKstDate: string;
+}
+export interface DailyTodoHistoryRecord extends DailyTodoListRecord {
+  kstDate: string;
+}
 export interface ReplaceDailyTodoInput
   extends FindDailyTodoInput, DailyTodoListRecord {}
