@@ -1203,6 +1203,66 @@ describe('GenerateDailyPlanUsecase', () => {
       expect(modelRouter.route).not.toHaveBeenCalled();
     });
 
+    it('완료된 노션만 있어도 전달된 Inbox 부탁이 있으면 계획한다', async () => {
+      const settings: Record<string, string> = {
+        SCHEDULE_NOTION_ASSIGNEE_PROPERTY: '담당자',
+        SCHEDULE_NOTION_ASSIGNEE_VALUE: '나',
+        SCHEDULE_NOTION_STATUS_PROPERTY: '상태',
+        SCHEDULE_NOTION_DONE_VALUES: '완료',
+      };
+      configGet.mockImplementation((key: string) => settings[key]);
+      listActiveTasksExecute.mockResolvedValue([
+        { ...notionTask, properties: { 상태: '완료' } },
+      ]);
+      listAssignedTasksExecute.mockResolvedValue({
+        issues: [],
+        pullRequests: [],
+      });
+      peekPendingInbox.mockResolvedValue([
+        {
+          id: 7,
+          slackUserId: 'U123',
+          channelId: 'C1',
+          messageTs: '1',
+          text: '리뷰 부탁',
+          addedAt: new Date(),
+          consumed: false,
+        },
+      ]);
+
+      await usecase.execute({ tasksText: '', slackUserId: 'U123' });
+
+      expect(modelRouter.route.mock.calls[0][0].request.prompt).toContain(
+        '리뷰 부탁',
+      );
+      expect(markConsumedInbox).toHaveBeenCalledWith([7]);
+    });
+
+    it('유일한 Inbox가 절삭되면 빈 계획을 거부하고 처리 완료하지 않는다', async () => {
+      listAssignedTasksExecute.mockResolvedValue({
+        issues: [],
+        pullRequests: [],
+      });
+      peekPendingInbox.mockResolvedValue([
+        {
+          id: 7,
+          slackUserId: 'U123',
+          channelId: 'C1',
+          messageTs: '1',
+          text: '가'.repeat(12_000),
+          addedAt: new Date(),
+          consumed: false,
+        },
+      ]);
+      await expect(
+        usecase.execute({ tasksText: '', slackUserId: 'U123' }),
+      ).rejects.toMatchObject({
+        pmAgentErrorCode: PmAgentErrorCode.EMPTY_TASKS_INPUT,
+      });
+      expect(modelRouter.route).not.toHaveBeenCalled();
+      expect(markConsumedInbox).not.toHaveBeenCalled();
+    });
+
     it('notionTasks 가 있으면 prompt 에 [Notion task DB ...] + evidence NOTION_TASKS', async () => {
       listActiveTasksExecute.mockResolvedValue([notionTask]);
       listAssignedTasksExecute.mockResolvedValue({

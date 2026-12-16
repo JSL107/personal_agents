@@ -113,6 +113,7 @@ interface TrimInput {
   sections: PromptSections;
   notionTasks: NotionTask[];
   selectionConfig?: NotionTaskFilterConfig;
+  hasOtherTaskSource: boolean;
 }
 
 // DailyPlanContext → 최종 prompt string + truncation meta.
@@ -233,6 +234,11 @@ export class DailyPlanPromptBuilder {
       sections,
       notionTasks,
       selectionConfig,
+      hasOtherTaskSource:
+        userText.length > 0 ||
+        (githubTasks?.issues.length ?? 0) +
+          (githubTasks?.pullRequests.length ?? 0) >
+          0,
     });
     const droppedSections = trimmed.droppedSections;
     const notionResult = trimmed.notionResult ?? initialNotionResult;
@@ -304,6 +310,7 @@ export class DailyPlanPromptBuilder {
     sections,
     notionTasks,
     selectionConfig,
+    hasOtherTaskSource,
   }: TrimInput): TrimResult {
     const dropped: string[] = [];
     const result: TrimResult = { droppedSections: dropped, notionResult: null };
@@ -327,6 +334,25 @@ export class DailyPlanPromptBuilder {
           sections.notion = result.notionResult.content;
           if (this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES) {
             break;
+          }
+        }
+        if (this.computeJoinedByteLength(sections) > MAX_PROMPT_BYTES) {
+          const notionSection = sections.notion;
+          sections.notion = null;
+          const inboxCanFit =
+            sections.inboxItems !== null &&
+            this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES;
+          if (hasOtherTaskSource || inboxCanFit) {
+            result.notionResult = formatNotionTasksAsPromptSection(
+              notionTasks,
+              {
+                maxItems: 0,
+                selectionConfig,
+              },
+            );
+            dropped.push('notion');
+          } else {
+            sections.notion = notionSection;
           }
         }
         continue;

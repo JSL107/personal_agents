@@ -153,12 +153,17 @@ export class GenerateDailyPlanUsecase {
       staleDemoteDays,
       selectionConfig,
     );
-    if (!truncated.droppedSections.includes('__TAIL_TRUNCATED__')) {
-      this.assertNonEmptyInput({
-        context,
-        selectedNotionCount: selectedPageIds.length,
-      });
-    }
+    const tailTruncated =
+      truncated.droppedSections.includes('__TAIL_TRUNCATED__');
+    const inboxDelivered =
+      !tailTruncated && !truncated.droppedSections.includes('inboxItems');
+    this.assertNonEmptyInput({
+      context,
+      selectedNotionCount: tailTruncated
+        ? context.notionTasks.length
+        : selectedPageIds.length,
+      inboxCount: inboxDelivered ? context.inboxItems.length : 0,
+    });
     const sources = extractSources({ context, selectedPageIds, truncated });
     const evidence = this.evidenceBuilder.build(context);
 
@@ -234,9 +239,6 @@ export class GenerateDailyPlanUsecase {
 
     // 수집한 Inbox 가 모델 입력에서 빠졌다면 성공한 plan 도 해당 부탁을 처리한 것이 아니다.
     // tail truncate 는 섹션 중간 절단 여부를 특정할 수 없으므로 보수적으로 보류한다.
-    const inboxDelivered =
-      !truncated.droppedSections.includes('inboxItems') &&
-      !truncated.droppedSections.includes('__TAIL_TRUNCATED__');
     if (context.inboxItemIds.length > 0 && inboxDelivered) {
       try {
         await this.slackInboxService.markConsumed(context.inboxItemIds);
@@ -263,9 +265,11 @@ export class GenerateDailyPlanUsecase {
   private assertNonEmptyInput({
     context,
     selectedNotionCount = context.notionTasks.length,
+    inboxCount = context.inboxItems.length,
   }: {
     context: DailyPlanContext;
     selectedNotionCount?: number;
+    inboxCount?: number;
   }): void {
     const githubItemCount = context.githubTasks
       ? context.githubTasks.issues.length +
@@ -274,7 +278,8 @@ export class GenerateDailyPlanUsecase {
     if (
       context.userText.length === 0 &&
       githubItemCount === 0 &&
-      selectedNotionCount === 0
+      selectedNotionCount === 0 &&
+      inboxCount === 0
     ) {
       throw new PmAgentException({
         code: PmAgentErrorCode.EMPTY_TASKS_INPUT,

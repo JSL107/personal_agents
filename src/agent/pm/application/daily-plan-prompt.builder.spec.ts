@@ -143,6 +143,76 @@ describe('DailyPlanPromptBuilder', () => {
     expect(built.prompt).toContain('첫 요청: 테스트 작성');
   });
 
+  it('다른 할 일이 있으면 큰 노션 한 건을 버리고 Inbox와 작업 세션을 보존한다', () => {
+    const built = builder.build(
+      buildBaseContext({
+        userText: '오늘 할 일',
+        notionTasks: [
+          {
+            databaseId: 'db',
+            workspace: NotionWorkspace.PERSONAL,
+            pageId: 'large',
+            url: 'https://notion.so/pg',
+            title: '가'.repeat(12_000),
+            properties: {},
+          },
+        ],
+        inboxItems: ['확인 부탁합니다'],
+        workSessions: [buildWorkSession()],
+      }),
+    );
+    expect(built.truncated.droppedSections).toContain('notion');
+    expect(built.truncated.notion).toBe(1);
+    expect(built.selectedPageIds).toEqual([]);
+    expect(built.prompt).toContain('확인 부탁합니다');
+    expect(built.prompt).toContain('첫 요청: 테스트 작성');
+  });
+
+  it('큰 노션이 유일한 할 일이면 통째로 버리지 않는다', () => {
+    const built = builder.build(
+      buildBaseContext({
+        userText: '',
+        githubTasks: null,
+        notionTasks: [
+          {
+            databaseId: 'db',
+            workspace: NotionWorkspace.PERSONAL,
+            pageId: 'large',
+            url: 'https://notion.so/pg',
+            title: '가'.repeat(12_000),
+            properties: {},
+          },
+        ],
+      }),
+    );
+    expect(built.truncated.droppedSections).not.toContain('notion');
+    expect(built.truncated.droppedSections).toContain('__TAIL_TRUNCATED__');
+    expect(built.prompt).toContain('[Notion task DB 의 항목]');
+  });
+
+  it('Inbox가 다른 유일한 업무이고 노션을 빼면 들어갈 때 Inbox를 살린다', () => {
+    const built = builder.build(
+      buildBaseContext({
+        userText: '',
+        githubTasks: null,
+        notionTasks: [
+          {
+            databaseId: 'db',
+            workspace: NotionWorkspace.PERSONAL,
+            pageId: 'large',
+            url: 'https://notion.so/pg',
+            title: '가'.repeat(12_000),
+            properties: {},
+          },
+        ],
+        inboxItems: ['확인 부탁합니다'],
+      }),
+    );
+    expect(built.truncated.droppedSections).toContain('notion');
+    expect(built.truncated.droppedSections).not.toContain('inboxItems');
+    expect(built.prompt).toContain('확인 부탁합니다');
+  });
+
   it('일반 입력에서 노션과 작업 세션, 멘션, 다음 시도를 보존한다', () => {
     const notionTasks = Array.from({ length: 30 }, (_, index) => ({
       databaseId: 'db',
