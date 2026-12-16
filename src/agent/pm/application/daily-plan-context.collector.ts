@@ -187,9 +187,10 @@ export class DailyPlanContextCollector {
     );
     const inboxItems = inboxResult.texts.map((text, index) => {
       const entry = inboxResult.entries[index];
-      const mention = entry
-        ? mentionByKey.get(`${entry.channelId}:${entry.messageTs}`)
-        : undefined;
+      if (!entry) {
+        return text;
+      }
+      const mention = mentionByKey.get(`${entry.channelId}:${entry.messageTs}`);
       if (!mention?.authorUserId) {
         return text;
       }

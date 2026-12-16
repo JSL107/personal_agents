@@ -21,6 +21,7 @@ import { formatGithubTasksAsPromptSection } from '../domain/prompt/github-task-f
 import {
   formatNotionTasksAsPromptSection,
   MAX_NOTION_ITEMS,
+  NotionFormatResult,
 } from '../domain/prompt/notion-task-formatter';
 import {
   coerceToDailyPlan,
@@ -116,18 +117,35 @@ interface TrimInput {
   hasOtherTaskSource: boolean;
 }
 
+interface BuildPromptInput {
+  context: DailyPlanContext;
+  conversationContext?: ConversationContext;
+  staleDemoteDays?: number;
+  selectionConfig?: NotionTaskFilterConfig;
+}
+
+interface MeasureSectionBytesInput {
+  sections: PromptSections;
+  needsTruncate: boolean;
+}
+
+interface FormatInitialNotionTasksInput {
+  notionTasks: NotionTask[];
+  selectionConfig?: NotionTaskFilterConfig;
+}
+
 // DailyPlanContext → 최종 prompt string + truncation meta.
 // 각 source 별 단일 cap (formatter 내부) 후 전체 byte cap (여기 trim) 을 순차 적용.
 @Injectable()
 export class DailyPlanPromptBuilder {
   private readonly logger = new Logger(DailyPlanPromptBuilder.name);
 
-  build(
-    context: DailyPlanContext,
-    conversationContext?: ConversationContext,
+  build({
+    context,
+    conversationContext,
     staleDemoteDays = 5,
-    selectionConfig?: NotionTaskFilterConfig,
-  ): BuiltPrompt {
+    selectionConfig,
+  }: BuildPromptInput): BuiltPrompt {
     const { userText, githubTasks, previousPlan, previousWorklog } = context;
     const { eveningRetro } = context;
     // 두 섹션이 같은 시각을 기준으로 경과일을 적도록 한 번만 읽는다.
@@ -143,10 +161,10 @@ export class DailyPlanPromptBuilder {
     const githubResult = githubTasks
       ? formatGithubTasksAsPromptSection(githubTasks)
       : null;
-    const initialNotionResult =
-      notionTasks.length > 0
-        ? formatNotionTasksAsPromptSection(notionTasks, { selectionConfig })
-        : null;
+    const initialNotionResult = formatInitialNotionTasks({
+      notionTasks,
+      selectionConfig,
+    });
     const slackResult =
       slackMentions.length > 0
         ? formatSlackMentionsAsPromptSection({
@@ -230,15 +248,15 @@ export class DailyPlanPromptBuilder {
     const workSessionSelected = selectWorkSessionsForPrompt(
       context.workSessions,
     ).length;
+    const githubIssueCount = githubTasks?.issues.length ?? 0;
+    const githubPullRequestCount = githubTasks?.pullRequests.length ?? 0;
+    const hasGithubTasks = githubIssueCount + githubPullRequestCount > 0;
+    const hasOtherTaskSource = userText.length > 0 || hasGithubTasks;
     const trimmed = this.trimSectionsToFit({
       sections,
       notionTasks,
       selectionConfig,
-      hasOtherTaskSource:
-        userText.length > 0 ||
-        (githubTasks?.issues.length ?? 0) +
-          (githubTasks?.pullRequests.length ?? 0) >
-          0,
+      hasOtherTaskSource,
     });
     const droppedSections = trimmed.droppedSections;
     const notionResult = trimmed.notionResult ?? initialNotionResult;
@@ -270,14 +288,7 @@ export class DailyPlanPromptBuilder {
       ? truncateUtf8(joined, MAX_PROMPT_BYTES)
       : joined;
 
-    const sectionBytes = needsTruncate
-      ? null
-      : Object.fromEntries(
-          Object.entries(sections).map(([key, value]) => [
-            key,
-            Buffer.byteLength(value ?? '', 'utf8'),
-          ]),
-        );
+    const sectionBytes = measureSectionBytes({ sections, needsTruncate });
     const selectedPageIds = needsTruncate
       ? []
       : (notionResult?.selectedPageIds ?? []);
@@ -327,9 +338,12 @@ export class DailyPlanPromptBuilder {
           (_, index) => initialCount - index - 1,
         );
         for (const maxItems of limits) {
-          result.notionResult = formatNotionTasksAsPromptSection(notionTasks, {
-            maxItems,
-            selectionConfig,
+          result.notionResult = formatNotionTasksAsPromptSection({
+            tasks: notionTasks,
+            options: {
+              maxItems,
+              selectionConfig,
+            },
           });
           sections.notion = result.notionResult.content;
           if (this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES) {
@@ -343,13 +357,13 @@ export class DailyPlanPromptBuilder {
             sections.inboxItems !== null &&
             this.computeJoinedByteLength(sections) <= MAX_PROMPT_BYTES;
           if (hasOtherTaskSource || inboxCanFit) {
-            result.notionResult = formatNotionTasksAsPromptSection(
-              notionTasks,
-              {
+            result.notionResult = formatNotionTasksAsPromptSection({
+              tasks: notionTasks,
+              options: {
                 maxItems: 0,
                 selectionConfig,
               },
-            );
+            });
             dropped.push('notion');
           } else {
             sections.notion = notionSection;
@@ -540,4 +554,34 @@ const truncateUtf8 = (text: string, maxBytes: number): string => {
     .toString('utf8')
     .replace(/�$/, '');
   return `${sliced}${TRUNCATE_SUFFIX}`;
+};
+
+const formatInitialNotionTasks = ({
+  notionTasks,
+  selectionConfig,
+}: FormatInitialNotionTasksInput): NotionFormatResult | null => {
+  if (notionTasks.length === 0) {
+    return null;
+  }
+  const result = formatNotionTasksAsPromptSection({
+    tasks: notionTasks,
+    options: { selectionConfig },
+  });
+  return result;
+};
+
+const measureSectionBytes = ({
+  sections,
+  needsTruncate,
+}: MeasureSectionBytesInput): Record<string, number> | null => {
+  if (needsTruncate) {
+    return null;
+  }
+  const sectionBytes = Object.fromEntries(
+    Object.entries(sections).map(([key, value]) => [
+      key,
+      Buffer.byteLength(value ?? '', 'utf8'),
+    ]),
+  );
+  return sectionBytes;
 };

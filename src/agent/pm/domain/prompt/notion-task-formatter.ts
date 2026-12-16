@@ -21,13 +21,18 @@ export interface NotionFormatOptions {
   selectionConfig?: NotionTaskFilterConfig;
 }
 
+interface FormatNotionTasksInput {
+  tasks: NotionTask[];
+  options?: NotionFormatOptions;
+}
+
 // Notion task DB 의 row 들을 PM prompt section 으로 변환.
 // 속성 schema 는 DB 마다 달라서 generic 표기 — title 강조 + 모든 non-empty property 를 콤마 구분으로.
 // DB 간 섞인 항목은 최근 수정순으로 재정렬한 뒤 maxItems 까지 표기한다.
-export const formatNotionTasksAsPromptSection = (
-  tasks: NotionTask[],
-  options: NotionFormatOptions = {},
-): NotionFormatResult => {
+export const formatNotionTasksAsPromptSection = ({
+  tasks,
+  options = {},
+}: FormatNotionTasksInput): NotionFormatResult => {
   const maxItems = options.maxItems ?? MAX_NOTION_ITEMS;
   // 라벨·생략 안내는 경계 밖, 페이지에서 읽어온 값만 경계 안 (github-task-formatter 와 같은 규칙).
   const header = '[Notion task DB 의 항목]';
@@ -49,9 +54,13 @@ export const formatNotionTasksAsPromptSection = (
   // 업무 수집기가 쓰는 동일한 담당자·상태·마감 설정으로 선정한다. 상태가 없는 DB는
   // 미완료로 간주하고, 담당자 값이 없는 업무도 후보로 남겨 정보 손실을 피한다.
   const config = options.selectionConfig;
-  const candidates = tasks.filter(
-    (task) => !config || readNotionStatus(task.properties, config) === 'ACTIVE',
-  );
+  const candidates = tasks.filter((task) => {
+    if (!config) {
+      return true;
+    }
+    const status = readNotionStatus(task.properties, config);
+    return status === 'ACTIVE';
+  });
   if (candidates.length === 0) {
     const content = [header, '(진행 중인 항목 없음)'].join('\n');
     return {

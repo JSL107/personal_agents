@@ -147,12 +147,12 @@ export class GenerateDailyPlanUsecase {
       selectedPageIds,
       workSessionStats,
       sectionBytes,
-    } = this.promptBuilder.build(
+    } = this.promptBuilder.build({
       context,
       conversationContext,
       staleDemoteDays,
       selectionConfig,
-    );
+    });
     const tailTruncated =
       truncated.droppedSections.includes('__TAIL_TRUNCATED__');
     const inboxDelivered =
