@@ -93,37 +93,79 @@ export interface ParseScheduleListInput {
   fallbackDate?: PlainDate;
 }
 
+// sectionDate 는 이 항목 위에 가장 가까이 놓인 목록 밖 줄의 날짜다. "오늘 할일 / A / 내일 할일 / B" 의
+// B 가 오늘로 묶이지 않게 항목마다 자기 구간의 날짜를 들고 간다(#1155 리뷰).
+interface ListItem {
+  text: string;
+  sectionDate: PlainDate | null;
+}
+
 interface ListLines {
-  itemTexts: string[];
+  items: ListItem[];
   restLines: string[];
 }
 
-// 머리말 줄("오늘 할일", "내일까지", "등록해줘")은 날짜·지시어·머리말 낱말을 걷으면 아무것도 안 남는다.
-const HEADER_WORDS = /할\s*일|일정|스케줄|투두|todo|목록/gi;
-const isHeaderLine = (line: string): boolean =>
-  stripTitle(line).replace(HEADER_WORDS, '').trim() === '';
+// 머리말 줄("오늘 할일", "내일 스케줄에", "등록해줘")은 날짜·지시어·머리말 낱말을 걷으면 아무것도 안 남는다.
+const HEADER_WORDS =
+  /(?:할\s*일|일정|스케줄|투두|todo|목록)(?:에|으로|로|은|는)?/gi;
+const isHeaderLine = (line: string): boolean => {
+  const leftover = stripTitle(line).replace(HEADER_WORDS, '').trim();
+  return leftover === '';
+};
 
 // 글머리 줄이 하나도 없으면 줄바꿈 자체를 항목 구분으로 본다("오늘 할일\nrecap 복구\n이력서 이터레이션"
 // 이 제목 한 건으로 저장됐다 — 2026-12-16 실행 #16858). 단 머리말 줄이 있을 때만 — 없으면 한 건을
 // 두 줄에 나눠 쓴 메시지("치과 예약\n내일 3시")까지 쪼갠다.
-const splitListLines = (text: string): ListLines | null => {
-  const lines = text.split(/\r?\n/);
-  const bulleted = lines.map((line) => LIST_ITEM.exec(line)?.[1]);
-  if (bulleted.some((item) => item !== undefined)) {
-    return {
-      itemTexts: bulleted.filter((item): item is string => item !== undefined),
-      restLines: lines.filter((_, index) => bulleted[index] === undefined),
-    };
-  }
-  const filled = lines.filter((line) => line.trim() !== '');
-  const restLines = filled.filter(isHeaderLine);
-  if (restLines.length === 0) {
+interface SplitListLinesInput {
+  text: string;
+  today: PlainDate;
+}
+
+interface ListAccumulator extends ListLines {
+  sectionDate: PlainDate | null;
+}
+
+const splitListLines = ({
+  text,
+  today,
+}: SplitListLinesInput): ListLines | null => {
+  const lines = text.split(/\r?\n/).filter((line) => line.trim() !== '');
+  const hasBullet = lines.some((line) => LIST_ITEM.test(line));
+  const itemTextOf = (line: string): string | null => {
+    if (hasBullet) {
+      return LIST_ITEM.exec(line)?.[1] ?? null;
+    }
+    if (isHeaderLine(line)) {
+      return null;
+    }
+    return line;
+  };
+  const initial: ListAccumulator = {
+    items: [],
+    restLines: [],
+    sectionDate: null,
+  };
+  const { items, restLines } = lines.reduce<ListAccumulator>(
+    (accumulated, line) => {
+      const itemText = itemTextOf(line);
+      if (itemText === null) {
+        const sectionDate =
+          parseDueDate(line, today) ?? accumulated.sectionDate;
+        const restLines = [...accumulated.restLines, line];
+        return { ...accumulated, restLines, sectionDate };
+      }
+      const item: ListItem = {
+        text: itemText,
+        sectionDate: accumulated.sectionDate,
+      };
+      return { ...accumulated, items: [...accumulated.items, item] };
+    },
+    initial,
+  );
+  if (!hasBullet && restLines.length === 0) {
     return null;
   }
-  return {
-    itemTexts: filled.filter((line) => !isHeaderLine(line)),
-    restLines,
-  };
+  return { items, restLines };
 };
 
 export const parseScheduleList = ({
@@ -131,26 +173,29 @@ export const parseScheduleList = ({
   today,
   fallbackDate,
 }: ParseScheduleListInput): ScheduleCommand[] | null => {
-  const listLines = splitListLines(text);
-  if (listLines === null || listLines.itemTexts.length < 2) {
+  const listLines = splitListLines({ text, today });
+  if (listLines === null || listLines.items.length < 2) {
     return null;
   }
-  const { itemTexts, restLines } = listLines;
+  const { items, restLines } = listLines;
+  // 항목 위에 날짜 줄이 없으면("- 자동차세\n- 여권\n내일까지 등록해") 목록 밖 줄 전체의 날짜를 쓴다.
   const sharedDate = parseDueDate(restLines.join(' '), today) ?? fallbackDate;
-  const withSharedDate = (command: ScheduleCommand): ScheduleCommand => {
-    if (command.kind !== 'NEEDS_DATE' || !sharedDate) {
+  const toCommand = (item: ListItem): ScheduleCommand => {
+    const command = parseScheduleCommand(item.text, today);
+    const dueDate = item.sectionDate ?? sharedDate;
+    if (command.kind !== 'NEEDS_DATE' || !dueDate) {
       return command;
     }
-    return { kind: 'REGISTER', title: command.title, dueDate: sharedDate };
+    return { kind: 'REGISTER', title: command.title, dueDate };
   };
-  const commands = itemTexts
-    .map((itemText) => parseScheduleCommand(itemText, today))
+  const commands = items
+    .map(toCommand)
     .filter((command) => command.kind !== 'NEEDS_TITLE');
   // 날짜만 적힌 줄뿐이면 등록할 제목이 없다 — 목록으로 보지 않고 기존 되묻기로 넘긴다(#1024 리뷰).
   if (commands.length === 0) {
     return null;
   }
-  return commands.map(withSharedDate);
+  return commands;
 };
 
 export const parseScheduleCommand = (

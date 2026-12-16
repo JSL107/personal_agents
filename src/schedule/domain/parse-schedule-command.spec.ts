@@ -243,6 +243,28 @@ describe('parseScheduleList', () => {
     );
   });
 
+  it('조사가 붙은 머리말도 머리말로 본다', () => {
+    expect(
+      parseScheduleList({
+        text: '내일 스케줄에\n보험료 납부\n뒷풀이 정산',
+        today: TODAY,
+      }),
+    ).toEqual([
+      { kind: 'REGISTER', title: '보험료 납부', dueDate: TOMORROW },
+      { kind: 'REGISTER', title: '뒷풀이 정산', dueDate: TOMORROW },
+    ]);
+  });
+
+  it.each([
+    ['글머리 없는', '오늘 할일\n자동차세\n내일 할일\n여권 신청'],
+    ['글머리 있는', '오늘 할일\n- 자동차세\n내일 할일\n- 여권 신청'],
+  ])('%s 목록에서 항목은 자기 구간 머리말의 날짜를 받는다', (_, text) => {
+    expect(parseScheduleList({ text, today: TODAY })).toEqual([
+      { kind: 'REGISTER', title: '자동차세', dueDate: TODAY },
+      { kind: 'REGISTER', title: '여권 신청', dueDate: TOMORROW },
+    ]);
+  });
+
   it('머리말 없이 두 줄로 쓴 한 건은 목록으로 쪼개지 않는다', () => {
     expect(
       parseScheduleList({ text: '치과 예약\n내일 3시', today: TODAY }),
