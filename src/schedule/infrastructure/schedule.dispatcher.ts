@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { RUN_ID_LINE_SUFFIX } from '../../common/util/run-id-line.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import {
   findHypotheticalMarker,
@@ -99,6 +100,14 @@ export class ScheduleDispatcher implements AgentDispatcher {
           '등록할 일정을 날짜와 이름으로 적어주세요 (예: 9월 30일 자동차세).',
         status: DomainStatus.BAD_REQUEST,
       });
+    }
+    // 이대리 답장을 붙여 넣은 메시지는 등록하지 않는다 — 답장 전체("*등록했습니다*: … 실행 번호 …")가
+    // 제목으로 저장됐다(2026-12-16 실행 #16859).
+    if (input.text.includes(RUN_ID_LINE_SUFFIX)) {
+      return this.toOutcome(
+        { kind: 'ECHOED_REPLY' },
+        '이대리 답장을 붙여 넣은 것 같아요. 등록할 할 일만 다시 보내 주세요.',
+      );
     }
     const today = todayInKst(new Date());
     if (hasManagementMarker(input.text)) {
