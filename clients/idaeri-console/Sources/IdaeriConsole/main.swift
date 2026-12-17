@@ -12,6 +12,18 @@ let client = ConsoleClient(baseURL: baseURL, token: token)
 let application = NSApplication.shared
 application.setActivationPolicy(.regular)
 
+// 백엔드 없이 업무 노트의 빈 화면과 판정 기준을 확인한다.
+if let index = CommandLine.arguments.firstIndex(of: "--render-work-context") {
+    let path = index + 1 < CommandLine.arguments.count ? CommandLine.arguments[index + 1] : "work-context.png"
+    let sizeIndex = CommandLine.arguments.firstIndex(of: "--size")
+    let size = sizeIndex.flatMap { index -> CGSize? in
+        guard index + 1 < CommandLine.arguments.count,
+              let parsed = officeParseRenderSize(CommandLine.arguments[index + 1]) else { return nil }
+        return CGSize(width: parsed.width, height: parsed.height)
+    } ?? CGSize(width: 1000, height: 800)
+    exit(renderWorkContextPreview(path: path, size: size, client: client) ? 0 : 1)
+}
+
 // 보고서 목록 시각 회귀 렌더. 백엔드 없이 고정 fixture를 사용한다.
 if let index = CommandLine.arguments.firstIndex(of: "--render-reports") {
     let path = index + 1 < CommandLine.arguments.count ? CommandLine.arguments[index + 1] : "reports.png"
