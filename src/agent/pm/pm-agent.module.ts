@@ -9,6 +9,7 @@ import { NotionModule } from '../../notion/notion.module';
 import { PreferenceProfileModule } from '../../preference-profile/preference-profile.module';
 import { SlackCollectorModule } from '../../slack-collector/slack-collector.module';
 import { SlackInboxModule } from '../../slack-inbox/slack-inbox.module';
+import { WorkContextModule } from '../../work-context/work-context.module';
 import { DailyPlanContextCollector } from './application/daily-plan-context.collector';
 import { DailyPlanEvidenceBuilder } from './application/daily-plan-evidence.builder';
 import { DailyPlanPromptBuilder } from './application/daily-plan-prompt.builder';
@@ -33,6 +34,7 @@ import { PmDispatcher } from './infrastructure/pm.dispatcher';
     SlackCollectorModule,
     // OPS-3 Slack Reaction → Inbox
     SlackInboxModule,
+    WorkContextModule,
   ],
   providers: [
     GenerateDailyPlanUsecase,

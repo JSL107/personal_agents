@@ -419,6 +419,70 @@ model PreferenceProposal {
   @@map("preference_proposal")
 }
 
+model WorkContextHead {
+  ownerUserId String @id @map("owner_user_id")
+  version     Int    @default(0)
+
+  @@map("work_context_head")
+}
+
+model WorkContextVersion {
+  id           Int      @id @default(autoincrement())
+  ownerUserId  String   @map("owner_user_id")
+  version      Int
+  documentJson Json     @map("document_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([ownerUserId, version])
+  @@map("work_context_version")
+}
+
+model WorkContextProposal {
+  id             Int       @id @default(autoincrement())
+  ownerUserId    String    @map("owner_user_id")
+  baseVersion    Int       @map("base_version")
+  documentJson   Json      @map("document_json")
+  status         String    @default("PENDING")
+  appliedVersion Int?      @map("applied_version")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  resolvedAt     DateTime? @map("resolved_at")
+  requestKey     String?   @map("request_key")
+  requestDigest  String?   @map("request_digest")
+  sourceRunId    Int?      @map("source_run_id")
+  previewId      String?   @unique @map("preview_id")
+
+  @@unique([ownerUserId, requestKey])
+  @@index([ownerUserId, status, createdAt])
+  @@map("work_context_proposal")
+}
+
+model WorkContextCorrectionHead {
+  ownerUserId String @map("owner_user_id")
+  itemId      String @map("item_id")
+  version     Int    @default(0)
+
+  @@id([ownerUserId, itemId])
+  @@map("work_context_correction_head")
+}
+
+model WorkContextCorrection {
+  id             Int      @id @default(autoincrement())
+  ownerUserId    String   @map("owner_user_id")
+  itemId         String   @map("item_id")
+  reportRunId    Int      @map("report_run_id")
+  requestId      String   @map("request_id")
+  version        Int
+  signalRevision String   @map("signal_revision")
+  choice         String
+  note           String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([ownerUserId, requestId])
+  @@unique([ownerUserId, itemId, version])
+  @@index([ownerUserId, itemId, createdAt])
+  @@map("work_context_correction")
+}
+
 // PREFERENCE_LEARNING 세 번째 신호원 — 사용자가 이대리(봇) 메시지에 👍/👎 를 달면 그 판정과
 // 메시지 본문을 적재해 ReactionSignalSource 가 선호 학습 신호로 읽어가게 한다.
 // 사람이 쓴 메시지에 대한 반응은 handler 가 message.bot_id 유무로 미리 걸러 저장하지 않는다.
@@ -1598,9 +1662,41 @@ model DailyTodoEntry {
   turn           String
   observed       Boolean
   position       Int
+  groupKey       String?       @map("group_key")
+  groupKind      String?       @map("group_kind")
+  signalRevision String?       @map("signal_revision")
 
   @@unique([listId, scheduleItemId])
   @@map("daily_todo_entry")
+}
+
+model WorkGroupDecision {
+  ownerUserId    String   @map("owner_user_id")
+  groupKey       String   @map("group_key")
+  memberDigest   String   @map("member_digest")
+  snapshotDigest String   @map("snapshot_digest")
+  choice         String
+  version        Int
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@id([ownerUserId, groupKey])
+  @@map("work_group_decision")
+}
+
+model WorkGroupDecisionRequest {
+  ownerUserId     String   @map("owner_user_id")
+  requestId       String   @map("request_id")
+  groupKey        String   @map("group_key")
+  reportListId    Int      @map("report_list_id")
+  snapshotDigest  String   @map("snapshot_digest")
+  choice          String
+  expectedVersion Int      @map("expected_version")
+  appliedVersion  Int      @map("applied_version")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@id([ownerUserId, requestId])
+  @@index([ownerUserId, groupKey])
+  @@map("work_group_decision_request")
 }
 
 // 이대리가 발행한 포트폴리오 사이트 카드의 싱크 상태. 사이트 data 에는 싱크 표식을 싣지 않는다

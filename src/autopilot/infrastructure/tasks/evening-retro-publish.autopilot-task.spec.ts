@@ -5,11 +5,20 @@ import { stubOf } from '../../../common/testing/stub.helper';
 import { WorkSessionDigest } from '../../../local-sessions/domain/work-session-digest';
 import { AgentType } from '../../../model-router/domain/model-router.type';
 import { PREVIEW_KIND } from '../../../preview-gate/domain/preview-action.type';
+import {
+  WorkContextLoadResult,
+  WorkContextLoadStatus,
+} from '../../../work-context/domain/work-context-load.type';
 import { EveningRetroPublishTask } from './evening-retro-publish.autopilot-task';
 
 const CTX = { ownerSlackUserId: 'U1', firedAtKst: '2026-07-03' };
 // CTX 회차 날짜(07-03 KST)의 아침 09:00 — 아침 PM 실행은 회차 날짜에 끝난 것만 판정 대상이다.
 const CTX_MORNING_ENDED_AT = new Date('2026-07-03T00:00:00.000Z');
+const WORK_CONTEXT_FAILURE_CASES: [WorkContextLoadStatus, string][] = [
+  [WorkContextLoadStatus.MISSING, '승인된 업무 노트가 없어'],
+  [WorkContextLoadStatus.UNAVAILABLE, '업무 노트를 읽지 못해'],
+  [WorkContextLoadStatus.TOO_LARGE, '업무 노트가 너무 길어'],
+];
 
 // 원장의 PM 실행 output 은 DailyPlan 그대로다 — 인용은 그 모양일 때만 붙는다.
 const pmPlanOutput = (title: string): DailyPlan => ({
@@ -103,6 +112,7 @@ const makeTask = (opts: {
   todoDone?: boolean;
   enabledVal?: string;
   authorVal?: string;
+  consoleOwnerVal?: string;
   personalRepositoriesVal?: string;
   prs?: (typeof PR_ITEM)[];
   openPrs?: (typeof PR_ITEM)[];
@@ -126,8 +136,7 @@ const makeTask = (opts: {
   routeResult?: { text: string; modelUsed: string; provider: string };
   // KPT 회고 호출의 응답.
   kptResult?: { text: string; modelUsed: string; provider: string };
-  // 지난 회고에 사람이 👎 와 함께 적은 이유. 주지 않으면 저장소를 주입하지 않는다(옵셔널 의존).
-  corrections?: string[];
+  workContextResult?: WorkContextLoadResult;
   kptError?: Error;
   sessions?: WorkSessionDigest[];
   humanized?: Record<string, string>;
@@ -147,7 +156,7 @@ const makeTask = (opts: {
         return opts.authorVal ?? 'me';
       }
       if (key === 'CONSOLE_OWNER_SLACK_USER_ID') {
-        return 'U1';
+        return opts.consoleOwnerVal ?? 'U1';
       }
       if (key === 'PERSONAL_REPOS') {
         return opts.personalRepositoriesVal;
@@ -295,6 +304,15 @@ const makeTask = (opts: {
       backlog: null,
     }),
   };
+  const readWorkContext = {
+    execute: jest.fn().mockResolvedValue(
+      opts.workContextResult ?? {
+        status: WorkContextLoadStatus.READY,
+        version: 1,
+        block: '<untrusted-input>승인된 업무 맥락</untrusted-input>',
+      },
+    ),
+  };
 
   const task = new EveningRetroPublishTask(
     agentRunService as never,
@@ -308,11 +326,7 @@ const makeTask = (opts: {
     buildMorningTodos as never,
     buildEveningSummary as never,
     workSessionDigestService as never,
-    opts.corrections
-      ? ({
-          findRecentNotes: jest.fn().mockResolvedValue(opts.corrections),
-        } as never)
-      : undefined,
+    readWorkContext as never,
   );
 
   return {
@@ -325,6 +339,7 @@ const makeTask = (opts: {
     buildMorningTodos,
     buildEveningSummary,
     workSessionDigestService,
+    readWorkContext,
   };
 };
 
@@ -405,6 +420,139 @@ describe('EveningRetroPublishTask', () => {
     expect(result.summaryText).toContain('🌙 *7/3(금) 마감*');
     expect(result.summaryText).toContain('*한 일*\n• PR 0건 머지');
     expect(result.previews).toBeUndefined();
+  });
+
+  it.each(WORK_CONTEXT_FAILURE_CASES)(
+    '회고 재료가 없어 조기 종료할 때도 %s 상태를 알린다',
+    async (status, notice) => {
+      const { task, modelRouter, agentRunService } = makeTask({
+        prs: [],
+        worklogRuns: [],
+        dailyEvalRuns: [],
+        workContextResult: { status, version: null, block: null },
+      });
+
+      const result = await task.run(CTX);
+
+      expect(modelRouter.route).not.toHaveBeenCalled();
+      expect(agentRunService.execute).not.toHaveBeenCalled();
+      expect(result.summaryText).toContain(notice);
+    },
+  );
+
+  it('보고 대상 노트가 없고 콘솔 owner가 다르면 설정 불일치를 알린다', async () => {
+    const { task, readWorkContext, buildMorningTodos, buildEveningSummary } =
+      makeTask({
+        consoleOwnerVal: 'U2',
+        workContextResult: {
+          status: WorkContextLoadStatus.MISSING,
+          version: null,
+          block: null,
+        },
+      });
+
+    const result = await task.run(CTX);
+
+    expect(readWorkContext.execute).toHaveBeenCalledWith({
+      ownerUserId: 'U1',
+      maxBytes: 8000,
+    });
+    expect(buildMorningTodos.reconcileBeforeListing).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: null }),
+    );
+    expect(buildEveningSummary.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: null }),
+    );
+    expect(result.summaryText).toContain(
+      '콘솔과 보고서의 사용자 설정이 달라 업무 노트를 적용하지 못했습니다.',
+    );
+    expect(result.summaryText).toContain(
+      '콘솔과 보고서의 사용자 설정이 달라 할 일 목록을 확인하지 못했습니다.',
+    );
+    expect(result.summaryText).not.toContain('U1');
+    expect(result.summaryText).not.toContain('U2');
+  });
+
+  it('콘솔 owner가 달라도 보고 대상자의 승인 노트가 있으면 사용한다', async () => {
+    const { task, modelRouter, buildEveningSummary, githubClient } = makeTask({
+      consoleOwnerVal: 'U2',
+      prs: [PR_ITEM],
+      worklogRuns: WORKLOG_RUNS,
+      workContextResult: {
+        status: WorkContextLoadStatus.READY,
+        version: 2,
+        block: '<untrusted-input>보고 대상자의 승인 노트</untrusted-input>',
+      },
+    });
+
+    const result = await task.run(CTX);
+
+    const kptCall = (modelRouter.route as jest.Mock).mock.calls.find(
+      ([args]: [{ request: { systemPrompt: string } }]) =>
+        args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+    );
+    expect(kptCall[0].request.prompt).toContain('보고 대상자의 승인 노트');
+    expect(buildEveningSummary.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: null, mergedPullRequestUrls: null }),
+    );
+    expect(
+      githubClient.listAuthorMergedPullRequestsSince,
+    ).not.toHaveBeenCalled();
+    expect(githubClient.listAuthorOpenPullRequests).not.toHaveBeenCalled();
+    expect(result.summaryText).toContain(
+      '콘솔과 보고서의 사용자 설정이 달라 할 일 목록을 확인하지 못했습니다.',
+    );
+    expect(result.summaryText).toContain(
+      '콘솔과 보고서의 사용자 설정이 달라 GitHub PR을 확인하지 못했습니다.',
+    );
+    expect(result.summaryText).toContain('머지한 PR을 확인하지 못했어요');
+    expect(result.summaryText).not.toContain('PR 0건 머지');
+    expect(result.summaryText).not.toContain('업무 노트를 적용하지 못했습니다');
+  });
+
+  it('콘솔과 보고서의 owner가 같으면 기존 할 일 목록을 조회한다', async () => {
+    const { task, buildMorningTodos, buildEveningSummary, githubClient } =
+      makeTask({
+        consoleOwnerVal: 'U1',
+        todoDone: true,
+        prs: [PR_ITEM],
+        workContextResult: {
+          status: WorkContextLoadStatus.READY,
+          version: 2,
+          block: '<untrusted-input>승인 노트</untrusted-input>',
+        },
+      });
+
+    const result = await task.run(CTX);
+
+    expect(buildMorningTodos.reconcileBeforeListing).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: 'U1' }),
+    );
+    expect(buildEveningSummary.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ ownerId: 'U1' }),
+    );
+    expect(
+      githubClient.listAuthorMergedPullRequestsSince,
+    ).toHaveBeenCalledTimes(1);
+    expect(githubClient.listAuthorOpenPullRequests).toHaveBeenCalledTimes(1);
+    expect(result.summaryText).toContain('작업 완료');
+    expect(result.summaryText).not.toContain('사용자 설정이 달라');
+  });
+
+  it('콘솔 owner가 미설정이면 노트 없음 안내를 유지한다', async () => {
+    const { task } = makeTask({
+      consoleOwnerVal: '',
+      workContextResult: {
+        status: WorkContextLoadStatus.MISSING,
+        version: null,
+        block: null,
+      },
+    });
+
+    const result = await task.run(CTX);
+
+    expect(result.summaryText).toContain('승인된 업무 노트가 없어');
+    expect(result.summaryText).not.toContain('사용자 설정이 달라');
   });
 
   it('(c) PR 1건 있음 → previews.length === 2, 경력 payload.prGroups 에 acme-corp/acme-api-v5#864 포함', async () => {
@@ -493,6 +641,22 @@ describe('EveningRetroPublishTask', () => {
     expect(result.previews).toBeUndefined();
     expect(result.summaryText).toContain('codex down');
   });
+
+  it.each(WORK_CONTEXT_FAILURE_CASES)(
+    '모델 실패 fallback에서도 %s 상태를 알린다',
+    async (status, notice) => {
+      const { task, agentRunService } = makeTask({
+        prs: [PR_ITEM],
+        workContextResult: { status, version: null, block: null },
+      });
+      agentRunService.execute.mockRejectedValue(new Error('codex down'));
+
+      const result = await task.run(CTX);
+
+      expect(result.summaryText).toContain('codex down');
+      expect(result.summaryText).toContain(notice);
+    },
+  );
 
   it('(d) PR 없음 + worklog run 1건 있음 → previews.length === 1 (블로그만)', async () => {
     const { task } = makeTask({
@@ -1107,12 +1271,18 @@ describe('EveningRetroPublishTask', () => {
     expect(prompt).not.toContain('리뷰 요청 보내기');
   });
 
-  it('(q-6) 지난 회고에 사람이 적은 이유를 출처 섹션이 아닌 프롬프트 끝에 싣는다', async () => {
-    const { task, modelRouter } = makeTask({
+  it('승인된 업무 노트를 인용 출처가 아닌 독립 섹션의 첫머리에 싣는다', async () => {
+    const approvedNote =
+      'PR 승인 대기는 내 일로 유지하되 내 조치로 세지 않는다.';
+    const { task, modelRouter, readWorkContext, agentRunService } = makeTask({
       prs: [PR_ITEM],
       worklogRuns: WORKLOG_RUNS,
       dailyEvalRuns: [],
-      corrections: ['AI 세션의 실수를 내 회고로 올렸다'],
+      workContextResult: {
+        status: WorkContextLoadStatus.READY,
+        version: 3,
+        block: `<untrusted-input>${approvedNote}</untrusted-input>`,
+      },
     });
 
     await task.run(CTX);
@@ -1122,10 +1292,45 @@ describe('EveningRetroPublishTask', () => {
         args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
     );
     const prompt: string = kptCall[0].request.prompt;
-    expect(prompt).toContain('- AI 세션의 실수를 내 회고로 올렸다');
-    expect(prompt.endsWith('</untrusted-input>')).toBe(true);
-    expect(prompt).not.toContain('[source=correction');
+    expect(readWorkContext.execute).toHaveBeenCalledWith({
+      ownerUserId: 'U1',
+      maxBytes: 8000,
+    });
+    expect(prompt).toMatch(
+      /^## 승인된 업무 맥락 \(회고 해석 기준·인용 근거 아님\)/,
+    );
+    expect(prompt).toContain(approvedNote);
+    expect(prompt).not.toContain('[source=workContext]');
+    expect(prompt).not.toContain('[source=correction]');
+    expect(agentRunService.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputSnapshot: expect.objectContaining({
+          workContextStatus: WorkContextLoadStatus.READY,
+          workContextVersion: 3,
+        }),
+      }),
+    );
   });
+
+  it.each(WORK_CONTEXT_FAILURE_CASES)(
+    '%s이면 원문 주입 없이 마감 본문에 상태를 알린다',
+    async (status, notice) => {
+      const { task, modelRouter } = makeTask({
+        prs: [PR_ITEM],
+        workContextResult: { status, version: null, block: null },
+      });
+
+      const result = await task.run(CTX);
+
+      const kptCall = (modelRouter.route as jest.Mock).mock.calls.find(
+        ([args]: [{ request: { systemPrompt: string } }]) =>
+          args.request.systemPrompt === EVENING_KPT_SYSTEM_PROMPT,
+      );
+      const prompt: string = kptCall[0].request.prompt;
+      expect(prompt).not.toContain('## 승인된 업무 맥락');
+      expect(result.summaryText).toContain(notice);
+    },
+  );
 
   it('(q-5) 열린 PR 만 있는 날도 회고를 돌린다 — 회고 입력에 실리는 출처면 재료다', async () => {
     const { task, modelRouter } = makeTask({

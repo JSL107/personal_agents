@@ -104,6 +104,17 @@ describe('DailyPlanPromptBuilder', () => {
     expect(built.truncated.droppedSections).toEqual([]);
   });
 
+  it('입력 예산이 넘쳐도 승인된 업무 노트 전체를 보존한다', () => {
+    const workContext =
+      '[승인된 업무 맥락]\n<untrusted-input>내 역할</untrusted-input>';
+    const built = builder.build({
+      context: buildBaseContext({ userText: '일'.repeat(20000) }),
+      workContext,
+    });
+    expect(built.prompt).toContain(workContext);
+    expect(Buffer.byteLength(built.prompt, 'utf8')).toBeLessThanOrEqual(32000);
+  });
+
   it('작업 세션이 있으면 KST 기간 헤더와 요약을 포함한다', () => {
     const built = builder.build({
       context: buildBaseContext({ workSessions: [buildWorkSession()] }),

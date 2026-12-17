@@ -8,6 +8,7 @@ enum ConsoleTab: Hashable {
     case dashboard
     case reports
     case agents
+    case workContext
 }
 
 /// 창 맨 위 머리글 — 신호등·앱 이름·탭 전환·연결 상태.
@@ -46,6 +47,7 @@ struct ConsoleHeaderView: View {
                 Label("대시보드", systemImage: "chart.bar.xaxis").tag(ConsoleTab.dashboard)
                 Label("보고서", systemImage: "doc.text").tag(ConsoleTab.reports)
                 Label("에이전트", systemImage: "rectangle.grid.2x2.fill").tag(ConsoleTab.agents)
+                Label("업무 노트", systemImage: "note.text").tag(ConsoleTab.workContext)
             }
             .pickerStyle(.segmented)
             .fixedSize()

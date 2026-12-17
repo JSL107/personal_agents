@@ -11,7 +11,10 @@ import { GithubModule } from '../github/github.module';
 import { ModelRouterModule } from '../model-router/model-router.module';
 import { NotionModule } from '../notion/notion.module';
 import { PrismaModule } from '../prisma/prisma.module';
+import { WorkContextModule } from '../work-context/work-context.module';
 import { AnswerScheduleQuestionUsecase } from './application/answer-schedule-question.usecase';
+import { ApplyWorkContextCorrectionsUsecase } from './application/apply-work-context-corrections.usecase';
+import { ApplyWorkContextRulesUsecase } from './application/apply-work-context-rules.usecase';
 import { BuildEveningTodoSummaryUsecase } from './application/build-evening-todo-summary.usecase';
 import { BuildMorningTodosUsecase } from './application/build-morning-todos.usecase';
 import { CloseFinishedIssuesUsecase } from './application/close-finished-issues.usecase';
@@ -24,10 +27,12 @@ import { JudgeMentionRequestUsecase } from './application/judge-mention-request.
 import { ListSchedulesUsecase } from './application/list-schedules.usecase';
 import { ManageScheduleFromConversationUsecase } from './application/manage-schedule-from-conversation.usecase';
 import { MarkScheduleAsHolidayUsecase } from './application/mark-schedule-as-holiday.usecase';
+import { ReadWorkGroupDecisionUsecase } from './application/read-work-group-decision.usecase';
 import { ReconcilePullRequestsUsecase } from './application/reconcile-pull-requests.usecase';
 import { RegisterConsoleScheduleUsecase } from './application/register-console-schedule.usecase';
 import { RegisterScheduleUsecase } from './application/register-schedule.usecase';
 import { ResolveWorkTurnsUsecase } from './application/resolve-work-turns.usecase';
+import { SaveWorkGroupDecisionUsecase } from './application/save-work-group-decision.usecase';
 import { ScheduleCategoryResolver } from './application/schedule-category.resolver';
 import { ScheduleFollowUpUsecase } from './application/schedule-follow-up.usecase';
 import { SyncClaudeScheduleUsecase } from './application/sync-claude-schedule.usecase';
@@ -38,6 +43,7 @@ import { DAILY_TODO_REPOSITORY_PORT } from './domain/port/daily-todo.repository.
 import { SCHEDULE_REPOSITORY_PORT } from './domain/port/schedule.repository.port';
 import { SCHEDULE_COLLECTION_STATE_REPOSITORY_PORT } from './domain/port/schedule-collection-state.repository.port';
 import { SCHEDULE_NOTIFIER_PORT } from './domain/port/schedule-notifier.port';
+import { WORK_GROUP_DECISION_REPOSITORY_PORT } from './domain/port/work-group-decision.repository.port';
 import { DailyTodoPrismaRepository } from './infrastructure/daily-todo.prisma.repository';
 import { notifyOnScheduleWrite } from './infrastructure/notify-on-schedule-write';
 import { ScheduleDispatcher } from './infrastructure/schedule.dispatcher';
@@ -48,8 +54,10 @@ import {
   SCHEDULE_SLACK_WEB_CLIENT,
   ScheduleSlackNotifier,
 } from './infrastructure/schedule-slack.notifier';
+import { WorkGroupDecisionPrismaRepository } from './infrastructure/work-group-decision.prisma.repository';
 import { ClaudeScheduleController } from './interface/claude-schedule.controller';
 import { ScheduleConsoleController } from './interface/schedule-console.controller';
+import { WorkGroupConsoleController } from './interface/work-group-console.controller';
 
 @Module({
   imports: [
@@ -58,10 +66,21 @@ import { ScheduleConsoleController } from './interface/schedule-console.controll
     GithubModule,
     NotionModule,
     PrismaModule,
+    WorkContextModule,
     ModelRouterModule,
   ],
-  controllers: [ScheduleConsoleController, ClaudeScheduleController],
+  controllers: [
+    ScheduleConsoleController,
+    ClaudeScheduleController,
+    WorkGroupConsoleController,
+  ],
   providers: [
+    {
+      provide: WORK_GROUP_DECISION_REPOSITORY_PORT,
+      useClass: WorkGroupDecisionPrismaRepository,
+    },
+    ReadWorkGroupDecisionUsecase,
+    SaveWorkGroupDecisionUsecase,
     {
       provide: DAILY_TODO_REPOSITORY_PORT,
       useClass: DailyTodoPrismaRepository,
@@ -90,6 +109,8 @@ import { ScheduleConsoleController } from './interface/schedule-console.controll
     CloseFinishedNotionTasksUsecase,
     ReconcilePullRequestsUsecase,
     ResolveWorkTurnsUsecase,
+    ApplyWorkContextCorrectionsUsecase,
+    ApplyWorkContextRulesUsecase,
     BuildMorningTodosUsecase,
     BuildEveningTodoSummaryUsecase,
     GenerateShortTitlesUsecase,

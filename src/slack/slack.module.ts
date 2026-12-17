@@ -24,6 +24,8 @@ import { SajuFortuneChatModule } from '../saju-fortune-cron/saju-fortune-chat.mo
 import { SajuFortuneDayModule } from '../saju-fortune-cron/saju-fortune-day.module';
 import { SlackInboxModule } from '../slack-inbox/slack-inbox.module';
 import { SubconsciousModule } from '../subconscious/subconscious.module';
+import { ProposeWorkContextFromFeedbackUsecase } from '../work-context/application/propose-work-context-from-feedback.usecase';
+import { WorkContextModule } from '../work-context/work-context.module';
 import {
   SLACK_HANDLER_PORT,
   SlackHandler,
@@ -72,6 +74,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     CeoModule,
     // OPS-1 /quota 슬래시 — GetQuotaStatsUsecase 주입.
     AgentRunModule,
+    WorkContextModule,
     HumanizeModule,
     RunReplayModule,
     SlackDeliveryModule,
@@ -123,6 +126,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     SubconsciousProposalActionHandler,
     RunVerdictActionHandler,
     RunVerdictNoteActionHandler,
+    ProposeWorkContextFromFeedbackUsecase,
     {
       provide: SLACK_HANDLER_PORT,
       useFactory: (...handlers: SlackHandler[]) => handlers,

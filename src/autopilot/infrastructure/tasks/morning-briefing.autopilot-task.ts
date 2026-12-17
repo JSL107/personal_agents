@@ -47,6 +47,7 @@ import {
   SlackDeliveryRepositoryPort,
 } from '../../../slack/domain/port/slack-delivery.repository.port';
 import { formatTrackingLines } from '../../../slack/format/schedule-briefing.formatter';
+import { workContextNotice } from '../../../work-context/domain/work-context-notice';
 import {
   findLastFireBefore,
   resolveTaskCronSchedule,
@@ -208,6 +209,7 @@ const readPortfolioReport = (fullText: string): PortfolioReport | null => {
 interface PlanSection {
   todos: MorningTodo[] | null;
   failure: string | null;
+  notice?: string | null;
 }
 
 interface PostingSection {
@@ -341,6 +343,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       todos: plan.todos,
       todoSections,
       planFailure: plan.failure,
+      workContextNotice: plan.notice,
       schedules: schedules?.today ?? null,
       upcomingSchedules: schedules?.upcoming ?? null,
       overdueNotionSchedules: schedules?.overdueNotion ?? null,
@@ -406,7 +409,11 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
               (stalled) => stalled.id === task.id,
             )?.daysStalled ?? null,
         }));
-      return { todos, failure: null };
+      return {
+        todos,
+        failure: null,
+        notice: workContextNotice(outcome.result.workContextStatus),
+      };
     } catch (error) {
       if (
         error instanceof PmAgentException &&

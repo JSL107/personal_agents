@@ -6,6 +6,7 @@ import {
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
 import { buildScheduleItemRecord } from '../../schedule/domain/schedule-item.fixture';
+import { WorkGroupKind } from '../../schedule/domain/work-group';
 import {
   buildMorningScheduleSections,
   formatMorningDetail,
@@ -84,6 +85,61 @@ const base = (
 });
 
 describe('formatMorningDigest', () => {
+  it('업무 노트를 읽지 못해 확인이 필요한 이유를 표시한다', () => {
+    const unknown = todoLine({ title: '업무', detail: '업무 노트 확인 실패' });
+    const output = formatMorningDigest(
+      base({ todoSections: sectionsOf({ unknown: [unknown] }) }),
+    );
+    expect(output).toContain('업무 노트 확인 실패');
+  });
+  it('사용자가 내 차례로 정정한 항목은 확인 필요가 아닌 내 할 일로 표시한다', () => {
+    const corrected = {
+      ...todoLine({ title: '직접 정정한 일' }),
+      corrected: true as const,
+    };
+    const output = formatMorningDigest(
+      base({ todoSections: sectionsOf({ today: [corrected] }) }),
+    );
+    expect(output).toContain('내 할 일 (직접 정정)');
+  });
+  it('같은 일 후보에서 원본 PR과 각 차례를 모두 보여 준다', () => {
+    const group: MorningTodoLine = {
+      ...todoLine({ title: '쿠폰', reason: 'CI 실패' }),
+      groupKind: WorkGroupKind.CANDIDATE,
+      members: [
+        {
+          title: '운영',
+          url: 'https://github.com/a/b/pull/1603',
+          turn: 'MY_TURN' as const,
+          reason: 'CI 실패' as const,
+        },
+        {
+          title: '개발',
+          url: 'https://github.com/a/b/pull/1604',
+          turn: 'WAITING_OTHERS' as const,
+          reason: '리뷰 대기' as const,
+        },
+      ],
+    };
+    const output = formatMorningDigest(
+      base({ todoSections: sectionsOf({ today: [group] }) }),
+    );
+    expect(output).toContain('같은 일인지 확인 필요');
+    expect(output).toContain('https://github.com/a/b/pull/1603');
+    expect(output).toContain('https://github.com/a/b/pull/1604');
+    expect(output).toContain('답 기다림');
+  });
+  it('차례가 불확실한 일은 확인 필요 칸에 싣고 초과 건수도 표시한다', () => {
+    const unknown = Array.from({ length: 5 }, (_, index) =>
+      todoLine({ title: `확인${index}` }),
+    );
+    const input = base({ todoSections: sectionsOf({ unknown }) });
+    const main = formatMorningDigest(input);
+    expect(main).toContain('확인 필요');
+    expect(main).toContain('확인0');
+    expect(main).toContain('외 2개');
+    expect(formatMorningDetail(input)).toContain('확인4');
+  });
   it('머리줄에 먼저 할 일을 쓰고 칸을 순서대로 낸다', () => {
     expect(
       formatMorningDigest(
@@ -144,6 +200,17 @@ describe('formatMorningDigest', () => {
       '• 지금 내 차례인 일이 없어요',
     );
     expect(formatMorningDigest(base())).not.toContain('*어제 장애*');
+  });
+  it('업무 노트를 쓰지 못한 경우 보고에 이유를 표시한다', () => {
+    const result = formatMorningDigest(
+      base({
+        workContextNotice:
+          '업무 노트를 읽지 못해 이번 계획에 반영하지 못했습니다.',
+      }),
+    );
+    expect(result).toContain(
+      '업무 노트를 읽지 못해 이번 계획에 반영하지 못했습니다.',
+    );
   });
   it('첫 건은 머리줄에, 그다음 3건만 본문에 싣고 나머지는 건수로 접는다', () => {
     const text = formatMorningDigest(

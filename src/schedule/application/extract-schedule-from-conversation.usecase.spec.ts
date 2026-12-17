@@ -2,6 +2,7 @@ import { wrapUntrustedInput } from '../../common/llm/untrusted-input.util';
 import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { AUTO_POST_LABEL } from '../../router/domain/auto-post-turn';
+import { ReadWorkContextUsecase } from '../../work-context/application/read-work-context.usecase';
 import { ExtractScheduleFromConversationUsecase } from './extract-schedule-from-conversation.usecase';
 
 const input = {
@@ -11,6 +12,32 @@ const input = {
 };
 
 describe('ExtractScheduleFromConversationUsecase', () => {
+  it('승인된 노트를 참고하되 명시적 등록 요청을 우선한다', async () => {
+    const route = jest.fn().mockResolvedValue({
+      text: JSON.stringify({ title: '일정', dueDate: null, memo: '요청' }),
+      modelUsed: 'model',
+    });
+    const read = {
+      execute: jest.fn().mockResolvedValue({
+        status: 'READY',
+        block: '<untrusted-input>업무 맥락</untrusted-input>',
+        version: 1,
+      }),
+    } as unknown as ReadWorkContextUsecase;
+    const usecase = new ExtractScheduleFromConversationUsecase(
+      stubOf<ModelRouterUsecase>({ route }),
+      read,
+    );
+    await usecase.execute({ ...input, ownerUserId: 'U1' });
+    expect(read.execute).toHaveBeenCalledWith({
+      ownerUserId: 'U1',
+      maxBytes: 8000,
+    });
+    expect(route.mock.calls[0][0].request.prompt).toContain('업무 맥락');
+    expect(route.mock.calls[0][0].request.systemPrompt).toContain(
+      '명시적 등록 요청',
+    );
+  });
   const route = jest.fn();
   const usecase = new ExtractScheduleFromConversationUsecase(
     stubOf<ModelRouterUsecase>({

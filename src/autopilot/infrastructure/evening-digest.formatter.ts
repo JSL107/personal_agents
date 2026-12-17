@@ -2,10 +2,12 @@ import { Prisma } from '@prisma/client';
 
 import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import type {
+  EveningGroupMember,
   EveningLine,
   EveningTodoSummary,
 } from '../../schedule/application/build-evening-todo-summary.usecase';
 import { EVENING_LIST_MAX } from '../../schedule/domain/daily-todo.constant';
+import { WorkGroupKind } from '../../schedule/domain/work-group';
 import {
   isSafeHttpUrl,
   sanitizeForSlackLink,
@@ -89,18 +91,53 @@ const formatRetroProse = (text: string): string => {
   return escapeSlackMrkdwn(prose);
 };
 
+const linkedTitle = ({
+  title,
+  url,
+}: {
+  title: string;
+  url: string | null;
+}): string => {
+  if (url && isSafeHttpUrl(url)) {
+    return `<${sanitizeForSlackLink(url)}|${sanitizeForSlackLink(title)}>`;
+  }
+  return escapeSlackMrkdwn(title);
+};
+
+const groupMemberStatus = (member: EveningGroupMember): string => {
+  if (member.completed) {
+    return '완료';
+  }
+  if (member.turn === 'WAITING_OTHERS') {
+    return '답 기다림';
+  }
+  if (member.turn === 'MY_TURN') {
+    return '내 할 일';
+  }
+  return '확인 필요';
+};
+
 const formatEveningLine = (line: EveningLine): string => {
-  const title =
-    line.url && isSafeHttpUrl(line.url)
-      ? `<${sanitizeForSlackLink(line.url)}|${sanitizeForSlackLink(line.title)}>`
-      : escapeSlackMrkdwn(line.title);
+  if (line.groupKind && line.members?.length) {
+    const label =
+      line.groupKind === WorkGroupKind.CANDIDATE
+        ? '같은 일인지 확인 필요'
+        : '같은 일';
+    const members = line.members.map((member) => {
+      const status = groupMemberStatus(member);
+      return `  ◦ ${linkedTitle(member)} → ${status}`;
+    });
+    const grouped = [`• ${label}`, ...members].join('\n');
+    return grouped;
+  }
+  const title = linkedTitle(line);
   return `• ${title}${line.detail ? ` → ${escapeSlackMrkdwn(line.detail)}` : ''}`;
 };
 
 const formatEveningLines = (lines: EveningLine[]): string[] => [
   ...lines.slice(0, EVENING_LIST_MAX).map(formatEveningLine),
   ...(lines.length > EVENING_LIST_MAX
-    ? [`• 외 ${lines.length - EVENING_LIST_MAX}개`]
+    ? [`• 외 ${lines.length - EVENING_LIST_MAX}개 (전체 목록은 댓글에)`]
     : []),
 ];
 
@@ -127,10 +164,37 @@ const hasDoneLines = (
 export const formatEveningDoneDetail = (
   summary: EveningTodoSummary | undefined,
 ): string => {
-  if (!hasDoneLines(summary)) {
+  if (!summary || summary.loadFailed) {
     return '';
   }
-  const detail = ['*한 일 전체*', ...formatDoneLines(summary.done)].join('\n');
+  const sections: string[] = [];
+  if (summary.done.length > 0) {
+    sections.push(
+      ['*한 일 전체*', ...formatDoneLines(summary.done)].join('\n'),
+    );
+  }
+  if (summary.notDone.length > EVENING_LIST_MAX) {
+    sections.push(
+      ['*못 한 일 전체*', ...summary.notDone.map(formatEveningLine)].join('\n'),
+    );
+  }
+  if ((summary.waitingGroups?.length ?? 0) > EVENING_LIST_MAX) {
+    sections.push(
+      [
+        '*답 기다리는 일 전체*',
+        ...(summary.waitingGroups ?? []).map(formatEveningLine),
+      ].join('\n'),
+    );
+  }
+  if ((summary.unknownGroups?.length ?? 0) > EVENING_LIST_MAX) {
+    sections.push(
+      [
+        '*확인 필요한 일 전체*',
+        ...(summary.unknownGroups ?? []).map(formatEveningLine),
+      ].join('\n'),
+    );
+  }
+  const detail = sections.join('\n\n');
   return detail;
 };
 
@@ -163,7 +227,7 @@ const formatDoneGroups = (lines: EveningLine[]): string[] => {
       .slice(0, EVENING_GROUP_MAX)
       .map(
         ([project, items]) =>
-          `• ${escapeSlackMrkdwn(PROJECT_LABEL[project] ?? project)} ${items.length}건: ${escapeSlackMrkdwn(items[0].title)}${items.length > 1 ? ' 외' : ''}`,
+          `• ${escapeSlackMrkdwn(PROJECT_LABEL[project] ?? project)} ${items.length}건: ${items[0].groupKind === WorkGroupKind.CANDIDATE ? '같은 일인지 확인 필요 · ' : ''}${escapeSlackMrkdwn(items[0].title)}${items.length > 1 ? ' 외' : ''}`,
       ),
     ...(restCount > 0 ? [`• 그 밖에 ${restCount}건`] : []),
   ];
@@ -231,6 +295,14 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
     );
   }
   if (summary && !summary.loadFailed) {
+    if (summary.unknownGroups?.length) {
+      const groups = formatEveningLines(summary.unknownGroups);
+      sections.push(['*확인 필요한 일*', ...groups].join('\n'));
+    }
+    if (summary.waitingGroups?.length) {
+      const groups = formatEveningLines(summary.waitingGroups);
+      sections.push(['*답 기다리는 일*', ...groups].join('\n'));
+    }
     if (summary.notDone.length > 0) {
       sections.push(
         ['*못 한 일*', ...formatEveningLines(summary.notDone)].join('\n'),
@@ -241,6 +313,9 @@ export const formatEveningDigest = (input: EveningDigestInput): string => {
       numbers.push(
         `• 집계 대상 아침 할 일 ${summary.ratio.total}개 중 ${summary.ratio.done}개 끝냄 (${Math.round((summary.ratio.done / summary.ratio.total) * 100)}%)`,
       );
+    }
+    if (summary.hasUnconfirmedGroups) {
+      numbers.push('• 같은 일인지 확인 중인 항목은 완료율에서 제외했어요');
     }
     if (summary.waiting && summary.waiting.count > 0) {
       numbers.push(

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import {
@@ -26,16 +26,6 @@ import { groupPrRefsByRepo } from '../../../agent/career-mate/domain/group-pr-re
 import { formatPmPlanQuote } from '../../../agent/pm/domain/pm-plan-quote';
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
-import {
-  formatHumanCorrectionBlock,
-  HUMAN_CORRECTION_LIMIT,
-  HUMAN_CORRECTION_LOOKBACK_DAYS,
-  RETRO_CORRECTION_FACETS,
-} from '../../../agent-run/domain/human-correction';
-import {
-  AGENT_RUN_VERDICT_REPOSITORY_PORT,
-  AgentRunVerdictRepositoryPort,
-} from '../../../agent-run/domain/port/agent-run-verdict.repository.port';
 import { RunVerdictFacet } from '../../../agent-run/domain/run-verdict';
 import { wrapUntrustedInput } from '../../../common/llm/untrusted-input.util';
 import {
@@ -90,6 +80,11 @@ import {
   isSafeHttpUrl,
   sanitizeForSlackLink,
 } from '../../../slack/format/mrkdwn.util';
+import { ReadWorkContextUsecase } from '../../../work-context/application/read-work-context.usecase';
+import {
+  WORK_CONTEXT_MAX_BYTES,
+  WorkContextLoadStatus,
+} from '../../../work-context/domain/work-context-load.type';
 import { findMorningDelivered } from '../../application/morning-delivery';
 import {
   AutopilotPreviewRequest,
@@ -154,6 +149,28 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PR_TITLE_PREVIEW_MAX_CHARS = 60;
 
+const formatEveningWorkContextNotice = ({
+  status,
+  ownerMismatch,
+}: {
+  status: WorkContextLoadStatus;
+  ownerMismatch: boolean;
+}): string => {
+  if (status === WorkContextLoadStatus.MISSING && ownerMismatch) {
+    return '콘솔과 보고서의 사용자 설정이 달라 업무 노트를 적용하지 못했습니다.';
+  }
+  if (status === WorkContextLoadStatus.MISSING) {
+    return '승인된 업무 노트가 없어 이번 회고에 반영하지 못했습니다.';
+  }
+  if (status === WorkContextLoadStatus.UNAVAILABLE) {
+    return '업무 노트를 읽지 못해 이번 회고에 반영하지 못했습니다.';
+  }
+  if (status === WorkContextLoadStatus.TOO_LARGE) {
+    return '업무 노트가 너무 길어 이번 회고에 반영하지 못했습니다.';
+  }
+  return '';
+};
+
 // 원장에 남기는 회고 결과 — 코드가 버린 모델 항목까지 남겨, 필터가 너무 세거나 약한지 사후에 본다.
 interface EveningRetroLedgerOutput extends EveningRetroResult {
   retroDropped: RetroDroppedItem[];
@@ -197,10 +214,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
     private readonly buildMorningTodos: BuildMorningTodosUsecase,
     private readonly buildEveningSummary: BuildEveningTodoSummaryUsecase,
     private readonly workSessionDigestService: WorkSessionDigestService,
-    // 사람 판정의 「무엇이 틀렸나」 한 줄(옵셔널) — 미주입·조회 실패면 지금처럼 그 블록 없이 회고한다.
-    @Optional()
-    @Inject(AGENT_RUN_VERDICT_REPOSITORY_PORT)
-    private readonly verdictRepository?: AgentRunVerdictRepositoryPort,
+    private readonly readWorkContext: ReadWorkContextUsecase,
   ) {}
 
   async run({
@@ -214,9 +228,15 @@ export class EveningRetroPublishTask implements AutopilotTask {
     const now = new Date();
     const ownerId =
       this.config.get<string>('CONSOLE_OWNER_SLACK_USER_ID')?.trim() || null;
-    await this.buildMorningTodos.reconcileBeforeListing({ ownerId, now });
+    const ownerMismatch = ownerId !== null && ownerId !== ownerSlackUserId;
+    const todoOwnerId = ownerMismatch ? null : ownerId;
+    await this.buildMorningTodos.reconcileBeforeListing({
+      ownerId: todoOwnerId,
+      now,
+    });
     const author = this.config.get<string>('IMPACT_REPORT_GITHUB_AUTHOR');
-    const authorLogin = author?.trim() ? author.trim() : undefined;
+    const configuredAuthorLogin = author?.trim();
+    const authorLogin = ownerMismatch ? undefined : configuredAuthorLogin;
     // ⚠️ 이 값은 GitHub search 쿼리(`merged:>=<값>`)에 그대로 박힌다. `+09:00` 같은 offset
     // 표기를 쓰면 octokit 이 `+` 를 escape 하지 않아 GitHub 이 공백으로 읽고, 에러 대신
     // **조용히 0건**을 돌려준다("오늘 머지된 PR 없음"으로 위장됨). 항상 UTC(Z) 표기로 넘긴다.
@@ -266,6 +286,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
             return [];
           })
       : [];
+    const mergedPrUnavailable = ownerMismatch || mergedPrFetchFailed;
 
     const foundMorningDelivery = await findMorningDelivered({
       deliveryRepository: this.deliveryRepository,
@@ -274,10 +295,10 @@ export class EveningRetroPublishTask implements AutopilotTask {
     // 보냈는지 모르면(null) 아침 목록을 쓰지 않는다. 보내지 않은 목록을 저녁 기준으로 삼지 않기 위해서다.
     const morningDelivered = foundMorningDelivery ?? false;
     const todoSummary = await this.buildEveningSummary.execute({
-      ownerId,
+      ownerId: todoOwnerId,
       kstDate: firedAtKst,
       now,
-      mergedPullRequestUrls: mergedPrFetchFailed
+      mergedPullRequestUrls: mergedPrUnavailable
         ? null
         : mergedPrs.map((pullRequest) =>
             normalizeGithubPullRequestUrl({
@@ -314,6 +335,7 @@ export class EveningRetroPublishTask implements AutopilotTask {
             return [];
           })
       : [];
+    const openPrUnavailable = ownerMismatch || openPrFetchFailed;
 
     const worklogText = await this.readRunText(
       AgentType.WORK_REVIEWER,
@@ -343,22 +365,54 @@ export class EveningRetroPublishTask implements AutopilotTask {
         maxFiles: WORK_SESSION_OVERVIEW_MAX_FILES,
       });
     const sessionAvailability = formatSessionAvailability(sessionRead);
-    const buildDigest = (input: EveningRetroContext): string =>
-      formatEveningDigest({
+    const workContext = await this.readWorkContext.execute({
+      ownerUserId: ownerSlackUserId,
+      maxBytes: WORK_CONTEXT_MAX_BYTES,
+    });
+    const workContextNotice = formatEveningWorkContextNotice({
+      status: workContext.status,
+      ownerMismatch,
+    });
+    const todoOwnerNotice = ownerMismatch
+      ? '콘솔과 보고서의 사용자 설정이 달라 할 일 목록을 확인하지 못했습니다.'
+      : '';
+    const githubOwnerNotice = ownerMismatch
+      ? '콘솔과 보고서의 사용자 설정이 달라 GitHub PR을 확인하지 못했습니다.'
+      : '';
+    if (workContextNotice) {
+      this.logger.warn(workContextNotice);
+    }
+    if (todoOwnerNotice) {
+      this.logger.warn(todoOwnerNotice);
+    }
+    if (githubOwnerNotice) {
+      this.logger.warn(githubOwnerNotice);
+    }
+    const buildDigest = (input: EveningRetroContext): string => {
+      const digest = formatEveningDigest({
         firedAtKst,
         todoSummary,
-        mergedPrCount: mergedPrFetchFailed ? null : mergedPrs.length,
-        evidenceNotice: mergedPrFetchFailed
+        mergedPrCount: mergedPrUnavailable ? null : mergedPrs.length,
+        evidenceNotice: mergedPrUnavailable
           ? ''
           : this.buildEvidenceNotice(
               authorLogin,
               mergedPrs.length,
-              openPrFetchFailed,
+              openPrUnavailable,
             ),
         sessionAvailability,
         ...carry,
         ...input,
       });
+      const notices = [workContextNotice, todoOwnerNotice, githubOwnerNotice]
+        .filter(Boolean)
+        .map((notice) => `_⚠️ ${notice}_`)
+        .join('\n');
+      if (!notices) {
+        return digest;
+      }
+      return `${digest}\n\n${notices}`;
+    };
     const kptSections = this.buildKptSections({
       todoSummary,
       workSessions: sessionRead.sessions,
@@ -411,23 +465,23 @@ export class EveningRetroPublishTask implements AutopilotTask {
           // carryOver 가 매일 비면 "정말 다 끝낸 날" 인지 "이 조회가 0건인지" 를 이 값으로 가른다.
           // 다만 실패해도 0 이 되므로 그 셋째 경우는 아래 플래그가 가른다.
           openPrCount: openPrs.length,
-          openPrFetchFailed,
+          openPrFetchFailed: openPrUnavailable,
           hasWorklog: worklogText !== null,
           hasDailyEval: dailyEvalText !== null,
+          workContextStatus: workContext.status,
+          workContextVersion: workContext.version,
         },
         run: async () => {
           // 회고와 블로그 후보는 서로의 출력을 쓰지 않아 나란히 부른다. 블로그 후보가 실패해도
           // 회고는 나가야 한다 — 후보 쪽만 비우고 이유를 로그로 남긴다.
-          // 사람 지적은 인용 근거가 될 수 없는 참고라 출처 섹션이 아니라 프롬프트 끝에 붙인다.
-          const corrections = formatHumanCorrectionBlock(
-            await this.loadCorrections(),
-          );
           const kptPrompt = [
+            workContext.block
+              ? `## 승인된 업무 맥락 (회고 해석 기준·인용 근거 아님)\n${workContext.block}`
+              : '',
             buildEveningKptPrompt(kptSections),
             sessionAvailability
               ? `## 세션 활동 수집 상태\n${sessionAvailability}`
               : '',
-            corrections,
           ]
             .filter((block) => block.length > 0)
             .join('\n\n');
@@ -606,25 +660,6 @@ export class EveningRetroPublishTask implements AutopilotTask {
         ...doneDetail,
         ...(pmPlanVerdict.length > 0 ? { runVerdicts: pmPlanVerdict } : {}),
       };
-    }
-  }
-
-  // 지난 회고에 사람이 👎·지어낸 것과 함께 적은 이유. 실패해도 회고는 나간다 — 그 블록이 빠질 뿐이다.
-  private async loadCorrections(): Promise<string[]> {
-    if (!this.verdictRepository) {
-      return [];
-    }
-    try {
-      return await this.verdictRepository.findRecentNotes({
-        facets: RETRO_CORRECTION_FACETS,
-        sinceDays: HUMAN_CORRECTION_LOOKBACK_DAYS,
-        limit: HUMAN_CORRECTION_LIMIT,
-      });
-    } catch (error) {
-      this.logger.warn(
-        `판정 이유 조회 실패, 그 블록 없이 회고: ${String(error)}`,
-      );
-      return [];
     }
   }
 

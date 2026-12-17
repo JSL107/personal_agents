@@ -54,6 +54,78 @@ describe('ResolveWorkTurnsUsecase', () => {
     github.fetchAuthorPullRequestSignals.mockResolvedValue([]);
     github.fetchReviewWaits.mockResolvedValue([]);
   });
+  it('연결 PR이 없는 일정도 수집된 내용의 판본을 발급하고 내용이 바뀌면 갱신한다', async () => {
+    const item = buildScheduleItemRecord({
+      id: 19,
+      title: '노션 업무',
+      source: ScheduleSource.NOTION_TASK,
+      sourceStatus: '진행 중',
+    });
+    const first = await usecase.execute({ items: [item], now });
+    const second = await usecase.execute({
+      items: [{ ...item, sourceStatus: '완료' }],
+      now,
+    });
+    expect(first.get(19)).toMatchObject({
+      turn: 'UNKNOWN',
+      observed: true,
+      signalRevision: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(second.get(19)?.signalRevision).not.toBe(
+      first.get(19)?.signalRevision,
+    );
+  });
+  it('PR 상세의 묶음 근거를 해당 일정과 원본 PR에 연결한다', async () => {
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(1, {
+        groupEvidence: {
+          title: '쿠폰(개발)',
+          body: '변경 설명',
+          baseRef: 'dev',
+        },
+      }),
+    ]);
+    const result = await usecase.execute({ items: [prItem('a/b', 1)], now });
+    expect(result.get(1)?.groupEvidence).toEqual([
+      {
+        ref: { repo: 'a/b', number: 1 },
+        title: '쿠폰(개발)',
+        body: '변경 설명',
+        baseRef: 'dev',
+      },
+    ]);
+  });
+  it('연결 PR 모두 관측된 경우에만 순서와 무관한 합성 신호 판본을 낸다', async () => {
+    repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
+      new Map([[1, [url(1), url(2)]]]),
+    );
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(1, { signalRevision: 'a', pendingReviewers: ['kim'] }),
+      signal(2, { signalRevision: 'b', draft: true }),
+    ]);
+    const first = await usecase.execute({
+      items: [buildScheduleItemRecord()],
+      now,
+    });
+    expect(first.get(1)?.signalRevision).toMatch(/^[a-f0-9]{64}$/);
+    repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
+      new Map([[1, [url(2), url(1)]]]),
+    );
+    const reordered = await usecase.execute({
+      items: [buildScheduleItemRecord()],
+      now,
+    });
+    expect(reordered.get(1)?.signalRevision).toBe(first.get(1)?.signalRevision);
+    github.fetchAuthorPullRequestSignals.mockResolvedValue([
+      signal(1, { observed: false }),
+      signal(2, { signalRevision: 'b', draft: true }),
+    ]);
+    const incomplete = await usecase.execute({
+      items: [buildScheduleItemRecord()],
+      now,
+    });
+    expect(incomplete.get(1)?.signalRevision).toBeUndefined();
+  });
   it.each([
     ['소유자 = 작성자', 'me/tool'],
     ['PERSONAL_REPOS 예외', 'org/side'],
@@ -77,8 +149,8 @@ describe('ResolveWorkTurnsUsecase', () => {
   );
   it.each([
     ['behind', 'MY_TURN', '브랜치 갱신 필요'],
-    ['blocked', 'WAITING_OTHERS', '리뷰어 미지정'],
-    ['unknown', 'WAITING_OTHERS', '리뷰어 미지정'],
+    ['blocked', 'UNKNOWN', null],
+    ['unknown', 'UNKNOWN', null],
   ] as const)(
     '개인 레포라도 병합 상태가 %s 면 바로 머지할 수 없어 %s/%s 다',
     async (mergeableState, turn, reason) => {
@@ -96,7 +168,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       expect(result.get(7)).toEqual(expect.objectContaining({ turn, reason }));
     },
   );
-  it('개인 레포여도 draft·리뷰어 지정은 그 사유를 따르고, 회사 레포는 리뷰어 미지정 남 기다림이다', async () => {
+  it('개인 레포여도 draft·리뷰어 지정은 그 사유를 따르고, 회사 레포는 근거가 없으면 보류한다', async () => {
     github.fetchAuthorPullRequestSignals.mockResolvedValue([
       signal(1, { ref: { repo: 'me/tool', number: 1 }, draft: true }),
       signal(2, {
@@ -115,8 +187,8 @@ describe('ResolveWorkTurnsUsecase', () => {
     );
     expect(result.get(3)).toEqual(
       expect.objectContaining({
-        turn: 'WAITING_OTHERS',
-        reason: '리뷰어 미지정',
+        turn: 'UNKNOWN',
+        reason: null,
       }),
     );
   });
@@ -148,6 +220,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       reason: null,
       observed: true,
       wait: null,
+      signalRevision: expect.any(String),
     });
   });
   it('연결 PR 중 하나라도 MY_TURN 이면 MY_TURN', async () => {
@@ -207,7 +280,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       new Map([[1, [url(1)]]]),
     );
     github.fetchAuthorPullRequestSignals.mockResolvedValue([
-      signal(1, { open: false }),
+      signal(1, { open: false, signalRevision: 'closed-revision' }),
     ]);
     const result = await usecase.execute({
       items: [buildScheduleItemRecord()],
@@ -302,7 +375,7 @@ describe('ResolveWorkTurnsUsecase', () => {
     ]);
     expect(result.get(1)?.turn).toBe('MY_TURN');
   });
-  it('리뷰어 없는 PR 과 리뷰 대기 PR 이 섞이면 리뷰 대기로 본다', async () => {
+  it('차례를 모르는 PR 과 리뷰 대기 PR 이 섞이면 전체 차례를 보류한다', async () => {
     repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
       new Map([[1, [url(1), url(2)]]]),
     );
@@ -315,14 +388,13 @@ describe('ResolveWorkTurnsUsecase', () => {
       now,
     });
     expect(result.get(1)).toEqual({
-      turn: 'WAITING_OTHERS',
-      reason: '리뷰 대기',
+      turn: 'UNKNOWN',
+      reason: null,
       observed: true,
-      wait: { label: '리뷰 대기', days: null },
-      reviewers: ['a'],
+      wait: null,
     });
   });
-  it('리뷰어·승인 없이 열린 PR 은 리뷰어 미지정 남 기다림이고 대기 이력은 묻지 않는다', async () => {
+  it('리뷰어·승인 없이 열린 PR 은 차례를 보류하고 대기 이력은 묻지 않는다', async () => {
     github.fetchAuthorPullRequestSignals.mockResolvedValue([
       signal(1, { lastAuthorActivityAt: '2026-11-03T03:00:00Z' }),
     ]);
@@ -336,11 +408,10 @@ describe('ResolveWorkTurnsUsecase', () => {
       now,
     });
     expect(result.get(1)).toEqual({
-      turn: 'WAITING_OTHERS',
-      reason: '리뷰어 미지정',
+      turn: 'UNKNOWN',
+      reason: null,
       observed: true,
-      wait: { label: '리뷰어 미지정', days: null },
-      reviewers: [],
+      wait: null,
     });
     expect(github.fetchReviewWaits).not.toHaveBeenCalled();
   });
@@ -457,7 +528,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       wait: { label: '14일째 움직임 없음', days: 14 },
     });
   });
-  it('13일째이거나 활동 시각을 모르면 움직임 없음 라벨 대신 리뷰어 미지정으로 둔다', async () => {
+  it('13일째이거나 활동 시각을 모르면 움직임 없음 라벨을 붙이지 않는다', async () => {
     repository.findOpenLinkedPullRequestUrls.mockResolvedValue(
       new Map([[2, [url(2), url(3)]]]),
     );
@@ -476,8 +547,7 @@ describe('ResolveWorkTurnsUsecase', () => {
       ],
       now,
     });
-    const noReviewer = { label: '리뷰어 미지정', days: null };
-    expect(result.get(1)?.wait).toEqual(noReviewer);
-    expect(result.get(2)?.wait).toEqual(noReviewer);
+    expect(result.get(1)?.wait).toBeNull();
+    expect(result.get(2)?.wait).toBeNull();
   });
 });

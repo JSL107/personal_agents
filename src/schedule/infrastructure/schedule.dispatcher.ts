@@ -20,6 +20,7 @@ import {
   formatScheduleRegistered,
   formatSchedulesRegistered,
 } from '../../slack/format/schedule.formatter';
+import { workContextScheduleNotice } from '../../work-context/domain/work-context-notice';
 import { AnswerScheduleQuestionUsecase } from '../application/answer-schedule-question.usecase';
 import {
   ExtractedSchedule,
@@ -185,6 +186,7 @@ export class ScheduleDispatcher implements AgentDispatcher {
         text: input.text,
         priorTurns,
         today,
+        ownerUserId: input.slackUserId,
       });
       if (extracted) {
         return this.registerFromConversation({ input, extracted, today });
@@ -287,11 +289,13 @@ export class ScheduleDispatcher implements AgentDispatcher {
         memo: extracted.memo,
       },
     );
+    const notice = workContextScheduleNotice(extracted.workContextStatus);
+    const responseText = notice ? `${formattedText}\n${notice}` : formattedText;
     return {
       agentRunId: outcome.agentRunId,
       output: outcome.result,
       modelUsed: outcome.modelUsed,
-      formattedText,
+      formattedText: responseText,
     };
   }
 

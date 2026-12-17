@@ -7,6 +7,7 @@ import { GenerateDailyPlanUsecase } from '../../agent/pm/application/generate-da
 import { GeneratePoShadowUsecase } from '../../agent/po-shadow/application/generate-po-shadow.usecase';
 import { GenerateWorklogUsecase } from '../../agent/work-reviewer/application/generate-worklog.usecase';
 import { SearchAgentRunsUsecase } from '../../agent-run/application/search-agent-runs.usecase';
+import { workContextNotice } from '../../work-context/domain/work-context-notice';
 import { SlackHandler } from '../domain/port/slack-handler.port';
 import { formatDailyPlan } from '../format/daily-plan.formatter';
 import { formatDailyReview } from '../format/daily-review.formatter';
@@ -55,8 +56,14 @@ export class AgentCommandHandler implements SlackHandler {
             tasksText,
             slackUserId: command.user_id,
           }),
-        format: (result) =>
-          formatDailyPlan(result.plan, result.inputTruncation),
+        format: (result) => {
+          const report = formatDailyPlan(result.plan, result.inputTruncation);
+          const notice = workContextNotice(result.workContextStatus);
+          if (!notice) {
+            return report;
+          }
+          return { ...report, summary: `${report.summary}\n\nℹ️ ${notice}` };
+        },
       });
     });
 

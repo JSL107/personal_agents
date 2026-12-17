@@ -6,16 +6,6 @@ import {
   AgentRunService,
 } from '../../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
-import {
-  formatHumanCorrectionBlock,
-  HUMAN_CORRECTION_LIMIT,
-  HUMAN_CORRECTION_LOOKBACK_DAYS,
-  PM_CORRECTION_FACETS,
-} from '../../../agent-run/domain/human-correction';
-import {
-  AGENT_RUN_VERDICT_REPOSITORY_PORT,
-  AgentRunVerdictRepositoryPort,
-} from '../../../agent-run/domain/port/agent-run-verdict.repository.port';
 import { DomainStatus } from '../../../common/exception/domain-status.enum';
 import { DailyPlanService } from '../../../daily-plan/application/daily-plan.service';
 import { ModelRouterUsecase } from '../../../model-router/application/model-router.usecase';
@@ -27,6 +17,11 @@ import {
 } from '../../../preference-profile/domain/port/preference-profile.port';
 import { NotionTaskFilterConfig } from '../../../schedule/domain/notion-task-filter.type';
 import { SlackInboxService } from '../../../slack-inbox/application/slack-inbox.service';
+import { ReadWorkContextUsecase } from '../../../work-context/application/read-work-context.usecase';
+import {
+  WORK_CONTEXT_MAX_BYTES,
+  WorkContextLoadStatus,
+} from '../../../work-context/domain/work-context-load.type';
 import { PmAgentException } from '../domain/pm-agent.exception';
 import {
   DailyPlan,
@@ -100,10 +95,8 @@ export class GenerateDailyPlanUsecase {
     @Optional()
     @Inject(PREFERENCE_PROFILE_PORT)
     private readonly preferenceProfile?: PreferenceProfilePort,
-    // 사람 판정의 「무엇이 틀렸나」 한 줄(옵셔널) — 미주입·조회 실패면 지금처럼 그 블록 없이 만든다.
     @Optional()
-    @Inject(AGENT_RUN_VERDICT_REPOSITORY_PORT)
-    private readonly verdictRepository?: AgentRunVerdictRepositoryPort,
+    private readonly readWorkContext?: ReadWorkContextUsecase,
   ) {}
 
   async execute({
@@ -140,6 +133,19 @@ export class GenerateDailyPlanUsecase {
 
     this.assertNonEmptyInput({ context });
 
+    const workContext = await this.readWorkContext?.execute({
+      ownerUserId: slackUserId,
+      maxBytes: WORK_CONTEXT_MAX_BYTES,
+    });
+    if (
+      workContext?.status === WorkContextLoadStatus.UNAVAILABLE ||
+      workContext?.status === WorkContextLoadStatus.TOO_LARGE
+    ) {
+      this.logger.warn(
+        `업무 노트를 아침 계획에 넣지 못했습니다: ${workContext.status}`,
+      );
+    }
+
     const selectionConfig = this.resolveNotionSelectionConfig();
     const {
       prompt,
@@ -149,6 +155,7 @@ export class GenerateDailyPlanUsecase {
       sectionBytes,
     } = this.promptBuilder.build({
       context,
+      workContext: workContext?.block,
       conversationContext,
       staleDemoteDays,
       selectionConfig,
@@ -174,17 +181,10 @@ export class GenerateDailyPlanUsecase {
     const systemPrompt = planPreference
       ? `${PM_SYSTEM_PROMPT}\n\n${planPreference}`
       : PM_SYSTEM_PROMPT;
-    // 사람이 적은 이유는 외부 입력이라 시스템 프롬프트가 아니라 사용자 프롬프트 끝에 경계와 함께 붙인다.
-    const corrections = formatHumanCorrectionBlock(
-      await this.loadCorrections(),
-    );
-    const promptWithCorrections = corrections
-      ? `${prompt}\n\n${corrections}`
-      : prompt;
     const inputSnapshot = this.buildInputSnapshot({
       context,
       combinedPrompt: prompt,
-      modelPrompt: promptWithCorrections,
+      modelPrompt: prompt,
       systemPrompt,
       truncated,
       workSessionStats,
@@ -204,7 +204,7 @@ export class GenerateDailyPlanUsecase {
       run: async ({ agentRunId }) => {
         const completion = await this.modelRouter.route({
           agentType: AgentType.PM,
-          request: { prompt: promptWithCorrections, systemPrompt },
+          request: { prompt, systemPrompt },
         });
         const parsedPlan = parseDailyPlan(completion.text);
         const openIds = collectOpenGithubTaskIds(context.githubTasks);
@@ -256,6 +256,7 @@ export class GenerateDailyPlanUsecase {
         sources,
         waitingItems: context.waitingItems,
         inputTruncation: truncated,
+        workContextStatus: workContext?.status,
       },
       modelUsed: outcome.modelUsed,
       agentRunId: outcome.agentRunId,
@@ -337,25 +338,6 @@ export class GenerateDailyPlanUsecase {
       return fallback;
     }
     return values;
-  }
-
-  // 지난 아침 계획에 사람이 👎 와 함께 적은 이유. 실패해도 계획은 만든다 — 없던 블록이 빠질 뿐이다.
-  private async loadCorrections(): Promise<string[]> {
-    if (!this.verdictRepository) {
-      return [];
-    }
-    try {
-      return await this.verdictRepository.findRecentNotes({
-        facets: PM_CORRECTION_FACETS,
-        sinceDays: HUMAN_CORRECTION_LOOKBACK_DAYS,
-        limit: HUMAN_CORRECTION_LIMIT,
-      });
-    } catch (error) {
-      this.logger.warn(
-        `판정 이유 조회 실패, 그 블록 없이 진행: ${String(error)}`,
-      );
-      return [];
-    }
   }
 
   private resolveStaleDemoteDays(): number {

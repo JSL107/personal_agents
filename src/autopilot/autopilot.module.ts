@@ -57,6 +57,7 @@ import { SlackDeliveryModule } from '../slack/slack-delivery.module';
 import { SlackCollectorModule } from '../slack-collector/slack-collector.module';
 import { StudyApplicabilityModule } from '../study-brief-cron/study-applicability.module';
 import { StudyDeepdiveModule } from '../study-brief-cron/study-deepdive.module';
+import { WorkContextModule } from '../work-context/work-context.module';
 import { AutopilotOrchestrator } from './application/autopilot.orchestrator';
 import { AutopilotScheduler } from './application/autopilot.scheduler';
 import { AUTOPILOT_CRON_QUEUE } from './domain/autopilot.type';
@@ -169,6 +170,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     StudyApplicabilityModule,
     JobFeedModule,
     ScheduleModule,
+    WorkContextModule,
     SlackCollectorModule,
     NotionModule,
     IdeaTriageModule,

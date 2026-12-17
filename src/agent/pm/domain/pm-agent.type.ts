@@ -1,6 +1,7 @@
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import { WaitingItem } from '../../../github/domain/pr-engagement.type';
 import { ConversationContext } from '../../../router/domain/conversation-context.type';
+import { WorkContextLoadStatus } from '../../../work-context/domain/work-context-load.type';
 
 // 서브 태스크 (WBS) — 에이전트가 큰 태스크를 더 작은 단위로 분할한 결과.
 // 2시간 이상 걸릴 것 같은 태스크만 쪼갠다 (pm-system.prompt 에 규칙).
@@ -108,6 +109,7 @@ export interface DailyPlanResult {
   waitingItems: WaitingItem[];
   // 모델은 잘린 줄 모르고 답하므로 받는 사람에게 알리려고 결과까지 싣는다.
   inputTruncation: PlanInputTruncation;
+  workContextStatus?: WorkContextLoadStatus;
 }
 
 // PM Agent `/today` 한 번 실행에 대해 AgentRun.inputSnapshot 으로 저장되는 메트릭/메타 집합.

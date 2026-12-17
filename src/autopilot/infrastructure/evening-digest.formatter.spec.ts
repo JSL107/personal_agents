@@ -1,3 +1,4 @@
+import { WorkGroupKind } from '../../schedule/domain/work-group';
 import {
   EveningDigestInput,
   formatEveningDigest,
@@ -111,6 +112,13 @@ describe('formatEveningDigest', () => {
     waiting: null,
     backlog: null,
   });
+  it('확인 전인 같은 일 후보가 완료율에서 빠졌음을 알린다', () => {
+    const text = formatEveningDigest({
+      ...base(),
+      todoSummary: { ...doneSummary([]), hasUnconfirmedGroups: true },
+    });
+    expect(text).toContain('같은 일인지 확인 중인 항목은 완료율에서 제외');
+  });
   it('한 일은 저장소별로 묶어 건수와 첫 제목만 쓰고 머지 PR 줄이 먼저 온다', () => {
     const projects = ['a', 'a', 'a', 'b', 'b', 'c'];
     const text = formatEveningDigest({
@@ -182,6 +190,257 @@ describe('formatEveningDigest', () => {
 });
 
 describe('formatEveningDoneDetail', () => {
+  it('본문 한도를 넘긴 미완료 그룹도 댓글에 모든 원본 링크를 보존한다', () => {
+    const plain = Array.from({ length: 5 }, (_, index) => ({
+      title: `일 ${index}`,
+      url: null,
+      detail: null,
+      outsideMorningList: false,
+      project: 'api',
+    }));
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [
+        ...plain,
+        {
+          title: '쿠폰',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+          project: 'api',
+          groupKind: WorkGroupKind.CONFIRMED,
+          members: [
+            {
+              title: '개발',
+              url: 'https://github.com/acme/api/pull/1603',
+              completed: false,
+              turn: 'MY_TURN',
+            },
+            {
+              title: '운영',
+              url: 'https://github.com/acme/api/pull/1604',
+              completed: false,
+              turn: 'WAITING_OTHERS',
+            },
+          ],
+        },
+      ],
+      ratio: null,
+      waiting: null,
+      backlog: null,
+    };
+    expect(formatEveningDigest(base({ todoSummary: summary }))).toContain(
+      '전체 목록은 댓글에',
+    );
+    const detail = formatEveningDoneDetail(summary);
+    expect(detail).toContain('*못 한 일 전체*');
+    expect(detail).toContain('https://github.com/acme/api/pull/1603');
+    expect(detail).toContain('https://github.com/acme/api/pull/1604');
+    expect(detail).toContain('→ 내 할 일');
+    expect(detail).toContain('→ 답 기다림');
+  });
+  it('답 대기와 확인 필요 그룹이 본문 한도를 넘으면 댓글에 원본을 보존한다', () => {
+    const groups = Array.from({ length: 6 }, (_, index) => ({
+      title: `그룹 ${index}`,
+      url: null,
+      detail: null,
+      outsideMorningList: false,
+      project: 'api',
+      groupKind: WorkGroupKind.CONFIRMED as const,
+      members: [
+        {
+          title: 'PR',
+          url: `https://github.com/acme/api/pull/${index + 1}`,
+          completed: false,
+          turn: 'WAITING_OTHERS' as const,
+        },
+      ],
+    }));
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [],
+      waitingGroups: groups,
+      unknownGroups: groups,
+      ratio: null,
+      waiting: null,
+      backlog: null,
+    };
+    const main = formatEveningDigest(base({ todoSummary: summary }));
+    expect(main).toContain('외 1개 (전체 목록은 댓글에)');
+    expect(main).not.toContain('https://github.com/acme/api/pull/6');
+    const detail = formatEveningDoneDetail(summary);
+    expect(detail).toContain('*답 기다리는 일 전체*');
+    expect(detail).toContain('*확인 필요한 일 전체*');
+    expect(detail).toContain('https://github.com/acme/api/pull/6');
+  });
+  it('확정 그룹의 두 PR 링크와 완료 상태를 모두 보여 준다', () => {
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [
+        {
+          title: '쿠폰 적용',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+          project: 'api',
+          groupKind: WorkGroupKind.CONFIRMED,
+          members: [
+            {
+              title: '개발',
+              url: 'https://github.com/acme/api/pull/1603',
+              completed: true,
+              turn: 'MY_TURN',
+            },
+            {
+              title: '운영',
+              url: 'https://github.com/acme/api/pull/1604',
+              completed: true,
+              turn: 'WAITING_OTHERS',
+            },
+          ],
+        },
+      ],
+      extraMergedPrCount: 0,
+      notDone: [],
+      ratio: { done: 1, total: 1 },
+      waiting: null,
+      backlog: null,
+    };
+    const text = formatEveningDoneDetail(summary);
+    expect(text).toContain('https://github.com/acme/api/pull/1603');
+    expect(text).toContain('https://github.com/acme/api/pull/1604');
+    expect(text).toContain('→ 완료');
+  });
+
+  it('후보 그룹은 확인 필요와 원본별 상태를 보여 준다', () => {
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [
+        {
+          title: '쿠폰 적용',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+          project: 'api',
+          groupKind: WorkGroupKind.CANDIDATE,
+          members: [
+            {
+              title: '개발',
+              url: 'https://github.com/acme/api/pull/1603',
+              completed: true,
+              turn: 'MY_TURN',
+            },
+            {
+              title: '운영',
+              url: 'https://github.com/acme/api/pull/1604',
+              completed: false,
+              turn: 'WAITING_OTHERS',
+            },
+          ],
+        },
+      ],
+      ratio: null,
+      waiting: null,
+      backlog: null,
+    };
+    const text = formatEveningDigest(base({ todoSummary: summary }));
+    expect(text).toContain('같은 일인지 확인 필요');
+    expect(text).toContain('https://github.com/acme/api/pull/1603');
+    expect(text).toContain('https://github.com/acme/api/pull/1604');
+    expect(text).toContain('→ 답 기다림');
+  });
+  it('승인 대기 그룹의 두 원본을 못 한 일과 분리해 보여 준다', () => {
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [],
+      waitingGroups: [
+        {
+          title: '쿠폰 적용',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+          project: 'api',
+          groupKind: WorkGroupKind.CONFIRMED,
+          members: [
+            {
+              title: '개발',
+              url: 'https://github.com/acme/api/pull/1603',
+              completed: false,
+              turn: 'WAITING_OTHERS',
+            },
+            {
+              title: '운영',
+              url: 'https://github.com/acme/api/pull/1604',
+              completed: false,
+              turn: 'WAITING_OTHERS',
+            },
+          ],
+        },
+      ],
+      ratio: null,
+      waiting: { count: 1, atLeast: false, longest: null },
+      backlog: null,
+    };
+    const text = formatEveningDigest(base({ todoSummary: summary }));
+    expect(text).toContain('*답 기다리는 일*');
+    expect(text).toContain('https://github.com/acme/api/pull/1603');
+    expect(text).toContain('https://github.com/acme/api/pull/1604');
+    expect(text).not.toContain('*못 한 일*');
+  });
+  it('차례를 확인하지 못한 그룹의 원본 링크와 상태를 보존한다', () => {
+    const summary: NonNullable<EveningDigestInput['todoSummary']> = {
+      loadFailed: false,
+      hasMorningList: true,
+      done: [],
+      extraMergedPrCount: 0,
+      notDone: [],
+      unknownGroups: [
+        {
+          title: '쿠폰',
+          url: null,
+          detail: null,
+          outsideMorningList: false,
+          project: 'api',
+          groupKind: WorkGroupKind.CANDIDATE,
+          members: [
+            {
+              title: '개발',
+              url: 'https://github.com/acme/api/pull/1603',
+              completed: false,
+              turn: 'UNKNOWN',
+            },
+            {
+              title: '운영',
+              url: 'https://github.com/acme/api/pull/1604',
+              completed: false,
+              turn: 'UNKNOWN',
+            },
+          ],
+        },
+      ],
+      ratio: null,
+      waiting: null,
+      backlog: null,
+    };
+    const text = formatEveningDigest(base({ todoSummary: summary }));
+    expect(text).toContain('*확인 필요한 일*');
+    expect(text).toContain('https://github.com/acme/api/pull/1603');
+    expect(text).toContain('https://github.com/acme/api/pull/1604');
+    expect(text).toContain('→ 확인 필요');
+  });
   const summaryOf = (
     done: { title: string; outsideMorningList: boolean }[],
     overrides: Partial<NonNullable<EveningDigestInput['todoSummary']>> = {},
