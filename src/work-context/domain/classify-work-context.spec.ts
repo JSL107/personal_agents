@@ -31,6 +31,45 @@ const input = (
 });
 
 describe('업무 소유와 차례 판정', () => {
+  it.each([
+    [false, false, WorkOwnership.UNKNOWN],
+    [true, false, WorkOwnership.MINE],
+    [false, true, WorkOwnership.NOT_MINE],
+    [true, true, WorkOwnership.UNKNOWN],
+  ])(
+    '작성자 또는 담당자와 다른 소유자 신호를 함께 판정한다: %s, %s',
+    (mine, other, expected) => {
+      const result = classifyWorkContext(
+        input({ authoredByOwner: mine, confirmedOtherOwner: other }),
+      );
+      expect(result.ownership).toBe(expected);
+    },
+  );
+
+  it.each([
+    [false, false, WorkOwnership.UNKNOWN],
+    [true, false, WorkOwnership.MINE],
+    [false, true, WorkOwnership.NOT_MINE],
+    [true, true, WorkOwnership.UNKNOWN],
+  ])(
+    '승인된 내 일과 내 일 아님 기준을 함께 판정한다: %s, %s',
+    (mine, other, expected) => {
+      const rule = {
+        scope: WorkContextScope.REPOSITORY,
+        scopeKey: 'schoolbell-e/api',
+        signal: WorkContextRuleSignal.ALWAYS,
+        effect: WorkContextRuleEffect.MINE,
+        exceptions: [],
+        expiresAt: null,
+      };
+      const rules = [
+        ...(mine ? [rule] : []),
+        ...(other ? [{ ...rule, effect: WorkContextRuleEffect.NOT_MINE }] : []),
+      ];
+      expect(classifyWorkContext(input({ rules })).ownership).toBe(expected);
+    },
+  );
+
   it('개인 PR은 내 일로 보되 리뷰어가 없다는 이유만으로 승인 대기로 보지 않는다', () => {
     const result = classifyWorkContext(input({ personalRepository: true }));
     expect(result.ownership).toBe(WorkOwnership.MINE);

@@ -1,3 +1,5 @@
+import { match } from 'ts-pattern';
+
 import {
   WorkContextRule,
   WorkContextRuleEffect,
@@ -46,29 +48,26 @@ const classifyOwnership = (input: WorkClassificationInput): WorkOwnership => {
     .map((rule) => rule.effect);
   const mineRule = effects.includes(WorkContextRuleEffect.MINE);
   const otherRule = effects.includes(WorkContextRuleEffect.NOT_MINE);
-  if (mineRule && otherRule) {
-    return WorkOwnership.UNKNOWN;
-  }
-  if (mineRule) {
-    return WorkOwnership.MINE;
-  }
-  if (otherRule) {
-    return WorkOwnership.NOT_MINE;
+  const ruleOwnership = match({ mineRule, otherRule })
+    .with({ mineRule: true, otherRule: true }, () => WorkOwnership.UNKNOWN)
+    .with({ mineRule: true, otherRule: false }, () => WorkOwnership.MINE)
+    .with({ mineRule: false, otherRule: true }, () => WorkOwnership.NOT_MINE)
+    .with({ mineRule: false, otherRule: false }, () => null)
+    .exhaustive();
+  if (ruleOwnership !== null) {
+    return ruleOwnership;
   }
   if (input.personalRepository) {
     return WorkOwnership.MINE;
   }
   const mine = input.authoredByOwner || input.assignedToOwner;
-  if (mine && input.confirmedOtherOwner) {
-    return WorkOwnership.UNKNOWN;
-  }
-  if (mine) {
-    return WorkOwnership.MINE;
-  }
-  if (input.confirmedOtherOwner) {
-    return WorkOwnership.NOT_MINE;
-  }
-  return WorkOwnership.UNKNOWN;
+  const ownership = match({ mine, other: input.confirmedOtherOwner })
+    .with({ mine: true, other: true }, () => WorkOwnership.UNKNOWN)
+    .with({ mine: true, other: false }, () => WorkOwnership.MINE)
+    .with({ mine: false, other: true }, () => WorkOwnership.NOT_MINE)
+    .with({ mine: false, other: false }, () => WorkOwnership.UNKNOWN)
+    .exhaustive();
+  return ownership;
 };
 
 interface RuleMatchInput {
