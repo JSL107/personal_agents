@@ -38,6 +38,7 @@ struct WorkContextView: View {
     let client: ConsoleClient
     @Binding var hasChanges: Bool
     @Binding var isSaving: Bool
+    private let isPreview: Bool
     @State private var document = WorkContextDocument()
     @State private var version = 0
     @State private var isLoading = true
@@ -67,16 +68,27 @@ struct WorkContextView: View {
     @State private var newRuleScope = "GLOBAL"
     @State private var newRuleRepository = ""
     @State private var newRuleEffect = "MINE"
+    @State private var isRuleExpanded = false
+
+    init(client: ConsoleClient, hasChanges: Binding<Bool>, isSaving: Binding<Bool>, preview: Bool = false) {
+        self.client = client
+        self._hasChanges = hasChanges
+        self._isSaving = isSaving
+        self.isPreview = preview
+        self._isLoading = State(initialValue: !preview)
+        self._isRuleExpanded = State(initialValue: preview)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
             HStack {
                 Text("업무 맥락 노트").font(.title2.bold()).foregroundStyle(CozyPalette.ink)
                 Spacer()
-                Button("저장") { Task { await save() } }
+                Button("변경사항 저장") { Task { await save() } }
+                    .buttonStyle(.borderedProminent)
                     .disabled(isLoading || isSaving || (!noteHasChanges && pendingSave == nil))
             }
-            Text("역할, 맡은 일, 함께 일하는 사람과 리뷰 방식을 적어 주세요. 저장한 내용은 이대리가 업무를 이해할 때 참고합니다.")
+            Text("역할과 책임, 함께 일하는 사람, 리뷰 방식을 기록해 주세요. 이대리가 보고를 작성할 때 참고합니다.")
                 .foregroundStyle(.secondary)
             if let message {
                 Text(message).foregroundStyle(.secondary)
@@ -89,14 +101,24 @@ struct WorkContextView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.md) {
+                        Text("나의 업무 맥락").font(Typography.sectionTitle)
                         if document.entries.isEmpty {
-                            Text("아직 저장된 업무 노트가 없습니다. 항목을 추가해 주세요.").foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: Spacing.sm) {
+                                Text("아직 작성한 업무 노트가 없습니다.")
+                                    .font(Typography.bodyEmphasis)
+                                Text("예: 맡은 프로젝트와 역할, 동료의 담당 업무, 리뷰를 요청하는 방식")
+                                    .font(Typography.body).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Spacing.lg)
+                            .background(CozyPalette.surface, in: RoundedRectangle(cornerRadius: Radius.panel))
                         }
                         ForEach(document.entries.indices, id: \.self) { index in
                             HStack(alignment: .top) {
                                 TextEditor(text: textBinding(index))
-                                    .frame(minHeight: 70)
-                                    .border(CozyPalette.outline.opacity(0.3))
+                                    .font(Typography.editorBody)
+                                    .frame(minHeight: Layout.editorMinHeight)
+                                    .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(CozyPalette.outline.opacity(0.3)))
                                 Button("삭제") {
                                     document.entries.remove(at: index)
                                     noteHasChanges = true
@@ -119,7 +141,8 @@ struct WorkContextView: View {
                         Button { document.entries.append(WorkContextEntry(text: "")); noteHasChanges = true; updateHasChanges() } label: {
                             Label("항목 추가", systemImage: "plus")
                         }
-                        DisclosureGroup("업무 판정 기준 (\(document.rules.count)개)") {
+                        Divider().padding(.vertical, Spacing.sm)
+                        DisclosureGroup("업무 판정 기준 (\(document.rules.count)개)", isExpanded: $isRuleExpanded) {
                             ruleSection
                         }
                         DisclosureGroup("이전 내용") {
@@ -153,10 +176,13 @@ struct WorkContextView: View {
                 .disabled(isSaving)
             }
         }
-        .padding(Spacing.lg)
+        .frame(maxWidth: 840, maxHeight: .infinity, alignment: .topLeading)
+        .padding(Spacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(CozyPalette.canvas)
-        .task { await load() }
+        .task {
+            if !isPreview { await load() }
+        }
         .alert("이전 내용을 불러올까요?", isPresented: $showRestoreConfirmation) {
             Button("취소", role: .cancel) { versionToRestore = nil }
             Button("불러오기") {
@@ -187,55 +213,69 @@ struct WorkContextView: View {
 
     @ViewBuilder
     private var ruleSection: some View {
-        Text("이 기준은 누구의 일인지 판단할 때 사용합니다. 내 차례와 승인 대기는 확인된 PR 상태에 따라 따로 판단합니다.")
-            .font(Typography.caption).foregroundStyle(.secondary)
-        if document.rules.isEmpty {
-            Text("저장된 판정 기준이 없습니다.").foregroundStyle(.secondary)
-        }
-        ForEach(document.rules.indices, id: \.self) { index in
-            let rule = document.rules[index]
+        VStack(alignment: .leading, spacing: Spacing.md) {
+            Text("이 기준은 누구의 일인지 판단할 때 사용합니다. 내 차례와 승인 대기는 확인된 PR 상태에 따라 따로 판단합니다.")
+                .font(Typography.body).foregroundStyle(.secondary)
+            if document.rules.isEmpty {
+                Text("저장된 판정 기준이 없습니다.").foregroundStyle(.secondary)
+            }
+            ForEach(document.rules.indices, id: \.self) { index in
+                let rule = document.rules[index]
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text("\(ruleScopeLabel(rule)) · \(ruleSignalLabel(rule.signal)) → \(ruleEffectLabel(rule.effect))")
+                    if !rule.exceptions.isEmpty {
+                        Text("예외 항목: \(rule.exceptions.joined(separator: ", "))")
+                            .font(Typography.caption).foregroundStyle(.secondary)
+                    }
+                    if let expiry = rule.expiresAt {
+                        Text("만료: \(expiry)").font(Typography.caption).foregroundStyle(.secondary)
+                    }
+                    if rule.signal != "ALWAYS" {
+                        Text("현재 아침 목록에서는 이 작성자·배정 신호를 판정에 사용하지 않습니다. 이 기준은 보존되지만 적용되지 않습니다.")
+                            .font(Typography.caption).foregroundStyle(.secondary)
+                    }
+                    Button("이 기준 삭제") {
+                        document.rules.remove(at: index)
+                        noteHasChanges = true
+                        updateHasChanges()
+                    }
+                }
+                .padding(.vertical, Spacing.sm)
+            }
+            Divider()
+            Text("새 기준 추가").font(.headline)
             VStack(alignment: .leading, spacing: Spacing.sm) {
-                Text("\(ruleScopeLabel(rule)) · \(ruleSignalLabel(rule.signal)) → \(ruleEffectLabel(rule.effect))")
-                if !rule.exceptions.isEmpty {
-                    Text("예외 항목: \(rule.exceptions.joined(separator: ", "))")
+                Text("적용 범위").font(Typography.bodyEmphasis)
+                Picker("적용 범위", selection: $newRuleScope) {
+                    Text("모든 업무").tag("GLOBAL")
+                    Text("특정 GitHub 저장소").tag("REPOSITORY")
+                }
+                .labelsHidden()
+                .frame(maxWidth: 320, alignment: .leading)
+            }
+            if newRuleScope == "REPOSITORY" {
+                TextField("저장소 (예: schoolbell-e/api)", text: $newRuleRepository)
+                if normalizedWorkContextRepository(newRuleRepository) == nil {
+                    Text("GitHub 저장소를 owner/repo 형식으로 입력해 주세요.")
                         .font(Typography.caption).foregroundStyle(.secondary)
                 }
-                if let expiry = rule.expiresAt {
-                    Text("만료: \(expiry)").font(Typography.caption).foregroundStyle(.secondary)
-                }
-                if rule.signal != "ALWAYS" {
-                    Text("현재 아침 목록에서는 이 작성자·배정 신호를 판정에 사용하지 않습니다. 이 기준은 보존되지만 적용되지 않습니다.")
-                        .font(Typography.caption).foregroundStyle(.secondary)
-                }
-                Button("이 기준 삭제") {
-                    document.rules.remove(at: index)
-                    noteHasChanges = true
-                    updateHasChanges()
-                }
             }
-            .padding(.vertical, Spacing.sm)
-        }
-        Divider()
-        Text("새 기준 추가").font(.headline)
-        Picker("적용 범위", selection: $newRuleScope) {
-            Text("모든 업무").tag("GLOBAL")
-            Text("특정 GitHub 저장소").tag("REPOSITORY")
-        }
-        if newRuleScope == "REPOSITORY" {
-            TextField("저장소 (예: schoolbell-e/api)", text: $newRuleRepository)
-            if normalizedWorkContextRepository(newRuleRepository) == nil {
-                Text("GitHub 저장소를 owner/repo 형식으로 입력해 주세요.")
-                    .font(Typography.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                Text("업무 소유").font(Typography.bodyEmphasis)
+                Picker("업무 소유", selection: $newRuleEffect) {
+                    Text("내 일").tag("MINE")
+                    Text("내 일 아님").tag("NOT_MINE")
+                }
+                .labelsHidden()
+                .frame(maxWidth: 320, alignment: .leading)
             }
+            Text("새 기준은 범위에 있는 항목에 항상 적용됩니다. 작성자·배정 여부는 현재 아침 목록에서 확인하지 않아 새 조건으로 추가할 수 없습니다.")
+                .font(Typography.caption).foregroundStyle(.secondary)
+            Button("기준 추가") { addRule() }
+                .disabled(newRuleScope == "REPOSITORY" && normalizedWorkContextRepository(newRuleRepository) == nil)
         }
-        Picker("업무 소유", selection: $newRuleEffect) {
-            Text("내 일").tag("MINE")
-            Text("내 일 아님").tag("NOT_MINE")
-        }
-        Text("새 기준은 범위에 있는 항목에 항상 적용됩니다. 작성자·배정 여부는 현재 아침 목록에서 확인하지 않아 새 조건으로 추가할 수 없습니다.")
-            .font(Typography.caption).foregroundStyle(.secondary)
-        Button("기준 추가") { addRule() }
-            .disabled(newRuleScope == "REPOSITORY" && normalizedWorkContextRepository(newRuleRepository) == nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.lg)
     }
 
     private func ruleScopeLabel(_ rule: WorkContextRule) -> String {
