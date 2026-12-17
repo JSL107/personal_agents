@@ -76,6 +76,9 @@ import { StudyApplyIssueApplier } from './study-brief-cron/infrastructure/study-
 import { StudyBriefCronModule } from './study-brief-cron/study-brief-cron.module';
 import { SubconsciousModule } from './subconscious/subconscious.module';
 import { WebhookModule } from './webhook/webhook.module';
+import { WorkContextPreviewApplier } from './work-context/infrastructure/work-context.preview-applier';
+import { WorkContextPreviewCanceller } from './work-context/infrastructure/work-context.preview-canceller';
+import { WorkContextModule } from './work-context/work-context.module';
 
 @Module({
   imports: [
@@ -99,6 +102,7 @@ import { WebhookModule } from './webhook/webhook.module';
     // cron 중복 발송 차단 (stalled 재처리 idempotency) — @Global, Redis SETNX. 모든 cron consumer 공용.
     CronIdempotencyModule,
     PrismaModule,
+    WorkContextModule,
     ModelRouterModule,
     // ConsoleEventBus 전역 제공 — agent-run/preview-gate emit 과 SSE 구독이 같은 버스를 공유.
     ConsoleEventBusModule,
@@ -142,6 +146,7 @@ import { WebhookModule } from './webhook/webhook.module';
         DocsAuditPrApplier,
         HumanizeRulePrApplier,
         PreferenceProfilePreviewApplier,
+        WorkContextPreviewApplier,
         AiCliEnvApplyPreviewApplier,
         EveningBlogPublishApplier,
         GithubBlogPublishApplier,
@@ -157,12 +162,13 @@ import { WebhookModule } from './webhook/webhook.module';
       // 레버 3b: apply 후 결과 검증 — DOCS_AUDIT_PR 의 PR open 을 getPullRequest 로 재확인.
       verifiers: [GithubPrVerifier, GithubIssueVerifier, GithubFileVerifier],
       // v2 reject-signal: PREFERENCE_PROFILE 제안 ❌ 거부 시 연결 proposal 을 REJECTED 로 기록.
-      cancellers: [PreferenceProfileCanceller],
+      cancellers: [PreferenceProfileCanceller, WorkContextPreviewCanceller],
       imports: [
         GithubModule,
         HumanizeResearchModule,
         NotionModule,
         PreferenceProfileModule,
+        WorkContextModule,
         AiCliEnvModule,
         HumanizeModule,
         ModelRouterModule,

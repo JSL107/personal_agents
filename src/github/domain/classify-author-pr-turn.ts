@@ -42,21 +42,12 @@ const AUTHOR_TURN_RULES: AuthorTurnRule[] = [
     result: { turn: 'MY_TURN', reason: '브랜치 갱신 필요' },
   },
   {
-    matches: (signals) => signals.pendingReviewers.length > 0,
-    result: { turn: 'WAITING_OTHERS', reason: '리뷰 대기' },
-  },
-  {
     matches: (signals) => signals.mergeableState === 'unstable',
     result: { turn: 'MY_TURN', reason: 'CI 실패' },
   },
-  // 열려 있고 리뷰어 지정·승인이 없는 PR. 리뷰 요청을 GitHub 밖(슬랙 등)에서 하고 기다리는 흐름이라
-  // 남 차례로 본다. 이 칸이 없을 때는 판정 못 함으로 떨어져 아침 「내가 할 것」을 채웠다(2026-12-10 피드백).
   {
-    matches: (signals) =>
-      signals.open &&
-      !signals.isApproved &&
-      signals.pendingReviewers.length === 0,
-    result: { turn: 'WAITING_OTHERS', reason: '리뷰어 미지정' },
+    matches: (signals) => signals.pendingReviewers.length > 0,
+    result: { turn: 'WAITING_OTHERS', reason: '리뷰 대기' },
   },
 ];
 

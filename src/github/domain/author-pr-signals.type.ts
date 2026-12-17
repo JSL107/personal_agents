@@ -15,6 +15,11 @@ export type AuthorTurnReason =
   | '리뷰어 미지정'
   | '머지 대기'
   | 'CI 실패';
+export interface PullRequestGroupEvidence {
+  title: string;
+  body: string;
+  baseRef: string;
+}
 export interface AuthorPullRequestSignals {
   ref: PullRequestRef;
   open: boolean;
@@ -24,6 +29,9 @@ export interface AuthorPullRequestSignals {
   pendingReviewers: string[];
   changesRequestedBy: string[];
   observed: boolean;
+  // GitHub PR 상세·리뷰·차례 신호가 모두 관측된 경우에만 발급한다. Slack 관측을 뜻하지 않는다.
+  signalRevision?: string;
+  groupEvidence?: PullRequestGroupEvidence;
   // 내가 직접 한 마지막 활동 시각(push·리뷰·코멘트·draft 전환·PR 생성). 남이 일으킨 갱신은 넣지 않는다 — 「움직임 없음」 신호다.
   lastAuthorActivityAt?: string;
 }

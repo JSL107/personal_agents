@@ -1,6 +1,7 @@
 // PO-2 Preview Gate — 외부 부작용 명령 (Notion/GitHub write 등) 이 사용자 confirm 후에만 실행되도록 한다.
 // kind 는 preview 의 의미 종류 — PreviewApplier strategy 가 같은 kind 를 implement 해 실제 부작용을 수행한다.
 export const PREVIEW_KIND = {
+  WORK_CONTEXT_NOTE: 'WORK_CONTEXT_NOTE',
   IDEA_SCHEDULE: 'IDEA_SCHEDULE',
   HELD_SCHEDULE_REGISTER: 'HELD_SCHEDULE_REGISTER',
   HELD_VACATION_WRITE: 'HELD_VACATION_WRITE',
@@ -146,6 +147,7 @@ export interface PreviewAction {
 
 // 새 preview 생성 시 호출자가 채워 넘기는 데이터. id / status / createdAt / appliedAt / cancelledAt 은 시스템이 채움.
 export interface CreatePreviewInput {
+  id?: string;
   slackUserId: string;
   kind: PreviewKind;
   payload: unknown;

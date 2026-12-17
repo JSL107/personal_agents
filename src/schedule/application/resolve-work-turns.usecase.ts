@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -9,6 +11,7 @@ import {
   AuthorPullRequestSignals,
   AuthorTurnReason,
   AuthorTurnResult,
+  PullRequestGroupEvidence,
 } from '../../github/domain/author-pr-signals.type';
 import { classifyAuthorPullRequestTurn } from '../../github/domain/classify-author-pr-turn';
 import {
@@ -38,12 +41,20 @@ export interface ResolvedTurn {
   wait: ReviewWaitDescription | null;
   // 남 차례일 때 답을 기다리는 리뷰어(GitHub 로그인·팀 slug). 모르면 비어 있다.
   reviewers?: string[];
+  groupEvidence?: ResolvedPullRequestGroupEvidence[];
+  // 연결 PR은 GitHub 신호, PR이 없으면 수집된 일정 내용의 판본이다. Slack 실시간 관측은 포함하지 않는다.
+  signalRevision?: string;
+  corrected?: true;
+  notMine?: boolean;
+  workContextUnavailable?: boolean;
+}
+export interface ResolvedPullRequestGroupEvidence extends PullRequestGroupEvidence {
+  ref: PullRequestRef;
 }
 interface ResolveWorkTurnsInput {
   items: ScheduleItemRecord[];
   now: Date;
 }
-const NO_REVIEWER_REASON: AuthorTurnReason = '리뷰어 미지정';
 // 개인 레포에서 리뷰어 없이 열린 PR — 남을 기다리는 게 아니라 내가 머지할 차례다(2026-12-10 결정).
 // 병합 상태가 바로 머지할 수 있을 때만 바꾼다. blocked·unknown 은 지금 머지할 수 없어 종전 분류를 둔다
 // (#1137 리뷰: 막힌 PR 까지 「머지하기」로 적었다). dirty·unstable 은 판정 규칙이 먼저 충돌·CI 로 가른다.
@@ -61,6 +72,22 @@ const unknown = (observed: boolean): ResolvedTurn => ({
   observed,
   wait: null,
 });
+
+const scheduleRevision = (item: ScheduleItemRecord): string => {
+  const snapshot = JSON.stringify({
+    id: item.id,
+    source: item.source ?? null,
+    sourceKey: item.sourceKey ?? null,
+    sourceStatus: item.sourceStatus ?? null,
+    title: item.title,
+    memo: item.memo,
+    status: item.status,
+    dueDate: item.dueDate?.toISOString() ?? null,
+    linkUrl: item.linkUrl,
+  });
+  const revision = createHash('sha256').update(snapshot).digest('hex');
+  return revision;
+};
 
 @Injectable()
 export class ResolveWorkTurnsUsecase {
@@ -91,7 +118,10 @@ export class ResolveWorkTurnsUsecase {
           ? [item.sourceKey ?? '']
           : (links?.get(item.id) ?? []);
       if (urls.length === 0) {
-        result.set(item.id, unknown(true));
+        result.set(item.id, {
+          ...unknown(true),
+          signalRevision: scheduleRevision(item),
+        });
         continue;
       }
       const parsed = urls.map(parsePullRequestUrl);
@@ -179,24 +209,6 @@ export class ResolveWorkTurnsUsecase {
         result.set(id, unknown(false));
         continue;
       }
-      const noReviewer =
-        turns.length > 0 &&
-        turns.every((turn) => turn.reason === NO_REVIEWER_REASON);
-      // 리뷰어 없이 오래 멈춘 PR 은 기다림이 아니라 방치다 — 움직임 없음을 실어 아침 「멈춘 일」로 보낸다.
-      if (noReviewer && quiet !== null) {
-        result.set(id, { ...unknown(true), wait: quiet });
-        continue;
-      }
-      if (noReviewer) {
-        result.set(id, {
-          turn: 'WAITING_OTHERS',
-          reason: NO_REVIEWER_REASON,
-          observed: true,
-          wait: { label: NO_REVIEWER_REASON, days: null },
-          reviewers: [],
-        });
-        continue;
-      }
       if (turns.every((turn) => turn.turn === 'WAITING_OTHERS')) {
         const descriptions = openRefs.map(
           (ref) =>
@@ -220,6 +232,43 @@ export class ResolveWorkTurnsUsecase {
         result.set(id, { ...unknown(true), wait: quiet });
       }
     }
+    for (const [id, itemRefs] of refsByItem) {
+      const current = result.get(id);
+      if (!current) {
+        continue;
+      }
+      const revisions = itemRefs.map((ref) => {
+        const signal = signalMap.get(keyOf(ref));
+        if (!signal?.observed) {
+          return undefined;
+        }
+        return signal.signalRevision;
+      });
+      const fullyObserved = revisions.every((revision) => Boolean(revision));
+      const hasOpen = itemRefs.some(
+        (ref) => signalMap.get(keyOf(ref))?.open === true,
+      );
+      if (fullyObserved && hasOpen) {
+        const content = itemRefs
+          .map((ref, index) => [keyOf(ref), revisions[index]])
+          .sort(([left], [right]) => String(left).localeCompare(String(right)));
+        const signalRevision = createHash('sha256')
+          .update(JSON.stringify(content))
+          .digest('hex');
+        result.set(id, { ...current, signalRevision });
+      }
+      const groupEvidence = itemRefs.flatMap((ref) => {
+        const evidence = signalMap.get(keyOf(ref))?.groupEvidence;
+        if (!evidence) {
+          return [];
+        }
+        return [{ ref, ...evidence }];
+      });
+      if (groupEvidence.length > 0) {
+        const revised = result.get(id) ?? current;
+        result.set(id, { ...revised, groupEvidence });
+      }
+    }
     return result;
   }
 
@@ -240,7 +289,14 @@ export class ResolveWorkTurnsUsecase {
           personalRepositories,
           authorLogin,
         ) === 'personal';
-      if (!personal || result.reason !== NO_REVIEWER_REASON) {
+      const personalUnreviewed =
+        personal &&
+        signal.observed &&
+        signal.open &&
+        !signal.isApproved &&
+        signal.pendingReviewers.length === 0 &&
+        result.turn === 'UNKNOWN';
+      if (!personalUnreviewed) {
         return result;
       }
       return PERSONAL_NO_REVIEWER_TURN[signal.mergeableState] ?? result;

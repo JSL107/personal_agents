@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { App } from '@slack/bolt';
 
 import { normalizeHumanCorrection } from '../../agent-run/domain/human-correction';
@@ -6,8 +6,10 @@ import {
   AGENT_RUN_VERDICT_REPOSITORY_PORT,
   AgentRunVerdictRepositoryPort,
 } from '../../agent-run/domain/port/agent-run-verdict.repository.port';
+import { ProposeWorkContextFromFeedbackUsecase } from '../../work-context/application/propose-work-context-from-feedback.usecase';
 import {
   extractActionBlockId,
+  extractActionTimestamp,
   extractActionUserId,
   extractInputValue,
 } from '../bolt/action-body.parser';
@@ -27,6 +29,8 @@ export class RunVerdictNoteActionHandler implements SlackHandler {
   constructor(
     @Inject(AGENT_RUN_VERDICT_REPOSITORY_PORT)
     private readonly verdictRepository: AgentRunVerdictRepositoryPort,
+    @Optional()
+    private readonly proposeWorkContext?: ProposeWorkContextFromFeedbackUsecase,
   ) {}
 
   register(app: App): void {
@@ -35,6 +39,7 @@ export class RunVerdictNoteActionHandler implements SlackHandler {
       const agentRunId = parseRunVerdictNoteBlockId(extractActionBlockId(body));
       const slackUserId = extractActionUserId(body);
       const typed = extractInputValue(body);
+      const requestId = extractActionTimestamp(body);
       if (agentRunId === null || !slackUserId) {
         this.logger.warn(
           '판정 이유 입력 해석 실패 — block_id / 사용자 누락, 저장하지 않음.',
@@ -57,10 +62,20 @@ export class RunVerdictNoteActionHandler implements SlackHandler {
         this.logger.log(
           `판정 이유 저장 — agentRunId=${agentRunId} ${updated}줄 (${note.length}자)`,
         );
+        const proposalMessage = await this.proposeFeedback({
+          updated,
+          note,
+          agentRunId,
+          slackUserId,
+          requestId,
+        });
+        const reply = [replyOf({ updated, note }), proposalMessage]
+          .filter(Boolean)
+          .join(' ');
         await respond({
           response_type: 'ephemeral',
           replace_original: false,
-          text: replyOf({ updated, note }),
+          text: reply,
         });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
@@ -75,6 +90,50 @@ export class RunVerdictNoteActionHandler implements SlackHandler {
       }
     });
   }
+
+  private async proposeFeedback({
+    updated,
+    note,
+    agentRunId,
+    slackUserId,
+    requestId,
+  }: ProposeFeedbackInput): Promise<string | null> {
+    if (!updated || !note) {
+      return null;
+    }
+    if (!this.proposeWorkContext) {
+      return null;
+    }
+    if (!requestId) {
+      return '이유는 저장했지만 요청을 식별할 수 없어 업무 노트 제안은 만들지 못했어요.';
+    }
+    try {
+      const created = await this.proposeWorkContext.execute({
+        ownerUserId: slackUserId,
+        agentRunId,
+        note,
+        requestId,
+      });
+      if (created) {
+        return '업무 노트 변경 제안은 콘솔 대시보드의 승인 대기에서 확인해 주세요.';
+      }
+      return null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `업무 노트 제안 생성 실패 — agentRunId=${agentRunId}: ${message}`,
+      );
+      return '이유는 저장했지만 업무 노트 제안은 만들지 못했어요.';
+    }
+  }
+}
+
+interface ProposeFeedbackInput {
+  updated: number;
+  note: string;
+  agentRunId: number;
+  slackUserId: string;
+  requestId: string | null;
 }
 
 interface ReplyInput {

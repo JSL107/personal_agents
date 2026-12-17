@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { DomainStatus } from '../../common/exception/domain-status.enum';
+import { isRecord } from '../../common/util/type-guard.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   PreviewActionRepositoryPort,
@@ -34,6 +35,9 @@ export class PreviewActionPrismaRepository implements PreviewActionRepositoryPor
   constructor(private readonly prisma: PrismaService) {}
 
   async create(input: CreatePreviewInput): Promise<PreviewAction> {
+    if (input.id) {
+      return this.createWorkContextCard(input);
+    }
     const id = randomUUID();
     const expiresAt = new Date(Date.now() + input.ttlMs);
     const row = await this.prisma.previewAction.create({
@@ -52,6 +56,85 @@ export class PreviewActionPrismaRepository implements PreviewActionRepositoryPor
       },
     });
     return toDomain(row);
+  }
+
+  private async createWorkContextCard(
+    input: CreatePreviewInput,
+  ): Promise<PreviewAction> {
+    if (!input.id || input.kind !== PREVIEW_KIND.WORK_CONTEXT_NOTE) {
+      throw new Error('업무 노트 카드 정보가 올바르지 않습니다.');
+    }
+    if (!isRecord(input.payload) || Object.keys(input.payload).length !== 1) {
+      throw new Error('업무 노트 카드 정보가 올바르지 않습니다.');
+    }
+    const proposalId = input.payload.proposalId;
+    if (typeof proposalId !== 'number') {
+      throw new Error('업무 노트 제안 식별자가 올바르지 않습니다.');
+    }
+    if (!Number.isSafeInteger(proposalId) || proposalId < 1) {
+      throw new Error('업무 노트 제안 식별자가 올바르지 않습니다.');
+    }
+    const id = input.id;
+    return this.prisma.$transaction(async (client) => {
+      const locked = await client.workContextHead.updateMany({
+        where: { ownerUserId: input.slackUserId },
+        data: { version: { increment: 0 } },
+      });
+      if (locked.count !== 1) {
+        throw new Error('업무 노트 제안을 찾을 수 없습니다.');
+      }
+      const proposal = await client.workContextProposal.findFirst({
+        where: {
+          id: proposalId,
+          ownerUserId: input.slackUserId,
+          previewId: id,
+        },
+      });
+      if (!proposal || proposal.documentJson === null) {
+        throw new Error('삭제된 업무 노트 제안입니다.');
+      }
+      const previous = await client.previewAction.findUnique({ where: { id } });
+      if (!previous && proposal.status !== 'PENDING') {
+        throw new Error('이미 처리된 업무 노트 제안입니다.');
+      }
+      const expiresAt = new Date(Date.now() + input.ttlMs);
+      await client.previewAction.createMany({
+        data: [
+          {
+            id,
+            slackUserId: input.slackUserId,
+            kind: input.kind,
+            payload: { proposalId },
+            status: PREVIEW_STATUS.PENDING,
+            previewText: input.previewText,
+            slackText: input.slackText ?? null,
+            expiresAt,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      const found = await client.previewAction.findUnique({
+        where: { id },
+      });
+      if (!found) {
+        throw new Error('승인 카드 식별자가 다른 요청에 사용됐습니다.');
+      }
+      const sameOwnerAndKind =
+        found.slackUserId === input.slackUserId && found.kind === input.kind;
+      const sameText =
+        found.previewText === input.previewText &&
+        found.slackText === (input.slackText ?? null);
+      if (!sameOwnerAndKind || !sameText) {
+        throw new Error('승인 카드 식별자가 다른 요청에 사용됐습니다.');
+      }
+      if (!isRecord(found.payload)) {
+        throw new Error('승인 카드 식별자가 다른 요청에 사용됐습니다.');
+      }
+      if (found.payload.proposalId !== proposalId) {
+        throw new Error('승인 카드 식별자가 다른 요청에 사용됐습니다.');
+      }
+      return toDomain(found);
+    });
   }
 
   async findById(id: string): Promise<PreviewAction | null> {

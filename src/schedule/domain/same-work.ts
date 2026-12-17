@@ -6,6 +6,9 @@ const GITHUB_REPO = /github\.com\/([^/]+)\/([^/]+)\//i;
 const BRANCH_SUFFIX =
   /\s*[([](?:개발|운영|스테이징|dev|main|master|prod|staging)[)\]]\s*$/i;
 
+export const normalizeWorkTitle = (title: string): string =>
+  title.replace(BRANCH_SUFFIX, '').trim();
+
 interface WorkSource {
   title: string;
   shortTitle?: string | null;
@@ -60,7 +63,7 @@ const workKeysOf = (item: WorkSource): string[] => {
       : []),
   ];
   const keys = titles.map((title) => {
-    const stripped = title.replace(BRANCH_SUFFIX, '').trim();
+    const stripped = normalizeWorkTitle(title);
     return `${repository}\u0000${stripped}`;
   });
   const uniqueKeys = [...new Set(keys)];

@@ -14,6 +14,7 @@ describe('DailyTodoPrismaRepository', () => {
           turn: string;
           observed: boolean;
           position: number;
+          signalRevision?: string;
         }[];
       }
     >();
@@ -21,6 +22,7 @@ describe('DailyTodoPrismaRepository', () => {
       `${slackUserId}:${kstDate}`;
     const client = {
       dailyTodoList: {
+        updateMany: jest.fn(async () => ({ count: 1 })),
         upsert: jest.fn(async ({ where, create, update }) => {
           const name = key(
             where.slackUserId_kstDate.slackUserId,
@@ -52,6 +54,9 @@ describe('DailyTodoPrismaRepository', () => {
                 return false;
               }
               const date = name.slice(prefix.length);
+              if (!where.kstDate) {
+                return true;
+              }
               return date >= where.kstDate.gte && date <= where.kstDate.lte;
             })
             .map(([name, list]) => ({
@@ -59,6 +64,9 @@ describe('DailyTodoPrismaRepository', () => {
               ...list,
             }));
           found.sort((left, right) => {
+            if (orderBy.id) {
+              return left.id - right.id;
+            }
             const direction = orderBy.kstDate === 'desc' ? -1 : 1;
             return left.kstDate.localeCompare(right.kstDate) * direction;
           });
@@ -82,11 +90,23 @@ describe('DailyTodoPrismaRepository', () => {
                   turn: entry.turn,
                   observed: entry.observed,
                   position: entry.position,
+                  ...(entry.signalRevision
+                    ? { signalRevision: entry.signalRevision }
+                    : {}),
                 });
               }
             }
           }
         }),
+      },
+      workContextCorrectionHead: {
+        updateMany: jest.fn(async () => ({ count: 0 })),
+      },
+      workContextCorrection: {
+        findMany: jest.fn(async () => []),
+      },
+      workGroupDecision: {
+        findMany: jest.fn(async () => []),
       },
       $transaction: async (
         callback: (transaction: unknown) => Promise<unknown>,
@@ -120,6 +140,21 @@ describe('DailyTodoPrismaRepository', () => {
         kstDate: '2026-11-05',
       }),
     ).toEqual({ status: 'LISTED', entries: [{ ...entry, scheduleItemId: 2 }] });
+  });
+  it('판정 당시 GitHub 신호 판본을 원본 항목에 보존한다', async () => {
+    const repository = setup();
+    const revised = { ...entry, signalRevision: 'github-revision-1' };
+    await repository.replaceForDate({
+      slackUserId: 'U1',
+      kstDate: '2026-11-05',
+      status: 'LISTED',
+      entries: [revised],
+    });
+    const found = await repository.findForDate({
+      slackUserId: 'U1',
+      kstDate: '2026-11-05',
+    });
+    expect(found?.entries).toEqual([revised]);
   });
   it('EMPTY 헤더는 항목 없이 저장된다', async () => {
     const repository = setup();

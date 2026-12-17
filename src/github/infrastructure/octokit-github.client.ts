@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Octokit } from '@octokit/rest';
 
@@ -8,6 +10,7 @@ import { isSecretFilePath } from '../../common/util/secret-file.util';
 import {
   AUTHOR_PR_SIGNAL_MAX,
   AuthorPullRequestSignals,
+  PullRequestGroupEvidence,
 } from '../domain/author-pr-signals.type';
 import { GithubException } from '../domain/github.exception';
 import {
@@ -1466,7 +1469,17 @@ export class OctokitGithubClient implements GithubClientPort {
         .filter(([, review]) => review.state === 'CHANGES_REQUESTED')
         .map(([reviewer]) => reviewer);
       const rawState = detail.data.mergeable_state ?? 'unknown';
-      return {
+      const groupEvidence = readGroupEvidence({
+        title: detail.data.title,
+        body: detail.data.body,
+        baseRef: detail.data.base?.ref,
+      });
+      const lastAuthorActivityAt = await this.fetchLastAuthorActivityAt({
+        ref,
+        pullRequest: detail.data,
+        reviews: humans,
+      });
+      const signal: AuthorPullRequestSignals = {
         ref,
         open: detail.data.state === 'open',
         draft: detail.data.draft ?? false,
@@ -1482,12 +1495,31 @@ export class OctokitGithubClient implements GithubClientPort {
         ],
         changesRequestedBy,
         observed: true,
-        lastAuthorActivityAt: await this.fetchLastAuthorActivityAt({
-          ref,
-          pullRequest: detail.data,
-          reviews: humans,
-        }),
+        ...(groupEvidence ? { groupEvidence } : {}),
+        lastAuthorActivityAt,
       };
+      const updatedAt = detail.data.updated_at;
+      const headSha = detail.data.head?.sha;
+      const canVersion = Boolean(updatedAt && headSha && lastAuthorActivityAt);
+      if (canVersion) {
+        const content = JSON.stringify({
+          ref: `${ref.repo.toLowerCase()}#${ref.number}`,
+          updatedAt,
+          headSha,
+          open: signal.open,
+          draft: signal.draft,
+          mergeableState: signal.mergeableState,
+          isApproved: signal.isApproved,
+          pendingReviewers: [...signal.pendingReviewers].sort(),
+          changesRequestedBy: [...signal.changesRequestedBy].sort(),
+          lastAuthorActivityAt,
+        });
+        const signalRevision = createHash('sha256')
+          .update(content)
+          .digest('hex');
+        return { ...signal, signalRevision };
+      }
+      return signal;
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(
@@ -1760,6 +1792,25 @@ export class OctokitGithubClient implements GithubClientPort {
     };
   }
 }
+
+interface GroupEvidenceInput {
+  title: unknown;
+  body: unknown;
+  baseRef: unknown;
+}
+const readGroupEvidence = ({
+  title,
+  body,
+  baseRef,
+}: GroupEvidenceInput): PullRequestGroupEvidence | null => {
+  if (typeof title !== 'string' || typeof body !== 'string') {
+    return null;
+  }
+  if (typeof baseRef !== 'string') {
+    return null;
+  }
+  return { title, body, baseRef };
+};
 
 // pulls.listReviews 응답에서 PR 의 approval 여부 계산.
 // reviewer 별 최신 결정적 review 만 본다 (decisive = APPROVED / CHANGES_REQUESTED / DISMISSED).

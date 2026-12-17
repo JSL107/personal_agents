@@ -20,10 +20,27 @@ struct AppRootView: View {
     /// 첫 화면은 캘린더다(2026-09-18 결정) — 마감·신청·예약을 Slack 에 등록한 뒤 이 화면에서
     /// 확인하는 것이 목표라, 앱을 열자마자 그 확인이 보여야 한다.
     @State private var tab: ConsoleTab = .calendar
+    @State private var workContextHasChanges = false
+    @State private var workContextIsSaving = false
+    @State private var pendingTab: ConsoleTab?
+    @State private var showDiscardConfirmation = false
+
+    private var tabSelection: Binding<ConsoleTab> {
+        Binding(get: { tab }, set: { selected in
+            if tab == .workContext && workContextIsSaving { return }
+            if tab == .workContext && selected != tab && workContextHasChanges {
+                pendingTab = selected
+                showDiscardConfirmation = true
+            } else {
+                tab = selected
+            }
+        })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            ConsoleHeaderView(tab: $tab, status: status)
+            ConsoleHeaderView(tab: tabSelection, status: status)
+                .disabled(workContextIsSaving)
 
             switch tab {
             case .calendar:
@@ -37,10 +54,12 @@ struct AppRootView: View {
                     onReject: reject,
                     onInject: inject,
                     onRetryRun: retryRun,
-                    onShowAgents: { tab = .agents }
+                    onShowAgents: { tabSelection.wrappedValue = .agents }
                 )
             case .reports:
                 ReportsView(client: client)
+            case .workContext:
+                WorkContextView(client: client, hasChanges: $workContextHasChanges, isSaving: $workContextIsSaving)
             case .agents:
                 AgentStatusView(
                     store: store,
@@ -55,6 +74,16 @@ struct AppRootView: View {
         }
         .background(CozyPalette.canvas)
         .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
+        .alert("저장하지 않은 변경이 있습니다", isPresented: $showDiscardConfirmation) {
+            Button("계속 편집", role: .cancel) { pendingTab = nil }
+            Button("변경 버리고 이동", role: .destructive) {
+                workContextHasChanges = false
+                if let pendingTab { tab = pendingTab }
+                pendingTab = nil
+            }
+        } message: {
+            Text("다른 화면으로 이동하면 저장하지 않은 업무 노트·정정 메모와 결과를 확인하지 못한 정정·삭제·연결 요청이 사라집니다.")
+        }
         .onReceive(NotificationCenter.default.publisher(for: .idaeriMascotCommand)) { notification in
             guard let text = notification.userInfo?["text"] as? String else {
                 return
@@ -82,7 +111,7 @@ struct AppRootView: View {
             approve(id: id)
         }
         .onReceive(NotificationCenter.default.publisher(for: .idaeriShowDashboard)) { _ in
-            tab = .dashboard
+            tabSelection.wrappedValue = .dashboard
         }
         // 담당자 목록이 바뀌면 그들의 현재 포즈를 미리 준비한다. 준비(디스크 읽기 + 알파 경계
         // 탐색)는 장당 32ms 라 여러 명이면 그만큼이 렌더 스레드에서 돌고 그동안 창이 멈춘다.

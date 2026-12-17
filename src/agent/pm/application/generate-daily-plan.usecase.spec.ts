@@ -1,7 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
-import { AgentRunVerdictRepositoryPort } from '../../../agent-run/domain/port/agent-run-verdict.repository.port';
 import { DailyPlanService } from '../../../daily-plan/application/daily-plan.service';
 import { ClassifyPullRequestEngagementUsecase } from '../../../github/application/classify-pr-engagement.usecase';
 import { ListAssignedTasksUsecase } from '../../../github/application/list-assigned-tasks.usecase';
@@ -15,6 +14,7 @@ import {
 import { AppendDailyPlanUsecase } from '../../../notion/application/append-daily-plan.usecase';
 import { ListActiveTasksUsecase } from '../../../notion/application/list-active-tasks.usecase';
 import { ListMyMentionsUsecase } from '../../../slack-collector/application/list-my-mentions.usecase';
+import { ReadWorkContextUsecase } from '../../../work-context/application/read-work-context.usecase';
 import { PmAgentException } from '../domain/pm-agent.exception';
 import { DailyPlan, TaskItem } from '../domain/pm-agent.type';
 import { PmAgentErrorCode } from '../domain/pm-agent-error-code.enum';
@@ -66,11 +66,11 @@ describe('GenerateDailyPlanUsecase', () => {
   let listMyMentionsExecute: jest.Mock;
   let listActiveTasksExecute: jest.Mock;
   let usecase: GenerateDailyPlanUsecase;
-  let findRecentNotes: jest.Mock;
   let peekPendingInbox: jest.Mock;
   let markConsumedInbox: jest.Mock;
   let promptBuilder: DailyPlanPromptBuilder;
   let configGet: jest.Mock;
+  let readWorkContext: jest.Mock;
 
   beforeEach(() => {
     modelRouter = { route: jest.fn() };
@@ -103,6 +103,9 @@ describe('GenerateDailyPlanUsecase', () => {
     peekPendingInbox = jest.fn().mockResolvedValue([]);
     markConsumedInbox = jest.fn().mockResolvedValue(undefined);
     configGet = jest.fn().mockReturnValue(undefined);
+    readWorkContext = jest
+      .fn()
+      .mockResolvedValue({ status: 'MISSING', version: null, block: null });
 
     const agentRunService = stubOf<AgentRunService>({
       execute: agentRunServiceExecute,
@@ -136,7 +139,6 @@ describe('GenerateDailyPlanUsecase', () => {
     );
     promptBuilder = new DailyPlanPromptBuilder();
     const evidenceBuilder = new DailyPlanEvidenceBuilder();
-    findRecentNotes = jest.fn().mockResolvedValue([]);
 
     usecase = new GenerateDailyPlanUsecase(
       stubOf<ModelRouterUsecase>(modelRouter),
@@ -158,7 +160,7 @@ describe('GenerateDailyPlanUsecase', () => {
       }),
       stubOf<ConfigService>({ get: configGet }),
       undefined,
-      stubOf<AgentRunVerdictRepositoryPort>({ findRecentNotes }),
+      stubOf<ReadWorkContextUsecase>({ execute: readWorkContext }),
     );
 
     modelRouter.route.mockResolvedValue({
@@ -166,6 +168,35 @@ describe('GenerateDailyPlanUsecase', () => {
       modelUsed: 'codex-cli',
       provider: ModelProviderName.CHATGPT,
     } satisfies CompletionResponse);
+  });
+
+  it('해당 사용자의 승인된 업무 노트를 아침 계획에 넣는다', async () => {
+    readWorkContext.mockResolvedValue({
+      status: 'READY',
+      version: 1,
+      block: '[승인된 업무 맥락]\n<untrusted-input>내 역할</untrusted-input>',
+    });
+    await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
+    expect(readWorkContext).toHaveBeenCalledWith({
+      ownerUserId: 'U123',
+      maxBytes: 8000,
+    });
+    expect(modelRouter.route.mock.calls[0][0].request.prompt).toContain(
+      '<untrusted-input>내 역할</untrusted-input>',
+    );
+  });
+
+  it('업무 노트를 읽지 못한 상태를 보고 결과에 남긴다', async () => {
+    readWorkContext.mockResolvedValue({
+      status: 'UNAVAILABLE',
+      version: null,
+      block: null,
+    });
+    const result = await usecase.execute({
+      tasksText: '오늘 할 일',
+      slackUserId: 'U123',
+    });
+    expect(result.result.workContextStatus).toBe('UNAVAILABLE');
   });
 
   it('Inbox 부탁이 모델 입력에 실리고 계획이 성공하면 처리 완료한다', async () => {
@@ -263,8 +294,6 @@ describe('GenerateDailyPlanUsecase', () => {
   });
 
   it('스냅샷에는 builder 본문과 실제 router 요청 텍스트 크기를 구분해 기록한다', async () => {
-    findRecentNotes.mockResolvedValue(['이미 머지한 PR 을 제외']);
-
     await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
 
     const snapshot = agentRunServiceExecute.mock.calls[0][0].inputSnapshot;
@@ -342,31 +371,6 @@ describe('GenerateDailyPlanUsecase', () => {
         source.label.includes('Issue 31'),
       ),
     ).toBe(false);
-  });
-
-  it('지난 아침 계획에 사람이 👎 와 함께 적은 이유를 시스템 프롬프트가 아닌 사용자 프롬프트 끝에 경계와 함께 싣는다', async () => {
-    findRecentNotes.mockResolvedValue(['이미 머지한 PR 을 할 일로 올렸다']);
-
-    await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
-
-    expect(findRecentNotes).toHaveBeenCalledWith(
-      expect.objectContaining({ facets: ['pm_plan'] }),
-    );
-    const { prompt, systemPrompt } = modelRouter.route.mock.calls[0][0].request;
-    expect(systemPrompt).not.toContain('이미 머지한 PR');
-    expect(prompt).toContain(
-      '<untrusted-input>\n- 이미 머지한 PR 을 할 일로 올렸다\n</untrusted-input>',
-    );
-    expect(prompt.endsWith('</untrusted-input>')).toBe(true);
-  });
-
-  it('이유 조회가 실패해도 계획은 그 블록 없이 만든다', async () => {
-    findRecentNotes.mockRejectedValue(new Error('DB 끊김'));
-
-    await usecase.execute({ tasksText: '오늘 할 일', slackUserId: 'U123' });
-
-    const { prompt } = modelRouter.route.mock.calls[0][0].request;
-    expect(prompt).not.toContain('사용자가 최근 결과에 단 지적');
   });
 
   it('GitHub 자동 수집 성공 시 prompt 에 [사용자 입력] + GitHub 섹션이 모두 포함된다', async () => {

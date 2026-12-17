@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { addDaysTo } from '../../common/util/kst-date.util';
 import {
@@ -17,7 +17,7 @@ import {
   SCHEDULE_REPOSITORY_PORT,
   ScheduleRepositoryPort,
 } from '../domain/port/schedule.repository.port';
-import { keepOnePerWork, projectOf } from '../domain/same-work';
+import { projectOf } from '../domain/same-work';
 import {
   isAgentScheduleSource,
   ScheduleItemRecord,
@@ -25,6 +25,9 @@ import {
   ScheduleStatus,
 } from '../domain/schedule.type';
 import { countTrackedDays } from '../domain/tracked-day-count';
+import { WorkGroupKind } from '../domain/work-group';
+import { ApplyWorkContextCorrectionsUsecase } from './apply-work-context-corrections.usecase';
+import { ApplyWorkContextRulesUsecase } from './apply-work-context-rules.usecase';
 import {
   ResolvedTurn,
   ResolveWorkTurnsUsecase,
@@ -44,6 +47,15 @@ export interface EveningLine {
   consecutiveMorningListAtLeast?: boolean;
   // 묶음 이름 — GitHub 항목은 저장소, 그 밖은 출처. 본문이 이것으로 일을 묶는다.
   project: string;
+  groupKind?: WorkGroupKind.CONFIRMED | WorkGroupKind.CANDIDATE;
+  members?: EveningGroupMember[];
+}
+
+export interface EveningGroupMember {
+  title: string;
+  url: string | null;
+  completed: boolean;
+  turn: DailyTodoEntryInput['turn'];
 }
 
 export interface EveningTodoSummary {
@@ -53,6 +65,9 @@ export interface EveningTodoSummary {
   extraMergedPrCount: number;
   notDone: EveningLine[];
   ratio: { done: number; total: number } | null;
+  hasUnconfirmedGroups?: boolean;
+  waitingGroups?: EveningLine[];
+  unknownGroups?: EveningLine[];
   waiting: { count: number; atLeast: boolean; longest: string | null } | null;
   backlog: { myTurn: number; waiting: number; unknown: number } | null;
 }
@@ -75,7 +90,7 @@ interface FromMorningInput {
   ownerId: string;
   kstDate: string;
   entries: DailyTodoEntryInput[];
-  done: EveningLine[];
+  completed: ScheduleItemRecord[];
   extraMergedPrCount: number;
   from: Date;
   to: Date;
@@ -176,7 +191,8 @@ const morningListStreak = ({
       return true;
     }
     const hasItem = list.entries.some(
-      (entry) => entry.scheduleItemId === scheduleItemId,
+      (entry) =>
+        entry.scheduleItemId === scheduleItemId && entry.turn !== 'NOT_MINE',
     );
     return !hasItem;
   });
@@ -189,6 +205,26 @@ const morningListStreak = ({
   return { days, atLeast };
 };
 
+const groupEntries = (
+  entries: DailyTodoEntryInput[],
+): DailyTodoEntryInput[][] => {
+  const groups = new Map<string, DailyTodoEntryInput[]>();
+  for (const entry of entries) {
+    if (!entry.groupKey || !entry.groupKind) {
+      continue;
+    }
+    const members = groups.get(entry.groupKey) ?? [];
+    members.push(entry);
+    groups.set(entry.groupKey, members);
+  }
+  const grouped = [...groups.values()].filter(
+    (members) =>
+      members.length > 1 &&
+      members.every((member) => member.groupKind === members[0].groupKind),
+  );
+  return grouped;
+};
+
 @Injectable()
 export class BuildEveningTodoSummaryUsecase {
   private readonly logger = new Logger(BuildEveningTodoSummaryUsecase.name);
@@ -199,6 +235,10 @@ export class BuildEveningTodoSummaryUsecase {
     @Inject(DAILY_TODO_REPOSITORY_PORT)
     private readonly dailyTodoRepository: DailyTodoRepositoryPort,
     private readonly resolve: ResolveWorkTurnsUsecase,
+    @Optional()
+    private readonly applyCorrections?: ApplyWorkContextCorrectionsUsecase,
+    @Optional()
+    private readonly applyRules?: ApplyWorkContextRulesUsecase,
   ) {}
 
   async execute({
@@ -244,12 +284,9 @@ export class BuildEveningTodoSummaryUsecase {
       const listedIds = new Set(entries.map((entry) => entry.scheduleItemId));
       const isOutside = (item: ScheduleItemRecord): boolean =>
         hasMorningList && !listedIds.has(item.id);
-      // 브랜치별 PR 쌍은 한 줄로. 아침 목록 안에 든 쪽을 남겨 「아침 목록 밖」으로 잘못 분류되지 않게 한다.
-      const done = keepOnePerWork({
-        entries: completed,
-        itemOf: (item) => item,
-        prefers: ({ current, kept }) => isOutside(kept) && !isOutside(current),
-      }).map((item) => line({ item, outsideMorningList: isOutside(item) }));
+      const done = completed.map((item) =>
+        line({ item, outsideMorningList: isOutside(item) }),
+      );
       const mergedForDoneItems =
         await this.repository.findMergedPullRequestUrls(
           completed.map((item) => item.id),
@@ -277,7 +314,7 @@ export class BuildEveningTodoSummaryUsecase {
           ownerId,
           kstDate,
           entries,
-          done,
+          completed,
           extraMergedPrCount,
           from,
           to,
@@ -289,8 +326,10 @@ export class BuildEveningTodoSummaryUsecase {
         (item) =>
           item.status === ScheduleStatus.IN_PROGRESS && item.dueDate === null,
       );
-      const ranked = await this.rank({ items: undated, now });
-      const counts = this.countRemaining(ranked);
+      const ranked = await this.rank({ items: undated, now, ownerId });
+      const counts = this.countRemaining(
+        ranked.filter(({ resolved }) => !resolved.notMine),
+      );
       return {
         loadFailed: false,
         hasMorningList: false,
@@ -321,11 +360,45 @@ export class BuildEveningTodoSummaryUsecase {
         records.set(item.id, item);
       }
     }
+    const notMineIds = new Set(
+      input.entries
+        .filter((entry) => entry.turn === 'NOT_MINE')
+        .map((entry) => entry.scheduleItemId),
+    );
+    const currentItems = input.entries
+      .filter(
+        (entry) => entry.turn !== STALLED_TURN && entry.turn !== 'NOT_MINE',
+      )
+      .flatMap((entry) => {
+        const item = records.get(entry.scheduleItemId);
+        if (!item || item.status === ScheduleStatus.SKIPPED) {
+          return [];
+        }
+        return [item];
+      });
+    const allRanked = await this.rank({
+      items: currentItems,
+      now: input.now,
+      ownerId: input.ownerId,
+    });
+    const currentNotMineIds = new Set(
+      allRanked
+        .filter(({ resolved }) => resolved.notMine)
+        .map(({ item }) => item.id),
+    );
+    // 완료 항목도 현재 승인 규칙을 판정해 내 일 아님이면 제외하되, 남은 일 집계에는 넣지 않는다.
+    const pendingRanked = allRanked.filter(({ item }) =>
+      [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS].includes(item.status),
+    );
     const ratioEntries = input.entries.filter((entry) => {
       const item = records.get(entry.scheduleItemId);
       if (
         !item ||
+        currentNotMineIds.has(entry.scheduleItemId) ||
+        entry.groupKind === WorkGroupKind.CANDIDATE ||
         entry.turn === 'WAITING_OTHERS' ||
+        entry.turn === 'UNKNOWN' ||
+        entry.turn === 'NOT_MINE' ||
         // 멈춘 일은 오늘 할 일로 고른 게 아니라 보이게 둔 것이라 완료율을 깎지 않는다.
         entry.turn === STALLED_TURN ||
         item.status === ScheduleStatus.SKIPPED
@@ -339,51 +412,148 @@ export class BuildEveningTodoSummaryUsecase {
       );
     });
     const ratioIds = new Set(ratioEntries.map((entry) => entry.scheduleItemId));
-    const ratio = ratioEntries.length
-      ? {
-          done: ratioEntries.filter((entry) => {
-            const item = records.get(entry.scheduleItemId);
-            return (
-              item?.status === ScheduleStatus.DONE &&
-              inRange({
-                date: item.completedAt,
-                from: input.from,
-                to: input.to,
-              })
-            );
-          }).length,
-          total: ratioEntries.length,
+    const ratioGroups = new Map<string, DailyTodoEntryInput[]>();
+    for (const entry of ratioEntries) {
+      const groupKey =
+        entry.groupKind === WorkGroupKind.CONFIRMED && entry.groupKey
+          ? `group:${entry.groupKey}`
+          : `item:${entry.scheduleItemId}`;
+      const group = ratioGroups.get(groupKey) ?? [];
+      group.push(entry);
+      ratioGroups.set(groupKey, group);
+    }
+    const completedGroups = Array.from(ratioGroups.values()).filter((group) =>
+      group.every((entry) => {
+        const item = records.get(entry.scheduleItemId);
+        if (item?.status !== ScheduleStatus.DONE) {
+          return false;
         }
+        const completedToday = inRange({
+          date: item.completedAt,
+          from: input.from,
+          to: input.to,
+        });
+        return completedToday;
+      }),
+    );
+    const ratio = ratioGroups.size
+      ? { done: completedGroups.length, total: ratioGroups.size }
       : null;
-    // 멈춘 일은 아침에 따로 보였으니 매일 저녁 「못 끝낸 일」로 다시 세지 않는다.
-    const remaining = input.entries
-      .filter((entry) => entry.turn !== STALLED_TURN)
-      .map((entry) => records.get(entry.scheduleItemId))
-      .filter(
-        (item): item is ScheduleItemRecord =>
-          item !== undefined &&
-          [ScheduleStatus.OPEN, ScheduleStatus.IN_PROGRESS].includes(
-            item.status,
-          ),
+    const visibleEntries = input.entries.filter(
+      (entry) =>
+        entry.turn !== 'NOT_MINE' &&
+        !currentNotMineIds.has(entry.scheduleItemId),
+    );
+    const groups = groupEntries(visibleEntries).filter((group) =>
+      group.every((entry) => records.has(entry.scheduleItemId)),
+    );
+    const groupedIds = new Set(
+      groups.flatMap((group) => group.map((entry) => entry.scheduleItemId)),
+    );
+    const pendingById = new Map(
+      pendingRanked.map((rankedItem) => [rankedItem.item.id, rankedItem]),
+    );
+    const completedIds = new Set(input.completed.map((item) => item.id));
+    const groupedDone: EveningLine[] = [];
+    const groupedNotDone: EveningLine[] = [];
+    const groupedWaiting: EveningLine[] = [];
+    const groupedUnknown: EveningLine[] = [];
+    for (const group of groups) {
+      const items = group.flatMap((entry) => {
+        const found = records.get(entry.scheduleItemId);
+        if (!found) {
+          return [];
+        }
+        return [found];
+      });
+      const first = group[0];
+      const members = items.map((item, index): EveningGroupMember => {
+        const completed = completedIds.has(item.id);
+        const currentTurn = pendingById.get(item.id)?.resolved.turn;
+        const turn = completed ? group[index].turn : (currentTurn ?? 'UNKNOWN');
+        return {
+          title: displayTitle(item),
+          url: item.sourceUrl ?? item.linkUrl,
+          completed,
+          turn,
+        };
+      });
+      const grouped: EveningLine = {
+        ...line({ item: items[0], outsideMorningList: false }),
+        groupKind: first.groupKind,
+        members,
+      };
+      const allCompleted = members.every((member) => member.completed);
+      const hasPendingMyTurn = members.some(
+        (member) => !member.completed && member.turn === 'MY_TURN',
       );
-    const ranked = await this.rank({ items: remaining, now: input.now });
-    const counts = this.countRemaining(ranked);
+      const hasPendingUnknown = members.some(
+        (member) => !member.completed && member.turn === 'UNKNOWN',
+      );
+      const anyCompleted = members.some((member) => member.completed);
+      if (allCompleted) {
+        groupedDone.push(grouped);
+      } else if (hasPendingMyTurn) {
+        groupedNotDone.push(grouped);
+      } else if (hasPendingUnknown) {
+        groupedUnknown.push(grouped);
+      } else if (anyCompleted) {
+        groupedDone.push(grouped);
+      } else {
+        groupedWaiting.push(grouped);
+      }
+    }
+    const listedIds = new Set(
+      input.entries.map((entry) => entry.scheduleItemId),
+    );
+    const done = [
+      ...input.completed
+        .filter(
+          (item) =>
+            !groupedIds.has(item.id) &&
+            !notMineIds.has(item.id) &&
+            !currentNotMineIds.has(item.id),
+        )
+        .map((item) =>
+          line({ item, outsideMorningList: !listedIds.has(item.id) }),
+        ),
+      ...groupedDone,
+    ];
+    const ranked = pendingRanked.filter(
+      ({ item, resolved }) => !groupedIds.has(item.id) && !resolved.notMine,
+    );
+    const groupRepresentatives = groups.flatMap((group) => {
+      const ids = new Set(group.map((entry) => entry.scheduleItemId));
+      const representative = pendingRanked.find(
+        ({ item, resolved }) => ids.has(item.id) && !resolved.notMine,
+      );
+      if (!representative) {
+        return [];
+      }
+      return [representative];
+    });
+    const counts = this.countRemaining([...ranked, ...groupRepresentatives]);
     const history = await this.loadMorningHistory({
       ownerId: input.ownerId,
       kstDate: input.kstDate,
-      hasRemaining: ranked.length > 0,
+      hasRemaining: ranked.some(({ resolved }) => resolved.turn === 'MY_TURN'),
     });
     const historyByDate = new Map(history.map((list) => [list.kstDate, list]));
-    // 아침과 같은 다음 행동 문장. 「N일째」는 목록에 오른 날수라 마감으로 오독돼 싣지 않는다(2026-12-08 피드백).
-    const notDone = ranked.map(({ item, resolved, dayCount }) => {
+    const withRank = ({
+      eveningLine,
+      rankedItem,
+    }: {
+      eveningLine: EveningLine;
+      rankedItem: RankedItem;
+    }): EveningLine => {
+      const { item, resolved, dayCount } = rankedItem;
       const streak = morningListStreak({
         scheduleItemId: item.id,
         kstDate: input.kstDate,
         history: historyByDate,
       });
       return {
-        ...line({ item, outsideMorningList: false }),
-        inMorningRatio: ratioIds.has(item.id),
+        ...eveningLine,
         trackedDays: dayCount,
         consecutiveMorningListDays: streak.days,
         consecutiveMorningListAtLeast: streak.atLeast,
@@ -391,19 +561,58 @@ export class BuildEveningTodoSummaryUsecase {
         turnObserved: resolved.observed,
         detail: notDoneAction(resolved),
       };
+    };
+    // 아침과 같은 다음 행동 문장. 「N일째」는 목록에 오른 날수라 마감으로 오독돼 싣지 않는다(2026-12-08 피드백).
+    const individualNotDone = ranked
+      .filter(({ resolved }) => resolved.turn === 'MY_TURN')
+      .map((rankedItem) =>
+        withRank({
+          eveningLine: {
+            ...line({ item: rankedItem.item, outsideMorningList: false }),
+            inMorningRatio: ratioIds.has(rankedItem.item.id),
+          },
+          rankedItem,
+        }),
+      );
+    const groupNotDone = groupedNotDone.map((groupedLine) => {
+      const group = groups.find((members) =>
+        members.some(
+          (member) => member.scheduleItemId === groupedLine.scheduleItemId,
+        ),
+      );
+      const inMorningRatio = group?.some((member) =>
+        ratioIds.has(member.scheduleItemId),
+      );
+      return { ...groupedLine, inMorningRatio: inMorningRatio ?? false };
+    });
+    const notDone = [...individualNotDone, ...groupNotDone];
+    const hasUnconfirmedGroups = visibleEntries.some(
+      (entry) => entry.groupKind === WorkGroupKind.CANDIDATE,
+    );
+    const doneWithRatio = done.map((item) => {
+      if (item.members) {
+        const inMorningRatio = groups.some(
+          (group) =>
+            group.some(
+              (entry) => entry.scheduleItemId === item.scheduleItemId,
+            ) && group.some((entry) => ratioIds.has(entry.scheduleItemId)),
+        );
+        return { ...item, inMorningRatio };
+      }
+      const inMorningRatio =
+        item.scheduleItemId !== undefined && ratioIds.has(item.scheduleItemId);
+      return { ...item, inMorningRatio };
     });
     return {
       loadFailed: false,
       hasMorningList: true,
-      done: input.done.map((item) => ({
-        ...item,
-        inMorningRatio:
-          item.scheduleItemId !== undefined &&
-          ratioIds.has(item.scheduleItemId),
-      })),
+      done: doneWithRatio,
       extraMergedPrCount: input.extraMergedPrCount,
       notDone,
       ratio,
+      hasUnconfirmedGroups,
+      waitingGroups: groupedWaiting,
+      unknownGroups: groupedUnknown,
       waiting: counts.waiting,
       backlog: counts.backlog,
     };
@@ -437,11 +646,13 @@ export class BuildEveningTodoSummaryUsecase {
   private async rank({
     items,
     now,
+    ownerId,
   }: {
     items: ScheduleItemRecord[];
     now: Date;
+    ownerId: string;
   }): Promise<RankedItem[]> {
-    const turns = await this.resolve.execute({ items, now });
+    const turns = await this.resolveCurrentTurns({ items, now, ownerId });
     return items
       .map((item) => ({
         item,
@@ -454,6 +665,35 @@ export class BuildEveningTodoSummaryUsecase {
           right.dayCount - left.dayCount ||
           left.item.id - right.item.id,
       );
+  }
+
+  private async resolveCurrentTurns({
+    items,
+    now,
+    ownerId,
+  }: {
+    items: ScheduleItemRecord[];
+    now: Date;
+    ownerId: string;
+  }): Promise<Map<number, ResolvedTurn>> {
+    try {
+      const signals = await this.resolve.execute({ items, now });
+      const corrected = this.applyCorrections
+        ? await this.applyCorrections.execute({ ownerId, turns: signals })
+        : signals;
+      const turns = this.applyRules
+        ? await this.applyRules.execute({
+            ownerId,
+            items,
+            signals: corrected,
+            now,
+          })
+        : corrected;
+      return turns;
+    } catch (error) {
+      this.logger.warn(`저녁 차례 판정 실패: ${String(error)}`);
+      return new Map();
+    }
   }
 
   private countRemaining(ranked: RankedItem[]): RemainingCounts {

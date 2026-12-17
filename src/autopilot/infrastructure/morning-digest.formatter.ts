@@ -1,6 +1,7 @@
 import { getKstDateOf, utcMidnightOf } from '../../common/util/kst-date.util';
 import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import type {
+  MorningTodoGroupMember,
   MorningTodoLine,
   MorningTodoSections,
 } from '../../schedule/application/build-morning-todos.usecase';
@@ -15,6 +16,7 @@ import {
   ScheduleSource,
   ScheduleStatus,
 } from '../../schedule/domain/schedule.type';
+import { WorkGroupKind } from '../../schedule/domain/work-group';
 import {
   isSafeHttpUrl,
   sanitizeForSlackLink,
@@ -60,6 +62,7 @@ export interface MorningDigestInput {
   todos: MorningTodo[] | null;
   todoSections: MorningTodoSections;
   planFailure: string | null;
+  workContextNotice?: string | null;
   schedules: string[] | null;
   upcomingSchedules: string[] | null;
   // 기한이 지난 노션 카드 줄. 본문엔 건수만, 목록은 스레드에.
@@ -112,18 +115,60 @@ const formatPostingNames = (postings: MorningPosting[]): string => {
 };
 
 // 「N일째」는 목록에 오른 일수라 마감으로 오독됐다(2026-12-08 피드백) — 일수는 싣지 않는다.
+const groupAction = (member: MorningTodoGroupMember): string => {
+  if (member.workContextUnavailable) {
+    return '업무 노트 확인 실패';
+  }
+  if (member.turn === 'MY_TURN') {
+    if (member.corrected && !member.reason) {
+      return '내 할 일 (직접 정정)';
+    }
+    return nextActionOf(member.reason);
+  }
+  if (member.turn === 'WAITING_OTHERS') {
+    return WAIT_ACTION;
+  }
+  return '담당·차례 확인 필요';
+};
+
+const formatGroup = (todo: MorningTodoLine): string | null => {
+  if (!todo.groupKind || !todo.members?.length) {
+    return null;
+  }
+  const label =
+    todo.groupKind === WorkGroupKind.CANDIDATE
+      ? '같은 일인지 확인 필요'
+      : '같은 일';
+  const members = todo.members.map((member) => {
+    const action = groupAction(member);
+    return `  ◦ ${link(member.title, member.url)} → ${action}`;
+  });
+  const result = [`• ${label}`, ...members].join('\n');
+  return result;
+};
+
 export const formatMorningTodo = (todo: MorningTodoLine): string =>
+  formatGroup(todo) ??
   `• ${link(todo.title, todo.url)}${todo.detail ? ` (${escapeSlackMrkdwn(todo.detail)})` : ''}`;
 
-const actionOf = (todo: MorningTodoLine): string => nextActionOf(todo.reason);
+const actionOf = (todo: MorningTodoLine): string => {
+  if (todo.corrected && !todo.reason) {
+    return '내 할 일 (직접 정정)';
+  }
+  return nextActionOf(todo.reason);
+};
 
 export const formatMorningActionTodo = (todo: MorningTodoLine): string =>
-  `• ${link(todo.title, todo.url)} → ${actionOf(todo)}`;
+  formatGroup(todo) ?? `• ${link(todo.title, todo.url)} → ${actionOf(todo)}`;
 
 // 기간을 모를 때 describeReviewWait 가 주는 기본 문구. 「답 기다림」과 같은 말이라 붙이지 않는다.
 const PLAIN_REVIEW_WAIT = '리뷰 대기';
 
 export const formatMorningWaitingTodo = (todo: MorningTodoLine): string => {
+  const group = formatGroup(todo);
+  if (group) {
+    return group;
+  }
   const who = todo.waitingOn.length
     ? `${escapeSlackMrkdwn(todo.waitingOn.join('·'))} ${WAIT_ACTION}`
     : WAIT_ACTION;
@@ -215,7 +260,7 @@ const headerTodoOf = (
   sections: MorningTodoSections,
 ): MorningTodoLine | undefined => {
   const first = sections.loadFailed ? undefined : sections.today[0];
-  if (!first?.reason) {
+  if (!first?.reason || first.groupKind) {
     return undefined;
   }
   return first;
@@ -229,6 +274,8 @@ export const formatMorningDetail = (input: MorningDigestInput): string => {
   const todayAll = sections.today.length > shownCount ? sections.today : [];
   const waitingAll =
     sections.waiting.length > WAITING_BODY_MAX ? sections.waiting : [];
+  const unknown = sections.unknown ?? [];
+  const unknownAll = unknown.length > TODAY_TODO_BODY_MAX ? unknown : [];
   const cleanup = isCleanupDay(input.firedAtKst);
   const backlog =
     sections.backlogCount > 0
@@ -253,6 +300,7 @@ export const formatMorningDetail = (input: MorningDigestInput): string => {
       heading: '*남 답 기다리는 것 전체*',
       lines: waitingAll.map(formatMorningWaitingTodo),
     },
+    { heading: '*확인 필요 전체*', lines: unknownAll.map(formatMorningTodo) },
     { heading: '*멈춘 일*', lines: sections.stalled.map(formatMorningTodo) },
     ...(cleanup ? cleanupBlocks : []),
   ];
@@ -365,6 +413,14 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
   const cleanup = isCleanupDay(input.firedAtKst);
   const todos = formatTodoBody({ sections: todoSections, cleanup });
   const waiting = formatWaitingBody(todoSections);
+  const unknown = todoSections.unknown ?? [];
+  const unknownLines = unknown
+    .slice(0, TODAY_TODO_BODY_MAX)
+    .map(formatMorningTodo);
+  const hiddenUnknown = unknown.length - unknownLines.length;
+  if (hiddenUnknown > 0) {
+    unknownLines.push(`• 외 ${hiddenUnknown}개 (목록은 댓글에)`);
+  }
   const overdueNotionCount = cleanup
     ? (input.overdueNotionSchedules?.length ?? 0)
     : 0;
@@ -407,7 +463,11 @@ export const formatMorningDigest = (input: MorningDigestInput): string => {
   }
   const lines = [
     header,
+    ...(input.workContextNotice
+      ? ['', `ℹ️ ${escapeSlackMrkdwn(input.workContextNotice)}`]
+      : []),
     ...formatSection(first ? '그다음 할 것' : '지금 내가 할 것', todos),
+    ...formatSection(`확인 필요 ${unknown.length}개`, unknownLines),
     ...formatSection(
       `남 답 기다리는 것 ${todoSections.waiting.length}개`,
       waiting,

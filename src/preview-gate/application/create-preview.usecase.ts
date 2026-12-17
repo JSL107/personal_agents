@@ -8,6 +8,7 @@ import {
 } from '../domain/port/preview-action.repository.port';
 import {
   CreatePreviewInput,
+  PREVIEW_STATUS,
   PreviewAction,
 } from '../domain/preview-action.type';
 
@@ -26,10 +27,13 @@ export class CreatePreviewUsecase {
   async execute(input: CreatePreviewInput): Promise<PreviewAction> {
     const created = await this.repository.create(input);
     // 콘솔 관제 — 승인 대기 발생 알림.
-    this.consoleEvents?.publish({
-      type: 'approval.opened',
-      approval: toConsoleApproval(created),
-    });
+    const shouldNotify = !input.id || created.expiresAt > new Date();
+    if (created.status === PREVIEW_STATUS.PENDING && shouldNotify) {
+      this.consoleEvents?.publish({
+        type: 'approval.opened',
+        approval: toConsoleApproval(created),
+      });
+    }
     return created;
   }
 }

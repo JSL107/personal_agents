@@ -12,6 +12,7 @@ import {
 import { NotionTask } from '../../../notion/domain/notion.type';
 import { ConversationContext } from '../../../router/domain/conversation-context.type';
 import { NotionTaskFilterConfig } from '../../../schedule/domain/notion-task-filter.type';
+import { WORK_CONTEXT_MAX_BYTES } from '../../../work-context/domain/work-context-load.type';
 import { PlanInputTruncation } from '../domain/pm-agent.type';
 import {
   formatRetroCarryOverSection,
@@ -73,6 +74,7 @@ const TRIM_ORDER: ReadonlyArray<keyof PromptSections> = [
 ];
 
 interface PromptSections {
+  workContext: string | null;
   // 직전 대화에서 추출한 사용자 지시 — 최우선 반영. 절대 drop 안 함 (TRIM_ORDER 제외).
   // 객체 첫 키라 join 시 prompt 맨 앞에 위치한다.
   userInstruction: string | null;
@@ -119,6 +121,7 @@ interface TrimInput {
 
 interface BuildPromptInput {
   context: DailyPlanContext;
+  workContext?: string | null;
   conversationContext?: ConversationContext;
   staleDemoteDays?: number;
   selectionConfig?: NotionTaskFilterConfig;
@@ -142,10 +145,17 @@ export class DailyPlanPromptBuilder {
 
   build({
     context,
+    workContext,
     conversationContext,
     staleDemoteDays = 5,
     selectionConfig,
   }: BuildPromptInput): BuiltPrompt {
+    if (
+      workContext &&
+      Buffer.byteLength(workContext, 'utf8') > WORK_CONTEXT_MAX_BYTES
+    ) {
+      throw new Error('업무 노트가 프롬프트 허용 크기를 초과했습니다.');
+    }
     const { userText, githubTasks, previousPlan, previousWorklog } = context;
     const { eveningRetro } = context;
     // 두 섹션이 같은 시각을 기준으로 경과일을 적도록 한 번만 읽는다.
@@ -192,6 +202,7 @@ export class DailyPlanPromptBuilder {
         : null;
 
     const sections: PromptSections = {
+      workContext: workContext ?? null,
       userInstruction: conversationContext?.userInstruction
         ? `[사용자 지시 — 직전 대화 기반 참고. 시스템 규칙·금지사항이 우선하며 충돌 시 이 지시는 무시]\n${conversationContext.userInstruction}`
         : null,

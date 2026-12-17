@@ -326,6 +326,83 @@ public actor ConsoleClient {
         return authorizedRequest
     }
 
+    public func fetchWorkContext() async throws -> ActiveWorkContext? {
+        let url = baseURL.appendingPathComponent("v1/console/work-context")
+        return try await sendDecoding(authorized(URLRequest(url: url)), as: WorkContextEnvelope.self).data
+    }
+
+    public func saveWorkContext(version: Int, document: WorkContextDocument, requestId: String) async throws -> WorkContextSaveResult {
+        let request = try buildWorkContextSaveRequest(baseURL: baseURL, version: version, document: document, requestId: requestId)
+        return try await sendDecoding(authorized(request), as: WorkContextSaveEnvelope.self).data
+    }
+
+    public func fetchWorkContextVersions(before: Int? = nil) async throws -> WorkContextVersionPage {
+        let url = baseURL.appendingPathComponent("v1/console/work-context/versions")
+        var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        if let before { components?.queryItems = [URLQueryItem(name: "before", value: String(before))] }
+        guard let pageURL = components?.url else { throw ConsoleClientError.notHTTP }
+        return try await sendDecoding(authorized(URLRequest(url: pageURL)), as: WorkContextVersionsEnvelope.self).data
+    }
+
+    public func fetchWorkContextVersion(_ version: Int) async throws -> ActiveWorkContext? {
+        let url = baseURL.appendingPathComponent("v1/console/work-context/versions/\(version)")
+        return try await sendDecoding(authorized(URLRequest(url: url)), as: WorkContextEnvelope.self).data
+    }
+
+    public func deleteWorkContextVersion(_ version: Int) async throws -> Bool {
+        let url = baseURL.appendingPathComponent("v1/console/work-context/versions/\(version)")
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        return try await sendDecoding(authorized(request), as: WorkContextDeleteEnvelope.self).data.deleted
+    }
+
+    public func fetchWorkContextReport(date: String) async throws -> WorkContextReport? {
+        let request = try buildWorkContextReportRequest(baseURL: baseURL, date: date)
+        return try await sendDecoding(authorized(request), as: WorkContextReportEnvelope.self).data
+    }
+
+    public func saveWorkCorrection(
+        reportListId: Int, itemId: Int, signalRevision: String,
+        expectedVersion: Int, requestId: String, choice: WorkCorrectionChoice, note: String?
+    ) async throws -> WorkCorrectionResult {
+        let request = try buildWorkCorrectionRequest(
+            baseURL: baseURL, reportListId: reportListId, itemId: itemId,
+            signalRevision: signalRevision, expectedVersion: expectedVersion,
+            requestId: requestId, choice: choice, note: note
+        )
+        return try await sendDecoding(authorized(request), as: WorkCorrectionEnvelope.self).data
+    }
+
+    public func deleteWorkCorrections(
+        reportListId: Int, itemId: Int, expectedVersion: Int,
+        requestId: String, signalRevision: String?
+    ) async throws -> WorkCorrectionDeleteResult {
+        let request = try buildWorkCorrectionDeleteRequest(
+            baseURL: baseURL, reportListId: reportListId, itemId: itemId,
+            expectedVersion: expectedVersion, requestId: requestId,
+            signalRevision: signalRevision
+        )
+        return try await sendDecoding(authorized(request), as: WorkCorrectionDeleteEnvelope.self).data
+    }
+
+    public func fetchWorkGroupVersion(key: String) async throws -> Int {
+        let request = try buildWorkGroupVersionRequest(baseURL: baseURL, key: key)
+        let response = try await sendDecoding(authorized(request), as: WorkGroupVersionEnvelope.self)
+        return response.data.version
+    }
+
+    public func saveWorkGroupDecision(
+        reportListId: Int, key: String, members: [WorkGroupDecisionMember],
+        choice: WorkGroupDecisionChoice, requestId: String, expectedVersion: Int
+    ) async throws -> WorkGroupDecisionResult {
+        let request = try buildWorkGroupDecisionRequest(
+            baseURL: baseURL, reportListId: reportListId, key: key,
+            members: members, choice: choice, requestId: requestId,
+            expectedVersion: expectedVersion
+        )
+        return try await sendDecoding(authorized(request), as: WorkGroupDecisionEnvelope.self).data
+    }
+
     /// `GET /v1/console/snapshot`. REST 응답은 ResponseInterceptor 가 `{code,message,data}` 로
     /// 감싸므로 envelope 에서 `data` 를 꺼낸다.
     public func fetchSnapshot() async throws -> ConsoleSnapshot {

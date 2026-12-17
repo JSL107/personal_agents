@@ -1,4 +1,16 @@
+import { isRecord } from '../../common/util/type-guard.util';
 import { SlackBlock } from '../format/message-blocks.builder';
+
+export const extractActionTimestamp = (body: unknown): string | null => {
+  const action = firstAction(body);
+  if (!isRecord(action) || typeof action.action_ts !== 'string') {
+    return null;
+  }
+  if (!/^\d+\.\d+$/.test(action.action_ts)) {
+    return null;
+  }
+  return action.action_ts;
+};
 
 // Slack Bolt block_actions body 에서 button 의 value (previewId) 추출.
 // body 의 정확한 타입은 Bolt 가 union 으로 노출하므로 안전하게 narrowing.

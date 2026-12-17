@@ -7,6 +7,122 @@ func runConsoleClientTests(_ t: TestRunner) {
     t.suite("ConsoleClient")
 
     let base = URL(string: "http://127.0.0.1:3002")!
+    let contextJSON = """
+    {"data":{"version":2,"document":{"entries":[{"text":"내 역할","source":"직접 확인"}],"rules":[{"scope":"GLOBAL","scopeKey":null,"signal":"ALWAYS","effect":"MINE","exceptions":[],"expiresAt":null}]}}}
+    """.data(using: .utf8)!
+    let context = try! JSONDecoder().decode(WorkContextEnvelope.self, from: contextJSON).data!
+    let contextRequest = try! buildWorkContextSaveRequest(baseURL: base, version: context.version, document: context.document, requestId: "save-1")
+    let contextBody = try! JSONSerialization.jsonObject(with: contextRequest.httpBody!) as! [String: Any]
+    let contextDocument = contextBody["document"] as! [String: Any]
+    let contextRules = contextDocument["rules"] as! [[String: Any]]
+    t.expectEqual(contextRequest.httpMethod, "PUT", "업무 노트 저장 method")
+    t.expectEqual(contextBody["baseVersion"] as? Int, 2, "업무 노트 버전 전송")
+    t.expectEqual(contextBody["requestId"] as? String, "save-1", "업무 노트 재시도 식별자")
+    t.expectEqual(contextRules[0]["scopeKey"] is NSNull, true, "규칙 범위 null 보존")
+    t.expectEqual(contextRules[0]["expiresAt"] is NSNull, true, "규칙 만료일 null 보존")
+    t.expectEqual(normalizedWorkContextRepository(" schoolbell-e/api "), "schoolbell-e/api", "GitHub 저장소 형식 정규화")
+    t.expectNil(normalizedWorkContextRepository("https://github.com/schoolbell-e/api"), "URL을 저장소 범위로 오인하지 않음")
+    t.expectNil(normalizedWorkContextRepository("schoolbell-e/api/other"), "저장소 범위의 추가 경로 거절")
+    t.expectNil(normalizedWorkContextRepository("schoolbell-e/잘못된이름"), "저장소 범위의 허용되지 않은 문자 거절")
+    let existingRule = WorkContextRule(
+        scope: "REPOSITORY", scopeKey: "schoolbell-e/api",
+        signal: "AUTHORED_BY_OWNER", effect: "MINE",
+        exceptions: ["schedule:17"], expiresAt: "2026-12-31T00:00:00Z"
+    )
+    let preservedRule = try! JSONDecoder().decode(WorkContextRule.self, from: JSONEncoder().encode(existingRule))
+    t.expectEqual(preservedRule, existingRule, "기존 조건·예외·만료일을 저장/재조회할 때 보존")
+    t.expectNil(contextBody["ownerUserId"], "사용자 ID는 서버 설정 사용")
+    let reportJSON = """
+    {"data":{"reportListId":9,"kstDate":"2026-12-16","items":[{"scheduleItemId":17,"title":"PR 17","url":"https://github.com/a/b/pull/17","turn":"UNKNOWN","signalRevision":null,"expectedVersion":0,"latestChoice":null,"note":null}]}}
+    """.data(using: .utf8)!
+    let report = try! JSONDecoder().decode(WorkContextReportEnvelope.self, from: reportJSON).data!
+    t.expectEqual(report.items[0].signalRevision, nil, "관측되지 않은 신호는 정정 불가")
+    let reportRequest = try! buildWorkContextReportRequest(baseURL: base, date: "2026-12-16")
+    t.expectEqual(reportRequest.url?.absoluteString, "http://127.0.0.1:3002/v1/console/work-context/reports?date=2026-12-16", "보고 날짜 조회")
+    let correctionRequest = try! buildWorkCorrectionRequest(
+        baseURL: base, reportListId: 9, itemId: 17, signalRevision: "revision-1",
+        expectedVersion: 0, requestId: "correction-1", choice: .notMine, note: "내 담당 아님"
+    )
+    let correctionBody = try! JSONSerialization.jsonObject(with: correctionRequest.httpBody!) as! [String: Any]
+    t.expectEqual(correctionRequest.httpMethod, "PUT", "항목 정정 method")
+    t.expectEqual(correctionRequest.url?.absoluteString, "http://127.0.0.1:3002/v1/console/work-context/reports/9/items/17", "항목 정정 경로")
+    t.expectEqual(correctionBody["choice"] as? String, "NOT_MINE", "내 일 아님 선택")
+    t.expectEqual(correctionBody["signalRevision"] as? String, "revision-1", "신호 판본 전송")
+    t.expectEqual(correctionBody["requestId"] as? String, "correction-1", "정정 재시도 식별자")
+    t.expectNil(correctionBody["ownerUserId"], "정정 사용자 ID는 서버가 결정")
+    let noNoteRequest = try! buildWorkCorrectionRequest(
+        baseURL: base, reportListId: 9, itemId: 17, signalRevision: "revision-1",
+        expectedVersion: 0, requestId: "correction-2", choice: .myTurn, note: nil
+    )
+    let noNoteBody = try! JSONSerialization.jsonObject(with: noNoteRequest.httpBody!) as! [String: Any]
+    t.expectEqual(noNoteBody["note"] is NSNull, true, "메모 없음은 JSON null")
+    let deleteCorrectionRequest = try! buildWorkCorrectionDeleteRequest(
+        baseURL: base, reportListId: 9, itemId: 17,
+        expectedVersion: 3, requestId: "delete-1", signalRevision: nil
+    )
+    let deleteCorrectionBody = try! JSONSerialization.jsonObject(with: deleteCorrectionRequest.httpBody!) as! [String: Any]
+    t.expectEqual(deleteCorrectionRequest.httpMethod, "DELETE", "정정 이력 삭제 method")
+    t.expectEqual(deleteCorrectionRequest.url?.absoluteString,
+                  "http://127.0.0.1:3002/v1/console/work-context/reports/9/items/17/corrections",
+                  "정정 이력 삭제 경로")
+    t.expectEqual(deleteCorrectionBody["expectedVersion"] as? Int, 3, "정정 이력 버전 전송")
+    t.expectEqual(deleteCorrectionBody["requestId"] as? String, "delete-1", "삭제 재시도 식별자")
+    t.expectEqual(deleteCorrectionBody["signalRevision"] is NSNull, true, "신호 미확인은 JSON null")
+    t.expectNil(deleteCorrectionBody["ownerUserId"], "삭제 사용자 ID는 서버가 결정")
+    let deleteCorrectionResponse = """
+    {"data":{"status":"APPLIED","version":4,"scope":"ALL_ITEM_CORRECTIONS"}}
+    """.data(using: .utf8)!
+    let decodedDeletion = try! JSONDecoder().decode(WorkCorrectionDeleteEnvelope.self, from: deleteCorrectionResponse).data
+    t.expectEqual(decodedDeletion.scope, "ALL_ITEM_CORRECTIONS", "서버가 확인한 삭제 범위")
+    let revision = String(repeating: "a", count: 64)
+    let candidateJSON = """
+    {"data":{"reportListId":9,"kstDate":"2026-12-16","items":[
+      {"scheduleItemId":18,"title":"운영 PR","url":"https://github.com/a/b/pull/18","turn":"WAITING_OTHERS","signalRevision":"\(revision)","expectedVersion":0,"latestChoice":null,"note":null,"groupKey":"schedule:17,18","groupKind":"CANDIDATE"},
+      {"scheduleItemId":17,"title":"개발 PR","url":"https://github.com/a/b/pull/17","turn":"MY_TURN","signalRevision":"\(revision)","expectedVersion":0,"latestChoice":null,"note":null,"groupKey":"schedule:17,18","groupKind":"CANDIDATE"}
+    ]}}
+    """.data(using: .utf8)!
+    let candidateReport = try! JSONDecoder().decode(WorkContextReportEnvelope.self, from: candidateJSON).data!
+    let candidates = workContextGroupCandidates(candidateReport.items)
+    t.expectEqual(candidates.count, 1, "같은 후보의 원본 두 개를 묶음")
+    let members = workGroupDecisionMembers(candidates[0])!
+    t.expectEqual(members.map(\.scheduleItemId), [17, 18], "결정 요청 원본을 안정적인 순서로 정렬")
+    let groupVersionRequest = try! buildWorkGroupVersionRequest(baseURL: base, key: candidates[0].key)
+    let groupVersionQuery = URLComponents(url: groupVersionRequest.url!, resolvingAgainstBaseURL: false)?.queryItems
+    t.expectEqual(groupVersionQuery?.first?.value, "schedule:17,18", "그룹 키를 쿼리 항목으로 인코딩")
+    let groupRequest = try! buildWorkGroupDecisionRequest(
+        baseURL: base, reportListId: 9, key: candidates[0].key,
+        members: members, choice: .confirmed, requestId: "group-1", expectedVersion: 2
+    )
+    let groupBody = try! JSONSerialization.jsonObject(with: groupRequest.httpBody!) as! [String: Any]
+    t.expectEqual(groupRequest.httpMethod, "PUT", "같은 일 결정 method")
+    t.expectEqual(groupRequest.url?.absoluteString,
+                  "http://127.0.0.1:3002/v1/console/work-context/reports/9/groups",
+                  "같은 일 결정 경로")
+    t.expectEqual(groupBody["choice"] as? String, "CONFIRMED", "같은 일 연결 선택")
+    t.expectEqual(groupBody["requestId"] as? String, "group-1", "응답 유실 시 같은 UUID 재전송")
+    t.expectEqual(groupBody["expectedVersion"] as? Int, 2, "조회한 그룹 판본 전송")
+    t.expectEqual((groupBody["members"] as? [[String: Any]])?.count, 2, "PR 원본 모두 전송")
+    let invalidReportJSON = String(data: candidateJSON, encoding: .utf8)!.replacingOccurrences(
+        of: "\"signalRevision\":\"\(revision)\"",
+        with: "\"signalRevision\":null"
+    ).data(using: .utf8)!
+    let invalidCandidates = workContextGroupCandidates(
+        try! JSONDecoder().decode(WorkContextReportEnvelope.self, from: invalidReportJSON).data!.items
+    )
+    t.expectNil(workGroupDecisionMembers(invalidCandidates[0]), "판본 없는 원본이 있으면 결정 불가")
+    let mergedDrafts = mergeWorkCorrectionDrafts(
+        saved: [1: "원래 메모", 2: ""],
+        current: [1: "원래 메모", 2: "미제출 메모", 3: "사라진 항목 메모"],
+        latest: [1: "서버 수정", 2: ""], submittedItemId: nil
+    )
+    t.expectEqual(mergedDrafts[1], "서버 수정", "변경하지 않은 메모는 서버 최신값")
+    t.expectEqual(mergedDrafts[2], "미제출 메모", "다른 항목의 미제출 메모 보존")
+    t.expectEqual(mergedDrafts[3], "사라진 항목 메모", "목록에서 사라진 항목 메모 보존")
+    let afterSubmit = mergeWorkCorrectionDrafts(
+        saved: [1: ""], current: [1: "방금 제출"],
+        latest: [1: "서버에 저장됨"], submittedItemId: 1
+    )
+    t.expectEqual(afterSubmit[1], "서버에 저장됨", "제출한 항목은 서버 재조회 결과 적용")
     let listEnvelope = """
     {"code":"SUCCESS","message":"ok","data":[{"id":1,"title":"업무","dueDate":null,"status":"WHATEVER"}]}
     """.data(using: .utf8)!
