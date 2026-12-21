@@ -6,7 +6,9 @@ import { SlackService } from '../../slack/slack.service';
 import {
   advanceDebate,
   buildParticipantCall,
+  CollabStep,
   createDebateSession,
+  DebateMode,
   DebatePersona,
   DebateSession,
   DebateStatus,
@@ -32,6 +34,8 @@ interface StartDebateInput {
   rootTs: string;
   topic: string;
   starterUserId: string;
+  mode?: DebateMode;
+  plan?: CollabStep[] | null;
 }
 
 interface ReceiveDebateInput {
@@ -74,11 +78,21 @@ export class DebateCoordinator {
       debateId: randomBytes(6).toString('hex'),
       now: Date.now(),
     });
+    const planDescription = session.plan
+      ?.map(
+        (step, index) =>
+          `${index + 1}) ${PARTICIPANT_LABEL[step.participant]} — ${neutralizeMentions(step.task).slice(0, 200)}`,
+      )
+      .join(' ');
+    const announcement =
+      session.mode === DebateMode.COLLAB
+        ? `협업 계획: ${planDescription} 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.`
+        : '피클과 dot이 6턴 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.';
     const effects = [
       this.postEffect({
         session,
         suffix: 'start',
-        text: '피클과 dot이 6턴 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.',
+        text: announcement,
       }),
       {
         ...this.callEffect(session),
@@ -87,6 +101,18 @@ export class DebateCoordinator {
     ];
     const created = await this.sessions.save({ session, effects });
     if (!created) {
+      try {
+        await this.slack.postMessage({
+          kind: 'bot-lounge',
+          target: input.channelId,
+          threadTs: input.rootTs,
+          text: '이 스레드에서는 이미 토론·협업이 진행됐습니다. 채널에 새 메시지로 시작해 주세요.',
+        });
+      } catch (error) {
+        this.logger.warn(
+          `중복 시작 안내 실패: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       return;
     }
     await this.deliverEffects(effects);

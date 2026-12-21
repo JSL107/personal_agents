@@ -2,7 +2,7 @@ import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Redis } from 'ioredis';
 
-import { DebateSession } from '../domain/bot-lounge';
+import { DebateMode, DebateSession } from '../domain/bot-lounge';
 import {
   DebateEffect,
   DebateSessionPort,
@@ -45,7 +45,12 @@ export class DebateSessionRedisRepository
     if (!value) {
       return null;
     }
-    return JSON.parse(value) as DebateSession;
+    const session = JSON.parse(value) as DebateSession;
+    return {
+      ...session,
+      mode: session.mode ?? DebateMode.DEBATE,
+      plan: session.plan ?? null,
+    };
   }
 
   async findByRoot(input: {

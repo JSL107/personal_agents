@@ -4,10 +4,12 @@ import { App } from '@slack/bolt';
 
 import { SlackHandler } from '../../slack/domain/port/slack-handler.port';
 import { DebateCoordinator } from '../application/debate-coordinator.service';
+import { PlanCollabUsecase } from '../application/plan-collab.usecase';
 import {
+  DebateMode,
   isStopCommand,
-  parseDebateCommand,
   parseDotReply,
+  parseLoungeCommand,
   parsePickleOutbox,
   Participant,
 } from '../domain/bot-lounge';
@@ -19,6 +21,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
   constructor(
     private readonly config: ConfigService,
     private readonly coordinator: DebateCoordinator,
+    private readonly planCollab: PlanCollabUsecase,
   ) {}
 
   onModuleInit(): void {
@@ -59,16 +62,26 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         return;
       }
       const text = event.text.replace(/^\s*<@[^>]+>\s*/, '');
-      const topic = parseDebateCommand(text);
-      if (!topic) {
+      const command = parseLoungeCommand(text);
+      if (!command) {
         return;
       }
-      await this.coordinator.start({
+      const location = {
         channelId: event.channel,
         // 기존 스레드 안에서 시작하면 그 스레드의 뿌리가 토론 스레드다.
         rootTs: event.thread_ts ?? event.ts,
-        topic,
         starterUserId: event.user,
+      };
+      if (command.mode === DebateMode.DEBATE) {
+        await this.coordinator.start({ ...location, topic: command.topic });
+        return;
+      }
+      const plan = await this.planCollab.execute(command.request);
+      await this.coordinator.start({
+        ...location,
+        topic: command.request,
+        mode: DebateMode.COLLAB,
+        plan,
       });
     });
 
@@ -124,7 +137,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         // 그 차례 호출보다 먼저 쓰인 글(지난 턴의 늦은 이벤트)은 coordinator 가 messageTs 로 거른다.
         const parsed = parseDotReply(event.text);
         // 표식처럼 시작했는데 형식이 깨진 글은 어느 턴인지 알 수 없으니 받지 않는다.
-        if (!parsed && /^\s*\[토론/.test(event.text)) {
+        if (!parsed && /^\s*\[(토론|협업)/.test(event.text)) {
           return;
         }
         await this.coordinator.receive({

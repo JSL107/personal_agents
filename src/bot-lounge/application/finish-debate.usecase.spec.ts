@@ -1,7 +1,11 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
 import { SlackService } from '../../slack/slack.service';
-import { createDebateSession } from '../domain/bot-lounge';
+import {
+  createDebateSession,
+  DebateMode,
+  Participant,
+} from '../domain/bot-lounge';
 import { FinishDebateUsecase } from './finish-debate.usecase';
 
 const makeSession = () =>
@@ -15,6 +19,57 @@ const makeSession = () =>
   });
 
 describe('FinishDebateUsecase', () => {
+  it('협업 결과를 스레드와 시작자의 DM에 협업 라벨로 전송한다', async () => {
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const route = jest.fn().mockResolvedValue({
+      text: '결과물: 초안\n단계별 담당: dot\n승인 필요: 발송',
+      modelUsed: 'test',
+    });
+    const execute = jest.fn().mockImplementation(async ({ run }) => run());
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    const session = createDebateSession({
+      ...makeSession(),
+      now: 1000,
+      mode: DebateMode.COLLAB,
+      plan: [{ participant: Participant.DOT, task: '초안' }],
+    });
+    await usecase.execute(session);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage.mock.calls[0][0].text).toContain('결과물: 초안');
+    expect(postMessage.mock.calls[1][0].text).toContain('승인 필요: 발송');
+  });
+
+  it('협업 요약에 실패하면 마지막 응답으로 기본 보고를 보낸다', async () => {
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const usecase = new FinishDebateUsecase(
+      {
+        execute: jest.fn().mockRejectedValue(new Error('실패')),
+      } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    const session = createDebateSession({
+      ...makeSession(),
+      now: 1000,
+      mode: DebateMode.COLLAB,
+      plan: [{ participant: Participant.DOT, task: '초안' }],
+    });
+    session.turns = [
+      {
+        turnNo: 1,
+        participant: Participant.DOT,
+        text: '작성한 초안',
+        noResponse: false,
+      },
+    ];
+    await usecase.execute(session);
+    expect(postMessage.mock.calls[0][0].text).toContain('작성한 초안');
+    expect(postMessage.mock.calls[1][0].text).toContain('승인 필요:');
+  });
   it('요약에 성공하면 같은 세 칸을 스레드와 시작자 DM에 보낸다', async () => {
     const postMessage = jest.fn(async (input: { text: string }) => {
       expect(input.text).toBeTruthy();

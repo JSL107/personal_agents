@@ -8,6 +8,7 @@ import { ModelRouterModule } from '../model-router/model-router.module';
 import { SlackModule } from '../slack/slack.module';
 import { DebateCoordinator } from './application/debate-coordinator.service';
 import { FinishDebateUsecase } from './application/finish-debate.usecase';
+import { PlanCollabUsecase } from './application/plan-collab.usecase';
 import { DEBATE_SESSION_PORT } from './domain/port/debate-session.port';
 import { TURN_TIMEOUT_SCHEDULER_PORT } from './domain/port/turn-timeout-scheduler.port';
 import { DebateSessionRedisRepository } from './infrastructure/debate-session.redis.repository';
@@ -27,6 +28,7 @@ import {
   providers: [
     DebateCoordinator,
     FinishDebateUsecase,
+    PlanCollabUsecase,
     TurnTimeoutQueue,
     TurnTimeoutConsumer,
     { provide: TURN_TIMEOUT_SCHEDULER_PORT, useExisting: TurnTimeoutQueue },
@@ -43,6 +45,6 @@ import {
         ),
     },
   ],
-  exports: [DebateCoordinator],
+  exports: [DebateCoordinator, PlanCollabUsecase],
 })
 export class BotLoungeModule {}
