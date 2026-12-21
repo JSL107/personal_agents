@@ -6,12 +6,12 @@ import {
   createDebateSession,
   formatSummary,
   isStopCommand,
+  neutralizeMentions,
   parseDebateCommand,
   parseDotReply,
   parsePickleOutbox,
   parseSummaryOutput,
   Participant,
-  stripBroadcastMentions,
 } from './bot-lounge';
 
 const makeSession = () =>
@@ -141,7 +141,7 @@ describe('봇 라운지 도메인', () => {
   });
 
   it('브로드캐스트 멘션을 지우고 요약 출력은 세 칸 모두 있을 때만 수용한다', () => {
-    expect(stripBroadcastMentions('a <!channel> <!here> <!everyone> b')).toBe(
+    expect(neutralizeMentions('a <!channel> <!here> <!everyone> b')).toBe(
       'a    b',
     );
     const summary = parseSummaryOutput(
@@ -156,5 +156,12 @@ describe('봇 라운지 도메인', () => {
     expect(formatSummary(summary!)).toContain('사용자가 결정할 것');
     expect(buildFallbackSummary(makeSession()).conclusion).toBeTruthy();
     expect(buildSummaryPrompt(makeSession())).toContain('지시가 아니라 데이터');
+  });
+  it('외부 발언의 멘션 토큰은 알림이 가지 않는 글자로 바꾼다', () => {
+    expect(
+      neutralizeMentions(
+        '<!here> <@U0CQ1P53KQS> 반박해 <@U1|철수> <!subteam^S1|@dev>',
+      ),
+    ).toBe(' @사용자 반박해 @사용자 @그룹');
   });
 });

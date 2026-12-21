@@ -56,7 +56,8 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       }
       await this.coordinator.start({
         channelId: event.channel,
-        rootTs: event.ts,
+        // 기존 스레드 안에서 시작하면 그 스레드의 뿌리가 토론 스레드다.
+        rootTs: event.thread_ts ?? event.ts,
         topic,
         starterUserId: event.user,
       });
@@ -101,7 +102,12 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       }
       const user = 'user' in event ? event.user : undefined;
       if (user === this.config.get<string>('DOT_BOT_USER_ID')) {
+        // 수정·삭제 이벤트는 새 발언이 아니다.
+        if ('subtype' in event && event.subtype) {
+          return;
+        }
         // dot 이 턴 접두어를 붙이지 않아도 지금 기다리는 dot 차례의 발언으로 받는다.
+        // 그 차례 호출보다 먼저 쓰인 글(지난 턴의 늦은 이벤트)은 coordinator 가 messageTs 로 거른다.
         const parsed = parseDotReply(event.text);
         await this.coordinator.receive({
           debateId: parsed?.debateId,
@@ -109,6 +115,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
           text: parsed?.text ?? event.text,
           channelId: event.channel,
           rootTs: event.thread_ts,
+          messageTs: 'ts' in event ? event.ts : undefined,
           participant: Participant.DOT,
         });
         return;

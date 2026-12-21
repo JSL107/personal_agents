@@ -8,9 +8,10 @@ import {
   buildParticipantCall,
   createDebateSession,
   DebateSession,
+  neutralizeMentions,
   Participant,
   PARTICIPANT_LABEL,
-  stripBroadcastMentions,
+  PARTICIPANT_TIMEOUT_MS,
 } from '../domain/bot-lounge';
 import {
   DEBATE_SESSION_PORT,
@@ -36,6 +37,7 @@ interface ReceiveDebateInput {
   channelId?: string;
   rootTs?: string;
   turnNo?: number;
+  messageTs?: string;
   participant: Participant;
   text: string;
 }
@@ -100,6 +102,12 @@ export class DebateCoordinator {
         if (turnNo === undefined) {
           return null;
         }
+        if (this.isWrittenBeforeCurrentCall({ session, input })) {
+          this.logger.log(
+            `현재 차례 호출 전에 쓰인 발언 무시: ${session.debateId} ts=${input.messageTs}`,
+          );
+          return null;
+        }
         const result = advanceDebate({
           session,
           event: {
@@ -122,7 +130,7 @@ export class DebateCoordinator {
             this.postEffect({
               session,
               suffix: `repost:${turnNo}`,
-              text: stripBroadcastMentions(input.text),
+              text: neutralizeMentions(input.text),
               persona: { username: 'Pickle', iconEmoji: ':cucumber:' },
             }),
           );
@@ -194,6 +202,24 @@ export class DebateCoordinator {
   async recoverPendingEffects(): Promise<void> {
     const effects = await this.sessions.listPendingEffects(100);
     await this.deliverEffects(effects);
+  }
+
+  // 턴 표식 없이 온 발언은 지금 차례를 부른 시각(마감 - 제한 시간)보다 먼저 쓰였으면
+  // 지난 차례의 늦은·중복 이벤트로 본다.
+  private isWrittenBeforeCurrentCall({
+    session,
+    input,
+  }: {
+    session: DebateSession;
+    input: ReceiveDebateInput;
+  }): boolean {
+    if (input.turnNo !== undefined || !input.messageTs || !session.awaiting) {
+      return false;
+    }
+    const calledAt =
+      session.awaiting.deadlineAt -
+      PARTICIPANT_TIMEOUT_MS[session.awaiting.participant];
+    return Number(input.messageTs) * 1000 < calledAt;
   }
 
   private async lookup(

@@ -233,6 +233,38 @@ describe('DebateCoordinator', () => {
     );
   });
 
+  it('표식 없는 dot 발언은 현재 차례 호출 전에 쓰였으면 무시하고 이후 글은 받는다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    await harness.coordinator.timeout({
+      debateId: session.debateId,
+      turnNo: 1,
+    });
+    const awaiting = harness.sessions.get(session.debateId)?.awaiting;
+    expect(awaiting?.participant).toBe(Participant.DOT);
+    const calledAtSeconds = (awaiting!.deadlineAt - 15 * 60_000) / 1000;
+
+    await harness.coordinator.receive({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      messageTs: String(calledAtSeconds - 60),
+      participant: Participant.DOT,
+      text: '지난 턴 글',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns).toHaveLength(1);
+
+    await harness.coordinator.receive({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      messageTs: String(calledAtSeconds + 1),
+      participant: Participant.DOT,
+      text: '이번 턴 글',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns.at(-1)?.text).toBe(
+      '이번 턴 글',
+    );
+  });
+
   it('무응답은 한 줄을 게시하고 다음 참가자를 호출하며 늦은 응답을 무시한다', async () => {
     const harness = createHarness();
     const session = await harness.start();

@@ -135,6 +135,7 @@ describe('BotLoungeHandler', () => {
     expect(fixture.receive).toHaveBeenCalledWith({
       channelId: 'C_LOUNGE',
       rootTs: '123.456',
+      messageTs: '123.458',
       debateId: 'abc',
       turnNo: 2,
       text: 'dot 의견',
@@ -206,5 +207,30 @@ describe('BotLoungeHandler', () => {
     expect(fixture.start).not.toHaveBeenCalled();
     expect(fixture.receive).not.toHaveBeenCalled();
     expect(fixture.stop).not.toHaveBeenCalled();
+  });
+  it('기존 스레드 안에서 시작하면 그 스레드 뿌리를 토론 스레드로 쓴다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 토론: 스레드 주제',
+      user: 'U_STARTER',
+      ts: '200.002',
+      thread_ts: '200.001',
+    });
+    expect(fixture.start).toHaveBeenCalledWith(
+      expect.objectContaining({ rootTs: '200.001' }),
+    );
+  });
+
+  it('dot 의 수정 이벤트는 발언으로 받지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '수정된 의견',
+      user: 'U_DOT',
+      thread_ts: '123.456',
+      subtype: 'message_changed',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
   });
 });
