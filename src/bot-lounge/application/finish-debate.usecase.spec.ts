@@ -23,7 +23,11 @@ describe('FinishDebateUsecase', () => {
   it('토론 요약 요청에 쟁점 정리와 근거·추정 구분 지시를 포함한다', async () => {
     const postMessage = jest.fn().mockResolvedValue(undefined);
     const route = jest.fn().mockResolvedValue({
-      text: '결론: 진행\n주요 쟁점: 근거 비교\n사용자가 결정할 것: 출시일',
+      text: JSON.stringify({
+        conclusion: '진행',
+        issues: ['근거 비교'],
+        decisions: ['출시일'],
+      }),
       modelUsed: 'test',
     });
     const execute = jest.fn().mockImplementation(async ({ run }) => run());
@@ -41,12 +45,21 @@ describe('FinishDebateUsecase', () => {
     const prompt: string = route.mock.calls[0][0].request.prompt;
     expect(prompt).toContain('피클은 A, dot은 B');
     expect(prompt).toContain('근거가 있는 주장과 추정');
+    expect(route.mock.calls[0][0].request.outputSchema).toEqual(
+      expect.objectContaining({
+        required: ['conclusion', 'issues', 'decisions'],
+      }),
+    );
   });
 
   it('협업 결과를 스레드와 시작자의 DM에 협업 라벨로 전송한다', async () => {
     const postMessage = jest.fn().mockResolvedValue(undefined);
     const route = jest.fn().mockResolvedValue({
-      text: '결과물: 초안\n단계별 담당: dot\n승인 필요: 발송',
+      text: JSON.stringify({
+        result: '초안\n다음 줄',
+        assignments: ['dot'],
+        approvals: ['발송'],
+      }),
       modelUsed: 'test',
     });
     const execute = jest.fn().mockImplementation(async ({ run }) => run());
@@ -65,8 +78,15 @@ describe('FinishDebateUsecase', () => {
     });
     await usecase.execute(session);
     expect(postMessage).toHaveBeenCalledTimes(2);
-    expect(postMessage.mock.calls[0][0].text).toContain('결과물: 초안');
-    expect(postMessage.mock.calls[1][0].text).toContain('승인 필요: 발송');
+    expect(route.mock.calls[0][0].request.outputSchema).toEqual(
+      expect.objectContaining({
+        required: ['result', 'assignments', 'approvals'],
+      }),
+    );
+    expect(postMessage.mock.calls[0][0].text).toContain(
+      '*결과물*\n초안\n다음 줄',
+    );
+    expect(postMessage.mock.calls[1][0].text).toContain('*승인 필요*\n- 발송');
   });
 
   it('협업 요약에 실패하면 마지막 응답으로 기본 보고를 보낸다', async () => {
@@ -96,14 +116,18 @@ describe('FinishDebateUsecase', () => {
     ];
     await usecase.execute(session);
     expect(postMessage.mock.calls[0][0].text).toContain('작성한 초안');
-    expect(postMessage.mock.calls[1][0].text).toContain('승인 필요:');
+    expect(postMessage.mock.calls[1][0].text).toContain('*승인 필요*');
   });
   it('요약에 성공하면 같은 세 칸을 스레드와 시작자 DM에 보낸다', async () => {
     const postMessage = jest.fn(async (input: { text: string }) => {
       expect(input.text).toBeTruthy();
     });
     const route = jest.fn(async () => ({
-      text: '결론: 진행\n주요 쟁점: 피클은 A, dot은 B\n사용자가 결정할 것: 출시일',
+      text: JSON.stringify({
+        conclusion: '진행',
+        issues: ['피클은 A, dot은 B'],
+        decisions: ['출시일'],
+      }),
       modelUsed: 'test',
     }));
     const execute = jest.fn(
@@ -120,13 +144,13 @@ describe('FinishDebateUsecase', () => {
       expect.objectContaining({
         target: 'CLOUNGE',
         threadTs: '123.456',
-        text: expect.stringContaining('결론: 진행'),
+        text: expect.stringContaining('*결론*\n진행'),
       }),
     );
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         target: 'UHUMAN',
-        text: expect.stringContaining('결론: 진행'),
+        text: expect.stringContaining('*결론*\n진행'),
       }),
     );
   });
@@ -149,19 +173,49 @@ describe('FinishDebateUsecase', () => {
       expect.objectContaining({
         target: 'CLOUNGE',
         threadTs: '123.456',
-        text: expect.stringContaining('사용자가 결정할 것:'),
+        text: expect.stringContaining('*결정할 것*'),
       }),
     );
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         target: 'UHUMAN',
-        text: expect.stringContaining('사용자가 결정할 것:'),
+        text: expect.stringContaining('*결정할 것*'),
       }),
     );
     expect(postMessage.mock.calls[0][0].text).toBe(
       postMessage.mock.calls[1][0].text,
     );
   });
+  it.each([
+    ['토론', '{"conclusion":"결론","issues":[],"decisions":[]}'],
+    [
+      '협업',
+      JSON.stringify({
+        result: '가'.repeat(1_501),
+        assignments: [],
+        approvals: [],
+      }),
+    ],
+  ])('%s 요약 형식이 틀리면 기본 보고를 게시한다', async (mode, text) => {
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const route = jest.fn().mockResolvedValue({ text, modelUsed: 'test' });
+    const execute = jest.fn().mockImplementation(async ({ run }) => run());
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    const session = makeSession();
+    if (mode === '협업') {
+      session.mode = DebateMode.COLLAB;
+    }
+    await usecase.execute(session);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage.mock.calls[0][0].text).toContain(
+      mode === '협업' ? '응답한 단계가 없습니다.' : '기록된 발언이 없습니다.',
+    );
+  });
+
   it('DM 만 실패하면 던지지 않아 스레드 요약이 재시도로 중복 게시되지 않는다', async () => {
     const postMessage = jest
       .fn()

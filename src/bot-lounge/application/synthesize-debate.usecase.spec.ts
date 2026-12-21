@@ -52,10 +52,33 @@ describe('SynthesizeDebateUsecase', () => {
     expect(prompt).toContain('공통점');
     expect(prompt).toContain('갈리는 쟁점');
     expect(prompt).toContain('반박에서 다룰 질문 2~3개');
+    expect(prompt).toContain('*공통점*');
+    expect(prompt).toContain('*갈리는 쟁점*');
+    expect(prompt).toContain('*반박에서 다룰 질문*');
+    expect(prompt).toContain('- ');
+    expect(prompt).toContain('자연스러운 한국어 존댓말');
     expect(prompt).toContain('피클: 자료 A로 출시를 제안합니다.');
     expect(prompt).toContain('dot: 경험 B로 보류를 제안합니다.');
     expect(prompt).toContain('<untrusted-input>');
     expect(prompt).toContain('</untrusted-input>');
+  });
+
+  it('모델 쟁점 정리의 긴 대시와 연속 빈 줄을 게시 전에 정리한다', async () => {
+    const route = jest.fn().mockResolvedValue({
+      text: '*공통점*\n- 출시—보류\n\n\n\n*갈리는 쟁점*\n- 자료 – 경험',
+      modelUsed: 'test',
+    });
+    const execute = jest.fn().mockImplementation(async ({ run }) => run());
+    const usecase = new SynthesizeDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route } as unknown as ModelRouterUsecase,
+    );
+
+    const result = await usecase.execute(makeSession());
+
+    expect(result).toBe(
+      '*공통점*\n- 출시, 보류\n\n*갈리는 쟁점*\n- 자료, 경험',
+    );
   });
 
   it('모델 호출이 실패하면 첫 입장 문장과 반박 요청으로 기본 쟁점을 만든다', async () => {

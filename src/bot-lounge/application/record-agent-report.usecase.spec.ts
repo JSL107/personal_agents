@@ -36,7 +36,7 @@ describe('RecordAgentReportUsecase', () => {
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         target: 'C_LOUNGE',
-        text: '[피클 보고] 메일 정리 중 ',
+        text: '[피클 보고] 메일 정리 중',
         persona: {
           username: 'Pickle',
           iconEmoji: ':cucumber:',
@@ -59,6 +59,30 @@ describe('RecordAgentReportUsecase', () => {
 
     expect(record).toHaveBeenCalled();
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('피클 보고의 긴 대시와 연속 빈 줄을 정리해 재게시한다', async () => {
+    const { usecase, record, postMessage } = setup();
+
+    await usecase.execute({
+      participant: Participant.PICKLE,
+      text: '결과—초안\n\n\n\n- 승인 -- 필요',
+      channelId: 'C_LOUNGE',
+      messageTs: '500.002',
+    });
+
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        report: expect.objectContaining({
+          text: '결과—초안\n\n\n\n- 승인 -- 필요',
+        }),
+      }),
+    );
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '[피클 보고] 결과, 초안\n\n- 승인, 필요',
+      }),
+    );
   });
 
   it('피클 보고 재게시가 실패해도 예외를 던지지 않는다', async () => {

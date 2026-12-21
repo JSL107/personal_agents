@@ -18,6 +18,7 @@ import {
   PARTICIPANT_LABEL,
   PARTICIPANT_TIMEOUT_MS,
   StepKind,
+  toReadableText,
 } from '../domain/bot-lounge';
 import {
   DEBATE_SESSION_PORT,
@@ -73,6 +74,17 @@ interface TransitionInput {
   apply: (session: DebateSession) => TransitionResult | null;
 }
 
+const subjectParticle = (name: string): string => {
+  const last = name.charCodeAt(name.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) {
+    return '이';
+  }
+  if ((last - 0xac00) % 28 === 0) {
+    return '가';
+  }
+  return '이';
+};
+
 @Injectable()
 export class DebateCoordinator {
   private readonly logger = new Logger(DebateCoordinator.name);
@@ -95,16 +107,7 @@ export class DebateCoordinator {
       now: Date.now(),
       participants: resolveParticipants(this.config),
     });
-    const planDescription = session.plan
-      ?.map(
-        (step, index) =>
-          `${index + 1}) ${step.participants.map((participant) => PARTICIPANT_LABEL[participant]).join('·')} — ${neutralizeMentions(step.task).slice(0, 200)}`,
-      )
-      .join(' ');
-    const announcement =
-      session.mode === DebateMode.COLLAB
-        ? `협업 계획: ${planDescription} 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.`
-        : '참가자들이 첫 입장과 쟁점 정리, 반박으로 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.';
+    const announcement = buildStartAnnouncement(session);
     const effects = [
       this.postEffect({
         session,
@@ -182,7 +185,7 @@ export class DebateCoordinator {
             this.postEffect({
               session,
               suffix: `repost:${turnNo}`,
-              text: neutralizeMentions(input.text),
+              text: toReadableText(neutralizeMentions(input.text)),
               persona: buildPicklePersona(
                 this.config.get<string>('PICKLE_BOT_USER_ID'),
               ),
@@ -224,12 +227,17 @@ export class DebateCoordinator {
         if (!result.applied) {
           return null;
         }
+        const names =
+          session.awaiting?.participants
+            .map((participant) => PARTICIPANT_LABEL[participant])
+            .join('·') ?? '';
+        const particle = subjectParticle(names);
         const effects = [
           {
             ...this.postEffect({
               session,
               suffix: `timeout:${input.turnNo}`,
-              text: `${session.awaiting?.participants.map((participant) => PARTICIPANT_LABEL[participant]).join('·') ?? ''} 무응답, 다음 차례로 넘어갑니다.`,
+              text: `${names}${particle} 마감까지 답하지 않아 다음 차례로 넘어갈게요.`,
             }),
             predecessorId: `${session.debateId}:repost:${input.turnNo}`,
           },
@@ -508,7 +516,7 @@ export class DebateCoordinator {
         kind: 'bot-lounge',
         target: session.channelId,
         threadTs: session.rootTs,
-        text: `쟁점 정리: ${synthesis}`,
+        text: `*쟁점 정리*\n${toReadableText(synthesis)}`,
       });
       return;
     }
@@ -581,3 +589,22 @@ export class DebateCoordinator {
     });
   }
 }
+
+export const buildStartAnnouncement = (session: DebateSession): string => {
+  if (!session.plan) {
+    return '토론을 시작할게요.\n피클과 dot이 번갈아 6턴 토론합니다.\n중단하려면 이 스레드에 `그만`을 입력하세요.';
+  }
+  if (session.mode !== DebateMode.COLLAB) {
+    return '토론을 시작할게요.\n첫 입장 → 쟁점 정리 → 반박 순서로 진행합니다.\n중단하려면 이 스레드에 `그만`을 입력하세요.';
+  }
+  const planLines = session.plan?.map((step, index) => {
+    const participants = step.participants
+      .map((participant) => PARTICIPANT_LABEL[participant])
+      .join('·');
+    const task = toReadableText(neutralizeMentions(step.task).slice(0, 200));
+    return `${index + 1}. ${participants}: ${task}`;
+  });
+  const planDescription = planLines?.join('\n') ?? '';
+  const announcement = `협업을 시작할게요.\n\n*계획*\n${planDescription}\n\n중단하려면 이 스레드에 \`그만\`을 입력하세요.`;
+  return announcement;
+};

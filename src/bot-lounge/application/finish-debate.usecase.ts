@@ -3,7 +3,10 @@ import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
-import { AgentType } from '../../model-router/domain/model-router.type';
+import {
+  AgentType,
+  OutputJsonSchema,
+} from '../../model-router/domain/model-router.type';
 import { SlackService } from '../../slack/slack.service';
 import {
   buildCollabSummaryPrompt,
@@ -16,6 +19,41 @@ import {
   parseCollabSummaryOutput,
   parseSummaryOutput,
 } from '../domain/bot-lounge';
+
+const DEBATE_SUMMARY_SCHEMA: OutputJsonSchema = {
+  type: 'object',
+  properties: {
+    conclusion: { type: 'string', minLength: 1 },
+    issues: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 5,
+      items: { type: 'string', minLength: 1, maxLength: 150 },
+    },
+    decisions: {
+      type: 'array',
+      maxItems: 3,
+      items: { type: 'string', minLength: 1, maxLength: 150 },
+    },
+  },
+  required: ['conclusion', 'issues', 'decisions'],
+  additionalProperties: false,
+};
+
+const COLLAB_SUMMARY_SCHEMA: OutputJsonSchema = {
+  type: 'object',
+  properties: {
+    result: { type: 'string', minLength: 1, maxLength: 1_500 },
+    assignments: { type: 'array', items: { type: 'string', minLength: 1 } },
+    approvals: {
+      type: 'array',
+      maxItems: 10,
+      items: { type: 'string', minLength: 1 },
+    },
+  },
+  required: ['result', 'assignments', 'approvals'],
+  additionalProperties: false,
+};
 
 @Injectable()
 export class FinishDebateUsecase {
@@ -66,9 +104,12 @@ export class FinishDebateUsecase {
           const parseOutput = isCollab
             ? parseCollabSummaryOutput
             : parseSummaryOutput;
+          const outputSchema = isCollab
+            ? COLLAB_SUMMARY_SCHEMA
+            : DEBATE_SUMMARY_SCHEMA;
           const completion = await this.model.route({
             agentType: AgentType.BOT_LOUNGE,
-            request: { prompt: buildPrompt(session) },
+            request: { prompt: buildPrompt(session), outputSchema },
           });
           const parsed = parseOutput(completion.text);
           if (!parsed) {
