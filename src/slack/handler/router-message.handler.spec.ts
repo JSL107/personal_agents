@@ -61,7 +61,7 @@ const buildHandler = (
     pickleBotUserId?: string;
     duetBotUserId?: string;
     botLoungeChannelId?: string;
-    botLoungePickleOutboxChannelId?: string;
+    botLoungePickleAnswerThreadTs?: string;
     dotBotUserId?: string;
   } = {},
 ): RouterMessageHandler => {
@@ -142,8 +142,8 @@ const buildHandler = (
             PICKLE_BOT_USER_ID: options.pickleBotUserId,
             DUET_BOT_USER_ID: options.duetBotUserId,
             BOT_LOUNGE_CHANNEL_ID: options.botLoungeChannelId,
-            BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID:
-              options.botLoungePickleOutboxChannelId,
+            BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS:
+              options.botLoungePickleAnswerThreadTs,
             DOT_BOT_USER_ID: options.dotBotUserId,
           })[key],
       ),
@@ -478,7 +478,7 @@ describe('RouterMessageHandler — app_mention', () => {
       { dispatch },
       {
         botLoungeChannelId: 'C_LOUNGE',
-        botLoungePickleOutboxChannelId: 'C_OUTBOX',
+        botLoungePickleAnswerThreadTs: '1797817532.399929',
         pickleBotUserId: 'U_PICKLE',
         dotBotUserId: 'U_DOT',
       },
@@ -3839,7 +3839,7 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
     ...overrides,
   });
 
-  it.each(['C_LOUNGE', 'C_OUTBOX'])(
+  it.each(['C_LOUNGE'])(
     '%s 채널의 피클 요청에는 접수 리액션을 달지 않는다',
     async (channel) => {
       const { app, getHandler } = buildAppMock();
@@ -3847,7 +3847,7 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
         { dispatch: jest.fn() },
         {
           botLoungeChannelId: 'C_LOUNGE',
-          botLoungePickleOutboxChannelId: 'C_OUTBOX',
+          botLoungePickleAnswerThreadTs: '1797817532.399929',
           pickleBotUserId: 'U_PICKLE',
           dotBotUserId: 'U_DOT',
         },

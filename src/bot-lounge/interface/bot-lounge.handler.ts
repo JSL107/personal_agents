@@ -32,7 +32,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
   private isEnabled(): boolean {
     return Boolean(
       this.config.get<string>('BOT_LOUNGE_CHANNEL_ID') &&
-      this.config.get<string>('BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID') &&
+      this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS') &&
       this.config.get<string>('PICKLE_BOT_USER_ID') &&
       this.config.get<string>('DOT_BOT_USER_ID'),
     );
@@ -72,10 +72,22 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         return;
       }
       if (
-        event.channel ===
-        this.config.get<string>('BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID')
+        event.channel !== this.config.get<string>('BOT_LOUNGE_CHANNEL_ID') ||
+        !('thread_ts' in event) ||
+        !event.thread_ts
       ) {
-        if ('subtype' in event && event.subtype) {
+        return;
+      }
+      // 피클은 사용자 계정으로 「피클 답안지」 스레드에 쓴다. 피클 앱이 쓴 글에는 bot_id 가 붙으므로
+      // bot_id 없는 글(사람이 형식만 흉내 낸 글)은 발언으로 받지 않는다.
+      if (
+        event.thread_ts ===
+        this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
+      ) {
+        if (('subtype' in event && event.subtype) || !('bot_id' in event)) {
+          return;
+        }
+        if (!event.bot_id) {
           return;
         }
         const parsed = parsePickleOutbox(event.text);
@@ -87,21 +99,14 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         }
         return;
       }
-      if (
-        event.channel !== this.config.get<string>('BOT_LOUNGE_CHANNEL_ID') ||
-        !('thread_ts' in event) ||
-        !event.thread_ts
-      ) {
-        return;
-      }
       const user = 'user' in event ? event.user : undefined;
       if (user === this.config.get<string>('DOT_BOT_USER_ID')) {
+        // dot 이 턴 접두어를 붙이지 않아도 지금 기다리는 dot 차례의 발언으로 받는다.
         const parsed = parseDotReply(event.text);
-        if (!parsed) {
-          return;
-        }
         await this.coordinator.receive({
-          ...parsed,
+          debateId: parsed?.debateId,
+          turnNo: parsed?.turnNo,
+          text: parsed?.text ?? event.text,
           channelId: event.channel,
           rootTs: event.thread_ts,
           participant: Participant.DOT,

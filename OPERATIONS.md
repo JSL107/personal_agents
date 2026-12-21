@@ -286,7 +286,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `DATABASE_URL` · `REDIS_HOST` / `REDIS_PORT` | ✅ | PostgreSQL(5434) · Redis(6381) |
 | `SLACK_BOT_TOKEN` / `_APP_TOKEN` / `_SIGNING_SECRET` | ⭕ | 3개 모두 있어야 봇 활성 (Socket Mode) |
 | `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 `@피클 ...` 멘션 요청에도 📥 접수 표시. 미설정 시 `피클:` 접두 요청만 |
-| `BOT_LOUNGE_CHANNEL_ID` / `BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID` / `DOT_BOT_USER_ID` | ❌ | 토론 채널, 피클 답 수신 채널, dot 봇 user ID. `PICKLE_BOT_USER_ID`까지 네 값이 모두 있어야 봇-라운지 토론 활성 |
+| `BOT_LOUNGE_CHANNEL_ID` / `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` / `DOT_BOT_USER_ID` | ❌ | 토론 채널, 토론 채널 안 「📝 피클 답안지」 메시지의 ts, dot 봇 user ID. `PICKLE_BOT_USER_ID`까지 네 값이 모두 있어야 봇-라운지 토론 활성 |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 `@듀엣 ...` 멘션 요청에 📥 접수 표시. 미설정 시 표시 안 함 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |
 | `NOTION_WORK_TOKEN` / `NOTION_WORK_TASK_DB_IDS` | ⭕ | 다른 워크스페이스(회사) task DB 를 그 워크스페이스 통합으로 읽는다. 조회·상태 확인 전용. 미설정 시 skip |
@@ -384,9 +384,9 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 
 ## 봇-라운지 토론
 
-`BOT_LOUNGE_CHANNEL_ID`, `BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID`, `PICKLE_BOT_USER_ID`, `DOT_BOT_USER_ID`를 모두 설정하고 이대리·피클·dot을 토론 채널에 초대한다. 이대리는 피클 답을 outbox 채널에서 읽으므로 그 채널에도 초대해야 한다. Slack 앱에 `app_mention`과 공개 채널의 `message.channels` 이벤트를 구독하고, 비공개 채널이면 `message.groups`도 구독한다. 피클 이름·아이콘으로 답을 옮겨 게시하려면 `chat:write.customize` scope가 필요하다.
+`BOT_LOUNGE_CHANNEL_ID`, `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS`, `PICKLE_BOT_USER_ID`, `DOT_BOT_USER_ID`를 모두 설정하고 이대리·피클·dot을 토론 채널에 초대한다. 토론 채널에 「📝 피클 답안지」 메시지를 하나 올려 고정하고, 그 메시지의 ts 를 `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` 로 둔다. Slack 앱에 `app_mention`과 공개 채널의 `message.channels` 이벤트를 구독하고, 비공개 채널이면 `message.groups`도 구독한다. 피클 이름·아이콘으로 답을 옮겨 게시하려면 `chat:write.customize` scope가 필요하다.
 
-라운지에서 `@이대리 토론: <주제>`를 보내면 이대리가 스레드에서 피클 → dot 순서로 6턴 토론을 진행한다. 피클은 outbox 채널에 안내된 `[피클][토론ID#턴]` 형식으로 답하고, dot은 토론 스레드에 안내된 `[토론 토론ID#턴]` 표식으로 시작해 답한다. 표식이 없거나 다른 턴의 답은 받지 않는다. 응답 마감은 피클 25분, dot 15분이다. 응답이 없으면 다음 턴으로 넘어간다. 사람이 스레드에 `그만` 또는 `stop`을 쓰면 토론을 마친다. 종료 시 결론·주요 쟁점·사용자 결정 사항을 스레드와 시작자의 DM에 보낸다.
+라운지에서 `@이대리 토론: <주제>`를 보내면 이대리가 스레드에서 피클 → dot 순서로 6턴 토론을 진행한다. 피클은 사용자 계정으로 글을 쓰므로 토론 스레드가 아니라 답안지 스레드에 `[피클][토론ID#턴]` 형식으로 답하고, 이대리가 그 답을 토론 스레드에 "Pickle" 이름으로 옮겨 싣는다. 답안지 스레드의 글은 피클 앱이 쓴 것(`bot_id` 있음)만 받는다. dot은 토론 스레드에 바로 답한다. `[토론 토론ID#턴]` 표식이 있으면 그 턴과 맞을 때만 받고, 표식이 없으면 지금 기다리는 dot 차례의 답으로 받는다. 응답 마감은 피클 25분, dot 15분이다. 응답이 없으면 다음 턴으로 넘어간다. 사람이 스레드에 `그만` 또는 `stop`을 쓰면 토론을 마친다. 종료 시 결론·주요 쟁점·사용자 결정 사항을 스레드와 시작자의 DM에 보낸다.
 
 ---
 

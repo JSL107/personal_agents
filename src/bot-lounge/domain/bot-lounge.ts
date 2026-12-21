@@ -243,21 +243,24 @@ const readTurnBody = (turn: DebateTurn): string => {
   return body;
 };
 
+export const PARTICIPANT_LABEL: Record<Participant, string> = {
+  [Participant.PICKLE]: '피클',
+  [Participant.DOT]: 'dot',
+};
+
 export const buildParticipantCall = ({
   session,
   participantUserId,
-  outboxChannelId,
 }: {
   session: DebateSession;
   participantUserId: string;
-  outboxChannelId: string;
 }): string => {
   if (!session.awaiting) {
     throw new Error('대기 중인 토론 턴이 없습니다.');
   }
   const turn = session.awaiting;
   const previous = session.turns.slice(-2).map((item) => {
-    const speaker = item.participant === Participant.PICKLE ? '피클' : 'dot';
+    const speaker = PARTICIPANT_LABEL[item.participant];
     const body = readTurnBody(item);
     return `<<<발언 ${item.turnNo} ${speaker}>>>\n${body}\n<<<발언 끝>>>`;
   });
@@ -268,7 +271,7 @@ export const buildParticipantCall = ({
   const topic = stripBroadcastMentions(session.topic).slice(0, 500);
   const header = `<@${participantUserId}> [토론 ${session.debateId} · ${turn.turnNo}/${MAX_DEBATE_TURNS}] 주제: ${topic}${context}`;
   if (turn.participant === Participant.PICKLE) {
-    return `${header}\n답은 <#${outboxChannelId}> 채널에 "[피클][${session.debateId}#${turn.turnNo}] "로 시작해서 3~5문장으로 써줘.`;
+    return `${header}\n답은 이 채널의 "📝 피클 답안지" 메시지 스레드에 "[피클][${session.debateId}#${turn.turnNo}] "로 시작해서 3~5문장으로 달아줘. 이 토론 스레드에는 쓰지 마.`;
   }
   return `${header}\n이 스레드에 "[토론 ${session.debateId}#${turn.turnNo}] "로 시작해서 3~5문장으로 답해줘.`;
 };
@@ -276,7 +279,7 @@ export const buildParticipantCall = ({
 export const buildSummaryPrompt = (session: DebateSession): string => {
   const transcript = session.turns
     .map((turn) => {
-      const speaker = turn.participant === Participant.PICKLE ? '피클' : 'dot';
+      const speaker = PARTICIPANT_LABEL[turn.participant];
       const body = readTurnBody(turn);
       return `<<<발언 ${turn.turnNo} ${speaker}>>>\n${body}\n<<<발언 끝>>>`;
     })
@@ -310,7 +313,7 @@ export const parseSummaryOutput = (raw: unknown): DebateSummary | null => {
 
 export const buildFallbackSummary = (session: DebateSession): DebateSummary => {
   const points = session.turns.map((turn) => {
-    const speaker = turn.participant === Participant.PICKLE ? '피클' : 'dot';
+    const speaker = PARTICIPANT_LABEL[turn.participant];
     const body = readTurnBody(turn);
     const point = `${speaker}: ${body}`;
     return point;

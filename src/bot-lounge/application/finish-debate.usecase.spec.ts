@@ -79,4 +79,20 @@ describe('FinishDebateUsecase', () => {
       postMessage.mock.calls[1][0].text,
     );
   });
+  it('DM 만 실패하면 던지지 않아 스레드 요약이 재시도로 중복 게시되지 않는다', async () => {
+    const postMessage = jest
+      .fn()
+      .mockResolvedValueOnce({ ts: '1.1' })
+      .mockRejectedValueOnce(new Error('dm 실패'));
+    const execute = jest.fn(async () => {
+      throw new Error('모델 실패');
+    });
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    await expect(usecase.execute(makeSession())).resolves.toBeUndefined();
+    expect(postMessage).toHaveBeenCalledTimes(2);
+  });
 });

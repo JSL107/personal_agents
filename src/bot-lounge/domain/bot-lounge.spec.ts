@@ -131,7 +131,6 @@ describe('봇 라운지 도메인', () => {
     const call = buildParticipantCall({
       session,
       participantUserId: 'UDOT',
-      outboxChannelId: 'COUT',
     });
     expect(call).toContain('<@UDOT>');
     expect(call).toContain('4/6');

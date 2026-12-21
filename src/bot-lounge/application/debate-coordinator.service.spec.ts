@@ -241,7 +241,7 @@ describe('DebateCoordinator', () => {
       turnNo: 1,
     });
     expect(harness.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'PICKLE 무응답, 다음 차례로' }),
+      expect.objectContaining({ text: '피클 무응답, 다음 차례로 넘어갑니다.' }),
     );
     expect(harness.schedule).toHaveBeenCalledWith(
       expect.objectContaining({ turnNo: 2 }),

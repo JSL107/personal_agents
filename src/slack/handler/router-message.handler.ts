@@ -1594,13 +1594,7 @@ export class RouterMessageHandler implements SlackHandler {
       const botLoungeChannelId = this.configService.get<string>(
         'BOT_LOUNGE_CHANNEL_ID',
       );
-      const pickleOutboxChannelId = this.configService.get<string>(
-        'BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID',
-      );
-      if (
-        event.channel === botLoungeChannelId ||
-        event.channel === pickleOutboxChannelId
-      ) {
+      if (event.channel === botLoungeChannelId) {
         return;
       }
     }
@@ -1627,15 +1621,15 @@ export class RouterMessageHandler implements SlackHandler {
     const botLoungeChannelId = this.configService.get<string>(
       'BOT_LOUNGE_CHANNEL_ID',
     );
-    const pickleOutboxChannelId = this.configService.get<string>(
-      'BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID',
+    const pickleAnswerThreadTs = this.configService.get<string>(
+      'BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS',
     );
     const dotBotUserId = this.configService.get<string>('DOT_BOT_USER_ID');
     const pickleBotUserId =
       this.configService.get<string>('PICKLE_BOT_USER_ID');
     const isActive = Boolean(
       botLoungeChannelId &&
-      pickleOutboxChannelId &&
+      pickleAnswerThreadTs &&
       dotBotUserId &&
       pickleBotUserId,
     );

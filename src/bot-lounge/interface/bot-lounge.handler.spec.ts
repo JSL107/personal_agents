@@ -25,7 +25,7 @@ const buildFixture = (enabled = true) => {
   const coordinator = stubOf<DebateCoordinator>({ start, receive, stop });
   const config = configStub({
     BOT_LOUNGE_CHANNEL_ID: enabled ? 'C_LOUNGE' : undefined,
-    BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID: 'C_OUTBOX',
+    BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS: '100.000',
     PICKLE_BOT_USER_ID: 'U_PICKLE',
     DOT_BOT_USER_ID: 'U_DOT',
   });
@@ -80,18 +80,28 @@ describe('BotLoungeHandler', () => {
     expect(fixture.start).not.toHaveBeenCalled();
   });
 
-  it('피클 outbox 메시지는 형식을 읽어 피클 발언으로 전달하고 편집 이벤트는 무시한다', async () => {
+  it('답안지 스레드의 피클 글만 피클 발언으로 전달하고 편집·사람 글은 무시한다', async () => {
     const fixture = buildFixture();
     await fixture.invoke('message', {
-      channel: 'C_OUTBOX',
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
       text: '[피클][abc123#2] 피클 의견',
       user: 'U_STARTER',
+      bot_id: 'B_PICKLE_APP',
     });
     await fixture.invoke('message', {
-      channel: 'C_OUTBOX',
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
       text: '[피클][abc123#2] 수정본',
       user: 'U_STARTER',
+      bot_id: 'B_PICKLE_APP',
       subtype: 'message_changed',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[피클][abc123#2] 사람이 흉내 낸 글',
+      user: 'U_STARTER',
     });
     expect(fixture.receive).toHaveBeenCalledTimes(1);
     expect(fixture.receive).toHaveBeenCalledWith({
@@ -100,6 +110,17 @@ describe('BotLoungeHandler', () => {
       text: '피클 의견',
       participant: Participant.PICKLE,
     });
+  });
+
+  it('답안지 스레드의 중단어는 토론 중단으로 보지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '그만',
+      user: 'U_STARTER',
+    });
+    expect(fixture.stop).not.toHaveBeenCalled();
   });
 
   it('dot의 라운지 스레드 답글은 해당 스레드의 발언으로 전달한다', async () => {
@@ -121,15 +142,22 @@ describe('BotLoungeHandler', () => {
     });
   });
 
-  it('dot 답변에 턴 표식이 없으면 수용하지 않는다', async () => {
+  it('dot 답변에 턴 표식이 없으면 지금 기다리는 차례의 발언으로 전달한다', async () => {
     const fixture = buildFixture();
     await fixture.invoke('message', {
       channel: 'C_LOUNGE',
-      text: '늦은 의견',
+      text: '표식 없는 의견',
       user: 'U_DOT',
       thread_ts: '123.456',
     });
-    expect(fixture.receive).not.toHaveBeenCalled();
+    expect(fixture.receive).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      debateId: undefined,
+      turnNo: undefined,
+      text: '표식 없는 의견',
+      participant: Participant.DOT,
+    });
   });
 
   it('사람의 중단어만 토론을 멈추고 봇이 쓴 중단어는 무시한다', async () => {
@@ -163,9 +191,11 @@ describe('BotLoungeHandler', () => {
       ts: '123.456',
     });
     await fixture.invoke('message', {
-      channel: 'C_OUTBOX',
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
       text: '[피클][abc123#1] 의견',
       user: 'U_STARTER',
+      bot_id: 'B_PICKLE_APP',
     });
     await fixture.invoke('message', {
       channel: 'C_LOUNGE',

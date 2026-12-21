@@ -27,24 +27,24 @@ export class FinishDebateUsecase {
   async execute(session: DebateSession): Promise<void> {
     const summary = await this.summarize(session);
     const text = formatSummary(summary);
-    const deliveries = await Promise.allSettled([
-      this.slack.postMessage({
-        kind: 'bot-lounge',
-        target: session.channelId,
-        threadTs: session.rootTs,
-        text,
-      }),
-      this.slack.postMessage({
+    // 스레드 게시가 실패하면 던져서 보류 큐가 다시 시도하게 한다. DM 은 그 뒤에 보내고 실패해도
+    // 던지지 않는다 — 던지면 재시도가 이미 올라간 스레드 요약을 한 번 더 게시한다.
+    await this.slack.postMessage({
+      kind: 'bot-lounge',
+      target: session.channelId,
+      threadTs: session.rootTs,
+      text,
+    });
+    try {
+      await this.slack.postMessage({
         kind: 'bot-lounge',
         target: session.starterUserId,
         text,
-      }),
-    ]);
-    const failure = deliveries.find(
-      (delivery) => delivery.status === 'rejected',
-    );
-    if (failure?.status === 'rejected') {
-      throw failure.reason;
+      });
+    } catch (error) {
+      this.logger.warn(
+        `토론 요약 DM 실패(스레드에는 게시됨): ${session.debateId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 

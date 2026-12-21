@@ -9,6 +9,7 @@ import {
   createDebateSession,
   DebateSession,
   Participant,
+  PARTICIPANT_LABEL,
   stripBroadcastMentions,
 } from '../domain/bot-lounge';
 import {
@@ -154,7 +155,7 @@ export class DebateCoordinator {
           this.postEffect({
             session,
             suffix: `timeout:${input.turnNo}`,
-            text: `${session.awaiting?.participant} 무응답, 다음 차례로`,
+            text: `${session.awaiting ? PARTICIPANT_LABEL[session.awaiting.participant] : ''} 무응답, 다음 차례로 넘어갑니다.`,
           }),
           ...this.nextEffects({
             session: result.session,
@@ -282,14 +283,7 @@ export class DebateCoordinator {
       awaiting.participant === Participant.PICKLE
         ? this.config.getOrThrow<string>('PICKLE_BOT_USER_ID')
         : this.config.getOrThrow<string>('DOT_BOT_USER_ID');
-    const outboxChannelId = this.config.getOrThrow<string>(
-      'BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID',
-    );
-    const text = buildParticipantCall({
-      session,
-      participantUserId,
-      outboxChannelId,
-    });
+    const text = buildParticipantCall({ session, participantUserId });
     return {
       id: `${session.debateId}:call:${awaiting.turnNo}`,
       debateId: session.debateId,

@@ -338,7 +338,7 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
-  BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID?: string;
+  BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS?: string;
 
   @IsOptional()
   @IsString()

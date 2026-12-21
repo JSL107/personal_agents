@@ -249,7 +249,7 @@ SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). �
 | `PM_STALE_DEMOTE_DAYS` | ❌ | PM 데일리 플랜 정체 태스크 강등 임계값. 미설정 시 default 5일. |
 | `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 #pickle 등에서 "@피클 ..." 멘션 요청에도 📥 접수 표시를 단다. |
 | `BOT_LOUNGE_CHANNEL_ID` | ❌ | 봇-라운지 토론은 네 ID가 모두 있을 때만 활성화된다. |
-| `BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID` | ❌ | — |
+| `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` | ❌ | — |
 | `DOT_BOT_USER_ID` | ❌ | — |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다. |
 | `HERMES_CRON_OUTPUT_DIR` | ❌ | owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다. |

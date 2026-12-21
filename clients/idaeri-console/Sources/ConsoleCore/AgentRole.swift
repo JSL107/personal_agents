@@ -107,6 +107,8 @@ public func agentRoleLabel(for agentType: String) -> String? {
         return "정판단"
     case "HUMANIZER":
         return "윤다정"
+    case "BOT_LOUNGE":
+        return "라운지 사회자"
     case "DOCS_AUDIT_OPTIMIZER":
         return "문고침"
     case "DOCS_AUDIT_EVALUATOR":
