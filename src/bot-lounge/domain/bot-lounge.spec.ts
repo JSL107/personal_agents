@@ -6,6 +6,7 @@ import {
   buildParticipantCall,
   buildReportContext,
   buildSummaryPrompt,
+  createDebatePlan,
   createDebateSession,
   DebateMode,
   DebateSession,
@@ -951,5 +952,38 @@ describe('봇 라운지 도메인', () => {
     expect(prompt).toContain('승인 필요: 4단계 DUET 발송');
     expect(prompt).toContain('승인 필요: 1단계 PICKLE 발송');
     expect(prompt.length).toBeLessThan(12_000);
+  });
+
+  it('3막 토론 호출 머리말은 기존 봇 지시문의 "[토론 ID · n/N]" 모양을 지킨다', () => {
+    const participants = [Participant.PICKLE, Participant.DOT];
+    const opening = createDebateSession({
+      debateId: 'h1',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+      plan: createDebatePlan(participants),
+      participants,
+    });
+    const openingCall = buildParticipantCall({
+      session: opening,
+      participantUserId: 'UDOT',
+    });
+    expect(openingCall).toContain('[토론 h1 · 1/3 첫 입장]');
+
+    let session = opening;
+    for (const participant of participants) {
+      session = advanceDebate({
+        session,
+        event: { kind: 'RESPONSE', turnNo: 1, participant, text: '입장' },
+        now: 2_000,
+      }).session;
+    }
+    const rebuttalCall = buildParticipantCall({
+      session,
+      participantUserId: 'UPICKLE',
+    });
+    expect(rebuttalCall).toContain('[토론 h1 · 2/3 반박]');
   });
 });
