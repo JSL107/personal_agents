@@ -17,9 +17,7 @@ export const formatKstDate = (
   isoDateTime: string | null | undefined,
 ): string | null => {
   // new Date(null)는 epoch가 되어 NaN 검사만으로는 결측 날짜를 막을 수 없다.
-  if (!isoDateTime || isoDateTime.trim().length === 0) {
-    return null;
-  }
+  if (!isoDateTime || isoDateTime.trim().length === 0) return null;
   const date = new Date(isoDateTime);
   if (Number.isNaN(date.getTime())) {
     return null;
