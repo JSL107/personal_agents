@@ -1131,4 +1131,42 @@ describe('봇 라운지 도메인', () => {
     expect(result.session.status).toBe(DebateStatus.RUNNING);
     expect(result.session.awaiting?.turnNo).toBe(2);
   });
+
+  it('앞 단계 봇 발언을 다음 호출에 인용할 때도 긴 대시를 정리한다', () => {
+    const collab = createDebateSession({
+      debateId: 'r1',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '요청',
+      starterUserId: 'U1',
+      now: 1_000,
+      mode: DebateMode.COLLAB,
+      plan: [
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE],
+          task: '조회',
+        },
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '작성' },
+      ],
+    });
+    const session = advanceDebate({
+      session: collab,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.PICKLE,
+        text: '메일 2건—일정 변경 -- 확인 필요',
+      },
+      now: 2_000,
+    }).session;
+
+    const call = buildParticipantCall({
+      session,
+      participantUserId: 'UDOT',
+    } as never);
+
+    expect(call).toContain('> 메일 2건, 일정 변경, 확인 필요');
+    expect(call).not.toMatch(/[—–]| -- /);
+  });
 });

@@ -513,7 +513,11 @@ const readTurnBody = (turn: DebateTurn): string => {
   if (turn.noResponse) {
     return '무응답';
   }
-  const body = neutralizeMentions(turn.text ?? '').slice(0, 500);
+  // 봇 발언을 다음 호출·요약에 실을 때도 긴 대시 등을 정리한다.
+  const body = toReadableText(neutralizeMentions(turn.text ?? '')).slice(
+    0,
+    500,
+  );
   return body;
 };
 
@@ -521,7 +525,10 @@ const readCollabTurnBody = (turn: DebateTurn): string => {
   if (turn.noResponse) {
     return '무응답';
   }
-  const body = neutralizeMentions(turn.text ?? '').slice(0, 1_500);
+  const body = toReadableText(neutralizeMentions(turn.text ?? '')).slice(
+    0,
+    1_500,
+  );
   return body;
 };
 
