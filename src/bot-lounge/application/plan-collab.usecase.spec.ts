@@ -1,7 +1,8 @@
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { stubOf } from '../../common/testing/stub.helper';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
-import { Participant } from '../domain/bot-lounge';
+import { AgentReport, Participant } from '../domain/bot-lounge';
+import { AgentReportPort } from '../domain/port/agent-report.port';
 import { PlanCollabUsecase } from './plan-collab.usecase';
 
 describe('PlanCollabUsecase', () => {
@@ -15,14 +16,16 @@ describe('PlanCollabUsecase', () => {
       task: '앞 단계 자료로 요청에 맞는 결과물 초안을 써줘',
     },
   ];
-  const setup = (text: string) => {
+  const setup = (text: string, reports: AgentReport[] = []) => {
     const route = jest.fn().mockResolvedValue({ text, modelUsed: 'test' });
     const execute = jest.fn().mockImplementation(async ({ run }) => run());
+    const listSince = jest.fn().mockResolvedValue(reports);
     const usecase = new PlanCollabUsecase(
       stubOf<ModelRouterUsecase>({ route }),
       stubOf<AgentRunService>({ execute }),
+      stubOf<AgentReportPort>({ listSince }),
     );
-    return { usecase, route, execute };
+    return { usecase, route, execute, listSince };
   };
 
   it('유효한 계획을 받아 작업을 200자로 제한하고 요청을 데이터 경계로 감싼다', async () => {
@@ -55,5 +58,42 @@ describe('PlanCollabUsecase', () => {
     const { usecase, route } = setup('');
     route.mockRejectedValue(new Error('모델 실패'));
     await expect(usecase.execute('요청')).resolves.toEqual(fallback);
+  });
+
+  it('최근 에이전트 보고를 계획 프롬프트에 참고 자료로 넣는다', async () => {
+    const { usecase, route } = setup(
+      JSON.stringify({ steps: [{ participant: 'DOT', task: '작성' }] }),
+      [
+        {
+          participant: Participant.PICKLE,
+          text: '내일 10시 회의 메일 2건 정리 중 <@U1>',
+          reportedAt: Date.now() - 60_000,
+        },
+      ],
+    );
+
+    await usecase.execute('회의 준비해줘');
+
+    const prompt: string = route.mock.calls[0][0].request.prompt;
+    expect(prompt).toContain('최근 에이전트 업무 보고');
+    expect(prompt).toContain('피클');
+    expect(prompt).toContain('내일 10시 회의 메일 2건 정리 중 @사용자');
+    expect(prompt.indexOf('최근 에이전트 업무 보고')).toBeLessThan(
+      prompt.indexOf('회의 준비해줘'),
+    );
+  });
+
+  it('보고 조회가 실패해도 보고 없이 계획을 세운다', async () => {
+    const { usecase, route, listSince } = setup(
+      JSON.stringify({ steps: [{ participant: 'DOT', task: '작성' }] }),
+    );
+    listSince.mockRejectedValue(new Error('redis down'));
+
+    await expect(usecase.execute('요청')).resolves.toEqual([
+      { participant: Participant.DOT, task: '작성' },
+    ]);
+    expect(route.mock.calls[0][0].request.prompt).not.toContain(
+      '최근 에이전트 업무 보고',
+    );
   });
 });

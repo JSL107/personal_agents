@@ -6,6 +6,7 @@ import { SlackService } from '../../slack/slack.service';
 import {
   advanceDebate,
   buildParticipantCall,
+  buildPicklePersona,
   CollabStep,
   createDebateSession,
   DebateMode,
@@ -159,11 +160,9 @@ export class DebateCoordinator {
               session,
               suffix: `repost:${turnNo}`,
               text: neutralizeMentions(input.text),
-              persona: {
-                username: 'Pickle',
-                iconEmoji: ':cucumber:',
-                iconUserId: this.config.get<string>('PICKLE_BOT_USER_ID'),
-              },
+              persona: buildPicklePersona(
+                this.config.get<string>('PICKLE_BOT_USER_ID'),
+              ),
             }),
           );
         }

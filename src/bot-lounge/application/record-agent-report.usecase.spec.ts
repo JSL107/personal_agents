@@ -1,0 +1,73 @@
+import { configStub, stubOf } from '../../common/testing/stub.helper';
+import { SlackService } from '../../slack/slack.service';
+import { Participant } from '../domain/bot-lounge';
+import { AgentReportPort } from '../domain/port/agent-report.port';
+import { RecordAgentReportUsecase } from './record-agent-report.usecase';
+
+const setup = () => {
+  const record = jest.fn().mockResolvedValue(undefined);
+  const postMessage = jest.fn().mockResolvedValue({ ts: '1.1' });
+  const usecase = new RecordAgentReportUsecase(
+    stubOf<AgentReportPort>({ record }),
+    configStub({ PICKLE_BOT_USER_ID: 'U_PICKLE' }),
+    stubOf<SlackService>({ postMessage }),
+  );
+  return { usecase, record, postMessage };
+};
+
+describe('RecordAgentReportUsecase', () => {
+  it('피클 보고는 저장하고 채널 본문에 Pickle 페르소나로 옮겨 싣는다', async () => {
+    const { usecase, record, postMessage } = setup();
+
+    await usecase.execute({
+      participant: Participant.PICKLE,
+      text: '메일 정리 중 <!here>',
+      channelId: 'C_LOUNGE',
+    });
+
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        participant: Participant.PICKLE,
+        text: '메일 정리 중 <!here>',
+      }),
+    );
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'C_LOUNGE',
+        text: '[피클 보고] 메일 정리 중 ',
+        persona: {
+          username: 'Pickle',
+          iconEmoji: ':cucumber:',
+          iconUserId: 'U_PICKLE',
+        },
+      }),
+    );
+    expect(postMessage.mock.calls[0][0]).not.toHaveProperty('threadTs');
+  });
+
+  it('dot 보고는 저장만 하고 다시 게시하지 않는다', async () => {
+    const { usecase, record, postMessage } = setup();
+
+    await usecase.execute({
+      participant: Participant.DOT,
+      text: 'Gmail 요약 완료',
+      channelId: 'C_LOUNGE',
+    });
+
+    expect(record).toHaveBeenCalled();
+    expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it('피클 보고 재게시가 실패해도 예외를 던지지 않는다', async () => {
+    const { usecase, postMessage } = setup();
+    postMessage.mockRejectedValue(new Error('slack down'));
+
+    await expect(
+      usecase.execute({
+        participant: Participant.PICKLE,
+        text: '보고',
+        channelId: 'C_LOUNGE',
+      }),
+    ).resolves.toBeUndefined();
+  });
+});

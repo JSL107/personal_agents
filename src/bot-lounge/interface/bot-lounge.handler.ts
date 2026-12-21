@@ -5,12 +5,15 @@ import { App } from '@slack/bolt';
 import { SlackHandler } from '../../slack/domain/port/slack-handler.port';
 import { DebateCoordinator } from '../application/debate-coordinator.service';
 import { PlanCollabUsecase } from '../application/plan-collab.usecase';
+import { RecordAgentReportUsecase } from '../application/record-agent-report.usecase';
 import {
   DebateMode,
   isStopCommand,
   parseDotReply,
+  parseDotReport,
   parseLoungeCommand,
   parsePickleOutbox,
+  parsePickleReport,
   Participant,
 } from '../domain/bot-lounge';
 
@@ -22,6 +25,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
     private readonly config: ConfigService,
     private readonly coordinator: DebateCoordinator,
     private readonly planCollab: PlanCollabUsecase,
+    private readonly recordReport: RecordAgentReportUsecase,
   ) {}
 
   onModuleInit(): void {
@@ -94,21 +98,36 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       ) {
         return;
       }
-      if (
-        event.channel !== this.config.get<string>('BOT_LOUNGE_CHANNEL_ID') ||
-        !('thread_ts' in event) ||
-        !event.thread_ts
-      ) {
+      if (event.channel !== this.config.get<string>('BOT_LOUNGE_CHANNEL_ID')) {
+        return;
+      }
+      const user = 'user' in event ? event.user : undefined;
+      const subtype = 'subtype' in event ? event.subtype : undefined;
+      const threadTs = 'thread_ts' in event ? event.thread_ts : undefined;
+      // dot 업무 보고는 채널 본문에 `[dot 보고] …` 새 메시지로 온다.
+      if (!threadTs) {
+        const isDotNewMessage =
+          user === this.config.get<string>('DOT_BOT_USER_ID') && !subtype;
+        if (!isDotNewMessage) {
+          return;
+        }
+        const dotReport = parseDotReport(event.text);
+        if (dotReport) {
+          await this.recordReport.execute({
+            participant: Participant.DOT,
+            text: dotReport,
+            channelId: event.channel,
+          });
+        }
         return;
       }
       // 피클은 사용자 계정으로 「피클 답안지」 스레드에 쓴다. 피클 앱이 쓴 글에는 그 앱의 bot_id 가
       // 붙으므로, 그 값과 일치하는 글만 발언으로 받는다(사람·다른 앱이 형식만 흉내 낸 글 차단).
       if (
-        event.thread_ts ===
+        threadTs ===
         this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
       ) {
         // 새 글은 subtype 이 없거나 'bot_message' 다. 수정·삭제 등 그 밖의 subtype 은 새 답이 아니다.
-        const subtype = 'subtype' in event ? event.subtype : undefined;
         if ((subtype && subtype !== 'bot_message') || !('bot_id' in event)) {
           return;
         }
@@ -116,6 +135,15 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
           event.bot_id !==
           this.config.get<string>('BOT_LOUNGE_PICKLE_APP_BOT_ID')
         ) {
+          return;
+        }
+        const pickleReport = parsePickleReport(event.text);
+        if (pickleReport) {
+          await this.recordReport.execute({
+            participant: Participant.PICKLE,
+            text: pickleReport,
+            channelId: event.channel,
+          });
           return;
         }
         const parsed = parsePickleOutbox(event.text);
@@ -127,7 +155,6 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         }
         return;
       }
-      const user = 'user' in event ? event.user : undefined;
       if (user === this.config.get<string>('DOT_BOT_USER_ID')) {
         // 수정·삭제 이벤트는 새 발언이 아니다.
         if ('subtype' in event && event.subtype) {
@@ -145,7 +172,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
           turnNo: parsed?.turnNo,
           text: parsed?.text ?? event.text,
           channelId: event.channel,
-          rootTs: event.thread_ts,
+          rootTs: threadTs,
           messageTs: 'ts' in event ? event.ts : undefined,
           participant: Participant.DOT,
         });
@@ -159,7 +186,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       ) {
         await this.coordinator.stop({
           channelId: event.channel,
-          rootTs: event.thread_ts,
+          rootTs: threadTs,
         });
       }
     });

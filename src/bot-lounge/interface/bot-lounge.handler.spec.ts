@@ -3,7 +3,8 @@ import { App } from '@slack/bolt';
 import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { DebateCoordinator } from '../application/debate-coordinator.service';
 import { PlanCollabUsecase } from '../application/plan-collab.usecase';
-import { Participant } from '../domain/bot-lounge';
+import { RecordAgentReportUsecase } from '../application/record-agent-report.usecase';
+import { DebateMode, Participant } from '../domain/bot-lounge';
 import { BotLoungeHandler } from './bot-lounge.handler';
 
 type TestEvent = {
@@ -42,7 +43,13 @@ const buildFixture = (enabled = true) => {
     }),
   });
   const planCollab = stubOf<PlanCollabUsecase>({ execute: executePlan });
-  new BotLoungeHandler(config, coordinator, planCollab).register(app);
+  const recordReport = jest.fn().mockResolvedValue(undefined);
+  new BotLoungeHandler(
+    config,
+    coordinator,
+    planCollab,
+    stubOf<RecordAgentReportUsecase>({ execute: recordReport }),
+  ).register(app);
   const invoke = async (eventName: string, event: TestEvent): Promise<void> => {
     const callback = callbacks.get(eventName);
     if (!callback) {
@@ -50,7 +57,15 @@ const buildFixture = (enabled = true) => {
     }
     await callback({ event });
   };
-  return { invoke, start, executePlan, planSteps, receive, stop };
+  return {
+    invoke,
+    start,
+    executePlan,
+    planSteps,
+    receive,
+    stop,
+    recordReport,
+  };
 };
 
 describe('BotLoungeHandler', () => {
@@ -93,7 +108,7 @@ describe('BotLoungeHandler', () => {
     );
   });
 
-  it('봇 멘션이나 토론 명령이 아닌 멘션이면 토론을 시작하지 않는다', async () => {
+  it('봇 멘션이나 내용 없는 멘션이면 아무것도 시작하지 않는다', async () => {
     const fixture = buildFixture();
     await fixture.invoke('app_mention', {
       channel: 'C_LOUNGE',
@@ -104,11 +119,12 @@ describe('BotLoungeHandler', () => {
     });
     await fixture.invoke('app_mention', {
       channel: 'C_LOUNGE',
-      text: '<@U_IDAERI> 안녕',
+      text: '<@U_IDAERI>  ',
       user: 'U_STARTER',
       ts: '123.457',
     });
     expect(fixture.start).not.toHaveBeenCalled();
+    expect(fixture.executePlan).not.toHaveBeenCalled();
   });
 
   it('답안지 스레드의 피클 글만 피클 발언으로 전달하고 편집·사람 글은 무시한다', async () => {
@@ -344,5 +360,63 @@ describe('BotLoungeHandler', () => {
       thread_ts: '123.456',
     });
     expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('토론 명령이 아닌 라운지 멘션은 키워드 없이도 협업 요청으로 시작한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 내일 10시 회의 준비해봐',
+      user: 'U_STARTER',
+      ts: '300.001',
+    });
+    expect(fixture.executePlan).toHaveBeenCalledWith('내일 10시 회의 준비해봐');
+    expect(fixture.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rootTs: '300.001',
+        topic: '내일 10시 회의 준비해봐',
+        mode: DebateMode.COLLAB,
+        plan: fixture.planSteps,
+      }),
+    );
+  });
+
+  it('답안지 스레드의 피클 보고는 피클 발언이 아니라 보고로 기록한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[피클][보고] 메일 3건 정리, 일정 2건 확인 중',
+      user: 'U_STARTER',
+      bot_id: 'B_PICKLE_APP',
+    });
+    expect(fixture.recordReport).toHaveBeenCalledWith({
+      participant: Participant.PICKLE,
+      text: '메일 3건 정리, 일정 2건 확인 중',
+      channelId: 'C_LOUNGE',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('채널 본문의 dot 보고만 기록하고 다른 사람의 같은 형식 글은 무시한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[dot 보고] Gmail 요약 3회 완료',
+      user: 'U_DOT',
+      ts: '400.001',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[dot 보고] 사람이 흉내 낸 글',
+      user: 'U_STARTER',
+      ts: '400.002',
+    });
+    expect(fixture.recordReport).toHaveBeenCalledTimes(1);
+    expect(fixture.recordReport).toHaveBeenCalledWith({
+      participant: Participant.DOT,
+      text: 'Gmail 요약 3회 완료',
+      channelId: 'C_LOUNGE',
+    });
   });
 });

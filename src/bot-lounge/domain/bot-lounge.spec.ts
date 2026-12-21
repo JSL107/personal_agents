@@ -4,6 +4,7 @@ import {
   buildFallbackCollabSummary,
   buildFallbackSummary,
   buildParticipantCall,
+  buildReportContext,
   buildSummaryPrompt,
   createDebateSession,
   DebateMode,
@@ -12,8 +13,10 @@ import {
   neutralizeMentions,
   parseCollabSummaryOutput,
   parseDotReply,
+  parseDotReport,
   parseLoungeCommand,
   parsePickleOutbox,
+  parsePickleReport,
   parseSummaryOutput,
   Participant,
 } from './bot-lounge';
@@ -29,7 +32,7 @@ const makeSession = () =>
   });
 
 describe('봇 라운지 도메인', () => {
-  it('멘션을 뗀 토론 명령에서 주제를 읽고 빈 주제나 다른 문장은 거부한다', () => {
+  it('토론: 은 토론으로, 그 밖의 내용이 있는 멘션은 협업 요청으로 읽고 빈 내용은 거부한다', () => {
     expect(parseLoungeCommand('토론: 다음 제품')).toEqual({
       mode: DebateMode.DEBATE,
       topic: '다음 제품',
@@ -39,7 +42,11 @@ describe('봇 라운지 도메인', () => {
       topic: '다음 제품',
     });
     expect(parseLoungeCommand('토론:  ')).toBeNull();
-    expect(parseLoungeCommand('안녕')).toBeNull();
+    expect(parseLoungeCommand('내일 회의 준비해봐')).toEqual({
+      mode: DebateMode.COLLAB,
+      request: '내일 회의 준비해봐',
+    });
+    expect(parseLoungeCommand('   ')).toBeNull();
     expect(parseLoungeCommand('협업 : 다음 제품')).toEqual({
       mode: DebateMode.COLLAB,
       request: '다음 제품',
@@ -400,5 +407,36 @@ describe('봇 라운지 도메인', () => {
       participant: Participant.DOT,
       deadlineAt: 2_000 + 25 * 60_000,
     });
+  });
+  it('피클·dot 보고 형식을 읽고 다른 글은 보고로 보지 않는다', () => {
+    expect(parsePickleReport('[피클][보고] 메일 3건 정리')).toBe(
+      '메일 3건 정리',
+    );
+    expect(parsePickleReport('[피클][abc#1] 토론 답')).toBeNull();
+    expect(parseDotReport('[dot 보고] 요약 완료')).toBe('요약 완료');
+    expect(parseDotReport('[DOT 보고] 요약 완료')).toBe('요약 완료');
+    expect(parseDotReport('[dot 보고]   ')).toBeNull();
+    expect(parseDotReport('그냥 대화')).toBeNull();
+  });
+
+  it('보고 맥락은 에이전트별 최신 3건만, 멘션을 중화해 담는다', () => {
+    const reports = [1, 2, 3, 4].map((index) => ({
+      participant: Participant.PICKLE,
+      text: `피클 보고 ${index} <@U1>`,
+      reportedAt: index * 60_000,
+    }));
+    reports.push({
+      participant: Participant.DOT,
+      text: 'dot 보고',
+      reportedAt: 30_000,
+    });
+
+    const context = buildReportContext(reports);
+
+    expect(context).toContain('최근 에이전트 업무 보고');
+    expect(context).toContain('피클 보고 4 @사용자');
+    expect(context).not.toContain('피클 보고 1');
+    expect(context).toContain('- dot (09:00): dot 보고');
+    expect(buildReportContext([])).toBe('');
   });
 });
