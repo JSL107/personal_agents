@@ -487,4 +487,44 @@ describe('봇 라운지 도메인', () => {
       '[1단계 피클] 메일 2건. 승인 필요: 회신 발송\n[3단계 dot] 최종 초안',
     );
   });
+
+  it('협업 기본 보고는 단계 결과가 길어도 마지막 단계와 승인 필요 항목까지 남긴다', () => {
+    const plan = [1, 2, 3, 4].map(() => ({
+      participant: Participant.DOT,
+      task: '작성',
+    }));
+    let session = createDebateSession({
+      debateId: 'c3',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '요청',
+      starterUserId: 'U1',
+      now: 1_000,
+      mode: DebateMode.COLLAB,
+      plan,
+    });
+    for (const turnNo of [1, 2, 3, 4]) {
+      session = advanceDebate({
+        session,
+        event: {
+          kind: 'RESPONSE',
+          turnNo,
+          participant: Participant.DOT,
+          text:
+            `${turnNo}단계 본문 `.repeat(200) + `승인 필요: ${turnNo}번 발송`,
+        },
+        now: 1_000 + turnNo,
+      }).session;
+    }
+
+    const result = buildFallbackCollabSummary(session).result;
+
+    expect(result.length).toBeLessThanOrEqual(3_000 + 3);
+    for (const turnNo of [1, 2, 3, 4]) {
+      expect(result).toContain(`[${turnNo}단계 dot]`);
+    }
+    const approval = buildFallbackCollabSummary(session).approval;
+    expect(approval).toContain('4단계 dot: 승인 필요: 4번 발송');
+    expect(approval).toContain('1단계 dot: 승인 필요: 1번 발송');
+  });
 });

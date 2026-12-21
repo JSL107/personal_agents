@@ -7,6 +7,13 @@ import { AgentReportPort } from '../domain/port/agent-report.port';
 
 const REPORTS_KEY = 'bot-lounge:agent-reports';
 const SEEN_KEY_PREFIX = 'bot-lounge:agent-report-seen:';
+// KEYS[1]=본 메시지 표시 키, KEYS[2]=보고 목록. ARGV[1]=보고 JSON, ARGV[2]=만료(초), ARGV[3]=목록 끝 인덱스.
+const RECORD_ONCE_SCRIPT = `
+if not redis.call('set', KEYS[1], '1', 'EX', ARGV[2], 'NX') then return 0 end
+redis.call('lpush', KEYS[2], ARGV[1])
+redis.call('ltrim', KEYS[2], 0, tonumber(ARGV[3]))
+redis.call('expire', KEYS[2], ARGV[2])
+return 1`;
 const MAX_STORED_REPORTS = 50;
 const REPORTS_TTL_SECONDS = 48 * 60 * 60;
 
@@ -26,23 +33,19 @@ export class AgentReportRedisRepository implements AgentReportPort {
     report: AgentReport;
     messageTs: string;
   }): Promise<boolean> {
-    const firstSeen = await this.redis.set(
+    // 「이미 본 메시지」 표시와 목록 저장을 한 스크립트로 묶는다. 따로 하면 표시만 남고 저장이 실패했을 때
+    // 재전달된 같은 보고까지 중복으로 걸러져 보고가 영영 빠진다.
+    const recorded = await this.redis.eval(
+      RECORD_ONCE_SCRIPT,
+      2,
       `${SEEN_KEY_PREFIX}${messageTs}`,
-      '1',
-      'EX',
-      REPORTS_TTL_SECONDS,
-      'NX',
+      REPORTS_KEY,
+      JSON.stringify(report),
+      String(REPORTS_TTL_SECONDS),
+      String(MAX_STORED_REPORTS - 1),
     );
-    if (firstSeen !== 'OK') {
-      return false;
-    }
-    await this.redis
-      .multi()
-      .lpush(REPORTS_KEY, JSON.stringify(report))
-      .ltrim(REPORTS_KEY, 0, MAX_STORED_REPORTS - 1)
-      .expire(REPORTS_KEY, REPORTS_TTL_SECONDS)
-      .exec();
-    return true;
+    const isFirstRecord = recorded === 1;
+    return isFirstRecord;
   }
 
   async listSince(sinceMs: number): Promise<AgentReport[]> {

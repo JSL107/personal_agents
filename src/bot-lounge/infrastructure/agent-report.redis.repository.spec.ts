@@ -5,20 +5,10 @@ import { Participant } from '../domain/bot-lounge';
 import { AgentReportRedisRepository } from './agent-report.redis.repository';
 
 describe('AgentReportRedisRepository', () => {
-  it('보고를 목록 앞에 넣고 50건으로 자르며 만료를 건다', async () => {
-    const exec = jest.fn().mockResolvedValue([]);
-    const chain = {
-      lpush: jest.fn(),
-      ltrim: jest.fn(),
-      expire: jest.fn(),
-      exec,
-    };
-    chain.lpush.mockReturnValue(chain);
-    chain.ltrim.mockReturnValue(chain);
-    chain.expire.mockReturnValue(chain);
-    const set = jest.fn().mockResolvedValue('OK');
+  it('본 메시지 표시와 목록 저장을 한 스크립트로 처리하고 처음이면 true 를 돌려준다', async () => {
+    const evalScript = jest.fn().mockResolvedValue(1);
     const repository = new AgentReportRedisRepository(
-      stubOf<Redis>({ multi: jest.fn().mockReturnValue(chain), set }),
+      stubOf<Redis>({ eval: evalScript }),
     );
 
     await expect(
@@ -32,24 +22,50 @@ describe('AgentReportRedisRepository', () => {
       }),
     ).resolves.toBe(true);
 
-    expect(set).toHaveBeenCalledWith(
+    expect(evalScript).toHaveBeenCalledWith(
+      expect.stringContaining("'NX'"),
+      2,
       'bot-lounge:agent-report-seen:700.001',
-      '1',
-      'EX',
-      48 * 60 * 60,
-      'NX',
-    );
-
-    expect(chain.lpush).toHaveBeenCalledWith(
       'bot-lounge:agent-reports',
       JSON.stringify({ participant: 'DOT', text: '보고', reportedAt: 1_000 }),
+      String(48 * 60 * 60),
+      '49',
     );
-    expect(chain.ltrim).toHaveBeenCalledWith('bot-lounge:agent-reports', 0, 49);
-    expect(chain.expire).toHaveBeenCalledWith(
-      'bot-lounge:agent-reports',
-      48 * 60 * 60,
+  });
+
+  it('이미 본 메시지면 false 를 돌려준다', async () => {
+    const repository = new AgentReportRedisRepository(
+      stubOf<Redis>({ eval: jest.fn().mockResolvedValue(0) }),
     );
-    expect(exec).toHaveBeenCalled();
+
+    await expect(
+      repository.record({
+        report: {
+          participant: Participant.DOT,
+          text: '보고',
+          reportedAt: 1_000,
+        },
+        messageTs: '700.001',
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it('저장이 실패하면 예외가 그대로 올라가고, 같은 메시지 재전달은 다시 기록을 시도한다', async () => {
+    const evalScript = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('redis down'))
+      .mockResolvedValueOnce(1);
+    const repository = new AgentReportRedisRepository(
+      stubOf<Redis>({ eval: evalScript }),
+    );
+    const input = {
+      report: { participant: Participant.DOT, text: '보고', reportedAt: 1_000 },
+      messageTs: '700.001',
+    };
+
+    await expect(repository.record(input)).rejects.toThrow('redis down');
+    await expect(repository.record(input)).resolves.toBe(true);
+    expect(evalScript).toHaveBeenCalledTimes(2);
   });
 
   it('기준 시각 이후의 올바른 보고만 돌려주고 깨진 항목은 건너뛴다', async () => {
@@ -78,24 +94,5 @@ describe('AgentReportRedisRepository', () => {
     await expect(repository.listSince(2_000)).resolves.toEqual([
       { participant: Participant.PICKLE, text: '새 보고', reportedAt: 5_000 },
     ]);
-  });
-
-  it('이미 본 메시지면 저장하지 않고 false 를 돌려준다', async () => {
-    const multi = jest.fn();
-    const repository = new AgentReportRedisRepository(
-      stubOf<Redis>({ multi, set: jest.fn().mockResolvedValue(null) }),
-    );
-
-    await expect(
-      repository.record({
-        report: {
-          participant: Participant.DOT,
-          text: '보고',
-          reportedAt: 1_000,
-        },
-        messageTs: '700.001',
-      }),
-    ).resolves.toBe(false);
-    expect(multi).not.toHaveBeenCalled();
   });
 });

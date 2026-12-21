@@ -578,24 +578,55 @@ export const buildFallbackCollabSummary = (
   return {
     result,
     assignments: assignments || '진행된 단계가 없습니다.',
-    approval: "각 단계 결과에 적힌 '승인 필요' 항목을 확인해 주세요.",
+    approval: readApprovalLines(session.turns),
   };
 };
 
 const FALLBACK_RESULT_LIMIT = 3_000;
+const APPROVAL_LINE_LIMIT = 300;
+
+// 각 단계 결과에서 "승인 필요: …" 줄을 따로 뽑는다. 본문은 길이 때문에 잘릴 수 있어도 승인 항목은 잃지 않게.
+const readApprovalLines = (turns: DebateTurn[]): string => {
+  const lines = turns.flatMap((turn) => {
+    if (turn.noResponse || !turn.text) {
+      return [];
+    }
+    const label = `${turn.turnNo}단계 ${PARTICIPANT_LABEL[turn.participant]}`;
+    const approvalLines = turn.text
+      .split('\n')
+      .flatMap((line) => line.split(/(?=승인 필요\s*:)/))
+      .filter((line) => /^\s*승인 필요\s*:/.test(line))
+      .map(
+        (line) => `- ${label}: ${line.trim().slice(0, APPROVAL_LINE_LIMIT)}`,
+      );
+    return approvalLines;
+  });
+  if (lines.length === 0) {
+    return '단계 결과에 적힌 승인 필요 항목이 없습니다.';
+  }
+  const approval = lines.join('\n');
+  return approval;
+};
 
 // 요약이 실패했을 때의 결과물: 응답한 모든 단계를 단계 순서대로 싣는다(앞 단계의 결과·승인 필요 항목도 잃지 않게).
+// 전체를 한 번에 자르면 뒤 단계가 통째로 빠지므로, 길이 예산을 단계마다 똑같이 나눠 각 단계 본문을 자른다.
 const readAllCollabAnswers = (turns: DebateTurn[]): string => {
-  const answers = turns
-    .filter((turn) => !turn.noResponse && turn.text?.trim())
-    .map(
-      (turn) =>
-        `[${turn.turnNo}단계 ${PARTICIPANT_LABEL[turn.participant]}] ${readCollabTurnBody(turn)}`,
-    );
-  if (answers.length === 0) {
+  const answered = turns.filter(
+    (turn) => !turn.noResponse && turn.text?.trim(),
+  );
+  if (answered.length === 0) {
     return '응답한 단계가 없습니다.';
   }
-  const result = answers.join('\n').slice(0, FALLBACK_RESULT_LIMIT);
+  const perStepLimit = Math.floor(FALLBACK_RESULT_LIMIT / answered.length);
+  const answers = answered.map((turn) => {
+    const label = `[${turn.turnNo}단계 ${PARTICIPANT_LABEL[turn.participant]}] `;
+    const body = readCollabTurnBody(turn).slice(
+      0,
+      Math.max(0, perStepLimit - label.length),
+    );
+    return `${label}${body}`;
+  });
+  const result = answers.join('\n');
   return result;
 };
 
