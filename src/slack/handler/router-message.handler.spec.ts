@@ -59,6 +59,7 @@ const buildHandler = (
     imageDownloader?: SlackImageDownloader;
     answerFortuneQuestion?: AnswerFortuneQuestionUsecase;
     pickleBotUserId?: string;
+    duetBotUserId?: string;
   } = {},
 ): RouterMessageHandler => {
   const conversationalReply =
@@ -132,8 +133,12 @@ const buildHandler = (
         answer: jest.fn().mockResolvedValue(null),
       }),
     stubOf<ConfigService>({
-      get: jest.fn((key: string) =>
-        key === 'PICKLE_BOT_USER_ID' ? options.pickleBotUserId : undefined,
+      get: jest.fn(
+        (key: string) =>
+          ({
+            PICKLE_BOT_USER_ID: options.pickleBotUserId,
+            DUET_BOT_USER_ID: options.duetBotUserId,
+          })[key],
       ),
     }),
   );
@@ -3811,6 +3816,30 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
     expect(client.reactions.add).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'inbox_tray' }),
     );
+  });
+
+  it('「듀엣」 멘션으로 시작하는 요청에도 접수 리액션만 단다', async () => {
+    const { app, getHandler } = buildAppMock();
+    const router = { dispatch: jest.fn() };
+    buildHandler(router, { duetBotUserId: 'U0DUET' }).register(app);
+    const { client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent({ text: '<@U0DUET> 오늘 일정 정리해줘' }),
+    );
+    expect(client.reactions.add).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'inbox_tray' }),
+    );
+    expect(router.dispatch).not.toHaveBeenCalled();
+  });
+
+  it('DUET_BOT_USER_ID 미설정이면 듀엣 멘션에 표시하지 않는다', async () => {
+    const { app, getHandler } = buildAppMock();
+    buildHandler({ dispatch: jest.fn() }).register(app);
+    const { client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent({ text: '<@U0DUET> 오늘 일정' }),
+    );
+    expect(client.reactions.add).not.toHaveBeenCalled();
   });
 
   it.each([

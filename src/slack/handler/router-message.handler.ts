@@ -41,6 +41,7 @@ import { RouterException } from '../../router/domain/router.exception';
 import { RouterErrorCode } from '../../router/domain/router-error-code.enum';
 import { isUnresolvedFollowUpTurn } from '../../router/domain/unresolved-turn.util';
 import { AnswerFortuneQuestionUsecase } from '../../saju-fortune-cron/application/answer-fortune-question.usecase';
+import { isDuetRequest } from '../domain/duet-request';
 import {
   isPickleRequest,
   PICKLE_INTAKE_REACTION,
@@ -287,7 +288,7 @@ export class RouterMessageHandler implements SlackHandler {
     // delete event 등은 필터 (무한 루프 방지). 멘션 prefix 처리 X (DM 은 1:1 이라 멘션 없음).
     app.event('message', async ({ event, say, client }) => {
       if (!('channel_type' in event) || event.channel_type !== 'im') {
-        await this.markPickleIntake({ event, client });
+        await this.markPollingAgentIntake({ event, client });
         return;
       }
       if (
@@ -1565,9 +1566,9 @@ export class RouterMessageHandler implements SlackHandler {
     }
   }
 
-  // 채널의 "피클:" 요청에 접수 표시만 단다 (응답·dispatch 없음). 피클은 주기 폴링이라
+  // 채널의 피클·듀엣 요청에 접수 표시만 단다 (응답·dispatch 없음). 둘 다 주기 폴링이라
   // 다음 확인 전까지 아무 표시가 없기 때문. 수정·삭제·봇 메시지는 건너뛴다.
-  private async markPickleIntake({
+  private async markPollingAgentIntake({
     event,
     client,
   }: {
@@ -1581,11 +1582,16 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.bot_id) {
       return;
     }
-    const isRequest = isPickleRequest({
-      text: event.text ?? '',
+    const text = event.text ?? '';
+    const isPickle = isPickleRequest({
+      text,
       pickleBotUserId: this.configService.get<string>('PICKLE_BOT_USER_ID'),
     });
-    if (isRequest) {
+    const isDuet = isDuetRequest({
+      text,
+      duetBotUserId: this.configService.get<string>('DUET_BOT_USER_ID'),
+    });
+    if (isPickle || isDuet) {
       await this.addReaction({
         client,
         channelId: event.channel,
