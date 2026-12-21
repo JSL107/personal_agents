@@ -3,19 +3,66 @@ import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
 import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
-import { AgentType } from '../../model-router/domain/model-router.type';
+import {
+  AgentType,
+  OutputJsonSchema,
+} from '../../model-router/domain/model-router.type';
 import { SlackService } from '../../slack/slack.service';
 import {
   buildCollabSummaryPrompt,
   buildFallbackCollabSummary,
   buildFallbackSummary,
   buildSummaryPrompt,
+  DebateFinishReason,
   DebateMode,
   DebateSession,
   formatSummary,
   parseCollabSummaryOutput,
   parseSummaryOutput,
 } from '../domain/bot-lounge';
+
+const DEBATE_SUMMARY_SCHEMA: OutputJsonSchema = {
+  type: 'object',
+  properties: {
+    conclusion: { type: 'string', minLength: 1, maxLength: 600 },
+    issues: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 5,
+      items: { type: 'string', minLength: 1, maxLength: 150 },
+    },
+    decisions: {
+      type: 'array',
+      maxItems: 3,
+      items: { type: 'string', minLength: 1, maxLength: 150 },
+    },
+  },
+  required: ['conclusion', 'issues', 'decisions'],
+  additionalProperties: false,
+};
+
+const COLLAB_SUMMARY_SCHEMA: OutputJsonSchema = {
+  type: 'object',
+  properties: {
+    result: { type: 'string', minLength: 1, maxLength: 1_500 },
+    assignments: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 8,
+      items: { type: 'string', minLength: 1, maxLength: 200 },
+    },
+    approvals: {
+      type: 'array',
+      maxItems: 10,
+      items: { type: 'string', minLength: 1, maxLength: 300 },
+    },
+  },
+  required: ['result', 'assignments', 'approvals'],
+  additionalProperties: false,
+};
+
+const NO_OPENING_NOTICE =
+  '*토론 정리*\n\n참가자가 아무도 첫 입장을 내지 않아 쟁점 정리와 반박 없이 토론을 마칩니다.\n각 봇의 예약 작업과 호출 형식을 확인해 주세요.';
 
 @Injectable()
 export class FinishDebateUsecase {
@@ -29,8 +76,11 @@ export class FinishDebateUsecase {
   ) {}
 
   async execute(session: DebateSession): Promise<void> {
-    const summary = await this.summarize(session);
-    const text = formatSummary(summary);
+    // 첫 입장이 전부 무응답으로 끝난 토론은 요약할 발언이 없으므로 모델을 부르지 않고 사유만 알린다.
+    const text =
+      session.finishReason === DebateFinishReason.NO_OPENING
+        ? NO_OPENING_NOTICE
+        : formatSummary(await this.summarize(session));
     // 스레드 게시가 실패하면 던져서 보류 큐가 다시 시도하게 한다. DM 은 그 뒤에 보내고 실패해도
     // 던지지 않는다 — 던지면 재시도가 이미 올라간 스레드 요약을 한 번 더 게시한다.
     await this.slack.postMessage({
@@ -66,9 +116,12 @@ export class FinishDebateUsecase {
           const parseOutput = isCollab
             ? parseCollabSummaryOutput
             : parseSummaryOutput;
+          const outputSchema = isCollab
+            ? COLLAB_SUMMARY_SCHEMA
+            : DEBATE_SUMMARY_SCHEMA;
           const completion = await this.model.route({
             agentType: AgentType.BOT_LOUNGE,
-            request: { prompt: buildPrompt(session) },
+            request: { prompt: buildPrompt(session), outputSchema },
           });
           const parsed = parseOutput(completion.text);
           if (!parsed) {

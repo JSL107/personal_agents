@@ -13,7 +13,10 @@ import {
   DebateSessionPort,
 } from '../domain/port/debate-session.port';
 import { TurnTimeoutSchedulerPort } from '../domain/port/turn-timeout-scheduler.port';
-import { DebateCoordinator } from './debate-coordinator.service';
+import {
+  buildStartAnnouncement,
+  DebateCoordinator,
+} from './debate-coordinator.service';
 import { FinishDebateUsecase } from './finish-debate.usecase';
 import { SynthesizeDebateUsecase } from './synthesize-debate.usecase';
 
@@ -217,7 +220,7 @@ describe('DebateCoordinator', () => {
       ([message]) => message.text,
     );
     const synthesisIndex = messages.findIndex((text) =>
-      text.startsWith('쟁점 정리:'),
+      text.startsWith('*쟁점 정리*\n'),
     );
     const rebuttalIndex = messages.findIndex(
       (text) => text.startsWith('<@') && text.includes('반박'),
@@ -292,8 +295,8 @@ describe('DebateCoordinator', () => {
 
     const session = [...harness.sessions.values()][0];
     expect(session.awaiting?.participants).toEqual([Participant.DOT]);
-    expect(harness.postMessage.mock.calls[0][0].text).toContain(
-      '협업 계획: 1) dot — 안건 초안 작성 2) 피클 — 관련 일정 조회',
+    expect(harness.postMessage.mock.calls[0][0].text).toBe(
+      '협업을 시작할게요.\n\n*계획*\n1. dot: 안건 초안 작성\n2. 피클: 관련 일정 조회\n\n중단하려면 이 스레드에 `그만`을 입력하세요.',
     );
     expect(harness.postMessage.mock.calls[1][0].text).toContain('<@UDOT>');
     expect(harness.schedule).toHaveBeenCalledWith(
@@ -575,7 +578,7 @@ describe('DebateCoordinator', () => {
     });
     expect(harness.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        text: '의견 ',
+        text: '의견',
         persona: {
           username: 'Pickle',
           iconEmoji: ':cucumber:',
@@ -588,6 +591,37 @@ describe('DebateCoordinator', () => {
     );
     expect(harness.schedule).toHaveBeenCalledWith(
       expect.objectContaining({ turnNo: 2 }),
+    );
+  });
+
+  it('피클 재게시 본문의 긴 대시와 빈 줄을 정리한다', async () => {
+    const harness = createHarness();
+    const session = await harness.startLegacy();
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.PICKLE,
+      turnNo: 1,
+      text: '첫 의견—근거\n\n\n\n- 항목 -- 상세',
+    });
+    expect(harness.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '첫 의견, 근거\n\n- 항목, 상세' }),
+    );
+  });
+
+  it('새 토론은 단계와 중단 방법을 줄바꿈으로 안내한다', async () => {
+    const harness = createHarness();
+    await harness.start();
+    expect(harness.postMessage.mock.calls[0][0].text).toBe(
+      '토론을 시작할게요.\n첫 입장 → 쟁점 정리 → 반박 순서로 진행합니다.\n중단하려면 이 스레드에 `그만`을 입력하세요.',
+    );
+  });
+
+  it('계획이 없는 옛 6턴 토론도 중단 방법을 줄바꿈으로 안내한다', async () => {
+    const harness = createHarness();
+    const session = await harness.startLegacy();
+    const announcement = buildStartAnnouncement(session);
+    expect(announcement).toBe(
+      '토론을 시작할게요.\n피클과 dot이 번갈아 6턴 토론합니다.\n중단하려면 이 스레드에 `그만`을 입력하세요.',
     );
   });
 
@@ -624,7 +658,7 @@ describe('DebateCoordinator', () => {
     );
   });
 
-  it('무응답은 한 줄을 게시하고 다음 참가자를 호출하며 늦은 응답을 무시한다', async () => {
+  it('무응답을 자연스럽게 안내하고 다음 참가자를 호출하며 늦은 응답을 무시한다', async () => {
     const harness = createHarness();
     const session = await harness.startLegacy();
     await harness.coordinator.timeout({
@@ -632,7 +666,9 @@ describe('DebateCoordinator', () => {
       turnNo: 1,
     });
     expect(harness.postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ text: '피클 무응답, 다음 차례로 넘어갑니다.' }),
+      expect.objectContaining({
+        text: '피클이 마감까지 답하지 않아 다음 차례로 넘어갈게요.',
+      }),
     );
     expect(harness.schedule).toHaveBeenCalledWith(
       expect.objectContaining({ turnNo: 2 }),
@@ -715,5 +751,23 @@ describe('DebateCoordinator', () => {
     expect(harness.sessions.get(session.debateId)?.turns[0]?.text).toBe(
       '표식 있는 답',
     );
+  });
+
+  it('첫 입장 전원 무응답으로 토론이 끝나면 "다음 차례" 라고 말하지 않는다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+
+    await harness.coordinator.timeout({
+      debateId: session.debateId,
+      turnNo: 1,
+    });
+
+    const texts = harness.postMessage.mock.calls.map(
+      (call: [{ text: string }]) => call[0].text,
+    );
+    const notice = texts.find((text: string) => text.includes('마감까지'));
+    expect(notice).toContain('마감까지 답하지 않았어요.');
+    expect(notice).not.toContain('다음 차례');
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
   });
 });

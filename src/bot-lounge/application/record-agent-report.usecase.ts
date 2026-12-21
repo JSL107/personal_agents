@@ -6,6 +6,7 @@ import {
   buildPicklePersona,
   neutralizeMentions,
   Participant,
+  toReadableText,
 } from '../domain/bot-lounge';
 import {
   AGENT_REPORT_PORT,
@@ -48,10 +49,8 @@ export class RecordAgentReportUsecase {
       return;
     }
     try {
-      const body = neutralizeMentions(input.text).slice(
-        0,
-        REPOSTED_REPORT_LIMIT,
-      );
+      const readable = toReadableText(neutralizeMentions(input.text));
+      const body = readable.slice(0, REPOSTED_REPORT_LIMIT);
       await this.slack.postMessage({
         kind: 'bot-lounge',
         target: input.channelId,
