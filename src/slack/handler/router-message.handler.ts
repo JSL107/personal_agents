@@ -252,6 +252,14 @@ export class RouterMessageHandler implements SlackHandler {
         'channel' in event && typeof event.channel === 'string'
           ? event.channel
           : 'unknown';
+      if (this.isBotLoungeActive()) {
+        const botLoungeChannelId = this.configService.get<string>(
+          'BOT_LOUNGE_CHANNEL_ID',
+        );
+        if (channelId === botLoungeChannelId) {
+          return;
+        }
+      }
       // app_mention: 봇은 threadTs(=thread_ts ?? ts)로 답글을 달아 스레드를 생성/이어간다.
       // 메모리 키도 동일 threadTs 를 써야 한다 — top-level 멘션(thread_ts 없음)에 봇이 답글로
       // 스레드를 만들면 사용자의 후속 멘션 thread_ts 가 이 첫 메시지 ts 와 같아진다. 키를 실제
@@ -1582,6 +1590,20 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.bot_id) {
       return;
     }
+    if (this.isBotLoungeActive()) {
+      const botLoungeChannelId = this.configService.get<string>(
+        'BOT_LOUNGE_CHANNEL_ID',
+      );
+      const pickleOutboxChannelId = this.configService.get<string>(
+        'BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID',
+      );
+      if (
+        event.channel === botLoungeChannelId ||
+        event.channel === pickleOutboxChannelId
+      ) {
+        return;
+      }
+    }
     const text = event.text ?? '';
     const isPickle = isPickleRequest({
       text,
@@ -1599,6 +1621,25 @@ export class RouterMessageHandler implements SlackHandler {
         name: PICKLE_INTAKE_REACTION,
       });
     }
+  }
+
+  private isBotLoungeActive(): boolean {
+    const botLoungeChannelId = this.configService.get<string>(
+      'BOT_LOUNGE_CHANNEL_ID',
+    );
+    const pickleOutboxChannelId = this.configService.get<string>(
+      'BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID',
+    );
+    const dotBotUserId = this.configService.get<string>('DOT_BOT_USER_ID');
+    const pickleBotUserId =
+      this.configService.get<string>('PICKLE_BOT_USER_ID');
+    const isActive = Boolean(
+      botLoungeChannelId &&
+      pickleOutboxChannelId &&
+      dotBotUserId &&
+      pickleBotUserId,
+    );
+    return isActive;
   }
 
   // Slack reactions.add 실패는 graceful — 메시지 너무 오래됨 / scope 부족 / 이미 부착 등

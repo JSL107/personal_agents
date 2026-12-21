@@ -28,6 +28,7 @@ export type DeliveryKind =
   | 'preview-card'
   | 'code-review-webhook'
   | 'pr-careerlog'
+  | 'bot-lounge'
   | 'alert:claude-auth'
   | 'alert:cron-failure';
 

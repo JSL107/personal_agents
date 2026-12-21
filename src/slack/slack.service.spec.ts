@@ -454,6 +454,27 @@ describe('SlackService.postMessage', () => {
     return service;
   };
 
+  it('persona를 주면 Slack 사용자 이름과 아이콘을 전달한다', async () => {
+    const postMessageMock = jest.fn(async () => ({ ts: '111.222' }));
+    const service = buildService(postMessageMock);
+    const input = {
+      kind: 'bot-lounge',
+      target: 'C_LOUNGE',
+      text: '피클 발언',
+      persona: { username: 'Pickle', iconEmoji: ':cucumber:' },
+    } as Parameters<SlackService['postMessage']>[0];
+
+    await service.postMessage(input);
+
+    expect(postMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channel: 'C_LOUNGE',
+        username: 'Pickle',
+        icon_emoji: ':cucumber:',
+      }),
+    );
+  });
+
   it('threadTs 지정 시 thread_ts 로 발송하고 ts 를 반환한다', async () => {
     const postMessageMock = jest.fn(async () => ({
       channel: 'C1',

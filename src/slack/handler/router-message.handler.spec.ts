@@ -60,6 +60,9 @@ const buildHandler = (
     answerFortuneQuestion?: AnswerFortuneQuestionUsecase;
     pickleBotUserId?: string;
     duetBotUserId?: string;
+    botLoungeChannelId?: string;
+    botLoungePickleOutboxChannelId?: string;
+    dotBotUserId?: string;
   } = {},
 ): RouterMessageHandler => {
   const conversationalReply =
@@ -138,6 +141,10 @@ const buildHandler = (
           ({
             PICKLE_BOT_USER_ID: options.pickleBotUserId,
             DUET_BOT_USER_ID: options.duetBotUserId,
+            BOT_LOUNGE_CHANNEL_ID: options.botLoungeChannelId,
+            BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID:
+              options.botLoungePickleOutboxChannelId,
+            DOT_BOT_USER_ID: options.dotBotUserId,
           })[key],
       ),
     }),
@@ -464,6 +471,52 @@ const slackPlatformError = (reason: string): Error =>
   });
 
 describe('RouterMessageHandler — app_mention', () => {
+  it('라운지 채널 멘션은 router를 호출하지 않는다', async () => {
+    const { app, getHandler } = buildAppMock();
+    const dispatch = jest.fn();
+    buildHandler(
+      { dispatch },
+      {
+        botLoungeChannelId: 'C_LOUNGE',
+        botLoungePickleOutboxChannelId: 'C_OUTBOX',
+        pickleBotUserId: 'U_PICKLE',
+        dotBotUserId: 'U_DOT',
+      },
+    ).register(app);
+
+    const { say } = await invokeHandler(getHandler('app_mention'), {
+      type: 'app_mention',
+      user: 'U_USER',
+      channel: 'C_LOUNGE',
+      ts: '1.1',
+      text: '<@UBOT> 토론: 주제',
+    });
+
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(say).not.toHaveBeenCalled();
+  });
+
+  it('라운지 설정이 없으면 기존 채널 멘션을 router로 처리한다', async () => {
+    const { app, getHandler } = buildAppMock();
+    const dispatch = jest.fn().mockResolvedValue({
+      agentRunId: 1,
+      workerType: AgentType.PM,
+      output: {},
+      modelUsed: 'mock',
+      formattedText: '응답',
+    });
+    buildHandler({ dispatch }).register(app);
+
+    await invokeHandler(getHandler('app_mention'), {
+      type: 'app_mention',
+      user: 'U_USER',
+      channel: 'C_LOUNGE',
+      ts: '1.1',
+      text: '<@UBOT> 질문',
+    });
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
   // 응답만 끊긴 오류는 Slack 이 이미 올렸을 수 있다. 다시 보내면 같은 답이 두 번 달린다.
   it('게시 여부가 불확실한 오류(네트워크)는 다시 보내지 않는다', async () => {
     const { app, getHandler } = buildAppMock();
@@ -3785,6 +3838,29 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
     channel_type: 'group',
     ...overrides,
   });
+
+  it.each(['C_LOUNGE', 'C_OUTBOX'])(
+    '%s 채널의 피클 요청에는 접수 리액션을 달지 않는다',
+    async (channel) => {
+      const { app, getHandler } = buildAppMock();
+      buildHandler(
+        { dispatch: jest.fn() },
+        {
+          botLoungeChannelId: 'C_LOUNGE',
+          botLoungePickleOutboxChannelId: 'C_OUTBOX',
+          pickleBotUserId: 'U_PICKLE',
+          dotBotUserId: 'U_DOT',
+        },
+      ).register(app);
+
+      const { client } = await invokeHandler(
+        getHandler('message'),
+        channelEvent({ channel }),
+      );
+
+      expect(client.reactions.add).not.toHaveBeenCalled();
+    },
+  );
 
   it('채널의 "피클:" 요청에 접수 리액션만 달고 dispatch 하지 않는다', async () => {
     const { app, getHandler } = buildAppMock();
