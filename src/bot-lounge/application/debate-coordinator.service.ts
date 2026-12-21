@@ -6,7 +6,10 @@ import { SlackService } from '../../slack/slack.service';
 import {
   advanceDebate,
   buildParticipantCall,
+  buildPicklePersona,
+  CollabStep,
   createDebateSession,
+  DebateMode,
   DebatePersona,
   DebateSession,
   DebateStatus,
@@ -32,6 +35,8 @@ interface StartDebateInput {
   rootTs: string;
   topic: string;
   starterUserId: string;
+  mode?: DebateMode;
+  plan?: CollabStep[] | null;
 }
 
 interface ReceiveDebateInput {
@@ -74,11 +79,21 @@ export class DebateCoordinator {
       debateId: randomBytes(6).toString('hex'),
       now: Date.now(),
     });
+    const planDescription = session.plan
+      ?.map(
+        (step, index) =>
+          `${index + 1}) ${PARTICIPANT_LABEL[step.participant]} — ${neutralizeMentions(step.task).slice(0, 200)}`,
+      )
+      .join(' ');
+    const announcement =
+      session.mode === DebateMode.COLLAB
+        ? `협업 계획: ${planDescription} 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.`
+        : '피클과 dot이 6턴 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.';
     const effects = [
       this.postEffect({
         session,
         suffix: 'start',
-        text: '피클과 dot이 6턴 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.',
+        text: announcement,
       }),
       {
         ...this.callEffect(session),
@@ -87,6 +102,18 @@ export class DebateCoordinator {
     ];
     const created = await this.sessions.save({ session, effects });
     if (!created) {
+      try {
+        await this.slack.postMessage({
+          kind: 'bot-lounge',
+          target: input.channelId,
+          threadTs: input.rootTs,
+          text: '이 스레드에서는 이미 토론·협업이 진행됐습니다. 채널에 새 메시지로 시작해 주세요.',
+        });
+      } catch (error) {
+        this.logger.warn(
+          `중복 시작 안내 실패: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       return;
     }
     await this.deliverEffects(effects);
@@ -100,6 +127,13 @@ export class DebateCoordinator {
     await this.transition({
       debateId: found.debateId,
       apply: (session) => {
+        // 협업은 같은 담당자가 연속 단계를 맡을 수 있어, 표식 없는 답으로는 어느 단계 답인지 가릴 수 없다.
+        if (session.mode === DebateMode.COLLAB && input.turnNo === undefined) {
+          this.logger.log(
+            `협업에서 단계 표식 없는 발언 무시: ${session.debateId} ts=${input.messageTs}`,
+          );
+          return null;
+        }
         const turnNo = input.turnNo ?? session.awaiting?.turnNo;
         if (turnNo === undefined) {
           return null;
@@ -133,11 +167,9 @@ export class DebateCoordinator {
               session,
               suffix: `repost:${turnNo}`,
               text: neutralizeMentions(input.text),
-              persona: {
-                username: 'Pickle',
-                iconEmoji: ':cucumber:',
-                iconUserId: this.config.get<string>('PICKLE_BOT_USER_ID'),
-              },
+              persona: buildPicklePersona(
+                this.config.get<string>('PICKLE_BOT_USER_ID'),
+              ),
             }),
           );
         }

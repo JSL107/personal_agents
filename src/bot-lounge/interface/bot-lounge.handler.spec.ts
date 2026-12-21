@@ -2,7 +2,9 @@ import { App } from '@slack/bolt';
 
 import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { DebateCoordinator } from '../application/debate-coordinator.service';
-import { Participant } from '../domain/bot-lounge';
+import { PlanCollabUsecase } from '../application/plan-collab.usecase';
+import { RecordAgentReportUsecase } from '../application/record-agent-report.usecase';
+import { DebateMode, Participant } from '../domain/bot-lounge';
 import { BotLoungeHandler } from './bot-lounge.handler';
 
 type TestEvent = {
@@ -20,6 +22,11 @@ type EventCallback = (input: { event: TestEvent }) => Promise<void>;
 const buildFixture = (enabled = true) => {
   const callbacks = new Map<string, EventCallback>();
   const start = jest.fn().mockResolvedValue(undefined);
+  const planSteps = [
+    { participant: Participant.PICKLE, task: '관련 메일을 정리해줘' },
+    { participant: Participant.DOT, task: '자료로 초안을 써줘' },
+  ];
+  const executePlan = jest.fn().mockResolvedValue(planSteps);
   const receive = jest.fn().mockResolvedValue(undefined);
   const stop = jest.fn().mockResolvedValue(undefined);
   const coordinator = stubOf<DebateCoordinator>({ start, receive, stop });
@@ -35,7 +42,14 @@ const buildFixture = (enabled = true) => {
       callbacks.set(eventName, callback);
     }),
   });
-  new BotLoungeHandler(config, coordinator).register(app);
+  const planCollab = stubOf<PlanCollabUsecase>({ execute: executePlan });
+  const recordReport = jest.fn().mockResolvedValue(undefined);
+  new BotLoungeHandler(
+    config,
+    coordinator,
+    planCollab,
+    stubOf<RecordAgentReportUsecase>({ execute: recordReport }),
+  ).register(app);
   const invoke = async (eventName: string, event: TestEvent): Promise<void> => {
     const callback = callbacks.get(eventName);
     if (!callback) {
@@ -43,7 +57,15 @@ const buildFixture = (enabled = true) => {
     }
     await callback({ event });
   };
-  return { invoke, start, receive, stop };
+  return {
+    invoke,
+    start,
+    executePlan,
+    planSteps,
+    receive,
+    stop,
+    recordReport,
+  };
 };
 
 describe('BotLoungeHandler', () => {
@@ -61,9 +83,32 @@ describe('BotLoungeHandler', () => {
       topic: '새 기능',
       starterUserId: 'U_STARTER',
     });
+    expect(fixture.executePlan).not.toHaveBeenCalled();
   });
 
-  it('봇 멘션이나 토론 명령이 아닌 멘션이면 토론을 시작하지 않는다', async () => {
+  it('사람이 협업 명령으로 멘션하면 계획을 만든 뒤 같은 위치에서 협업을 시작한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 협업: 다음 주 회의 자료 준비',
+      user: 'U_STARTER',
+      ts: '123.456',
+    });
+    expect(fixture.executePlan).toHaveBeenCalledWith('다음 주 회의 자료 준비');
+    expect(fixture.start).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      topic: '다음 주 회의 자료 준비',
+      starterUserId: 'U_STARTER',
+      mode: 'COLLAB',
+      plan: fixture.planSteps,
+    });
+    expect(fixture.executePlan.mock.invocationCallOrder[0]).toBeLessThan(
+      fixture.start.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('봇 멘션이나 내용 없는 멘션이면 아무것도 시작하지 않는다', async () => {
     const fixture = buildFixture();
     await fixture.invoke('app_mention', {
       channel: 'C_LOUNGE',
@@ -74,11 +119,12 @@ describe('BotLoungeHandler', () => {
     });
     await fixture.invoke('app_mention', {
       channel: 'C_LOUNGE',
-      text: '<@U_IDAERI> 안녕',
+      text: '<@U_IDAERI>  ',
       user: 'U_STARTER',
       ts: '123.457',
     });
     expect(fixture.start).not.toHaveBeenCalled();
+    expect(fixture.executePlan).not.toHaveBeenCalled();
   });
 
   it('답안지 스레드의 피클 글만 피클 발언으로 전달하고 편집·사람 글은 무시한다', async () => {
@@ -140,6 +186,26 @@ describe('BotLoungeHandler', () => {
       debateId: 'abc',
       turnNo: 2,
       text: 'dot 의견',
+      participant: Participant.DOT,
+    });
+  });
+
+  it('dot의 협업 표식 답글은 지정한 단계의 발언으로 전달한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[협업 abc#2] dot 초안',
+      user: 'U_DOT',
+      ts: '123.458',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      messageTs: '123.458',
+      debateId: 'abc',
+      turnNo: 2,
+      text: 'dot 초안',
       participant: Participant.DOT,
     });
   });
@@ -283,5 +349,77 @@ describe('BotLoungeHandler', () => {
       thread_ts: '123.456',
     });
     expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('협업 턴 표식처럼 시작했지만 형식이 깨진 dot 글은 받지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[협업 abc#x] 깨진 표식',
+      user: 'U_DOT',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('토론 명령이 아닌 라운지 멘션은 키워드 없이도 협업 요청으로 시작한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 내일 10시 회의 준비해봐',
+      user: 'U_STARTER',
+      ts: '300.001',
+    });
+    expect(fixture.executePlan).toHaveBeenCalledWith('내일 10시 회의 준비해봐');
+    expect(fixture.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rootTs: '300.001',
+        topic: '내일 10시 회의 준비해봐',
+        mode: DebateMode.COLLAB,
+        plan: fixture.planSteps,
+      }),
+    );
+  });
+
+  it('답안지 스레드의 피클 보고는 피클 발언이 아니라 보고로 기록한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[피클][보고] 메일 3건 정리, 일정 2건 확인 중',
+      user: 'U_STARTER',
+      bot_id: 'B_PICKLE_APP',
+      ts: '100.500',
+    });
+    expect(fixture.recordReport).toHaveBeenCalledWith({
+      participant: Participant.PICKLE,
+      text: '메일 3건 정리, 일정 2건 확인 중',
+      channelId: 'C_LOUNGE',
+      messageTs: '100.500',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('채널 본문의 dot 보고만 기록하고 다른 사람의 같은 형식 글은 무시한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[dot 보고] Gmail 요약 3회 완료',
+      user: 'U_DOT',
+      ts: '400.001',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[dot 보고] 사람이 흉내 낸 글',
+      user: 'U_STARTER',
+      ts: '400.002',
+    });
+    expect(fixture.recordReport).toHaveBeenCalledTimes(1);
+    expect(fixture.recordReport).toHaveBeenCalledWith({
+      participant: Participant.DOT,
+      text: 'Gmail 요약 3회 완료',
+      channelId: 'C_LOUNGE',
+      messageTs: '400.001',
+    });
   });
 });

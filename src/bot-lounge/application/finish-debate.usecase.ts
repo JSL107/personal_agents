@@ -6,10 +6,14 @@ import { ModelRouterUsecase } from '../../model-router/application/model-router.
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { SlackService } from '../../slack/slack.service';
 import {
+  buildCollabSummaryPrompt,
+  buildFallbackCollabSummary,
   buildFallbackSummary,
   buildSummaryPrompt,
+  DebateMode,
   DebateSession,
   formatSummary,
+  parseCollabSummaryOutput,
   parseSummaryOutput,
 } from '../domain/bot-lounge';
 
@@ -55,11 +59,18 @@ export class FinishDebateUsecase {
         triggerType: TriggerType.SLACK_MENTION_BOT_LOUNGE,
         inputSnapshot: { debateId: session.debateId, topic: session.topic },
         run: async () => {
+          const isCollab = session.mode === DebateMode.COLLAB;
+          const buildPrompt = isCollab
+            ? buildCollabSummaryPrompt
+            : buildSummaryPrompt;
+          const parseOutput = isCollab
+            ? parseCollabSummaryOutput
+            : parseSummaryOutput;
           const completion = await this.model.route({
             agentType: AgentType.BOT_LOUNGE,
-            request: { prompt: buildSummaryPrompt(session) },
+            request: { prompt: buildPrompt(session) },
           });
-          const parsed = parseSummaryOutput(completion.text);
+          const parsed = parseOutput(completion.text);
           if (!parsed) {
             throw new Error('토론 요약 형식이 올바르지 않습니다.');
           }
@@ -75,6 +86,9 @@ export class FinishDebateUsecase {
       this.logger.warn(
         `토론 요약 실패, 기본 보고 사용: ${error instanceof Error ? error.message : String(error)}`,
       );
+      if (session.mode === DebateMode.COLLAB) {
+        return buildFallbackCollabSummary(session);
+      }
       return buildFallbackSummary(session);
     }
   }

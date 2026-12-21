@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { SlackService } from '../../slack/slack.service';
 import {
+  DebateMode,
   DebateSession,
   Participant,
   PARTICIPANT_TIMEOUT_MS,
@@ -107,6 +108,104 @@ const createHarness = () => {
 };
 
 describe('DebateCoordinator', () => {
+  it('같은 스레드에 이미 세션이 있으면 새 메시지에서 다시 시작하라고 안내한다', async () => {
+    const harness = createHarness();
+    harness.save.mockResolvedValueOnce(false);
+
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '중복 요청',
+      starterUserId: 'UHUMAN',
+    });
+
+    expect(harness.postMessage).toHaveBeenCalledWith({
+      kind: 'bot-lounge',
+      target: 'CLOUNGE',
+      threadTs: '123.456',
+      text: '이 스레드에서는 이미 토론·협업이 진행됐습니다. 채널에 새 메시지로 시작해 주세요.',
+    });
+  });
+  it('중복 시작 안내 발송이 실패해도 새 세션을 만들지 않는다', async () => {
+    const harness = createHarness();
+    harness.save.mockResolvedValueOnce(false);
+    harness.postMessage.mockRejectedValueOnce(new Error('Slack 일시 오류'));
+
+    await expect(
+      harness.coordinator.start({
+        channelId: 'CLOUNGE',
+        rootTs: '123.456',
+        topic: '중복 요청',
+        starterUserId: 'UHUMAN',
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(harness.postMessage).toHaveBeenCalledTimes(1);
+    expect(harness.schedule).not.toHaveBeenCalled();
+  });
+  it('협업 계획을 안내한 뒤 계획의 첫 담당자를 호출한다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '이번 주 회의 정리',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        { participant: Participant.DOT, task: '안건 초안 작성' },
+        { participant: Participant.PICKLE, task: '관련 일정 조회' },
+      ],
+    });
+
+    const session = [...harness.sessions.values()][0];
+    expect(session.awaiting?.participant).toBe(Participant.DOT);
+    expect(harness.postMessage.mock.calls[0][0].text).toContain(
+      '협업 계획: 1) dot — 안건 초안 작성 2) 피클 — 관련 일정 조회',
+    );
+    expect(harness.postMessage.mock.calls[1][0].text).toContain('<@UDOT>');
+    expect(harness.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ debateId: session.debateId, turnNo: 1 }),
+    );
+  });
+
+  it('협업은 무응답 단계도 넘기고 계획의 마지막 단계 뒤 보고한다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '회의 정리',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        { participant: Participant.PICKLE, task: '일정 조회' },
+        { participant: Participant.DOT, task: '안건 작성' },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+
+    await harness.coordinator.timeout({
+      debateId: session.debateId,
+      turnNo: 1,
+    });
+    expect(harness.sessions.get(session.debateId)?.awaiting?.participant).toBe(
+      Participant.DOT,
+    );
+    expect(harness.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
+    );
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.DOT,
+      turnNo: 2,
+      text: '안건 초안',
+    });
+    expect(harness.finishExecute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: DebateMode.COLLAB,
+        finishReason: 'MAX_TURNS',
+      }),
+    );
+  });
   it.each([
     ['채널', 'C_OTHER', '123.456'],
     ['스레드', 'CLOUNGE', '999.000'],
@@ -359,6 +458,43 @@ describe('DebateCoordinator', () => {
     await harness.coordinator.stop({ channelId: 'CLOUNGE', rootTs: '123.456' });
     expect(harness.finishExecute).toHaveBeenCalledWith(
       expect.objectContaining({ finishReason: 'STOPPED_BY_HUMAN' }),
+    );
+  });
+
+  it('협업에서는 단계 표식 없는 dot 답을 받지 않고 표식 있는 답만 받는다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '요청',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        { participant: Participant.DOT, task: '초안' },
+        { participant: Participant.DOT, task: '검토' },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+
+    await harness.coordinator.receive({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      messageTs: String(Date.now() / 1000),
+      participant: Participant.DOT,
+      text: '표식 없는 답',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns).toHaveLength(0);
+
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: '표식 있는 답',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns[0]?.text).toBe(
+      '표식 있는 답',
     );
   });
 });
