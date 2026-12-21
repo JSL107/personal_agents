@@ -7,6 +7,14 @@ import {
 
 export const SLACK_NOTIFIER_PORT = Symbol('SLACK_NOTIFIER_PORT');
 
+// 다른 이름·아이콘으로 게시할 때의 표시 정보(`chat:write.customize` 필요).
+// iconUserId 를 주면 그 Slack 사용자의 프로필 사진을 아이콘으로 쓰고, 찾지 못하면 iconEmoji 로 대체한다.
+export interface SlackPersona {
+  username: string;
+  iconEmoji: string;
+  iconUserId?: string;
+}
+
 // 슬랙 발송 책임만 추상화한 port. 크론 소비자(autopilot·resume-calibration·job-application-nudge·
 // study-brief)가 SlackService 를 직접 의존하지 않게 하고, 향후 다른 알림 어댑터(Telegram 등)를
 // 붙일 때 소비자 변경 없이 모듈 wiring 만 바꾸게 하는 것이 목적이다.
@@ -40,7 +48,7 @@ export interface SlackNotifierPort {
     unfurlLinks?: boolean;
     image?: { fileId: string; altText: string };
     blocks?: Record<string, unknown>[];
-    persona?: { username: string; iconEmoji: string };
+    persona?: SlackPersona;
     runVerdict?: {
       agentRunId: number;
       facets: RunVerdictFacet[];

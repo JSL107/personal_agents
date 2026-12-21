@@ -1,3 +1,4 @@
+import { SlackPersona } from '../../../slack/domain/port/slack-notifier.port';
 import { DebateSession } from '../bot-lounge';
 
 export const DEBATE_SESSION_PORT = Symbol('DEBATE_SESSION_PORT');
@@ -15,7 +16,7 @@ export interface DebateEffect {
   target?: string;
   threadTs?: string;
   text?: string;
-  persona?: { username: string; iconEmoji: string };
+  persona?: SlackPersona;
   turnNo?: number;
   deadlineAt?: number;
   predecessorId?: string;

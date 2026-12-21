@@ -2,6 +2,7 @@ import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
 
+import { SlackPersona } from '../../slack/domain/port/slack-notifier.port';
 import { SlackService } from '../../slack/slack.service';
 import {
   advanceDebate,
@@ -132,7 +133,11 @@ export class DebateCoordinator {
               session,
               suffix: `repost:${turnNo}`,
               text: neutralizeMentions(input.text),
-              persona: { username: 'Pickle', iconEmoji: ':cucumber:' },
+              persona: {
+                username: 'Pickle',
+                iconEmoji: ':cucumber:',
+                iconUserId: this.config.get<string>('PICKLE_BOT_USER_ID'),
+              },
             }),
           );
         }
@@ -327,7 +332,7 @@ export class DebateCoordinator {
     session: DebateSession;
     suffix: string;
     text: string;
-    persona?: { username: string; iconEmoji: string };
+    persona?: SlackPersona;
   }): DebateEffect {
     return {
       id: `${input.session.debateId}:${input.suffix}`,

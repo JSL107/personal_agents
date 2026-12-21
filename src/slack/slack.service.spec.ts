@@ -454,6 +454,71 @@ describe('SlackService.postMessage', () => {
     return service;
   };
 
+  const buildServiceWithUsers = (
+    postMessageMock: jest.Mock,
+    usersInfoMock: jest.Mock,
+  ): SlackService => {
+    const service = new SlackService(
+      stubOf<ConfigService>({}),
+      [],
+      mockDeliveryRepository as SlackDeliveryRepositoryPort,
+    );
+    stubOf<{ app: unknown }>(service).app = {
+      client: {
+        chat: { postMessage: postMessageMock },
+        users: { info: usersInfoMock },
+      },
+    };
+    return service;
+  };
+
+  const personaInput = {
+    kind: 'bot-lounge',
+    target: 'C_LOUNGE',
+    text: '피클 발언',
+    persona: {
+      username: 'Pickle',
+      iconEmoji: ':cucumber:',
+      iconUserId: 'U_PICKLE',
+    },
+  } as Parameters<SlackService['postMessage']>[0];
+
+  it('persona 의 iconUserId 프로필 사진을 icon_url 로 쓰고 한 번만 조회한다', async () => {
+    const postMessageMock = jest.fn(async () => ({ ts: '111.222' }));
+    const usersInfoMock = jest.fn(async () => ({
+      user: { profile: { image_72: 'https://avatars.example/pickle.png' } },
+    }));
+    const service = buildServiceWithUsers(postMessageMock, usersInfoMock);
+
+    await service.postMessage(personaInput);
+    await service.postMessage(personaInput);
+
+    expect(usersInfoMock).toHaveBeenCalledTimes(1);
+    expect(postMessageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        username: 'Pickle',
+        icon_url: 'https://avatars.example/pickle.png',
+      }),
+    );
+    expect(postMessageMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ icon_emoji: expect.anything() }),
+    );
+  });
+
+  it('프로필 사진 조회가 실패하면 이모지 아이콘으로 게시한다', async () => {
+    const postMessageMock = jest.fn(async () => ({ ts: '111.222' }));
+    const usersInfoMock = jest.fn(async () => {
+      throw new Error('users_not_found');
+    });
+    const service = buildServiceWithUsers(postMessageMock, usersInfoMock);
+
+    await service.postMessage(personaInput);
+
+    expect(postMessageMock).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'Pickle', icon_emoji: ':cucumber:' }),
+    );
+  });
+
   it('persona를 주면 Slack 사용자 이름과 아이콘을 전달한다', async () => {
     const postMessageMock = jest.fn(async () => ({ ts: '111.222' }));
     const service = buildService(postMessageMock);

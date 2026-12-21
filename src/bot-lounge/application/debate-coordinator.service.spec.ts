@@ -57,6 +57,9 @@ const createHarness = () => {
   });
   const slack = { postMessage } as unknown as SlackService;
   const config = {
+    get: jest.fn((key: string) =>
+      key === 'PICKLE_BOT_USER_ID' ? 'UPICKLE' : undefined,
+    ),
     getOrThrow: jest.fn((key: string) => {
       if (key === 'PICKLE_BOT_USER_ID') {
         return 'UPICKLE';
@@ -251,7 +254,11 @@ describe('DebateCoordinator', () => {
     expect(harness.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         text: '의견 ',
-        persona: { username: 'Pickle', iconEmoji: ':cucumber:' },
+        persona: {
+          username: 'Pickle',
+          iconEmoji: ':cucumber:',
+          iconUserId: 'UPICKLE',
+        },
       }),
     );
     expect(harness.postMessage).toHaveBeenCalledWith(
