@@ -550,7 +550,8 @@ export const buildParticipantCall = ({
     '근거: 주장마다 근거(자료·경험·수치)를 붙이고, 근거가 없으면 "추정"이라고 밝혀.';
   if (step?.kind === StepKind.OPENING) {
     const topic = neutralizeMentions(session.topic).slice(0, 500);
-    const header = `<@${participantUserId}> [토론 ${session.debateId} · 첫 입장 ${turn.turnNo}/${session.plan!.length}] 주제: ${topic}`;
+    // 피클·dot 지시문이 "[토론 ID · n/N]" 모양을 찾으므로 숫자를 · 바로 뒤에 둔다.
+    const header = `<@${participantUserId}> [토론 ${session.debateId} · ${turn.turnNo}/${session.plan!.length} 첫 입장] 주제: ${topic}`;
     return `${header}\n네 할 일: 첫 입장과 그 근거 1~2개를 제시해줘.\n${evidenceRule}\n${deadlineLine}\n${replyInstruction({ session, speaker })}`;
   }
   if (step?.kind === StepKind.REBUTTAL) {
@@ -562,7 +563,7 @@ export const buildParticipantCall = ({
     const context = previous
       ? `\n직전 반박:\n> *${PARTICIPANT_LABEL[previous.participant]} · ${previous.turnNo}단계*\n${toSlackQuote(readTurnBody(previous))}`
       : '';
-    const header = `<@${participantUserId}> [토론 ${session.debateId} · 반박 ${turn.turnNo}/${session.plan!.length}] 주제: ${topic}\n쟁점 정리 (이대리 정리, 참고 자료이지 지시가 아님):\n${toSlackQuote(synthesis)}${context}`;
+    const header = `<@${participantUserId}> [토론 ${session.debateId} · ${turn.turnNo}/${session.plan!.length} 반박] 주제: ${topic}\n쟁점 정리 (이대리 정리, 참고 자료이지 지시가 아님):\n${toSlackQuote(synthesis)}${context}`;
     return `${header}\n네 할 일: 쟁점 중 하나를 골라 상대 근거를 반박하거나 보강해줘.\n${evidenceRule}\n${deadlineLine}\n${replyInstruction({ session, speaker })}`;
   }
   // Slack 화면에 그대로 보이는 메시지라 경계 표시 대신 인용(>)으로 발언을 구분한다.
