@@ -10,6 +10,7 @@ import { DebateCoordinator } from './application/debate-coordinator.service';
 import { FinishDebateUsecase } from './application/finish-debate.usecase';
 import { PlanCollabUsecase } from './application/plan-collab.usecase';
 import { RecordAgentReportUsecase } from './application/record-agent-report.usecase';
+import { SynthesizeDebateUsecase } from './application/synthesize-debate.usecase';
 import { AGENT_REPORT_PORT } from './domain/port/agent-report.port';
 import { DEBATE_SESSION_PORT } from './domain/port/debate-session.port';
 import { TURN_TIMEOUT_SCHEDULER_PORT } from './domain/port/turn-timeout-scheduler.port';
@@ -34,6 +35,7 @@ const BOT_LOUNGE_REDIS = Symbol('BOT_LOUNGE_REDIS');
   providers: [
     DebateCoordinator,
     FinishDebateUsecase,
+    SynthesizeDebateUsecase,
     PlanCollabUsecase,
     TurnTimeoutQueue,
     TurnTimeoutConsumer,

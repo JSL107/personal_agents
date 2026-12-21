@@ -5,6 +5,7 @@ import {
   createDebateSession,
   DebateMode,
   Participant,
+  StepKind,
 } from '../domain/bot-lounge';
 import { FinishDebateUsecase } from './finish-debate.usecase';
 
@@ -19,6 +20,29 @@ const makeSession = () =>
   });
 
 describe('FinishDebateUsecase', () => {
+  it('토론 요약 요청에 쟁점 정리와 근거·추정 구분 지시를 포함한다', async () => {
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const route = jest.fn().mockResolvedValue({
+      text: '결론: 진행\n주요 쟁점: 근거 비교\n사용자가 결정할 것: 출시일',
+      modelUsed: 'test',
+    });
+    const execute = jest.fn().mockImplementation(async ({ run }) => run());
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    const session = Object.assign(makeSession(), {
+      synthesis: '피클은 A, dot은 B를 주장하며 근거가 갈립니다.',
+    });
+
+    await usecase.execute(session);
+
+    const prompt: string = route.mock.calls[0][0].request.prompt;
+    expect(prompt).toContain('피클은 A, dot은 B');
+    expect(prompt).toContain('근거가 있는 주장과 추정');
+  });
+
   it('협업 결과를 스레드와 시작자의 DM에 협업 라벨로 전송한다', async () => {
     const postMessage = jest.fn().mockResolvedValue(undefined);
     const route = jest.fn().mockResolvedValue({
@@ -35,7 +59,9 @@ describe('FinishDebateUsecase', () => {
       ...makeSession(),
       now: 1000,
       mode: DebateMode.COLLAB,
-      plan: [{ participant: Participant.DOT, task: '초안' }],
+      plan: [
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '초안' },
+      ],
     });
     await usecase.execute(session);
     expect(postMessage).toHaveBeenCalledTimes(2);
@@ -56,7 +82,9 @@ describe('FinishDebateUsecase', () => {
       ...makeSession(),
       now: 1000,
       mode: DebateMode.COLLAB,
-      plan: [{ participant: Participant.DOT, task: '초안' }],
+      plan: [
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '초안' },
+      ],
     });
     session.turns = [
       {

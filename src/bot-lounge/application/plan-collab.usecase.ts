@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
@@ -9,11 +10,12 @@ import {
   buildReportContext,
   CollabStep,
   neutralizeMentions,
+  Participant,
   REPORT_CONTEXT_WINDOW_MS,
 } from '../domain/bot-lounge';
 import {
-  COLLAB_PLAN_SCHEMA,
-  COLLAB_PLAN_SYSTEM_PROMPT,
+  buildCollabPlanSchema,
+  buildCollabPlanSystemPrompt,
   fallbackCollabPlan,
   parseCollabPlan,
 } from '../domain/collab-plan';
@@ -21,6 +23,14 @@ import {
   AGENT_REPORT_PORT,
   AgentReportPort,
 } from '../domain/port/agent-report.port';
+
+export const resolveParticipants = (config: ConfigService): Participant[] => {
+  const participants = [Participant.PICKLE, Participant.DOT];
+  if (config.get<string>('DUET_BOT_USER_ID')) {
+    participants.push(Participant.DUET);
+  }
+  return participants;
+};
 
 @Injectable()
 export class PlanCollabUsecase {
@@ -30,9 +40,11 @@ export class PlanCollabUsecase {
     private readonly model: ModelRouterUsecase,
     private readonly runs: AgentRunService,
     @Inject(AGENT_REPORT_PORT) private readonly reports: AgentReportPort,
+    private readonly config: ConfigService,
   ) {}
 
   async execute(request: string): Promise<CollabStep[]> {
+    const participants = resolveParticipants(this.config);
     try {
       const safeRequest = neutralizeMentions(request).slice(0, 4000);
       const reportContext = await this.readReportContext();
@@ -48,11 +60,14 @@ export class PlanCollabUsecase {
             agentType: AgentType.BOT_LOUNGE,
             request: {
               prompt,
-              systemPrompt: COLLAB_PLAN_SYSTEM_PROMPT,
-              outputSchema: COLLAB_PLAN_SCHEMA,
+              systemPrompt: buildCollabPlanSystemPrompt(participants),
+              outputSchema: buildCollabPlanSchema(participants),
             },
           });
-          const plan = parseCollabPlan(completion.text);
+          const plan = parseCollabPlan({
+            text: completion.text,
+            activeParticipants: participants,
+          });
           if (!plan) {
             throw new Error('협업 계획 형식이 올바르지 않습니다.');
           }

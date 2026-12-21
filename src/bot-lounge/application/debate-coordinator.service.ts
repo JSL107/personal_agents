@@ -17,6 +17,7 @@ import {
   Participant,
   PARTICIPANT_LABEL,
   PARTICIPANT_TIMEOUT_MS,
+  StepKind,
 } from '../domain/bot-lounge';
 import {
   DEBATE_SESSION_PORT,
@@ -29,6 +30,8 @@ import {
   TurnTimeoutSchedulerPort,
 } from '../domain/port/turn-timeout-scheduler.port';
 import { FinishDebateUsecase } from './finish-debate.usecase';
+import { resolveParticipants } from './plan-collab.usecase';
+import { SynthesizeDebateUsecase } from './synthesize-debate.usecase';
 
 interface StartDebateInput {
   channelId: string;
@@ -47,6 +50,17 @@ interface ReceiveDebateInput {
   messageTs?: string;
   participant: Participant;
   text: string;
+}
+
+interface CallEffectsInput {
+  session: DebateSession;
+  predecessorId?: string;
+}
+
+interface CallEffectIdInput {
+  session: DebateSession;
+  turnNo: number;
+  participant: Participant;
 }
 
 interface TransitionResult {
@@ -71,6 +85,7 @@ export class DebateCoordinator {
     private readonly finish: FinishDebateUsecase,
     @Inject(forwardRef(() => SlackService))
     private readonly slack: SlackService,
+    private readonly synthesize: SynthesizeDebateUsecase,
   ) {}
 
   async start(input: StartDebateInput): Promise<void> {
@@ -78,27 +93,28 @@ export class DebateCoordinator {
       ...input,
       debateId: randomBytes(6).toString('hex'),
       now: Date.now(),
+      participants: resolveParticipants(this.config),
     });
     const planDescription = session.plan
       ?.map(
         (step, index) =>
-          `${index + 1}) ${PARTICIPANT_LABEL[step.participant]} — ${neutralizeMentions(step.task).slice(0, 200)}`,
+          `${index + 1}) ${step.participants.map((participant) => PARTICIPANT_LABEL[participant]).join('·')} — ${neutralizeMentions(step.task).slice(0, 200)}`,
       )
       .join(' ');
     const announcement =
       session.mode === DebateMode.COLLAB
         ? `협업 계획: ${planDescription} 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.`
-        : '피클과 dot이 6턴 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.';
+        : '참가자들이 첫 입장과 쟁점 정리, 반박으로 토론합니다. 중단하려면 이 스레드에 그만 또는 stop을 입력하세요.';
     const effects = [
       this.postEffect({
         session,
         suffix: 'start',
         text: announcement,
       }),
-      {
-        ...this.callEffect(session),
+      ...this.callEffects({
+        session,
         predecessorId: `${session.debateId}:start`,
-      },
+      }),
     ];
     const created = await this.sessions.save({ session, effects });
     if (!created) {
@@ -173,13 +189,24 @@ export class DebateCoordinator {
             }),
           );
         }
-        const predecessorId =
-          input.participant === Participant.PICKLE
-            ? `${session.debateId}:repost:${turnNo}`
-            : `${session.debateId}:call:${turnNo}`;
-        effects.push(
-          ...this.nextEffects({ session: result.session, predecessorId }),
+        const callId = this.callEffectId({
+          session,
+          turnNo,
+          participant: input.participant,
+        });
+        const repostId = `${session.debateId}:repost:${turnNo}`;
+        const hasPickleResponse = result.session.turns.some(
+          (turn) =>
+            turn.turnNo === turnNo &&
+            turn.participant === Participant.PICKLE &&
+            !turn.noResponse,
         );
+        const predecessorId = hasPickleResponse ? repostId : callId;
+        if (result.nextAction.kind !== 'NONE') {
+          effects.push(
+            ...this.nextEffects({ session: result.session, predecessorId }),
+          );
+        }
         return { session: result.session, effects };
       },
     });
@@ -198,11 +225,14 @@ export class DebateCoordinator {
           return null;
         }
         const effects = [
-          this.postEffect({
-            session,
-            suffix: `timeout:${input.turnNo}`,
-            text: `${session.awaiting ? PARTICIPANT_LABEL[session.awaiting.participant] : ''} 무응답, 다음 차례로 넘어갑니다.`,
-          }),
+          {
+            ...this.postEffect({
+              session,
+              suffix: `timeout:${input.turnNo}`,
+              text: `${session.awaiting?.participants.map((participant) => PARTICIPANT_LABEL[participant]).join('·') ?? ''} 무응답, 다음 차례로 넘어갑니다.`,
+            }),
+            predecessorId: `${session.debateId}:repost:${input.turnNo}`,
+          },
           ...this.nextEffects({
             session: result.session,
             predecessorId: `${session.debateId}:timeout:${input.turnNo}`,
@@ -254,9 +284,16 @@ export class DebateCoordinator {
     if (input.turnNo !== undefined || !input.messageTs || !session.awaiting) {
       return false;
     }
+    const stepParticipants =
+      session.plan?.[session.awaiting.turnNo - 1]?.participants ??
+      session.awaiting.participants;
     const calledAt =
       session.awaiting.deadlineAt -
-      PARTICIPANT_TIMEOUT_MS[session.awaiting.participant];
+      Math.max(
+        ...stepParticipants.map(
+          (participant) => PARTICIPANT_TIMEOUT_MS[participant],
+        ),
+      );
     return Number(input.messageTs) * 1000 < calledAt;
   }
 
@@ -333,31 +370,51 @@ export class DebateCoordinator {
       ];
     }
     if (session.awaiting) {
-      return [{ ...this.callEffect(session), predecessorId }];
+      if (
+        session.plan?.[0]?.kind === StepKind.OPENING &&
+        session.awaiting.turnNo === 2
+      ) {
+        const synthesisId = `${session.debateId}:synthesize`;
+        const synthesis: DebateEffect = {
+          id: synthesisId,
+          debateId: session.debateId,
+          kind: DebateEffectKind.SYNTHESIZE,
+          predecessorId,
+        };
+        return [
+          synthesis,
+          ...this.callEffects({ session, predecessorId: synthesisId }),
+        ];
+      }
+      return this.callEffects({ session, predecessorId });
     }
     return [];
   }
 
-  private callEffect(session: DebateSession): DebateEffect {
+  private callEffects(input: CallEffectsInput): DebateEffect[] {
+    const { session, predecessorId } = input;
     const awaiting = session.awaiting;
     if (!awaiting) {
       throw new Error('대기 중인 토론 턴이 없습니다.');
     }
-    const participantUserId =
-      awaiting.participant === Participant.PICKLE
-        ? this.config.getOrThrow<string>('PICKLE_BOT_USER_ID')
-        : this.config.getOrThrow<string>('DOT_BOT_USER_ID');
-    const text = buildParticipantCall({ session, participantUserId });
-    return {
-      id: `${session.debateId}:call:${awaiting.turnNo}`,
+    const effects = awaiting.participants.map((participant) => ({
+      id: this.callEffectId({ session, turnNo: awaiting.turnNo, participant }),
       debateId: session.debateId,
       kind: DebateEffectKind.CALL,
-      target: session.channelId,
-      threadTs: session.rootTs,
-      text,
+      participant,
       turnNo: awaiting.turnNo,
       deadlineAt: awaiting.deadlineAt,
-    };
+      predecessorId,
+    }));
+    return effects;
+  }
+
+  private callEffectId(input: CallEffectIdInput): string {
+    const prefix = `${input.session.debateId}:call:${input.turnNo}`;
+    if (!input.session.plan) {
+      return prefix;
+    }
+    return `${prefix}:${input.participant}`;
   }
 
   private postEffect(input: {
@@ -420,6 +477,41 @@ export class DebateCoordinator {
   }
 
   private async deliverEffect(effect: DebateEffect): Promise<void> {
+    if (effect.kind === DebateEffectKind.SYNTHESIZE) {
+      const found = await this.sessions.findById(effect.debateId);
+      if (!found || found.status !== DebateStatus.RUNNING) {
+        return;
+      }
+      const synthesis =
+        found.synthesis ?? (await this.synthesize.execute(found));
+      const token = await this.sessions.acquireLock(effect.debateId);
+      if (!token) {
+        throw new Error(`토론 잠금 획득 실패: ${effect.debateId}`);
+      }
+      try {
+        const session = await this.sessions.findById(effect.debateId);
+        if (!session || session.status !== DebateStatus.RUNNING) {
+          return;
+        }
+        await this.sessions.save({
+          session: { ...session, synthesis },
+          lockToken: token,
+        });
+      } finally {
+        await this.sessions.releaseLock({ debateId: effect.debateId, token });
+      }
+      const session = await this.sessions.findById(effect.debateId);
+      if (!session || session.status !== DebateStatus.RUNNING) {
+        return;
+      }
+      await this.slack.postMessage({
+        kind: 'bot-lounge',
+        target: session.channelId,
+        threadTs: session.rootTs,
+        text: `쟁점 정리: ${synthesis}`,
+      });
+      return;
+    }
     if (effect.kind === DebateEffectKind.FINISH) {
       const session = await this.sessions.findById(effect.debateId);
       if (!session) {
@@ -440,11 +532,34 @@ export class DebateCoordinator {
       ) {
         return;
       }
+      const participant =
+        effect.participant ?? session.awaiting.participants[0];
+      if (!session.awaiting.participants.includes(participant)) {
+        return;
+      }
       await this.scheduler.schedule({
         debateId: effect.debateId,
         turnNo: effect.turnNo,
         deadlineAt: effect.deadlineAt,
       });
+      const userKey = {
+        [Participant.PICKLE]: 'PICKLE_BOT_USER_ID',
+        [Participant.DOT]: 'DOT_BOT_USER_ID',
+        [Participant.DUET]: 'DUET_BOT_USER_ID',
+      }[participant];
+      const participantUserId = this.config.getOrThrow<string>(userKey);
+      const text = buildParticipantCall({
+        session,
+        participantUserId,
+        participant,
+      });
+      await this.slack.postMessage({
+        kind: 'bot-lounge',
+        target: session.channelId,
+        threadTs: session.rootTs,
+        text,
+      });
+      return;
     }
     if (
       effect.kind === DebateEffectKind.POST &&

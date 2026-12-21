@@ -36,6 +36,7 @@ const buildFixture = (enabled = true) => {
     BOT_LOUNGE_PICKLE_APP_BOT_ID: 'B_PICKLE_APP',
     PICKLE_BOT_USER_ID: 'U_PICKLE',
     DOT_BOT_USER_ID: 'U_DOT',
+    DUET_BOT_USER_ID: 'U_DUET',
   });
   const app = stubOf<App>({
     event: jest.fn((eventName: string, callback: EventCallback) => {
@@ -421,5 +422,89 @@ describe('BotLoungeHandler', () => {
       channelId: 'C_LOUNGE',
       messageTs: '400.001',
     });
+  });
+
+  it('듀엣 앱 계정의 표식 있는 라운지 스레드 답글만 듀엣 발언으로 받는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '  [토론 abc#1] 듀엣의 첫 입장',
+      user: 'U_DUET',
+      ts: '123.458',
+      thread_ts: '123.456',
+      subtype: 'bot_message',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[협업 abc#2] 듀엣 초안',
+      user: 'U_DUET',
+      ts: '123.459',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).toHaveBeenNthCalledWith(1, {
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      messageTs: '123.458',
+      debateId: 'abc',
+      turnNo: 1,
+      text: '듀엣의 첫 입장',
+      participant: Participant.DUET,
+    });
+    expect(fixture.receive).toHaveBeenNthCalledWith(2, {
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      messageTs: '123.459',
+      debateId: 'abc',
+      turnNo: 2,
+      text: '듀엣 초안',
+      participant: Participant.DUET,
+    });
+  });
+
+  it('듀엣의 표식 없는 답과 수정본 및 다른 계정의 흉내 낸 답은 받지 않는다', async () => {
+    const fixture = buildFixture();
+    for (const event of [
+      { text: '표식 없는 답', user: 'U_DUET' },
+      {
+        text: '[토론 abc#1] 수정본',
+        user: 'U_DUET',
+        subtype: 'message_changed',
+      },
+      { text: '[토론 abc#1] 가짜 답', user: 'U_OTHER' },
+    ]) {
+      await fixture.invoke('message', {
+        channel: 'C_LOUNGE',
+        thread_ts: '123.456',
+        ...event,
+      });
+    }
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('듀엣 앱 계정의 답안지 스레드 보고만 기록한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: ' [듀엣 보고] 조사 2건, 초안 작성',
+      user: 'U_DUET',
+      ts: '100.501',
+      subtype: 'bot_message',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[듀엣 보고] 사람이 쓴 글',
+      user: 'U_OTHER',
+      ts: '100.502',
+    });
+    expect(fixture.recordReport).toHaveBeenCalledTimes(1);
+    expect(fixture.recordReport).toHaveBeenCalledWith({
+      participant: Participant.DUET,
+      text: '조사 2건, 초안 작성',
+      channelId: 'C_LOUNGE',
+      messageTs: '100.501',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
   });
 });
