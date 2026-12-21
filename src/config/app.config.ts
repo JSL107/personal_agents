@@ -353,6 +353,12 @@ export class EnvironmentVariables {
   @IsString()
   DUET_BOT_USER_ID?: string;
 
+  // 「듀엣」 Slack 앱(Duet)의 봇 토큰(xoxb-). 설정하면 owner 계정으로 쓰인 "[듀엣] ..." 스레드 답을
+  // Duet 앱 계정으로 같은 스레드에 다시 올린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다.
+  @IsOptional()
+  @IsString()
+  DUET_SLACK_BOT_TOKEN?: string;
+
   // owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다.
   @IsOptional()
   @IsString()

@@ -2,7 +2,7 @@
 
 # 환경변수 카탈로그
 
-SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). 총 215개.
+SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). 총 216개.
 설명은 각 변수 주석의 첫 문장 발췌 — 상세는 app.config.ts 주석 참조. `.env.example` 동기는 `pnpm check:env`.
 
 ## 인프라 (앱 부팅 필수)
@@ -253,6 +253,7 @@ SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). �
 | `BOT_LOUNGE_PICKLE_APP_BOT_ID` | ❌ | — |
 | `DOT_BOT_USER_ID` | ❌ | — |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다. |
+| `DUET_SLACK_BOT_TOKEN` | ❌ | 「듀엣」 Slack 앱(Duet)의 봇 토큰(xoxb-). 설정하면 owner 계정으로 쓰인 "[듀엣] ..." 스레드 답을 Duet 앱 계정으로 같은 스레드에 다시 올린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다. |
 | `HERMES_CRON_OUTPUT_DIR` | ❌ | owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다. |
 | `COMPANY_GITHUB_ORG` | ❌ | 회사 GitHub 조직명. 머지 PR 소유자·세션 레포 remote 를 이 조직과 비교한다. 미설정 시 회사로 가르지 않는다 — 전부 개인으로 세고 보고서에 "회사 PR 0건" 경고가 뜬다. |
 | `COMPANY_PATH_KEYWORDS` | ❌ | remote 를 못 읽은 세션 경로를 회사로 추정할 키워드(콤마 구분, 대소문자 무시). |
