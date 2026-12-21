@@ -26,6 +26,7 @@ import {
   SLACK_HANDLER_PORT,
   SlackHandler,
 } from './domain/port/slack-handler.port';
+import { SlackPersona } from './domain/port/slack-notifier.port';
 import {
   buildTextPreview,
   DeliveryKind,
@@ -46,6 +47,11 @@ import { buildSubconsciousProposalBlocks } from './format/subconscious-proposal-
 
 const SOCKET_WATCHDOG_INTERVAL_MS = 30_000;
 const SOCKET_DRIFT_THRESHOLD_MS = 90_000;
+
+// Slack SDK 는 icon_url 과 icon_emoji 를 동시에 받지 않는다 — 둘 중 하나만 갖는다.
+type PersonaArgs =
+  | { username: string; icon_url: string }
+  | { username: string; icon_emoji: string };
 
 // 올린 파일을 슬랙이 이미지로 처리할 때까지 기다리는 상한과 간격. 2026-09-23 실측으로
 // 업로드 시작에서 `mimetype: 'image/png'` 까지 2,218ms 였다 — 상한은 그 3배 남짓을 둔다.
@@ -101,6 +107,7 @@ export const shouldRefreshSocketAfterDrift = (
 // 토큰이 없는 로컬/CI 환경에서는 경고 로그만 남기고 부팅 계속 (멀티 도메인 앱에서 Slack 이 부팅 블로커가 되지 않게).
 @Injectable()
 export class SlackService implements OnModuleInit, OnModuleDestroy {
+  private readonly userImageUrls = new Map<string, string>();
   private readonly logger = new Logger(SlackService.name);
   private app?: App;
   // 토큰이 설정돼 있는지(=Slack 을 쓰려는 의도인지). app 부재 원인을 "설정 누락"과
@@ -283,6 +290,39 @@ export class SlackService implements OnModuleInit, OnModuleDestroy {
   // 두면 영어 한 단어라, 여기서 한국어 행동 한 줄을 붙여 다시 던진다.
   // 발송이 실패한 상황이라 이 문구는 Slack 이 아니라 호출부의 로그·원장으로 간다 —
   // 대표가 "왜 안 왔지" 를 되짚을 때 읽는 자리가 거기다.
+  // 페르소나 아이콘: iconUserId 의 프로필 사진을 쓰고, 조회 실패·사진 없음이면 이모지로 대체한다.
+  // 사진 주소는 바뀔 수 있어 설정에 박지 않고 프로세스 수명 동안만 기억한다.
+  private async toPersonaArgs(persona: SlackPersona): Promise<PersonaArgs> {
+    const iconUrl = persona.iconUserId
+      ? await this.findUserImageUrl(persona.iconUserId)
+      : undefined;
+    if (iconUrl) {
+      return { username: persona.username, icon_url: iconUrl };
+    }
+    return { username: persona.username, icon_emoji: persona.iconEmoji };
+  }
+
+  private async findUserImageUrl(userId: string): Promise<string | undefined> {
+    const cached = this.userImageUrls.get(userId);
+    if (cached) {
+      return cached;
+    }
+    try {
+      const app = this.assertAppReady();
+      const found = await app.client.users.info({ user: userId });
+      const imageUrl = found.user?.profile?.image_72;
+      if (imageUrl) {
+        this.userImageUrls.set(userId, imageUrl);
+      }
+      return imageUrl;
+    } catch (error) {
+      this.logger.warn(
+        `페르소나 아이콘 조회 실패(이모지로 대체) user=${userId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return undefined;
+    }
+  }
+
   private async postChat(
     args: ChatPostMessageArguments,
   ): Promise<ChatPostMessageResponse> {
@@ -326,7 +366,7 @@ export class SlackService implements OnModuleInit, OnModuleDestroy {
     unfurlLinks?: boolean;
     image?: { fileId: string; altText: string };
     blocks?: Record<string, unknown>[];
-    persona?: { username: string; iconEmoji: string };
+    persona?: SlackPersona;
     runVerdict?: {
       agentRunId: number;
       facets: RunVerdictFacet[];
@@ -358,9 +398,7 @@ export class SlackService implements OnModuleInit, OnModuleDestroy {
               ? toImageAttachedSlackArgs(text, image, origin)
               : toReadableSlackArgs(text, origin)),
         ...(threadTs ? { thread_ts: threadTs } : {}),
-        ...(persona
-          ? { username: persona.username, icon_emoji: persona.iconEmoji }
-          : {}),
+        ...(persona ? await this.toPersonaArgs(persona) : {}),
         // 미디어(썸네일)도 함께 꺼야 한다 — unfurl_links 만 끄면 이미지가 딸린 링크는
         // 여전히 펼쳐진다. 값을 안 주면 슬랙 기본값(켜짐)이라 기존 발송은 그대로다.
         ...(unfurlLinks === false

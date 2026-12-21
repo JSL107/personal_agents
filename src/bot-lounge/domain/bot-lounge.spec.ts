@@ -136,7 +136,8 @@ describe('봇 라운지 도메인', () => {
     expect(call).toContain('4/6');
     expect(call).toContain('"[토론 abc123#4] "로 시작');
     expect(call).not.toContain('의견1');
-    expect(call).toContain('<<<발언');
+    expect(call).toContain('> *');
+    expect(call).not.toContain('<<<발언');
     expect(call.length).toBeLessThan(1_500);
   });
 
@@ -163,5 +164,55 @@ describe('봇 라운지 도메인', () => {
         '<!here> <@U0CQ1P53KQS> 반박해 <@U1|철수> <!subteam^S1|@dev>',
       ),
     ).toBe(' @사용자 반박해 @사용자 @그룹');
+  });
+  it('호출 문구의 직전 발언은 여러 줄이어도 줄마다 Slack 인용으로 감싼다', () => {
+    const started = createDebateSession({
+      debateId: 'abc123',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+    });
+    const session = advanceDebate({
+      session: started,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.PICKLE,
+        text: '첫 줄\n둘째 줄',
+      },
+      now: 2_000,
+    }).session;
+
+    const call = buildParticipantCall({ session, participantUserId: 'UDOT' });
+
+    expect(call).toContain('> *피클 · 1턴*\n> 첫 줄\n> 둘째 줄');
+  });
+  it('dot 차례의 응답 마감은 호출 시각부터 25분이다', () => {
+    const started = createDebateSession({
+      debateId: 'abc123',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+    });
+    const result = advanceDebate({
+      session: started,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.PICKLE,
+        text: '의견',
+      },
+      now: 2_000,
+    });
+
+    expect(result.session.awaiting).toEqual({
+      turnNo: 2,
+      participant: Participant.DOT,
+      deadlineAt: 2_000 + 25 * 60_000,
+    });
   });
 });

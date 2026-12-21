@@ -7,6 +7,7 @@ import {
   advanceDebate,
   buildParticipantCall,
   createDebateSession,
+  DebatePersona,
   DebateSession,
   DebateStatus,
   neutralizeMentions,
@@ -132,7 +133,11 @@ export class DebateCoordinator {
               session,
               suffix: `repost:${turnNo}`,
               text: neutralizeMentions(input.text),
-              persona: { username: 'Pickle', iconEmoji: ':cucumber:' },
+              persona: {
+                username: 'Pickle',
+                iconEmoji: ':cucumber:',
+                iconUserId: this.config.get<string>('PICKLE_BOT_USER_ID'),
+              },
             }),
           );
         }
@@ -327,7 +332,7 @@ export class DebateCoordinator {
     session: DebateSession;
     suffix: string;
     text: string;
-    persona?: { username: string; iconEmoji: string };
+    persona?: DebatePersona;
   }): DebateEffect {
     return {
       id: `${input.session.debateId}:${input.suffix}`,
