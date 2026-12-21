@@ -2,12 +2,12 @@ import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
 
-import { SlackPersona } from '../../slack/domain/port/slack-notifier.port';
 import { SlackService } from '../../slack/slack.service';
 import {
   advanceDebate,
   buildParticipantCall,
   createDebateSession,
+  DebatePersona,
   DebateSession,
   DebateStatus,
   neutralizeMentions,
@@ -332,7 +332,7 @@ export class DebateCoordinator {
     session: DebateSession;
     suffix: string;
     text: string;
-    persona?: SlackPersona;
+    persona?: DebatePersona;
   }): DebateEffect {
     return {
       id: `${input.session.debateId}:${input.suffix}`,

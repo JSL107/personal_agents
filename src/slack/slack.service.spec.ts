@@ -33,7 +33,11 @@ import { DailyReview } from '../agent/work-reviewer/domain/work-reviewer.type';
 import { QuotaStatsResult } from '../agent-run/application/get-quota-stats.usecase';
 import { configStub, stubOf } from '../common/testing/stub.helper';
 import { SlackDeliveryRepositoryPort } from './domain/port/slack-delivery.repository.port';
-import { SLACK_DELIVERY_STATUS } from './domain/slack-delivery.type';
+import { SlackPersona } from './domain/port/slack-notifier.port';
+import {
+  DeliveryKind,
+  SLACK_DELIVERY_STATUS,
+} from './domain/slack-delivery.type';
 import { formatContextSummary } from './format/context-summary.formatter';
 import { formatDailyPlan } from './format/daily-plan.formatter';
 import { formatDailyReview } from './format/daily-review.formatter';
@@ -436,6 +440,13 @@ describe('formatDailyPlan — url 링크 (PRO-2+ 이슈 A)', () => {
   });
 });
 
+interface PersonaPostInput {
+  kind: DeliveryKind;
+  target: string;
+  text: string;
+  persona: SlackPersona;
+}
+
 describe('SlackService.postMessage', () => {
   beforeEach(() => {
     mockDeliveryRepository.record.mockReset().mockResolvedValue(undefined);
@@ -472,7 +483,7 @@ describe('SlackService.postMessage', () => {
     return service;
   };
 
-  const personaInput = {
+  const personaInput: PersonaPostInput = {
     kind: 'bot-lounge',
     target: 'C_LOUNGE',
     text: '피클 발언',
@@ -481,7 +492,7 @@ describe('SlackService.postMessage', () => {
       iconEmoji: ':cucumber:',
       iconUserId: 'U_PICKLE',
     },
-  } as Parameters<SlackService['postMessage']>[0];
+  };
 
   it('persona 의 iconUserId 프로필 사진을 icon_url 로 쓰고 한 번만 조회한다', async () => {
     const postMessageMock = jest.fn(async () => ({ ts: '111.222' }));

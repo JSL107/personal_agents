@@ -77,6 +77,14 @@ export interface AdvanceResult {
   nextAction: NextAction;
 }
 
+// 토론 발언을 다른 이름·아이콘으로 옮겨 실을 때의 표시 정보. 발송 경계(application)가 Slack 발송으로 넘긴다.
+// iconUserId 를 주면 그 사용자의 프로필 사진을 아이콘으로 쓰고, 못 찾으면 iconEmoji 로 대체한다.
+export interface DebatePersona {
+  username: string;
+  iconEmoji: string;
+  iconUserId?: string;
+}
+
 export interface PickleOutboxMessage {
   debateId: string;
   turnNo: number;
