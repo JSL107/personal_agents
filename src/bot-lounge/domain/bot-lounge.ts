@@ -567,7 +567,7 @@ export const buildFallbackSummary = (session: DebateSession): DebateSummary => {
 export const buildFallbackCollabSummary = (
   session: DebateSession,
 ): CollabSummary => {
-  const result = readLastCollabAnswer(session.turns);
+  const result = readAllCollabAnswers(session.turns);
   const assignments = session.turns
     .map((turn) => {
       const speaker = PARTICIPANT_LABEL[turn.participant];
@@ -582,15 +582,21 @@ export const buildFallbackCollabSummary = (
   };
 };
 
-const readLastCollabAnswer = (turns: DebateTurn[]): string => {
-  const lastAnswer = [...turns]
-    .reverse()
-    .find((turn) => !turn.noResponse && turn.text?.trim());
-  if (!lastAnswer) {
+const FALLBACK_RESULT_LIMIT = 3_000;
+
+// 요약이 실패했을 때의 결과물: 응답한 모든 단계를 단계 순서대로 싣는다(앞 단계의 결과·승인 필요 항목도 잃지 않게).
+const readAllCollabAnswers = (turns: DebateTurn[]): string => {
+  const answers = turns
+    .filter((turn) => !turn.noResponse && turn.text?.trim())
+    .map(
+      (turn) =>
+        `[${turn.turnNo}단계 ${PARTICIPANT_LABEL[turn.participant]}] ${readCollabTurnBody(turn)}`,
+    );
+  if (answers.length === 0) {
     return '응답한 단계가 없습니다.';
   }
-  const body = readCollabTurnBody(lastAnswer);
-  return body;
+  const result = answers.join('\n').slice(0, FALLBACK_RESULT_LIMIT);
+  return result;
 };
 
 export const formatSummary = (

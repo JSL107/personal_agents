@@ -6,6 +6,7 @@ import { AgentReport, Participant } from '../domain/bot-lounge';
 import { AgentReportPort } from '../domain/port/agent-report.port';
 
 const REPORTS_KEY = 'bot-lounge:agent-reports';
+const SEEN_KEY_PREFIX = 'bot-lounge:agent-report-seen:';
 const MAX_STORED_REPORTS = 50;
 const REPORTS_TTL_SECONDS = 48 * 60 * 60;
 
@@ -18,13 +19,30 @@ export class AgentReportRedisRepository implements AgentReportPort {
 
   constructor(private readonly redis: Redis) {}
 
-  async record(report: AgentReport): Promise<void> {
+  async record({
+    report,
+    messageTs,
+  }: {
+    report: AgentReport;
+    messageTs: string;
+  }): Promise<boolean> {
+    const firstSeen = await this.redis.set(
+      `${SEEN_KEY_PREFIX}${messageTs}`,
+      '1',
+      'EX',
+      REPORTS_TTL_SECONDS,
+      'NX',
+    );
+    if (firstSeen !== 'OK') {
+      return false;
+    }
     await this.redis
       .multi()
       .lpush(REPORTS_KEY, JSON.stringify(report))
       .ltrim(REPORTS_KEY, 0, MAX_STORED_REPORTS - 1)
       .expire(REPORTS_KEY, REPORTS_TTL_SECONDS)
       .exec();
+    return true;
   }
 
   async listSince(sinceMs: number): Promise<AgentReport[]> {

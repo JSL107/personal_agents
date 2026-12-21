@@ -127,6 +127,13 @@ export class DebateCoordinator {
     await this.transition({
       debateId: found.debateId,
       apply: (session) => {
+        // 협업은 같은 담당자가 연속 단계를 맡을 수 있어, 표식 없는 답으로는 어느 단계 답인지 가릴 수 없다.
+        if (session.mode === DebateMode.COLLAB && input.turnNo === undefined) {
+          this.logger.log(
+            `협업에서 단계 표식 없는 발언 무시: ${session.debateId} ts=${input.messageTs}`,
+          );
+          return null;
+        }
         const turnNo = input.turnNo ?? session.awaiting?.turnNo;
         if (turnNo === undefined) {
           return null;

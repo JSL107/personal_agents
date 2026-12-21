@@ -389,11 +389,13 @@ describe('BotLoungeHandler', () => {
       text: '[피클][보고] 메일 3건 정리, 일정 2건 확인 중',
       user: 'U_STARTER',
       bot_id: 'B_PICKLE_APP',
+      ts: '100.500',
     });
     expect(fixture.recordReport).toHaveBeenCalledWith({
       participant: Participant.PICKLE,
       text: '메일 3건 정리, 일정 2건 확인 중',
       channelId: 'C_LOUNGE',
+      messageTs: '100.500',
     });
     expect(fixture.receive).not.toHaveBeenCalled();
   });
@@ -417,6 +419,7 @@ describe('BotLoungeHandler', () => {
       participant: Participant.DOT,
       text: 'Gmail 요약 3회 완료',
       channelId: 'C_LOUNGE',
+      messageTs: '400.001',
     });
   });
 });

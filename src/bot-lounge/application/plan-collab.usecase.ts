@@ -37,7 +37,7 @@ export class PlanCollabUsecase {
       const safeRequest = neutralizeMentions(request).slice(0, 4000);
       const reportContext = await this.readReportContext();
       const prompt = reportContext
-        ? `${reportContext}\n\n${wrapUntrustedInput(safeRequest)}`
+        ? `${wrapUntrustedInput(reportContext)}\n\n${wrapUntrustedInput(safeRequest)}`
         : wrapUntrustedInput(safeRequest);
       const outcome = await this.runs.execute<CollabStep[]>({
         agentType: AgentType.BOT_LOUNGE,

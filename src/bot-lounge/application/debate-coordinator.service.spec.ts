@@ -460,4 +460,41 @@ describe('DebateCoordinator', () => {
       expect.objectContaining({ finishReason: 'STOPPED_BY_HUMAN' }),
     );
   });
+
+  it('협업에서는 단계 표식 없는 dot 답을 받지 않고 표식 있는 답만 받는다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '요청',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        { participant: Participant.DOT, task: '초안' },
+        { participant: Participant.DOT, task: '검토' },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+
+    await harness.coordinator.receive({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      messageTs: String(Date.now() / 1000),
+      participant: Participant.DOT,
+      text: '표식 없는 답',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns).toHaveLength(0);
+
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: '표식 있는 답',
+    });
+    expect(harness.sessions.get(session.debateId)?.turns[0]?.text).toBe(
+      '표식 있는 답',
+    );
+  });
 });

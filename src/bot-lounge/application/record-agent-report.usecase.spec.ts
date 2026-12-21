@@ -5,7 +5,7 @@ import { AgentReportPort } from '../domain/port/agent-report.port';
 import { RecordAgentReportUsecase } from './record-agent-report.usecase';
 
 const setup = () => {
-  const record = jest.fn().mockResolvedValue(undefined);
+  const record = jest.fn().mockResolvedValue(true);
   const postMessage = jest.fn().mockResolvedValue({ ts: '1.1' });
   const usecase = new RecordAgentReportUsecase(
     stubOf<AgentReportPort>({ record }),
@@ -23,14 +23,16 @@ describe('RecordAgentReportUsecase', () => {
       participant: Participant.PICKLE,
       text: '메일 정리 중 <!here>',
       channelId: 'C_LOUNGE',
+      messageTs: '500.001',
     });
 
-    expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(record).toHaveBeenCalledWith({
+      report: expect.objectContaining({
         participant: Participant.PICKLE,
         text: '메일 정리 중 <!here>',
       }),
-    );
+      messageTs: '500.001',
+    });
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         target: 'C_LOUNGE',
@@ -52,6 +54,7 @@ describe('RecordAgentReportUsecase', () => {
       participant: Participant.DOT,
       text: 'Gmail 요약 완료',
       channelId: 'C_LOUNGE',
+      messageTs: '500.001',
     });
 
     expect(record).toHaveBeenCalled();
@@ -67,7 +70,22 @@ describe('RecordAgentReportUsecase', () => {
         participant: Participant.PICKLE,
         text: '보고',
         channelId: 'C_LOUNGE',
+        messageTs: '500.001',
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it('이미 기록한 메시지의 보고는 다시 게시하지 않는다', async () => {
+    const { usecase, record, postMessage } = setup();
+    record.mockResolvedValue(false);
+
+    await usecase.execute({
+      participant: Participant.PICKLE,
+      text: '중복 보고',
+      channelId: 'C_LOUNGE',
+      messageTs: '500.001',
+    });
+
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });

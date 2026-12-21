@@ -117,6 +117,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
             participant: Participant.DOT,
             text: dotReport,
             channelId: event.channel,
+            messageTs: event.ts,
           });
         }
         return;
@@ -143,6 +144,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
             participant: Participant.PICKLE,
             text: pickleReport,
             channelId: event.channel,
+            messageTs: event.ts,
           });
           return;
         }

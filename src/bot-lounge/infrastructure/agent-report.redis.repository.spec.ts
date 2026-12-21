@@ -16,15 +16,29 @@ describe('AgentReportRedisRepository', () => {
     chain.lpush.mockReturnValue(chain);
     chain.ltrim.mockReturnValue(chain);
     chain.expire.mockReturnValue(chain);
+    const set = jest.fn().mockResolvedValue('OK');
     const repository = new AgentReportRedisRepository(
-      stubOf<Redis>({ multi: jest.fn().mockReturnValue(chain) }),
+      stubOf<Redis>({ multi: jest.fn().mockReturnValue(chain), set }),
     );
 
-    await repository.record({
-      participant: Participant.DOT,
-      text: '보고',
-      reportedAt: 1_000,
-    });
+    await expect(
+      repository.record({
+        report: {
+          participant: Participant.DOT,
+          text: '보고',
+          reportedAt: 1_000,
+        },
+        messageTs: '700.001',
+      }),
+    ).resolves.toBe(true);
+
+    expect(set).toHaveBeenCalledWith(
+      'bot-lounge:agent-report-seen:700.001',
+      '1',
+      'EX',
+      48 * 60 * 60,
+      'NX',
+    );
 
     expect(chain.lpush).toHaveBeenCalledWith(
       'bot-lounge:agent-reports',
@@ -64,5 +78,24 @@ describe('AgentReportRedisRepository', () => {
     await expect(repository.listSince(2_000)).resolves.toEqual([
       { participant: Participant.PICKLE, text: '새 보고', reportedAt: 5_000 },
     ]);
+  });
+
+  it('이미 본 메시지면 저장하지 않고 false 를 돌려준다', async () => {
+    const multi = jest.fn();
+    const repository = new AgentReportRedisRepository(
+      stubOf<Redis>({ multi, set: jest.fn().mockResolvedValue(null) }),
+    );
+
+    await expect(
+      repository.record({
+        report: {
+          participant: Participant.DOT,
+          text: '보고',
+          reportedAt: 1_000,
+        },
+        messageTs: '700.001',
+      }),
+    ).resolves.toBe(false);
+    expect(multi).not.toHaveBeenCalled();
   });
 });

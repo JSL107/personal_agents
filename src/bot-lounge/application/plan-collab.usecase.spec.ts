@@ -81,6 +81,11 @@ describe('PlanCollabUsecase', () => {
     expect(prompt.indexOf('최근 에이전트 업무 보고')).toBeLessThan(
       prompt.indexOf('회의 준비해줘'),
     );
+    // 보고도 요청과 마찬가지로 데이터 경계 안에 들어간다.
+    expect(prompt.match(/<untrusted-input>/g)).toHaveLength(2);
+    expect(prompt.indexOf('<untrusted-input>')).toBeLessThan(
+      prompt.indexOf('최근 에이전트 업무 보고'),
+    );
   });
 
   it('보고 조회가 실패해도 보고 없이 계획을 세운다', async () => {

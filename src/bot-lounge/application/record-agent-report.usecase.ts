@@ -18,6 +18,7 @@ interface RecordAgentReportInput {
   participant: Participant;
   text: string;
   channelId: string;
+  messageTs: string;
 }
 
 // 에이전트 업무 보고를 보관하고, 피클 보고는 채널 본문에 "Pickle" 이름으로 옮겨 싣는다.
@@ -34,12 +35,16 @@ export class RecordAgentReportUsecase {
   ) {}
 
   async execute(input: RecordAgentReportInput): Promise<void> {
-    await this.reports.record({
-      participant: input.participant,
-      text: input.text,
-      reportedAt: Date.now(),
+    const isNew = await this.reports.record({
+      report: {
+        participant: input.participant,
+        text: input.text,
+        reportedAt: Date.now(),
+      },
+      messageTs: input.messageTs,
     });
-    if (input.participant !== Participant.PICKLE) {
+    // 같은 메시지 이벤트가 다시 와도 저장·재게시는 한 번만 한다.
+    if (!isNew || input.participant !== Participant.PICKLE) {
       return;
     }
     try {
