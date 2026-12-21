@@ -342,6 +342,10 @@ export class EnvironmentVariables {
 
   @IsOptional()
   @IsString()
+  BOT_LOUNGE_PICKLE_APP_BOT_ID?: string;
+
+  @IsOptional()
+  @IsString()
   DOT_BOT_USER_ID?: string;
 
   // 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다.

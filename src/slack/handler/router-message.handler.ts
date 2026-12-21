@@ -1590,19 +1590,17 @@ export class RouterMessageHandler implements SlackHandler {
     if (event.bot_id) {
       return;
     }
-    if (this.isBotLoungeActive()) {
-      const botLoungeChannelId = this.configService.get<string>(
-        'BOT_LOUNGE_CHANNEL_ID',
-      );
-      if (event.channel === botLoungeChannelId) {
-        return;
-      }
-    }
     const text = event.text ?? '';
-    const isPickle = isPickleRequest({
-      text,
-      pickleBotUserId: this.configService.get<string>('PICKLE_BOT_USER_ID'),
-    });
+    // 라운지에서 피클은 토론 사회자 흐름으로만 부르므로 피클 📥 는 달지 않는다. 듀엣 📥 는 라운지에서도 유지한다.
+    const isLoungeChannel =
+      this.isBotLoungeActive() &&
+      event.channel === this.configService.get<string>('BOT_LOUNGE_CHANNEL_ID');
+    const isPickle =
+      !isLoungeChannel &&
+      isPickleRequest({
+        text,
+        pickleBotUserId: this.configService.get<string>('PICKLE_BOT_USER_ID'),
+      });
     const isDuet = isDuetRequest({
       text,
       duetBotUserId: this.configService.get<string>('DUET_BOT_USER_ID'),
@@ -1624,12 +1622,16 @@ export class RouterMessageHandler implements SlackHandler {
     const pickleAnswerThreadTs = this.configService.get<string>(
       'BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS',
     );
+    const pickleAppBotId = this.configService.get<string>(
+      'BOT_LOUNGE_PICKLE_APP_BOT_ID',
+    );
     const dotBotUserId = this.configService.get<string>('DOT_BOT_USER_ID');
     const pickleBotUserId =
       this.configService.get<string>('PICKLE_BOT_USER_ID');
     const isActive = Boolean(
       botLoungeChannelId &&
       pickleAnswerThreadTs &&
+      pickleAppBotId &&
       dotBotUserId &&
       pickleBotUserId,
     );

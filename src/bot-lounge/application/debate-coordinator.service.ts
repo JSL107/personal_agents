@@ -8,6 +8,7 @@ import {
   buildParticipantCall,
   createDebateSession,
   DebateSession,
+  DebateStatus,
   neutralizeMentions,
   Participant,
   PARTICIPANT_LABEL,
@@ -368,6 +369,19 @@ export class DebateCoordinator {
     }
   }
 
+  // 종료된 토론의 FINISH 작업이 더는 보류 상태가 아니면 종료 보고가 이미 나간 것이다.
+  // 마지막 턴 재게시는 FINISH 의 선행 작업이라 FINISH 보다 먼저 나가므로 이 검사에 걸리지 않는다.
+  private async isFinishReported(debateId: string): Promise<boolean> {
+    const session = await this.sessions.findById(debateId);
+    if (!session || session.status !== DebateStatus.FINISHED) {
+      return false;
+    }
+    const isFinishPending = await this.sessions.hasPendingEffect(
+      `${debateId}:finish`,
+    );
+    return !isFinishPending;
+  }
+
   private async deliverEffect(effect: DebateEffect): Promise<void> {
     if (effect.kind === DebateEffectKind.FINISH) {
       const session = await this.sessions.findById(effect.debateId);
@@ -394,6 +408,14 @@ export class DebateCoordinator {
         turnNo: effect.turnNo,
         deadlineAt: effect.deadlineAt,
       });
+    }
+    if (
+      effect.kind === DebateEffectKind.POST &&
+      (await this.isFinishReported(effect.debateId))
+    ) {
+      // 종료 보고가 이미 나간 토론에 밀려 있던 글(재게시·무응답 안내)은 요약 뒤에 올리지 않는다.
+      this.logger.log(`종료 보고 뒤 밀린 글 버림: ${effect.id}`);
+      return;
     }
     if (!effect.target || effect.text === undefined) {
       throw new Error(`토론 발송 보류 작업 정보 누락: ${effect.id}`);

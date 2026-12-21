@@ -62,6 +62,7 @@ const buildHandler = (
     duetBotUserId?: string;
     botLoungeChannelId?: string;
     botLoungePickleAnswerThreadTs?: string;
+    botLoungePickleAppBotId?: string;
     dotBotUserId?: string;
   } = {},
 ): RouterMessageHandler => {
@@ -144,6 +145,7 @@ const buildHandler = (
             BOT_LOUNGE_CHANNEL_ID: options.botLoungeChannelId,
             BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS:
               options.botLoungePickleAnswerThreadTs,
+            BOT_LOUNGE_PICKLE_APP_BOT_ID: options.botLoungePickleAppBotId,
             DOT_BOT_USER_ID: options.dotBotUserId,
           })[key],
       ),
@@ -479,6 +481,7 @@ describe('RouterMessageHandler — app_mention', () => {
       {
         botLoungeChannelId: 'C_LOUNGE',
         botLoungePickleAnswerThreadTs: '1797817532.399929',
+        botLoungePickleAppBotId: 'B_PICKLE_APP',
         pickleBotUserId: 'U_PICKLE',
         dotBotUserId: 'U_DOT',
       },
@@ -3848,6 +3851,7 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
         {
           botLoungeChannelId: 'C_LOUNGE',
           botLoungePickleAnswerThreadTs: '1797817532.399929',
+          botLoungePickleAppBotId: 'B_PICKLE_APP',
           pickleBotUserId: 'U_PICKLE',
           dotBotUserId: 'U_DOT',
         },
@@ -3861,6 +3865,30 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
       expect(client.reactions.add).not.toHaveBeenCalled();
     },
   );
+
+  it('라운지 채널에서도 듀엣 멘션 요청에는 접수 리액션을 단다', async () => {
+    const { app, getHandler } = buildAppMock();
+    buildHandler(
+      { dispatch: jest.fn() },
+      {
+        botLoungeChannelId: 'C_LOUNGE',
+        botLoungePickleAnswerThreadTs: '1797817532.399929',
+        botLoungePickleAppBotId: 'B_PICKLE_APP',
+        pickleBotUserId: 'U_PICKLE',
+        dotBotUserId: 'U_DOT',
+        duetBotUserId: 'U_DUET',
+      },
+    ).register(app);
+
+    const { client } = await invokeHandler(
+      getHandler('message'),
+      channelEvent({ channel: 'C_LOUNGE', text: '<@U_DUET> 오늘 일정 알려줘' }),
+    );
+
+    expect(client.reactions.add).toHaveBeenCalledWith(
+      expect.objectContaining({ channel: 'C_LOUNGE', name: 'inbox_tray' }),
+    );
+  });
 
   it('채널의 "피클:" 요청에 접수 리액션만 달고 dispatch 하지 않는다', async () => {
     const { app, getHandler } = buildAppMock();

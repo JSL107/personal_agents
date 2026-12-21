@@ -2,7 +2,7 @@
 
 # 환경변수 카탈로그
 
-SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). 총 214개.
+SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). 총 215개.
 설명은 각 변수 주석의 첫 문장 발췌 — 상세는 app.config.ts 주석 참조. `.env.example` 동기는 `pnpm check:env`.
 
 ## 인프라 (앱 부팅 필수)
@@ -250,6 +250,7 @@ SoT: `src/config/app.config.ts` 의 `EnvironmentVariables` (class-validator). �
 | `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 #pickle 등에서 "@피클 ..." 멘션 요청에도 📥 접수 표시를 단다. |
 | `BOT_LOUNGE_CHANNEL_ID` | ❌ | 봇-라운지 토론은 네 ID가 모두 있을 때만 활성화된다. |
 | `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` | ❌ | — |
+| `BOT_LOUNGE_PICKLE_APP_BOT_ID` | ❌ | — |
 | `DOT_BOT_USER_ID` | ❌ | — |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다. |
 | `HERMES_CRON_OUTPUT_DIR` | ❌ | owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다. |

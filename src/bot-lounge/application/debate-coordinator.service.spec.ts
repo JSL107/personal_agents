@@ -171,6 +171,35 @@ describe('DebateCoordinator', () => {
     );
   });
 
+  it('중단으로 종료 보고가 나간 뒤에는 밀려 있던 피클 재게시를 올리지 않는다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    harness.postMessage.mockRejectedValueOnce(new Error('Slack 일시 오류'));
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.PICKLE,
+      turnNo: 1,
+      text: '밀린 피클 의견',
+    });
+    expect(harness.pendingEffects.has(`${session.debateId}:repost:1`)).toBe(
+      true,
+    );
+
+    await harness.coordinator.stop({
+      channelId: session.channelId,
+      rootTs: session.rootTs,
+    });
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
+    const postCount = harness.postMessage.mock.calls.length;
+
+    await harness.coordinator.recoverPendingEffects();
+
+    expect(harness.postMessage).toHaveBeenCalledTimes(postCount);
+    expect(harness.pendingEffects.has(`${session.debateId}:repost:1`)).toBe(
+      false,
+    );
+  });
+
   it('피클 재게시가 실패하면 dot 호출을 보류하고 재게시 성공 뒤 호출한다', async () => {
     const harness = createHarness();
     const session = await harness.start();

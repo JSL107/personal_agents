@@ -33,6 +33,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
     return Boolean(
       this.config.get<string>('BOT_LOUNGE_CHANNEL_ID') &&
       this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS') &&
+      this.config.get<string>('BOT_LOUNGE_PICKLE_APP_BOT_ID') &&
       this.config.get<string>('PICKLE_BOT_USER_ID') &&
       this.config.get<string>('DOT_BOT_USER_ID'),
     );
@@ -47,6 +48,14 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         return;
       }
       if (('bot_id' in event && event.bot_id) || !event.user) {
+        return;
+      }
+      // 답안지 스레드는 피클 답 전용이라 그 안에서는 토론을 시작하지 않는다.
+      if (
+        event.thread_ts &&
+        event.thread_ts ===
+          this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
+      ) {
         return;
       }
       const text = event.text.replace(/^\s*<@[^>]+>\s*/, '');
@@ -79,8 +88,8 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       ) {
         return;
       }
-      // 피클은 사용자 계정으로 「피클 답안지」 스레드에 쓴다. 피클 앱이 쓴 글에는 bot_id 가 붙으므로
-      // bot_id 없는 글(사람이 형식만 흉내 낸 글)은 발언으로 받지 않는다.
+      // 피클은 사용자 계정으로 「피클 답안지」 스레드에 쓴다. 피클 앱이 쓴 글에는 그 앱의 bot_id 가
+      // 붙으므로, 그 값과 일치하는 글만 발언으로 받는다(사람·다른 앱이 형식만 흉내 낸 글 차단).
       if (
         event.thread_ts ===
         this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
@@ -90,7 +99,10 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         if ((subtype && subtype !== 'bot_message') || !('bot_id' in event)) {
           return;
         }
-        if (!event.bot_id) {
+        if (
+          event.bot_id !==
+          this.config.get<string>('BOT_LOUNGE_PICKLE_APP_BOT_ID')
+        ) {
           return;
         }
         const parsed = parsePickleOutbox(event.text);
@@ -111,6 +123,10 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         // dot 이 턴 접두어를 붙이지 않아도 지금 기다리는 dot 차례의 발언으로 받는다.
         // 그 차례 호출보다 먼저 쓰인 글(지난 턴의 늦은 이벤트)은 coordinator 가 messageTs 로 거른다.
         const parsed = parseDotReply(event.text);
+        // 표식처럼 시작했는데 형식이 깨진 글은 어느 턴인지 알 수 없으니 받지 않는다.
+        if (!parsed && /^\s*\[토론/.test(event.text)) {
+          return;
+        }
         await this.coordinator.receive({
           debateId: parsed?.debateId,
           turnNo: parsed?.turnNo,

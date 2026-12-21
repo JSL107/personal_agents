@@ -26,6 +26,7 @@ const buildFixture = (enabled = true) => {
   const config = configStub({
     BOT_LOUNGE_CHANNEL_ID: enabled ? 'C_LOUNGE' : undefined,
     BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS: '100.000',
+    BOT_LOUNGE_PICKLE_APP_BOT_ID: 'B_PICKLE_APP',
     PICKLE_BOT_USER_ID: 'U_PICKLE',
     DOT_BOT_USER_ID: 'U_DOT',
   });
@@ -248,5 +249,39 @@ describe('BotLoungeHandler', () => {
       text: 'bot_message 형식 의견',
       participant: Participant.PICKLE,
     });
+  });
+  it('답안지 스레드에서 피클 앱이 아닌 bot_id 의 글은 받지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[피클][abc123#1] 다른 앱이 흉내 낸 글',
+      user: 'U_OTHER_BOT',
+      bot_id: 'B_OTHER_APP',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('답안지 스레드 안에서 부른 토론 명령은 무시한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 토론: 답안지 안 주제',
+      user: 'U_STARTER',
+      ts: '100.500',
+      thread_ts: '100.000',
+    });
+    expect(fixture.start).not.toHaveBeenCalled();
+  });
+
+  it('턴 표식처럼 시작했지만 형식이 깨진 dot 글은 받지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[토론 abc#x] 깨진 표식',
+      user: 'U_DOT',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
   });
 });

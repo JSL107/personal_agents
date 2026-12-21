@@ -95,4 +95,22 @@ describe('FinishDebateUsecase', () => {
     await expect(usecase.execute(makeSession())).resolves.toBeUndefined();
     expect(postMessage).toHaveBeenCalledTimes(2);
   });
+  it('스레드 게시가 실패하면 DM 을 보내지 않고 예외를 던져 재시도하게 한다', async () => {
+    const postMessage = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('thread 실패'));
+    const execute = jest.fn(async () => {
+      throw new Error('모델 실패');
+    });
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    await expect(usecase.execute(makeSession())).rejects.toThrow('thread 실패');
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ target: 'CLOUNGE' }),
+    );
+  });
 });
