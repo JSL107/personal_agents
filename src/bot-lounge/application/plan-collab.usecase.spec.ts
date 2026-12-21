@@ -24,11 +24,17 @@ describe('PlanCollabUsecase', () => {
     text,
     reports = [],
     duetBotUserId,
+    duetEnabled,
   }: {
     text: string;
     reports?: AgentReport[];
     duetBotUserId?: string;
+    duetEnabled?: string;
   }) => {
+    const configValues: Record<string, string | undefined> = {
+      DUET_BOT_USER_ID: duetBotUserId,
+      BOT_LOUNGE_DUET_ENABLED: duetEnabled,
+    };
     const route = jest.fn().mockResolvedValue({ text, modelUsed: 'test' });
     const execute = jest.fn().mockImplementation(async ({ run }) => run());
     const listSince = jest.fn().mockResolvedValue(reports);
@@ -36,7 +42,9 @@ describe('PlanCollabUsecase', () => {
       stubOf<ModelRouterUsecase>({ route }),
       stubOf<AgentRunService>({ execute }),
       stubOf<AgentReportPort>({ listSince }),
-      stubOf<ConfigService>({ get: jest.fn().mockReturnValue(duetBotUserId) }),
+      stubOf<ConfigService>({
+        get: jest.fn((key: string) => configValues[key]),
+      }),
     );
     return { usecase, route, execute, listSince };
   };
@@ -123,12 +131,13 @@ describe('PlanCollabUsecase', () => {
     );
   });
 
-  it('듀엣 설정이 있으면 묶인 계획에 듀엣을 남긴다', async () => {
+  it('듀엣 참가를 켜면 묶인 계획에 듀엣을 남긴다', async () => {
     const { usecase } = setup({
       text: JSON.stringify({
         steps: [{ participants: ['PICKLE', 'DUET'], task: '함께 조사' }],
       }),
       duetBotUserId: 'UDUET',
+      duetEnabled: 'true',
     });
     await expect(usecase.execute('요청')).resolves.toEqual([
       {
@@ -144,6 +153,16 @@ describe('PlanCollabUsecase', () => {
       text: JSON.stringify({
         steps: [{ participants: ['DUET'], task: '초안' }],
       }),
+    });
+    await expect(usecase.execute('요청')).resolves.toEqual(fallback);
+  });
+
+  it('듀엣 ID가 있어도 참가를 켜지 않으면 듀엣 단계를 제거한다', async () => {
+    const { usecase } = setup({
+      text: JSON.stringify({
+        steps: [{ participants: ['DUET'], task: '초안' }],
+      }),
+      duetBotUserId: 'UDUET',
     });
     await expect(usecase.execute('요청')).resolves.toEqual(fallback);
   });

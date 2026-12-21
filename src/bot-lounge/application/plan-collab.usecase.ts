@@ -26,7 +26,11 @@ import {
 
 export const resolveParticipants = (config: ConfigService): Participant[] => {
   const participants = [Participant.PICKLE, Participant.DOT];
-  if (config.get<string>('DUET_BOT_USER_ID')) {
+  // 듀엣은 사람이 지켜보지 않는 예약 실행에서 Slack 에 직접 글을 못 써서 자동 참가는 명시적으로 켤 때만 한다.
+  const duetEnabled =
+    config.get<string>('BOT_LOUNGE_DUET_ENABLED') === 'true' &&
+    Boolean(config.get<string>('DUET_BOT_USER_ID'));
+  if (duetEnabled) {
     participants.push(Participant.DUET);
   }
   return participants;
