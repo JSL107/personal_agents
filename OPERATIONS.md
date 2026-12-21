@@ -285,6 +285,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `DATABASE_URL` · `REDIS_HOST` / `REDIS_PORT` | ✅ | PostgreSQL(5434) · Redis(6381) |
 | `SLACK_BOT_TOKEN` / `_APP_TOKEN` / `_SIGNING_SECRET` | ⭕ | 3개 모두 있어야 봇 활성 (Socket Mode) |
 | `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 `@피클 ...` 멘션 요청에도 📥 접수 표시. 미설정 시 `피클:` 접두 요청만 |
+| `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 `@듀엣 ...` 멘션 요청에 📥 접수 표시. 미설정 시 표시 안 함 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |
 | `NOTION_WORK_TOKEN` / `NOTION_WORK_TASK_DB_IDS` | ⭕ | 다른 워크스페이스(회사) task DB 를 그 워크스페이스 통합으로 읽는다. 조회·상태 확인 전용. 미설정 시 skip |
 | `GITHUB_REVIEW_BOT_TOKEN` / `_LOGIN` / `_REPOS` | ❌ | PR 리뷰 봇 전용 계정. `_REPOS` 에 적힌 레포에서만 PR 쓰기를 봇으로 한다. 미설정 시 `GITHUB_TOKEN` 계정 |
@@ -372,7 +373,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 3. **Basic Information** → Signing Secret = `SLACK_SIGNING_SECRET`
 4. **Slash Commands** 에 위 [슬래시 커맨드](#슬래시-커맨드) 표의 명령 전부 등록 (또는 **App Manifest** 의 `slash_commands` 배열로 일괄 선언 후 Reinstall)
 5. **Event Subscriptions** → `app_mention` + `message.im` + `reaction_added` 구독 → Reinstall
-   - 피클 접수 표시(채널의 `피클:` 요청에 📥)를 쓰려면 `message.groups`(비공개 채널)·`message.channels`(공개 채널)도 구독하고 `reactions:write` scope 를 둔다. 이대리를 그 채널에 초대해야 이벤트가 온다.
+   - 피클·듀엣 접수 표시(채널의 `피클:`·`@듀엣` 요청에 📥)를 쓰려면 `message.groups`(비공개 채널)·`message.channels`(공개 채널)도 구독하고 `reactions:write` scope 를 둔다. 이대리를 그 채널에 초대해야 이벤트가 온다.
 6. `.env` 채운 뒤 `pnpm dev` → `이대리 Slack 봇이 Socket Mode 로 기동되었습니다.` 로그 확인
 
 > Socket Mode 라 Request URL 은 불필요(UI 가 요구하면 더미 값). 채널 멘션만/DM만 필요하면 해당 이벤트만 켜도 된다.

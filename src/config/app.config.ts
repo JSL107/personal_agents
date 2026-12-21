@@ -331,6 +331,11 @@ export class EnvironmentVariables {
   @IsString()
   PICKLE_BOT_USER_ID?: string;
 
+  // 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다.
+  @IsOptional()
+  @IsString()
+  DUET_BOT_USER_ID?: string;
+
   // owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다.
   @IsOptional()
   @IsString()
