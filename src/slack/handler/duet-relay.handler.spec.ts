@@ -21,12 +21,23 @@ const OWNER = 'U_OWNER';
 
 const buildFixture = ({
   withClient = true,
+  withOwnerClient = true,
   owner = OWNER,
-}: { withClient?: boolean; owner?: string } = {}) => {
+}: {
+  withClient?: boolean;
+  withOwnerClient?: boolean;
+  owner?: string;
+} = {}) => {
   let callback: EventCallback | undefined;
   const postMessage = jest.fn().mockResolvedValue({ ok: true });
   const client = withClient
     ? stubOf<WebClient>({ chat: { postMessage } } as unknown as WebClient)
+    : null;
+  const deleteMessage = jest.fn().mockResolvedValue({ ok: true });
+  const ownerClient = withOwnerClient
+    ? stubOf<WebClient>({
+        chat: { delete: deleteMessage },
+      } as unknown as WebClient)
     : null;
   const app = stubOf<App>({
     event: jest.fn((_name: string, registered: EventCallback) => {
@@ -36,6 +47,7 @@ const buildFixture = ({
   new DuetRelayHandler(
     configStub({ AUTOPILOT_OWNER_SLACK_USER_ID: owner }),
     client,
+    ownerClient,
   ).register(app);
   const invoke = async (overrides: Partial<TestEvent>): Promise<void> => {
     await callback?.({
@@ -50,7 +62,7 @@ const buildFixture = ({
       },
     });
   };
-  return { invoke, postMessage };
+  return { invoke, postMessage, deleteMessage };
 };
 
 describe('DuetRelayHandler', () => {
@@ -80,9 +92,41 @@ describe('DuetRelayHandler', () => {
     ['Duet 앱 자신의 재게시', { user: 'U_DUET', bot_id: 'B_DUET' }],
     ['DM 스레드 답글', { channel_type: 'im' }],
   ])('%s 은 다시 올리지 않는다', async (_label, overrides) => {
-    const { invoke, postMessage } = buildFixture();
+    const { invoke, postMessage, deleteMessage } = buildFixture();
     await invoke(overrides);
     expect(postMessage).not.toHaveBeenCalled();
+    expect(deleteMessage).not.toHaveBeenCalled();
+  });
+
+  it('재게시가 성공하면 owner 계정의 원본 글을 지운다', async () => {
+    const { invoke, deleteMessage } = buildFixture();
+    await invoke({});
+    expect(deleteMessage).toHaveBeenCalledWith({
+      channel: 'C_LOUNGE',
+      ts: '200.000',
+    });
+  });
+
+  it('재게시가 실패하면 원본 글을 지우지 않는다', async () => {
+    const { invoke, postMessage, deleteMessage } = buildFixture();
+    postMessage.mockRejectedValueOnce(new Error('not_in_channel'));
+    await invoke({});
+    expect(deleteMessage).not.toHaveBeenCalled();
+  });
+
+  it('owner 토큰이 없으면 재게시만 하고 원본은 남긴다', async () => {
+    const { invoke, postMessage, deleteMessage } = buildFixture({
+      withOwnerClient: false,
+    });
+    await invoke({});
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(deleteMessage).not.toHaveBeenCalled();
+  });
+
+  it('원본 삭제가 실패해도 예외를 던지지 않는다', async () => {
+    const { invoke, deleteMessage } = buildFixture();
+    deleteMessage.mockRejectedValueOnce(new Error('cant_delete_message'));
+    await expect(invoke({})).resolves.toBeUndefined();
   });
 
   it('같은 메시지 이벤트가 다시 오거나 동시에 두 번 와도 한 번만 올린다', async () => {

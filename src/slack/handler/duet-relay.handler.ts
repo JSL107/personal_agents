@@ -10,6 +10,9 @@ import { SlackHandler } from '../domain/port/slack-handler.port';
 // Duet Slack 앱의 봇 토큰으로 만든 클라이언트. 토큰이 없으면 null 이고 재게시를 하지 않는다.
 export const DUET_SLACK_CLIENT = Symbol('DUET_SLACK_CLIENT');
 
+// owner 사용자 토큰으로 만든 클라이언트. 재게시 뒤 owner 계정의 원본 "[듀엣]" 글을 지운다. 없으면 null 이고 원본을 남긴다.
+export const DUET_OWNER_SLACK_CLIENT = Symbol('DUET_OWNER_SLACK_CLIENT');
+
 // 게시가 성공했는데 응답만 유실돼도 SDK 가 다시 보내면 같은 답이 두 번 올라간다. 쓰기 재시도를 끈다.
 export const DUET_SLACK_CLIENT_OPTIONS: WebClientOptions = {
   retryConfig: { retries: 0 },
@@ -19,7 +22,7 @@ export const DUET_SLACK_CLIENT_OPTIONS: WebClientOptions = {
 const RELAYED_MESSAGE_MEMORY = 500;
 
 // Duet 은 owner 계정으로 요청 스레드에 "[듀엣] ..." 을 쓴다. 이대리는 그 본문을 Duet 앱 계정으로
-// 같은 스레드에 다시 올려 Duet 이 직접 답한 것처럼 보이게 한다. owner 글은 지울 수 없어 그대로 남는다.
+// 같은 스레드에 다시 올려 Duet 이 직접 답한 것처럼 보이게 한다. owner 토큰이 있으면 원본 글을 지운다.
 @Injectable()
 export class DuetRelayHandler implements SlackHandler {
   private readonly logger = new Logger(DuetRelayHandler.name);
@@ -29,6 +32,8 @@ export class DuetRelayHandler implements SlackHandler {
   constructor(
     private readonly config: ConfigService,
     @Inject(DUET_SLACK_CLIENT) private readonly duetClient: WebClient | null,
+    @Inject(DUET_OWNER_SLACK_CLIENT)
+    private readonly ownerClient: WebClient | null,
   ) {}
 
   register(app: App): void {
@@ -76,12 +81,34 @@ export class DuetRelayHandler implements SlackHandler {
           text: neutralizeMentions(body),
         });
       } catch (error: unknown) {
-        // 재시도하면 같은 답이 두 번 올라갈 수 있어 한 번만 시도하고 남긴다.
+        // 재시도하면 같은 답이 두 번 올라갈 수 있어 한 번만 시도하고 남긴다. 원본은 지우지 않는다.
         this.logger.warn(
           `Duet 답 재게시 실패 (channel=${event.channel} thread=${event.thread_ts}): ${error instanceof Error ? error.message : String(error)}`,
         );
+        return;
       }
+      await this.deleteOriginal({ channel: event.channel, ts: event.ts });
     });
+  }
+
+  // 재게시가 성공한 뒤에만 부른다. 실패해도 답은 이미 Duet 계정으로 올라갔으니 남기기만 한다.
+  private async deleteOriginal({
+    channel,
+    ts,
+  }: {
+    channel: string;
+    ts: string;
+  }): Promise<void> {
+    if (!this.ownerClient) {
+      return;
+    }
+    try {
+      await this.ownerClient.chat.delete({ channel, ts });
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Duet 원본 글 삭제 실패 (channel=${channel} ts=${ts}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
   // 처음 보는 메시지면 기억하고 true, 이미 처리한 메시지(재전달)면 false. 대기 전에 동기로
   // 판정하므로 같은 이벤트가 동시에 두 번 들어와도 한 번만 통과한다.

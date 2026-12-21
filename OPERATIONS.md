@@ -289,6 +289,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `BOT_LOUNGE_CHANNEL_ID` / `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` / `BOT_LOUNGE_PICKLE_APP_BOT_ID` / `DOT_BOT_USER_ID` | ❌ | 토론 채널, 토론 채널 안 「📝 피클 답안지」 메시지의 ts, 피클 앱이 쓴 글의 `bot_id`, dot 봇 user ID. `PICKLE_BOT_USER_ID`까지 다섯 값이 모두 있어야 봇-라운지 토론 활성 |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 `@듀엣 ...` 멘션 요청에 📥 접수 표시. 미설정 시 표시 안 함 |
 | `DUET_SLACK_BOT_TOKEN` | ❌ | 「듀엣」 Slack 앱의 봇 토큰. 설정하면 owner 계정으로 쓰인 `[듀엣] ...` 스레드 답을 Duet 앱 계정으로 같은 스레드에 다시 올린다(`AUTOPILOT_OWNER_SLACK_USER_ID` 필요, Duet 앱을 그 채널에 초대). 미설정 시 재게시 안 함 |
+| `DUET_OWNER_USER_TOKEN` | ❌ | owner 의 Slack 사용자 토큰(`xoxp-`, Duet 앱 User Token Scopes 에 `chat:write`). 설정하면 Duet 재게시가 성공한 뒤 owner 계정의 원본 `[듀엣] ...` 글을 지운다. 미설정 시 원본을 남김 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |
 | `NOTION_WORK_TOKEN` / `NOTION_WORK_TASK_DB_IDS` | ⭕ | 다른 워크스페이스(회사) task DB 를 그 워크스페이스 통합으로 읽는다. 조회·상태 확인 전용. 미설정 시 skip |
 | `GITHUB_REVIEW_BOT_TOKEN` / `_LOGIN` / `_REPOS` | ❌ | PR 리뷰 봇 전용 계정. `_REPOS` 에 적힌 레포에서만 PR 쓰기를 봇으로 한다. 미설정 시 `GITHUB_TOKEN` 계정 |
