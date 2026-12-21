@@ -41,6 +41,7 @@ export enum DebateStatus {
 export enum DebateFinishReason {
   MAX_TURNS = 'MAX_TURNS',
   STOPPED_BY_HUMAN = 'STOPPED_BY_HUMAN',
+  NO_OPENING = 'NO_OPENING',
 }
 
 export const MAX_DEBATE_TURNS = 6;
@@ -360,6 +361,22 @@ const longestTimeout = (participants: Participant[]): number => {
   return longest;
 };
 
+const isOpeningWithoutAnswer = ({
+  session,
+  turns,
+}: {
+  session: DebateSession;
+  turns: DebateTurn[];
+}): boolean => {
+  const step = session.plan?.[0];
+  if (step?.kind !== StepKind.OPENING || session.awaiting?.turnNo !== 1) {
+    return false;
+  }
+  const openings = turns.filter((turn) => turn.turnNo === 1);
+  const isAllSilent = openings.every((turn) => turn.noResponse);
+  return isAllSilent;
+};
+
 export const advanceDebate = ({
   session,
   event,
@@ -409,6 +426,17 @@ export const advanceDebate = ({
     };
     const advanced: DebateSession = { ...session, turns, awaiting };
     return { session: advanced, applied: true, nextAction: { kind: 'NONE' } };
+  }
+  // 첫 입장이 전부 무응답이면 정리할 쟁점도 반박할 상대도 없으니 바로 마친다.
+  if (isOpeningWithoutAnswer({ session, turns })) {
+    const finished: DebateSession = {
+      ...session,
+      turns,
+      awaiting: null,
+      status: DebateStatus.FINISHED,
+      finishReason: DebateFinishReason.NO_OPENING,
+    };
+    return { session: finished, applied: true, nextAction: { kind: 'FINISH' } };
   }
   const maxSteps = session.plan?.length ?? MAX_DEBATE_TURNS;
   if (session.awaiting.turnNo >= maxSteps) {

@@ -13,6 +13,7 @@ import {
   buildFallbackCollabSummary,
   buildFallbackSummary,
   buildSummaryPrompt,
+  DebateFinishReason,
   DebateMode,
   DebateSession,
   formatSummary,
@@ -55,6 +56,9 @@ const COLLAB_SUMMARY_SCHEMA: OutputJsonSchema = {
   additionalProperties: false,
 };
 
+const NO_OPENING_NOTICE =
+  '*토론 정리*\n\n참가자가 아무도 첫 입장을 내지 않아 쟁점 정리와 반박 없이 토론을 마칩니다.\n각 봇의 예약 작업과 호출 형식을 확인해 주세요.';
+
 @Injectable()
 export class FinishDebateUsecase {
   private readonly logger = new Logger(FinishDebateUsecase.name);
@@ -67,8 +71,11 @@ export class FinishDebateUsecase {
   ) {}
 
   async execute(session: DebateSession): Promise<void> {
-    const summary = await this.summarize(session);
-    const text = formatSummary(summary);
+    // 첫 입장이 전부 무응답으로 끝난 토론은 요약할 발언이 없으므로 모델을 부르지 않고 사유만 알린다.
+    const text =
+      session.finishReason === DebateFinishReason.NO_OPENING
+        ? NO_OPENING_NOTICE
+        : formatSummary(await this.summarize(session));
     // 스레드 게시가 실패하면 던져서 보류 큐가 다시 시도하게 한다. DM 은 그 뒤에 보내고 실패해도
     // 던지지 않는다 — 던지면 재시도가 이미 올라간 스레드 요약을 한 번 더 게시한다.
     await this.slack.postMessage({

@@ -7,6 +7,7 @@ import {
   Participant,
   StepKind,
 } from '../domain/bot-lounge';
+import { DebateFinishReason as FinishReason } from '../domain/bot-lounge';
 import { FinishDebateUsecase } from './finish-debate.usecase';
 
 const makeSession = () =>
@@ -248,6 +249,26 @@ describe('FinishDebateUsecase', () => {
     expect(postMessage).toHaveBeenCalledTimes(1);
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ target: 'CLOUNGE' }),
+    );
+  });
+
+  it('첫 입장 무응답으로 끝난 토론은 모델을 부르지 않고 사유만 알린다', async () => {
+    const postMessage = jest.fn().mockResolvedValue({ ts: '1.1' });
+    const execute = jest.fn();
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+
+    await usecase.execute({
+      ...makeSession(),
+      finishReason: FinishReason.NO_OPENING,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(postMessage.mock.calls[0][0].text).toContain(
+      '참가자가 아무도 첫 입장을 내지 않아',
     );
   });
 });

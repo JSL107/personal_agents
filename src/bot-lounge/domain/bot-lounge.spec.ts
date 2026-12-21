@@ -8,6 +8,7 @@ import {
   buildSummaryPrompt,
   createDebatePlan,
   createDebateSession,
+  DebateFinishReason,
   DebateMode,
   DebateSession,
   DebateStatus,
@@ -311,8 +312,19 @@ describe('봇 라운지 도메인', () => {
       starterUserId: 'U1',
       now: 1_000,
     });
-    const opening = advanceDebate({
+    // 첫 입장이 전부 무응답이면 토론이 바로 끝나므로, 한 명은 첫 입장을 낸 뒤 마감한다.
+    const answered = advanceDebate({
       session: started,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.DOT,
+        text: '첫 입장',
+      },
+      now: 1_500,
+    });
+    const opening = advanceDebate({
+      session: answered.session,
       event: { kind: 'TIMEOUT', turnNo: 1 },
       now: 2_000,
     });
@@ -1061,5 +1073,62 @@ describe('봇 라운지 도메인', () => {
       participantUserId: 'UPICKLE',
     });
     expect(rebuttalCall).toContain('[토론 h1 · 2/3 반박]');
+  });
+
+  it('첫 입장이 전부 무응답이면 쟁점 정리·반박 없이 바로 종료한다', () => {
+    const participants = [Participant.PICKLE, Participant.DOT];
+    const session = createDebateSession({
+      debateId: 'n1',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+      plan: createDebatePlan(participants),
+      participants,
+    });
+
+    const result = advanceDebate({
+      session,
+      event: { kind: 'TIMEOUT', turnNo: 1 },
+      now: 2_000,
+    });
+
+    expect(result.nextAction).toEqual({ kind: 'FINISH' });
+    expect(result.session.status).toBe(DebateStatus.FINISHED);
+    expect(result.session.finishReason).toBe(DebateFinishReason.NO_OPENING);
+  });
+
+  it('첫 입장이 하나라도 있으면 다음 단계(반박)로 간다', () => {
+    const participants = [Participant.PICKLE, Participant.DOT];
+    let session = createDebateSession({
+      debateId: 'n2',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+      plan: createDebatePlan(participants),
+      participants,
+    });
+    session = advanceDebate({
+      session,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.DOT,
+        text: '입장',
+      },
+      now: 1_500,
+    }).session;
+
+    const result = advanceDebate({
+      session,
+      event: { kind: 'TIMEOUT', turnNo: 1 },
+      now: 2_000,
+    });
+
+    expect(result.session.status).toBe(DebateStatus.RUNNING);
+    expect(result.session.awaiting?.turnNo).toBe(2);
   });
 });
