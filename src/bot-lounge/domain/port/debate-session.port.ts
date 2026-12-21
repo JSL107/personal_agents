@@ -6,6 +6,7 @@ export enum DebateEffectKind {
   POST = 'POST',
   CALL = 'CALL',
   FINISH = 'FINISH',
+  SYNTHESIZE = 'SYNTHESIZE',
 }
 
 export interface DebateEffect {
@@ -18,6 +19,7 @@ export interface DebateEffect {
   persona?: DebatePersona;
   turnNo?: number;
   deadlineAt?: number;
+  participant?: import('../bot-lounge').Participant;
   predecessorId?: string;
 }
 

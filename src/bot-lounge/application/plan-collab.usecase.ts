@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { TriggerType } from '../../agent-run/domain/agent-run.type';
@@ -9,6 +10,7 @@ import {
   buildReportContext,
   CollabStep,
   neutralizeMentions,
+  Participant,
   REPORT_CONTEXT_WINDOW_MS,
 } from '../domain/bot-lounge';
 import {
@@ -22,6 +24,14 @@ import {
   AgentReportPort,
 } from '../domain/port/agent-report.port';
 
+export const resolveParticipants = (config: ConfigService): Participant[] => {
+  const participants = [Participant.PICKLE, Participant.DOT];
+  if (config.get<string>('DUET_BOT_USER_ID')) {
+    participants.push(Participant.DUET);
+  }
+  return participants;
+};
+
 @Injectable()
 export class PlanCollabUsecase {
   private readonly logger = new Logger(PlanCollabUsecase.name);
@@ -30,9 +40,11 @@ export class PlanCollabUsecase {
     private readonly model: ModelRouterUsecase,
     private readonly runs: AgentRunService,
     @Inject(AGENT_REPORT_PORT) private readonly reports: AgentReportPort,
+    private readonly config: ConfigService,
   ) {}
 
   async execute(request: string): Promise<CollabStep[]> {
+    const participants = resolveParticipants(this.config);
     try {
       const safeRequest = neutralizeMentions(request).slice(0, 4000);
       const reportContext = await this.readReportContext();
@@ -52,7 +64,10 @@ export class PlanCollabUsecase {
               outputSchema: COLLAB_PLAN_SCHEMA,
             },
           });
-          const plan = parseCollabPlan(completion.text);
+          const plan = parseCollabPlan({
+            text: completion.text,
+            activeParticipants: participants,
+          });
           if (!plan) {
             throw new Error('협업 계획 형식이 올바르지 않습니다.');
           }

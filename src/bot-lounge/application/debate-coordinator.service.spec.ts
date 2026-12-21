@@ -6,6 +6,7 @@ import {
   DebateSession,
   Participant,
   PARTICIPANT_TIMEOUT_MS,
+  StepKind,
 } from '../domain/bot-lounge';
 import {
   DebateEffect,
@@ -14,6 +15,7 @@ import {
 import { TurnTimeoutSchedulerPort } from '../domain/port/turn-timeout-scheduler.port';
 import { DebateCoordinator } from './debate-coordinator.service';
 import { FinishDebateUsecase } from './finish-debate.usecase';
+import { SynthesizeDebateUsecase } from './synthesize-debate.usecase';
 
 const createHarness = () => {
   const sessions = new Map<string, DebateSession>();
@@ -77,12 +79,17 @@ const createHarness = () => {
   } as unknown as ConfigService;
   const finishExecute = jest.fn(async () => undefined);
   const finish = { execute: finishExecute } as unknown as FinishDebateUsecase;
+  const synthesizeExecute = jest.fn(async () => '공통 쟁점');
+  const synthesize = {
+    execute: synthesizeExecute,
+  } as unknown as SynthesizeDebateUsecase;
   const coordinator = new DebateCoordinator(
     repository,
     scheduler,
     config,
     finish,
     slack,
+    synthesize,
   );
   const start = async () => {
     await coordinator.start({
@@ -94,6 +101,16 @@ const createHarness = () => {
     const session = [...sessions.values()][0];
     return session;
   };
+  const startLegacy = async () => {
+    const session = await start();
+    session.plan = null;
+    session.awaiting = {
+      turnNo: 1,
+      participants: [Participant.PICKLE],
+      deadlineAt: Date.now() + PARTICIPANT_TIMEOUT_MS[Participant.PICKLE],
+    };
+    return session;
+  };
   return {
     coordinator,
     sessions,
@@ -103,11 +120,119 @@ const createHarness = () => {
     schedule,
     postMessage,
     finishExecute,
+    synthesizeExecute,
     start,
+    startLegacy,
   };
 };
 
 describe('DebateCoordinator', () => {
+  it('쟁점 정리 모델이 실행되는 동안 중단하면 정리와 반박을 게시하지 않는다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    let finishSynthesis: (value: string) => void = () => undefined;
+    const result = new Promise<string>((resolve) => {
+      finishSynthesis = resolve;
+    });
+    let markStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    harness.synthesizeExecute.mockImplementationOnce(() => {
+      markStarted();
+      return result;
+    });
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.PICKLE,
+      text: '첫 입장',
+    });
+    const receive = harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: '다른 입장',
+    });
+    await started;
+    await harness.coordinator.stop({
+      channelId: session.channelId,
+      rootTs: session.rootTs,
+    });
+    finishSynthesis('늦은 쟁점');
+    await receive;
+    expect(harness.postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('늦은 쟁점') }),
+    );
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('피클 재게시가 보류되면 다른 참가자가 마지막으로 답해도 쟁점 정리를 기다린다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    harness.postMessage.mockRejectedValueOnce(new Error('Slack 장애'));
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.PICKLE,
+      text: '피클 의견',
+    });
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: 'dot 의견',
+    });
+    expect(harness.synthesizeExecute).not.toHaveBeenCalled();
+    await harness.coordinator.recoverPendingEffects();
+    expect(harness.synthesizeExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('첫 참가자의 마감 예약이 실패해도 다른 참가자 호출에서 예약을 재시도한다', async () => {
+    const harness = createHarness();
+    harness.schedule.mockRejectedValueOnce(new Error('예약 장애'));
+    await harness.start();
+    expect(harness.schedule).toHaveBeenCalledTimes(2);
+    expect(harness.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
+    );
+  });
+
+  it('첫 입장이 모두 도착하면 쟁점을 정리한 뒤 반박을 호출한다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.PICKLE,
+      text: '피클 근거',
+    });
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: 'dot 근거',
+    });
+    const messages = harness.postMessage.mock.calls.map(
+      ([message]) => message.text,
+    );
+    const synthesisIndex = messages.findIndex((text) =>
+      text.startsWith('쟁점 정리:'),
+    );
+    const rebuttalIndex = messages.findIndex(
+      (text) => text.startsWith('<@') && text.includes('반박'),
+    );
+    expect(synthesisIndex).toBeGreaterThanOrEqual(0);
+    expect(rebuttalIndex).toBeGreaterThan(synthesisIndex);
+  });
+  it('새 토론의 첫 입장을 모든 참가자에게 호출한다', async () => {
+    const harness = createHarness();
+    await harness.start();
+    expect(harness.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
+    );
+  });
+
   it('같은 스레드에 이미 세션이 있으면 새 메시지에서 다시 시작하라고 안내한다', async () => {
     const harness = createHarness();
     harness.save.mockResolvedValueOnce(false);
@@ -152,13 +277,21 @@ describe('DebateCoordinator', () => {
       starterUserId: 'UHUMAN',
       mode: DebateMode.COLLAB,
       plan: [
-        { participant: Participant.DOT, task: '안건 초안 작성' },
-        { participant: Participant.PICKLE, task: '관련 일정 조회' },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.DOT],
+          task: '안건 초안 작성',
+        },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE],
+          task: '관련 일정 조회',
+        },
       ],
     });
 
     const session = [...harness.sessions.values()][0];
-    expect(session.awaiting?.participant).toBe(Participant.DOT);
+    expect(session.awaiting?.participants).toEqual([Participant.DOT]);
     expect(harness.postMessage.mock.calls[0][0].text).toContain(
       '협업 계획: 1) dot — 안건 초안 작성 2) 피클 — 관련 일정 조회',
     );
@@ -166,6 +299,63 @@ describe('DebateCoordinator', () => {
     expect(harness.schedule).toHaveBeenCalledWith(
       expect.objectContaining({ debateId: session.debateId, turnNo: 1 }),
     );
+  });
+
+  it('묶인 협업 단계는 모두 호출하고 각 답을 기다린 뒤 두 결과를 다음 단계에 넘긴다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '회의 준비',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE, Participant.DOT],
+          task: '회의 자료 조사',
+        },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.DOT],
+          task: '안건 초안',
+        },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+    const firstCalls = harness.postMessage.mock.calls.filter(([message]) =>
+      message.text.includes('단계 1/2'),
+    );
+    expect(firstCalls).toHaveLength(2);
+    expect(firstCalls[0][0].text).toContain('<@UPICKLE>');
+    expect(firstCalls[1][0].text).toContain('<@UDOT>');
+
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.PICKLE,
+      text: '일정과 자료 확인',
+    });
+    expect(
+      harness.sessions.get(session.debateId)?.awaiting?.participants,
+    ).toEqual([Participant.DOT]);
+    expect(
+      harness.postMessage.mock.calls.some(([message]) =>
+        message.text.includes('단계 2/2'),
+      ),
+    ).toBe(false);
+
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      turnNo: 1,
+      participant: Participant.DOT,
+      text: '참고 문서 요약',
+    });
+    const nextCall = harness.postMessage.mock.calls.find(([message]) =>
+      message.text.includes('단계 2/2'),
+    );
+    expect(nextCall?.[0].text).toContain('일정과 자료 확인');
+    expect(nextCall?.[0].text).toContain('참고 문서 요약');
   });
 
   it('협업은 무응답 단계도 넘기고 계획의 마지막 단계 뒤 보고한다', async () => {
@@ -177,8 +367,16 @@ describe('DebateCoordinator', () => {
       starterUserId: 'UHUMAN',
       mode: DebateMode.COLLAB,
       plan: [
-        { participant: Participant.PICKLE, task: '일정 조회' },
-        { participant: Participant.DOT, task: '안건 작성' },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE],
+          task: '일정 조회',
+        },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.DOT],
+          task: '안건 작성',
+        },
       ],
     });
     const session = [...harness.sessions.values()][0];
@@ -187,9 +385,9 @@ describe('DebateCoordinator', () => {
       debateId: session.debateId,
       turnNo: 1,
     });
-    expect(harness.sessions.get(session.debateId)?.awaiting?.participant).toBe(
-      Participant.DOT,
-    );
+    expect(
+      harness.sessions.get(session.debateId)?.awaiting?.participants,
+    ).toEqual([Participant.DOT]);
     expect(harness.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
     );
@@ -238,7 +436,7 @@ describe('DebateCoordinator', () => {
 
     await harness.coordinator.recoverPendingEffects();
     expect(harness.pendingEffects.size).toBe(0);
-    expect(harness.postMessage.mock.calls[1][0].text).toContain('6턴');
+    expect(harness.postMessage.mock.calls[1][0].text).toContain('첫 입장');
     expect(harness.postMessage.mock.calls[2][0].text).toContain('<@UPICKLE>');
   });
 
@@ -263,18 +461,21 @@ describe('DebateCoordinator', () => {
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('Slack 일시 오류'));
     const session = await harness.start();
-    expect(harness.pendingEffects.has(`${session.debateId}:call:1`)).toBe(true);
+    expect(
+      harness.pendingEffects.has(`${session.debateId}:call:1:PICKLE`),
+    ).toBe(true);
 
     await harness.coordinator.stop({
       channelId: session.channelId,
       rootTs: session.rootTs,
     });
+    const postCount = harness.postMessage.mock.calls.length;
     await harness.coordinator.recoverPendingEffects();
 
-    expect(harness.postMessage).toHaveBeenCalledTimes(2);
-    expect(harness.pendingEffects.has(`${session.debateId}:call:1`)).toBe(
-      false,
-    );
+    expect(harness.postMessage).toHaveBeenCalledTimes(postCount);
+    expect(
+      harness.pendingEffects.has(`${session.debateId}:call:1:PICKLE`),
+    ).toBe(false);
   });
 
   it('중단으로 종료 보고가 나간 뒤에는 밀려 있던 피클 재게시를 올리지 않는다', async () => {
@@ -306,9 +507,24 @@ describe('DebateCoordinator', () => {
     );
   });
 
-  it('피클 재게시가 실패하면 dot 호출을 보류하고 재게시 성공 뒤 호출한다', async () => {
+  it('협업에서 피클 재게시가 실패하면 다음 dot 호출을 보류한다', async () => {
     const harness = createHarness();
-    const session = await harness.start();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '주제',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE],
+          task: '조사',
+        },
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '초안' },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
     harness.postMessage.mockRejectedValueOnce(new Error('Slack 일시 오류'));
 
     await harness.coordinator.receive({
@@ -329,7 +545,10 @@ describe('DebateCoordinator', () => {
   it('토론을 시작하면 안내와 첫 피클 호출을 스레드에 보내고 마감을 예약한다', async () => {
     const harness = createHarness();
     const session = await harness.start();
-    expect(session.awaiting?.participant).toBe(Participant.PICKLE);
+    expect(session.awaiting?.participants).toEqual([
+      Participant.PICKLE,
+      Participant.DOT,
+    ]);
     expect(harness.schedule).toHaveBeenCalledWith(
       expect.objectContaining({ debateId: session.debateId, turnNo: 1 }),
     );
@@ -337,7 +556,7 @@ describe('DebateCoordinator', () => {
       expect.objectContaining({
         target: 'CLOUNGE',
         threadTs: '123.456',
-        text: expect.stringContaining('6턴'),
+        text: expect.stringContaining('첫 입장'),
       }),
     );
     expect(harness.postMessage).toHaveBeenCalledWith(
@@ -347,7 +566,7 @@ describe('DebateCoordinator', () => {
 
   it('피클 응답은 Pickle 페르소나로 재게시하고 dot을 호출한다', async () => {
     const harness = createHarness();
-    const session = await harness.start();
+    const session = await harness.startLegacy();
     await harness.coordinator.receive({
       debateId: session.debateId,
       participant: Participant.PICKLE,
@@ -374,13 +593,13 @@ describe('DebateCoordinator', () => {
 
   it('표식 없는 dot 발언은 현재 차례 호출 전에 쓰였으면 무시하고 이후 글은 받는다', async () => {
     const harness = createHarness();
-    const session = await harness.start();
+    const session = await harness.startLegacy();
     await harness.coordinator.timeout({
       debateId: session.debateId,
       turnNo: 1,
     });
     const awaiting = harness.sessions.get(session.debateId)?.awaiting;
-    expect(awaiting?.participant).toBe(Participant.DOT);
+    expect(awaiting?.participants).toEqual([Participant.DOT]);
     const calledAtSeconds =
       (awaiting!.deadlineAt - PARTICIPANT_TIMEOUT_MS[Participant.DOT]) / 1000;
 
@@ -407,7 +626,7 @@ describe('DebateCoordinator', () => {
 
   it('무응답은 한 줄을 게시하고 다음 참가자를 호출하며 늦은 응답을 무시한다', async () => {
     const harness = createHarness();
-    const session = await harness.start();
+    const session = await harness.startLegacy();
     await harness.coordinator.timeout({
       debateId: session.debateId,
       turnNo: 1,
@@ -430,7 +649,7 @@ describe('DebateCoordinator', () => {
 
   it('6턴을 마치면 한 번 종료하고 추가 타임아웃은 무시한다', async () => {
     const harness = createHarness();
-    const session = await harness.start();
+    const session = await harness.startLegacy();
     for (let turnNo = 1; turnNo <= 6; turnNo += 1) {
       const participant =
         turnNo % 2 === 1 ? Participant.PICKLE : Participant.DOT;
@@ -470,8 +689,8 @@ describe('DebateCoordinator', () => {
       starterUserId: 'UHUMAN',
       mode: DebateMode.COLLAB,
       plan: [
-        { participant: Participant.DOT, task: '초안' },
-        { participant: Participant.DOT, task: '검토' },
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '초안' },
+        { kind: StepKind.TASK, participants: [Participant.DOT], task: '검토' },
       ],
     });
     const session = [...harness.sessions.values()][0];

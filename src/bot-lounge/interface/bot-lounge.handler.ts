@@ -11,6 +11,8 @@ import {
   isStopCommand,
   parseDotReply,
   parseDotReport,
+  parseDuetReply,
+  parseDuetReport,
   parseLoungeCommand,
   parsePickleOutbox,
   parsePickleReport,
@@ -104,6 +106,7 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
       const user = 'user' in event ? event.user : undefined;
       const subtype = 'subtype' in event ? event.subtype : undefined;
       const threadTs = 'thread_ts' in event ? event.thread_ts : undefined;
+      const duetBotUserId = this.config.get<string>('DUET_BOT_USER_ID');
       // dot 업무 보고는 채널 본문에 `[dot 보고] …` 새 메시지로 온다.
       if (!threadTs) {
         const isDotNewMessage =
@@ -129,7 +132,22 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
       ) {
         // 새 글은 subtype 이 없거나 'bot_message' 다. 수정·삭제 등 그 밖의 subtype 은 새 답이 아니다.
-        if ((subtype && subtype !== 'bot_message') || !('bot_id' in event)) {
+        if (subtype && subtype !== 'bot_message') {
+          return;
+        }
+        if (duetBotUserId && user === duetBotUserId) {
+          const duetReport = parseDuetReport(event.text);
+          if (duetReport) {
+            await this.recordReport.execute({
+              participant: Participant.DUET,
+              text: duetReport,
+              channelId: event.channel,
+              messageTs: event.ts,
+            });
+          }
+          return;
+        }
+        if (!('bot_id' in event)) {
           return;
         }
         if (
@@ -155,6 +173,23 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
             participant: Participant.PICKLE,
           });
         }
+        return;
+      }
+      if (duetBotUserId && user === duetBotUserId) {
+        if (subtype && subtype !== 'bot_message') {
+          return;
+        }
+        const parsed = parseDuetReply(event.text);
+        if (!parsed) {
+          return;
+        }
+        await this.coordinator.receive({
+          ...parsed,
+          channelId: event.channel,
+          rootTs: threadTs,
+          messageTs: 'ts' in event ? event.ts : undefined,
+          participant: Participant.DUET,
+        });
         return;
       }
       if (user === this.config.get<string>('DOT_BOT_USER_ID')) {

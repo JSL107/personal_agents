@@ -2,7 +2,13 @@ import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { Redis } from 'ioredis';
 
-import { DebateMode, DebateSession } from '../domain/bot-lounge';
+import {
+  AwaitedTurn,
+  DebateMode,
+  DebateSession,
+  Participant,
+  StepKind,
+} from '../domain/bot-lounge';
 import {
   DebateEffect,
   DebateSessionPort,
@@ -29,6 +35,41 @@ for index = 6, #ARGV, 2 do
 end
 return 1`;
 
+interface StoredStep {
+  kind?: StepKind;
+  participants?: Participant[];
+  participant?: Participant;
+  task: string;
+}
+
+interface StoredAwaiting {
+  turnNo: number;
+  participants?: Participant[];
+  participant?: Participant;
+  deadlineAt: number;
+}
+
+const readAwaiting = (stored: StoredAwaiting | null): AwaitedTurn | null => {
+  if (!stored) {
+    return null;
+  }
+  if (stored.participants) {
+    return {
+      turnNo: stored.turnNo,
+      participants: stored.participants,
+      deadlineAt: stored.deadlineAt,
+    };
+  }
+  if (!stored.participant) {
+    return null;
+  }
+  return {
+    turnNo: stored.turnNo,
+    participants: [stored.participant],
+    deadlineAt: stored.deadlineAt,
+  };
+};
+
 export class DebateSessionRedisRepository
   implements OnModuleDestroy, DebateSessionPort
 {
@@ -46,10 +87,23 @@ export class DebateSessionRedisRepository
       return null;
     }
     const session = JSON.parse(value) as DebateSession;
+    const plan =
+      session.plan?.map((step) => {
+        const oldStep = step as StoredStep;
+        if (step.participants) {
+          return step;
+        }
+        const participants = oldStep.participant ? [oldStep.participant] : [];
+        return { kind: StepKind.TASK, participants, task: step.task };
+      }) ?? null;
+    const oldAwaiting = session.awaiting as StoredAwaiting | null;
+    const awaiting = readAwaiting(oldAwaiting);
     return {
       ...session,
       mode: session.mode ?? DebateMode.DEBATE,
-      plan: session.plan ?? null,
+      plan,
+      synthesis: session.synthesis ?? null,
+      awaiting,
     };
   }
 
