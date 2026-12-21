@@ -95,4 +95,25 @@ describe('AgentReportRedisRepository', () => {
       { participant: Participant.PICKLE, text: '새 보고', reportedAt: 5_000 },
     ]);
   });
+
+  it('듀엣 보고도 목록에서 돌려준다', async () => {
+    const lrange = jest.fn().mockResolvedValue([
+      JSON.stringify({
+        participant: 'DUET',
+        text: '자료 조사 중',
+        reportedAt: 5_000,
+      }),
+    ]);
+    const repository = new AgentReportRedisRepository(
+      stubOf<Redis>({ lrange }),
+    );
+
+    await expect(repository.listSince(0)).resolves.toEqual([
+      {
+        participant: Participant.DUET,
+        text: '자료 조사 중',
+        reportedAt: 5_000,
+      },
+    ]);
+  });
 });

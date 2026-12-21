@@ -18,8 +18,10 @@ const MAX_STORED_REPORTS = 50;
 const REPORTS_TTL_SECONDS = 48 * 60 * 60;
 
 // Redis 연결은 DebateSessionRedisRepository 와 함께 쓰고, 종료(quit)는 그쪽이 맡는다.
+// 참가자가 늘어도(예: 듀엣) 이 목록을 따로 고치지 않게 enum 값 전체로 판별한다.
+const PARTICIPANT_VALUES: readonly string[] = Object.values(Participant);
 const isParticipant = (value: unknown): value is Participant =>
-  value === Participant.PICKLE || value === Participant.DOT;
+  typeof value === 'string' && PARTICIPANT_VALUES.includes(value);
 
 export class AgentReportRedisRepository implements AgentReportPort {
   private readonly logger = new Logger(AgentReportRedisRepository.name);
