@@ -1,0 +1,81 @@
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+
+import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
+import { AgentType } from '../../model-router/domain/model-router.type';
+import { SlackService } from '../../slack/slack.service';
+import {
+  buildFallbackSummary,
+  buildSummaryPrompt,
+  DebateSession,
+  formatSummary,
+  parseSummaryOutput,
+} from '../domain/bot-lounge';
+
+@Injectable()
+export class FinishDebateUsecase {
+  private readonly logger = new Logger(FinishDebateUsecase.name);
+
+  constructor(
+    private readonly runs: AgentRunService,
+    private readonly model: ModelRouterUsecase,
+    @Inject(forwardRef(() => SlackService))
+    private readonly slack: SlackService,
+  ) {}
+
+  async execute(session: DebateSession): Promise<void> {
+    const summary = await this.summarize(session);
+    const text = formatSummary(summary);
+    // 스레드 게시가 실패하면 던져서 보류 큐가 다시 시도하게 한다. DM 은 그 뒤에 보내고 실패해도
+    // 던지지 않는다 — 던지면 재시도가 이미 올라간 스레드 요약을 한 번 더 게시한다.
+    await this.slack.postMessage({
+      kind: 'bot-lounge',
+      target: session.channelId,
+      threadTs: session.rootTs,
+      text,
+    });
+    try {
+      await this.slack.postMessage({
+        kind: 'bot-lounge',
+        target: session.starterUserId,
+        text,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `토론 요약 DM 실패(스레드에는 게시됨): ${session.debateId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private async summarize(session: DebateSession) {
+    try {
+      const outcome = await this.runs.execute({
+        agentType: AgentType.BOT_LOUNGE,
+        triggerType: TriggerType.SLACK_MENTION_BOT_LOUNGE,
+        inputSnapshot: { debateId: session.debateId, topic: session.topic },
+        run: async () => {
+          const completion = await this.model.route({
+            agentType: AgentType.BOT_LOUNGE,
+            request: { prompt: buildSummaryPrompt(session) },
+          });
+          const parsed = parseSummaryOutput(completion.text);
+          if (!parsed) {
+            throw new Error('토론 요약 형식이 올바르지 않습니다.');
+          }
+          return {
+            result: parsed,
+            output: parsed,
+            modelUsed: completion.modelUsed,
+          };
+        },
+      });
+      return outcome.result;
+    } catch (error) {
+      this.logger.warn(
+        `토론 요약 실패, 기본 보고 사용: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return buildFallbackSummary(session);
+    }
+  }
+}

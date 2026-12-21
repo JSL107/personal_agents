@@ -331,6 +331,23 @@ export class EnvironmentVariables {
   @IsString()
   PICKLE_BOT_USER_ID?: string;
 
+  // 봇-라운지 토론은 네 ID가 모두 있을 때만 활성화된다.
+  @IsOptional()
+  @IsString()
+  BOT_LOUNGE_CHANNEL_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS?: string;
+
+  @IsOptional()
+  @IsString()
+  BOT_LOUNGE_PICKLE_APP_BOT_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  DOT_BOT_USER_ID?: string;
+
   // 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 "@듀엣 ..." 멘션 요청에 📥 접수 표시를 단다.
   @IsOptional()
   @IsString()

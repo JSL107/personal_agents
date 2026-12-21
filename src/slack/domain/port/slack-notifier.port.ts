@@ -40,6 +40,7 @@ export interface SlackNotifierPort {
     unfurlLinks?: boolean;
     image?: { fileId: string; altText: string };
     blocks?: Record<string, unknown>[];
+    persona?: { username: string; iconEmoji: string };
     runVerdict?: {
       agentRunId: number;
       facets: RunVerdictFacet[];

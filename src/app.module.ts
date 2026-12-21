@@ -33,6 +33,7 @@ import { AiCliEnvApplyPreviewApplier } from './ai-cli-env/infrastructure/ai-cli-
 import { ArtJobDeadlineCronModule } from './art-job-deadline-cron/art-job-deadline-cron.module';
 import { ArtJobFeedCronModule } from './art-job-feed-cron/art-job-feed-cron.module';
 import { AutopilotModule } from './autopilot/autopilot.module';
+import { BotLoungeModule } from './bot-lounge/bot-lounge.module';
 import { CodeGraphModule } from './code-graph/code-graph.module';
 import { CronIdempotencyModule } from './common/queue/cron-idempotency.module';
 import { WorkerStartupCoordinator } from './common/queue/worker-startup.coordinator';
@@ -82,6 +83,7 @@ import { WorkContextModule } from './work-context/work-context.module';
 
 @Module({
   imports: [
+    BotLoungeModule,
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,

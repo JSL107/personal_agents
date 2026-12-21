@@ -97,6 +97,7 @@ describe('ReplayFailedRunUsecase', () => {
       'BLOG',
       'CAREER_MATE',
       'JOB_APPLICATION',
+      'BOT_LOUNGE',
     ])('%s 는 재실행 개념이 없어 NOT_SUPPORTED', async (agentType) => {
       const { prepare } = setup(failedRun(agentType));
       expectRejected(await prepare(), ReplayRejectionCode.NOT_SUPPORTED);

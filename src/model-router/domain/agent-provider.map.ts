@@ -35,6 +35,7 @@ export const AGENT_TO_PROVIDER: Record<AgentType, ModelProviderName> = {
   [AgentType.REVIEW_REPLY_JUDGE]: ModelProviderName.CHATGPT,
   // HUMANIZER — 보고서/프로필 서술 필드 윤문. HumanizeService 가 noFallback:true 로 호출(원본 유지).
   [AgentType.HUMANIZER]: ModelProviderName.CHATGPT,
+  [AgentType.BOT_LOUNGE]: ModelProviderName.CHATGPT,
   [AgentType.DOCS_AUDIT_OPTIMIZER]: ModelProviderName.CHATGPT,
   [AgentType.DOCS_AUDIT_EVALUATOR]: ModelProviderName.CHATGPT,
   [AgentType.PREFERENCE_LEARNING]: ModelProviderName.CHATGPT,

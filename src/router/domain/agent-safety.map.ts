@@ -50,6 +50,7 @@ export const AGENT_SAFETY_LEVEL: Record<AgentType, AgentSafetyLevel> = {
   [AgentType.CONTRADICTION_JUDGE]: AgentSafetyLevel.UNAUDITED,
   [AgentType.REVIEW_REPLY_JUDGE]: AgentSafetyLevel.UNAUDITED,
   [AgentType.HUMANIZER]: AgentSafetyLevel.UNAUDITED,
+  [AgentType.BOT_LOUNGE]: AgentSafetyLevel.UNAUDITED,
   [AgentType.DOCS_AUDIT_OPTIMIZER]: AgentSafetyLevel.UNAUDITED,
   [AgentType.DOCS_AUDIT_EVALUATOR]: AgentSafetyLevel.UNAUDITED,
   [AgentType.PREFERENCE_LEARNING]: AgentSafetyLevel.UNAUDITED,
