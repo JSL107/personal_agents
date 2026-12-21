@@ -14,8 +14,8 @@ import {
   REPORT_CONTEXT_WINDOW_MS,
 } from '../domain/bot-lounge';
 import {
-  COLLAB_PLAN_SCHEMA,
-  COLLAB_PLAN_SYSTEM_PROMPT,
+  buildCollabPlanSchema,
+  buildCollabPlanSystemPrompt,
   fallbackCollabPlan,
   parseCollabPlan,
 } from '../domain/collab-plan';
@@ -60,8 +60,8 @@ export class PlanCollabUsecase {
             agentType: AgentType.BOT_LOUNGE,
             request: {
               prompt,
-              systemPrompt: COLLAB_PLAN_SYSTEM_PROMPT,
-              outputSchema: COLLAB_PLAN_SCHEMA,
+              systemPrompt: buildCollabPlanSystemPrompt(participants),
+              outputSchema: buildCollabPlanSchema(participants),
             },
           });
           const plan = parseCollabPlan({
