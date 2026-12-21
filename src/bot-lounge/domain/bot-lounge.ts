@@ -2,10 +2,28 @@ import { wrapUntrustedInput } from '../../common/llm/untrusted-input.util';
 import { formatKstDateTime } from '../../common/util/kst-date.util';
 import { isRecord } from '../../common/util/type-guard.util';
 
-export const toReadableText = (text: string): string => {
-  const dashes = text.replace(/[ \t]*(?:—|–|--)[ \t]*/g, ', ');
+// 코드 블록·인라인 코드·URL(Slack <…> 링크 포함)은 문장 부호가 아니므로 정리 대상에서 뺀다.
+const PROTECTED_SEGMENT =
+  /(```[\s\S]*?```|`[^`\n]*`|<[^>\n]+>|https?:\/\/[^\s<>]+)/;
+
+const tidyProse = (prose: string): string => {
+  // 숫자 사이의 대시는 범위 표기라 물결로 바꾼다(12/21–27 → 12/21~27).
+  const ranges = prose.replace(/(\d)[ \t]*[—–][ \t]*(\d)/g, '$1~$2');
+  // 문장 속 긴 대시는 쉼표로. `--` 는 앞뒤가 모두 공백일 때만(명령 옵션 --flag 는 그대로).
+  const dashes = ranges
+    .replace(/[ \t]*[—–][ \t]*/g, ', ')
+    .replace(/[ \t]+--[ \t]+/g, ', ');
   const commas = dashes.replace(/,[ \t]*,[ \t]*/g, ', ');
-  const trimmed = commas.replace(/[ \t]+$/gm, '');
+  return commas;
+};
+
+export const toReadableText = (text: string): string => {
+  const segments = text.split(PROTECTED_SEGMENT);
+  // split 에 캡처 그룹을 쓰면 보호 구간이 홀수 번째 자리에 온다.
+  const tidied = segments
+    .map((segment, index) => (index % 2 === 1 ? segment : tidyProse(segment)))
+    .join('');
+  const trimmed = tidied.replace(/[ \t]+$/gm, '');
   const readable = trimmed.replace(/\n{3,}/g, '\n\n');
   return readable;
 };

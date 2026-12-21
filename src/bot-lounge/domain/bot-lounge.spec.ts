@@ -1169,4 +1169,28 @@ describe('봇 라운지 도메인', () => {
     expect(call).toContain('> 메일 2건, 일정 변경, 확인 필요');
     expect(call).not.toMatch(/[—–]| -- /);
   });
+
+  it('대시 정리는 코드·URL·옵션·숫자 범위를 망가뜨리지 않는다', () => {
+    expect(toReadableText('실행은 `pnpm test --runInBand` 로 해요')).toBe(
+      '실행은 `pnpm test --runInBand` 로 해요',
+    );
+    expect(toReadableText('명령 pnpm jest --silent 를 돌려요')).toBe(
+      '명령 pnpm jest --silent 를 돌려요',
+    );
+    expect(toReadableText('링크 https://example.com/a--b—끝')).toBe(
+      '링크 https://example.com/a--b—끝',
+    );
+    expect(toReadableText('슬랙 링크 <https://x.io/a--b|문서> 확인')).toBe(
+      '슬랙 링크 <https://x.io/a--b|문서> 확인',
+    );
+    expect(toReadableText('기간은 12/21–27, 3—5개')).toBe(
+      '기간은 12/21~27, 3~5개',
+    );
+    expect(toReadableText('```\nfoo -- bar — baz\n```')).toBe(
+      '```\nfoo -- bar — baz\n```',
+    );
+    expect(toReadableText('초안—지난주 확인 -- 다음')).toBe(
+      '초안, 지난주 확인, 다음',
+    );
+  });
 });
