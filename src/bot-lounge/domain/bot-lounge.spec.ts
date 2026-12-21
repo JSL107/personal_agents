@@ -189,4 +189,30 @@ describe('봇 라운지 도메인', () => {
 
     expect(call).toContain('> *피클 · 1턴*\n> 첫 줄\n> 둘째 줄');
   });
+  it('dot 차례의 응답 마감은 호출 시각부터 25분이다', () => {
+    const started = createDebateSession({
+      debateId: 'abc123',
+      channelId: 'C1',
+      rootTs: '1.1',
+      topic: '주제',
+      starterUserId: 'U1',
+      now: 1_000,
+    });
+    const result = advanceDebate({
+      session: started,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 1,
+        participant: Participant.PICKLE,
+        text: '의견',
+      },
+      now: 2_000,
+    });
+
+    expect(result.session.awaiting).toEqual({
+      turnNo: 2,
+      participant: Participant.DOT,
+      deadlineAt: 2_000 + 25 * 60_000,
+    });
+  });
 });

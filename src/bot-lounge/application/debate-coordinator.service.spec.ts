@@ -1,7 +1,11 @@
 import { ConfigService } from '@nestjs/config';
 
 import { SlackService } from '../../slack/slack.service';
-import { DebateSession, Participant } from '../domain/bot-lounge';
+import {
+  DebateSession,
+  Participant,
+  PARTICIPANT_TIMEOUT_MS,
+} from '../domain/bot-lounge';
 import {
   DebateEffect,
   DebateSessionPort,
@@ -278,7 +282,8 @@ describe('DebateCoordinator', () => {
     });
     const awaiting = harness.sessions.get(session.debateId)?.awaiting;
     expect(awaiting?.participant).toBe(Participant.DOT);
-    const calledAtSeconds = (awaiting!.deadlineAt - 15 * 60_000) / 1000;
+    const calledAtSeconds =
+      (awaiting!.deadlineAt - PARTICIPANT_TIMEOUT_MS[Participant.DOT]) / 1000;
 
     await harness.coordinator.receive({
       channelId: 'CLOUNGE',

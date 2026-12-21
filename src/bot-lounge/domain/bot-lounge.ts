@@ -16,7 +16,8 @@ export enum DebateFinishReason {
 export const MAX_DEBATE_TURNS = 6;
 export const PARTICIPANT_TIMEOUT_MS: Record<Participant, number> = {
   [Participant.PICKLE]: 25 * 60_000,
-  [Participant.DOT]: 15 * 60_000,
+  // dot 도 봇 멘션에는 깨어나지 않아 약 10분 주기로 채널을 확인한다 — 피클과 같은 여유를 둔다.
+  [Participant.DOT]: 25 * 60_000,
 };
 
 export interface DebateTurn {
