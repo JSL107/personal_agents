@@ -41,6 +41,7 @@ import { CareerContextActionHandler } from './handler/career-context-action.hand
 import { DeliveryReactionHandler } from './handler/delivery-reaction.handler';
 import { DiagnosisHandler } from './handler/diagnosis.handler';
 import {
+  DUET_OWNER_SLACK_CLIENT,
   DUET_SLACK_CLIENT,
   DUET_SLACK_CLIENT_OPTIONS,
   DuetRelayHandler,
@@ -172,6 +173,17 @@ import { SlackDeliveryModule } from './slack-delivery.module';
       provide: DUET_SLACK_CLIENT,
       useFactory: (configService: ConfigService): WebClient | null => {
         const token = configService.get<string>('DUET_SLACK_BOT_TOKEN');
+        if (!token) {
+          return null;
+        }
+        return new WebClient(token, DUET_SLACK_CLIENT_OPTIONS);
+      },
+      inject: [ConfigService],
+    },
+    {
+      provide: DUET_OWNER_SLACK_CLIENT,
+      useFactory: (configService: ConfigService): WebClient | null => {
+        const token = configService.get<string>('DUET_OWNER_USER_TOKEN');
         if (!token) {
           return null;
         }

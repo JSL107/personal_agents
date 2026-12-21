@@ -359,6 +359,12 @@ export class EnvironmentVariables {
   @IsString()
   DUET_SLACK_BOT_TOKEN?: string;
 
+  // owner 의 Slack 사용자 토큰(xoxp-, user scope chat:write). 설정하면 Duet 재게시가 성공한 뒤
+  // owner 계정의 원본 "[듀엣] ..." 글을 지운다. 미설정 시 원본을 남긴다.
+  @IsOptional()
+  @IsString()
+  DUET_OWNER_USER_TOKEN?: string;
+
   // owner 대화 답변이 열 수 있는 Hermes cron 출력 폴더. 미설정 시 조회하지 않는다.
   @IsOptional()
   @IsString()
