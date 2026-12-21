@@ -752,4 +752,22 @@ describe('DebateCoordinator', () => {
       '표식 있는 답',
     );
   });
+
+  it('첫 입장 전원 무응답으로 토론이 끝나면 "다음 차례" 라고 말하지 않는다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+
+    await harness.coordinator.timeout({
+      debateId: session.debateId,
+      turnNo: 1,
+    });
+
+    const texts = harness.postMessage.mock.calls.map(
+      (call: [{ text: string }]) => call[0].text,
+    );
+    const notice = texts.find((text: string) => text.includes('마감까지'));
+    expect(notice).toContain('마감까지 답하지 않았어요.');
+    expect(notice).not.toContain('다음 차례');
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
+  });
 });

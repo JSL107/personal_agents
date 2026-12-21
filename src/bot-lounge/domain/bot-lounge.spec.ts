@@ -1193,4 +1193,44 @@ describe('봇 라운지 도메인', () => {
       '초안, 지난주 확인, 다음',
     );
   });
+
+  it('협업 요약의 담당·승인 항목이 너무 길거나 많으면 받지 않는다', () => {
+    const base = { result: '결과', assignments: ['피클: 조회'], approvals: [] };
+    expect(parseCollabSummaryOutput(JSON.stringify(base))).not.toBeNull();
+    expect(
+      parseCollabSummaryOutput(
+        JSON.stringify({ ...base, assignments: ['가'.repeat(201)] }),
+      ),
+    ).toBeNull();
+    expect(
+      parseCollabSummaryOutput(
+        JSON.stringify({ ...base, assignments: Array(9).fill('담당') }),
+      ),
+    ).toBeNull();
+    expect(
+      parseCollabSummaryOutput(
+        JSON.stringify({ ...base, approvals: ['나'.repeat(301)] }),
+      ),
+    ).toBeNull();
+    expect(
+      parseSummaryOutput(
+        JSON.stringify({
+          conclusion: '다'.repeat(601),
+          issues: ['쟁점'],
+          decisions: [],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it('최종 보고 전체가 길면 상한에서 자르고 줄였다고 알린다', () => {
+    const text = formatSummary({
+      result: '라'.repeat(1_500),
+      assignments: Array(8).fill('마'.repeat(200)),
+      approvals: Array(10).fill('바'.repeat(300)),
+    } as never);
+
+    expect(text.length).toBeLessThan(4_000);
+    expect(text).toContain('보고가 길어 뒷부분을 줄였어요');
+  });
 });

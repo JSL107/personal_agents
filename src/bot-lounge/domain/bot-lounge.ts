@@ -758,6 +758,11 @@ const isTextList = (value: unknown): value is string[] => {
 };
 
 const isShortText = (text: string): boolean => text.length <= 150;
+const isAssignmentText = (text: string): boolean => text.length <= 200;
+const isApprovalText = (text: string): boolean => text.length <= 300;
+const CONCLUSION_LIMIT = 600;
+// Slack 본문이 너무 길면 잘리거나 발송이 실패하므로 보고 전체에 상한을 둔다.
+const SUMMARY_MESSAGE_LIMIT = 3_800;
 
 export const parseSummaryOutput = (raw: unknown): DebateSummary | null => {
   const parsed = parseSummaryJson(raw);
@@ -765,6 +770,9 @@ export const parseSummaryOutput = (raw: unknown): DebateSummary | null => {
     return null;
   }
   if (typeof parsed.conclusion !== 'string' || !parsed.conclusion.trim()) {
+    return null;
+  }
+  if (parsed.conclusion.length > CONCLUSION_LIMIT) {
     return null;
   }
   if (!isTextList(parsed.issues)) {
@@ -805,10 +813,16 @@ export const parseCollabSummaryOutput = (
   if (!isTextList(parsed.assignments)) {
     return null;
   }
+  if (parsed.assignments.length === 0 || parsed.assignments.length > 8) {
+    return null;
+  }
+  if (!parsed.assignments.every(isAssignmentText)) {
+    return null;
+  }
   if (!isTextList(parsed.approvals)) {
     return null;
   }
-  if (parsed.approvals.length > 10) {
+  if (parsed.approvals.length > 10 || !parsed.approvals.every(isApprovalText)) {
     return null;
   }
   return {
@@ -913,9 +927,18 @@ export const formatSummary = (
   if ('result' in summary) {
     const text = `*협업 결과*\n\n*결과물*\n${summary.result}\n\n*단계별 담당*\n${formatList(summary.assignments)}\n\n*승인 필요*\n${formatList(summary.approvals)}`;
     const safe = neutralizeMentions(text);
-    return toReadableText(safe);
+    return limitReportText(toReadableText(safe));
   }
   const text = `*토론 정리*\n\n*결론*\n${summary.conclusion}\n\n*주요 쟁점*\n${formatList(summary.issues)}\n\n*결정할 것*\n${formatList(summary.decisions)}`;
   const safe = neutralizeMentions(text);
-  return toReadableText(safe);
+  return limitReportText(toReadableText(safe));
+};
+
+const limitReportText = (text: string): string => {
+  if (text.length <= SUMMARY_MESSAGE_LIMIT) {
+    return text;
+  }
+  const cut = text.slice(0, SUMMARY_MESSAGE_LIMIT);
+  const limited = `${cut}\n\n(보고가 길어 뒷부분을 줄였어요. 전체 내용은 위 스레드의 발언을 확인해 주세요.)`;
+  return limited;
 };

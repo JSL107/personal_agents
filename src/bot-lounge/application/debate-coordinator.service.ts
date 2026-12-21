@@ -237,7 +237,11 @@ export class DebateCoordinator {
             ...this.postEffect({
               session,
               suffix: `timeout:${input.turnNo}`,
-              text: `${names}${particle} 마감까지 답하지 않아 다음 차례로 넘어갈게요.`,
+              // 이번 마감으로 토론이 끝나면(첫 입장 전원 무응답 등) "다음 차례" 라고 말하지 않는다.
+              text:
+                result.session.status === DebateStatus.FINISHED
+                  ? `${names}${particle} 마감까지 답하지 않았어요.`
+                  : `${names}${particle} 마감까지 답하지 않아 다음 차례로 넘어갈게요.`,
             }),
             predecessorId: `${session.debateId}:repost:${input.turnNo}`,
           },

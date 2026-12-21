@@ -24,7 +24,7 @@ import {
 const DEBATE_SUMMARY_SCHEMA: OutputJsonSchema = {
   type: 'object',
   properties: {
-    conclusion: { type: 'string', minLength: 1 },
+    conclusion: { type: 'string', minLength: 1, maxLength: 600 },
     issues: {
       type: 'array',
       minItems: 1,
@@ -45,11 +45,16 @@ const COLLAB_SUMMARY_SCHEMA: OutputJsonSchema = {
   type: 'object',
   properties: {
     result: { type: 'string', minLength: 1, maxLength: 1_500 },
-    assignments: { type: 'array', items: { type: 'string', minLength: 1 } },
+    assignments: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 8,
+      items: { type: 'string', minLength: 1, maxLength: 200 },
+    },
     approvals: {
       type: 'array',
       maxItems: 10,
-      items: { type: 'string', minLength: 1 },
+      items: { type: 'string', minLength: 1, maxLength: 300 },
     },
   },
   required: ['result', 'assignments', 'approvals'],
