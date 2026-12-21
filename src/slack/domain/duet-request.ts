@@ -16,3 +16,20 @@ export const isDuetRequest = ({
   const trimmed = text.trimStart();
   return trimmed.startsWith(`<@${duetBotUserId}>`);
 };
+
+// Duet 은 사용자 계정으로 요청 스레드에 "[듀엣] ..." 형식으로 답한다. 이대리는 그 본문을
+// Duet Slack 앱 계정으로 같은 스레드에 다시 올려, Duet 이 직접 답한 것처럼 보이게 한다.
+export const DUET_REPLY_PREFIX = '[듀엣]';
+
+// "[듀엣]" 으로 시작하면 표식을 뗀 본문을, 아니면(또는 본문이 비면) null 을 돌려준다.
+export const parseDuetReply = (text: string): string | null => {
+  const trimmed = text.trimStart();
+  if (!trimmed.startsWith(DUET_REPLY_PREFIX)) {
+    return null;
+  }
+  const body = trimmed.slice(DUET_REPLY_PREFIX.length).trim();
+  if (!body) {
+    return null;
+  }
+  return body;
+};

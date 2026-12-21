@@ -1,4 +1,4 @@
-import { isDuetRequest } from './duet-request';
+import { isDuetRequest, parseDuetReply } from './duet-request';
 
 describe('isDuetRequest', () => {
   it('「듀엣」 멘션으로 시작하면 요청이다 (앞 공백 허용)', () => {
@@ -27,5 +27,20 @@ describe('isDuetRequest', () => {
     expect(isDuetRequest({ text: '<@U0DUET> 모해', duetBotUserId: '' })).toBe(
       false,
     );
+  });
+});
+
+describe('parseDuetReply', () => {
+  it('"[듀엣]" 으로 시작하면 표식을 뗀 본문을 돌려준다', () => {
+    expect(parseDuetReply('[듀엣] 오늘은 12월 21일 월요일이에요.')).toBe(
+      '오늘은 12월 21일 월요일이에요.',
+    );
+    expect(parseDuetReply('  [듀엣]여러 줄\n둘째 줄')).toBe('여러 줄\n둘째 줄');
+  });
+
+  it('표식이 없거나 중간에 있거나 본문이 비면 null 이다', () => {
+    expect(parseDuetReply('오늘은 월요일 [듀엣]')).toBeNull();
+    expect(parseDuetReply('[피클] 오늘은 월요일')).toBeNull();
+    expect(parseDuetReply('[듀엣]   ')).toBeNull();
   });
 });

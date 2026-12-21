@@ -1,4 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { WebClient } from '@slack/web-api';
 
 import { BlogModule } from '../agent/blog/blog.module';
 import { CeoModule } from '../agent/ceo/ceo.module';
@@ -38,6 +40,11 @@ import { BlogPublishHandler } from './handler/blog-publish.handler';
 import { CareerContextActionHandler } from './handler/career-context-action.handler';
 import { DeliveryReactionHandler } from './handler/delivery-reaction.handler';
 import { DiagnosisHandler } from './handler/diagnosis.handler';
+import {
+  DUET_SLACK_CLIENT,
+  DUET_SLACK_CLIENT_OPTIONS,
+  DuetRelayHandler,
+} from './handler/duet-relay.handler';
 import { FeedbackCommandHandler } from './handler/feedback-command.handler';
 import { PhaseCommandHandler } from './handler/phase-command.handler';
 import { PreferenceReactionHandler } from './handler/preference-reaction.handler';
@@ -120,6 +127,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     RetryRunHandler,
     RouterMessageHandler,
     BotLoungeHandler,
+    DuetRelayHandler,
     SlackInboxReactionHandler,
     SlackPushpinReactionHandler,
     PreferenceReactionHandler,
@@ -146,6 +154,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
         RetryRunHandler,
         RouterMessageHandler,
         BotLoungeHandler,
+        DuetRelayHandler,
         SlackInboxReactionHandler,
         SlackPushpinReactionHandler,
         PreferenceReactionHandler,
@@ -157,6 +166,18 @@ import { SlackDeliveryModule } from './slack-delivery.module';
         RunVerdictActionHandler,
         RunVerdictNoteActionHandler,
       ],
+    },
+    // SLACK_HANDLER_PORT 뒤에 둔다 — slack.module.spec 이 첫 inject 블록을 핸들러 목록으로 읽는다.
+    {
+      provide: DUET_SLACK_CLIENT,
+      useFactory: (configService: ConfigService): WebClient | null => {
+        const token = configService.get<string>('DUET_SLACK_BOT_TOKEN');
+        if (!token) {
+          return null;
+        }
+        return new WebClient(token, DUET_SLACK_CLIENT_OPTIONS);
+      },
+      inject: [ConfigService],
     },
   ],
   exports: [SlackService],
