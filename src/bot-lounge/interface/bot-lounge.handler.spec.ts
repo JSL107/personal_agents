@@ -233,4 +233,20 @@ describe('BotLoungeHandler', () => {
     });
     expect(fixture.receive).not.toHaveBeenCalled();
   });
+  it('답안지 스레드의 bot_message 형식 피클 글도 발언으로 받는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      thread_ts: '100.000',
+      text: '[피클][abc123#1] bot_message 형식 의견',
+      bot_id: 'B_PICKLE_APP',
+      subtype: 'bot_message',
+    });
+    expect(fixture.receive).toHaveBeenCalledWith({
+      debateId: 'abc123',
+      turnNo: 1,
+      text: 'bot_message 형식 의견',
+      participant: Participant.PICKLE,
+    });
+  });
 });

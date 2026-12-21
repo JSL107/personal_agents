@@ -85,7 +85,9 @@ export class BotLoungeHandler implements SlackHandler, OnModuleInit {
         event.thread_ts ===
         this.config.get<string>('BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS')
       ) {
-        if (('subtype' in event && event.subtype) || !('bot_id' in event)) {
+        // 새 글은 subtype 이 없거나 'bot_message' 다. 수정·삭제 등 그 밖의 subtype 은 새 답이 아니다.
+        const subtype = 'subtype' in event ? event.subtype : undefined;
+        if ((subtype && subtype !== 'bot_message') || !('bot_id' in event)) {
           return;
         }
         if (!event.bot_id) {

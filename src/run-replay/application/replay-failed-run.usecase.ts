@@ -387,6 +387,13 @@ export class ReplayFailedRunUsecase {
           ReplayRejectionCode.NOT_SUPPORTED,
           `AgentRun #${runId} (JOB_APPLICATION) 은 입력 의존 기록이라 retry 미지원 — 자연어로 다시 말씀해주세요 (예: "@이대리 토스 서류 합격").`,
         );
+      // 요약이 실패해도 발언 기록으로 만든 기본 보고가 이미 스레드에 게시된다. 토론 발언은
+      // 스냅샷에 없어 같은 요약을 다시 만들 수도 없다.
+      case 'BOT_LOUNGE':
+        return reject(
+          ReplayRejectionCode.NOT_SUPPORTED,
+          `AgentRun #${runId} (BOT_LOUNGE) 은 토론 요약이라 retry-run 을 지원하지 않습니다. 요약이 실패해도 발언 기록으로 만든 기본 보고가 토론 스레드에 이미 게시됩니다.`,
+        );
       case 'ART_JOB_FEED':
         return reject(
           ReplayRejectionCode.NOT_SUPPORTED,
