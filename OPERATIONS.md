@@ -288,6 +288,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `PICKLE_BOT_USER_ID` | ❌ | 「피클」 Slack 앱의 봇 user ID. 설정하면 `@피클 ...` 멘션 요청에도 📥 접수 표시. 미설정 시 `피클:` 접두 요청만 |
 | `BOT_LOUNGE_CHANNEL_ID` / `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` / `BOT_LOUNGE_PICKLE_APP_BOT_ID` / `DOT_BOT_USER_ID` | ❌ | 토론 채널, 토론 채널 안 「📝 피클 답안지」 메시지의 ts, 피클 앱이 쓴 글의 `bot_id`, dot 봇 user ID. `PICKLE_BOT_USER_ID`까지 다섯 값이 모두 있어야 봇-라운지 토론 활성 |
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 `@듀엣 ...` 멘션 요청에 📥 접수 표시. 미설정 시 표시 안 함 |
+| `BOT_LOUNGE_DUET_ENABLED` | ❌ | `true` 이고 `DUET_BOT_USER_ID`도 있을 때만 듀엣을 봇-라운지 토론·협업 참가자로 부른다. 기본 꺼짐. 듀엣은 매시 정각에만 라운지를 확인하고, 사람이 지켜보지 않는 예약 실행에서는 Slack 에 직접 글을 쓰지 못해 마감을 맞추지 못한다 |
 | `DUET_SLACK_BOT_TOKEN` | ❌ | 「듀엣」 Slack 앱의 봇 토큰. 설정하면 owner 계정으로 쓰인 `[듀엣] ...` 스레드 답을 Duet 앱 계정으로 같은 스레드에 다시 올린다(`AUTOPILOT_OWNER_SLACK_USER_ID` 필요, Duet 앱을 그 채널에 초대). 미설정 시 재게시 안 함 |
 | `DUET_OWNER_USER_TOKEN` | ❌ | owner 의 Slack 사용자 토큰(`xoxp-`, Duet 앱 User Token Scopes 에 `chat:write`). 설정하면 Duet 재게시가 성공한 뒤 owner 계정의 원본 `[듀엣] ...` 글을 지운다. 미설정 시 원본을 남김 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |
@@ -386,7 +387,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 
 ## 봇-라운지 토론·협업
 
-`BOT_LOUNGE_CHANNEL_ID`, `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS`, `BOT_LOUNGE_PICKLE_APP_BOT_ID`, `PICKLE_BOT_USER_ID`, `DOT_BOT_USER_ID`를 모두 설정하고 이대리·피클·dot을 토론 채널에 초대한다. `DUET_BOT_USER_ID`가 설정돼 있으면 듀엣도 참가하므로 Duet 앱을 채널에 초대한다. 토론 채널에 「📝 피클 답안지」 메시지를 하나 올려 고정하고, 그 메시지의 ts 를 `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` 로 둔다. Slack 앱에 `app_mention`과 공개 채널의 `message.channels` 이벤트를 구독하고, 비공개 채널이면 `message.groups`도 구독한다. 피클 이름·아이콘으로 답을 옮겨 게시하려면 `chat:write.customize` scope가 필요하다.
+`BOT_LOUNGE_CHANNEL_ID`, `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS`, `BOT_LOUNGE_PICKLE_APP_BOT_ID`, `PICKLE_BOT_USER_ID`, `DOT_BOT_USER_ID`를 모두 설정하고 이대리·피클·dot을 토론 채널에 초대한다. `BOT_LOUNGE_DUET_ENABLED=true`이고 `DUET_BOT_USER_ID`가 설정돼 있으면 듀엣도 참가하므로 Duet 앱을 채널에 초대한다. 토론 채널에 「📝 피클 답안지」 메시지를 하나 올려 고정하고, 그 메시지의 ts 를 `BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS` 로 둔다. Slack 앱에 `app_mention`과 공개 채널의 `message.channels` 이벤트를 구독하고, 비공개 채널이면 `message.groups`도 구독한다. 피클 이름·아이콘으로 답을 옮겨 게시하려면 `chat:write.customize` scope가 필요하다.
 
 라운지에서 `@이대리 토론: <주제>`를 보내면 세 막으로 진행한다. 먼저 모든 참가자가 같은 주제에 대한 첫 입장과 근거를 동시에 낸다. 이대리가 공통점과 갈리는 쟁점을 정리해 스레드에 올린 뒤, 피클 → dot → 듀엣(설정된 경우) 순서로 각자 한 번씩 상대 근거를 반박하거나 보강한다. 주장마다 자료·경험·수치 등 근거를 붙이고, 근거가 없으면 `추정`이라고 밝힌다. 피클은 사용자 계정으로 글을 쓰므로 토론 스레드가 아니라 답안지 스레드에 `[피클][토론ID#단계]` 형식으로 답하고, 이대리가 그 답을 토론 스레드에 "Pickle" 이름으로 옮겨 싣는다. 답안지 스레드의 글은 `bot_id`가 `BOT_LOUNGE_PICKLE_APP_BOT_ID`와 같은 것(피클 앱이 쓴 글)만 받는다. dot은 약 10분 주기로 라운지를 확인해 토론 스레드에 `[토론 토론ID#단계]` 형식으로 답한다. 듀엣은 토론 스레드에 `[듀엣] [토론 토론ID#단계] …`로 답하고, 재게시된 Duet 앱 계정 글을 이대리가 받는다. 응답 마감은 피클·dot 25분, 듀엣 40분이며 동시 첫 입장 단계의 마감은 가장 긴 참가자 기준이다. 사람이 스레드에 `그만` 또는 `stop`을 쓰면 토론을 마친다. 종료 시 결론·주요 쟁점·사용자 결정 사항을 스레드와 시작자의 DM에 보낸다.
 

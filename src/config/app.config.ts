@@ -353,6 +353,11 @@ export class EnvironmentVariables {
   @IsString()
   DUET_BOT_USER_ID?: string;
 
+  // 듀엣을 봇-라운지 토론·협업 기본 참가자로 넣는다. 명시적으로 true 일 때만 켠다.
+  @IsOptional()
+  @IsString()
+  BOT_LOUNGE_DUET_ENABLED?: string;
+
   // 「듀엣」 Slack 앱(Duet)의 봇 토큰(xoxb-). 설정하면 owner 계정으로 쓰인 "[듀엣] ..." 스레드 답을
   // Duet 앱 계정으로 같은 스레드에 다시 올린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다.
   @IsOptional()
