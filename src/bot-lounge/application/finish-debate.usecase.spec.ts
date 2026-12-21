@@ -1,0 +1,82 @@
+import { AgentRunService } from '../../agent-run/application/agent-run.service';
+import { ModelRouterUsecase } from '../../model-router/application/model-router.usecase';
+import { SlackService } from '../../slack/slack.service';
+import { createDebateSession } from '../domain/bot-lounge';
+import { FinishDebateUsecase } from './finish-debate.usecase';
+
+const makeSession = () =>
+  createDebateSession({
+    debateId: 'abc123',
+    channelId: 'CLOUNGE',
+    rootTs: '123.456',
+    topic: '제품 방향',
+    starterUserId: 'UHUMAN',
+    now: 1_000,
+  });
+
+describe('FinishDebateUsecase', () => {
+  it('요약에 성공하면 같은 세 칸을 스레드와 시작자 DM에 보낸다', async () => {
+    const postMessage = jest.fn(async (input: { text: string }) => {
+      expect(input.text).toBeTruthy();
+    });
+    const route = jest.fn(async () => ({
+      text: '결론: 진행\n주요 쟁점: 피클은 A, dot은 B\n사용자가 결정할 것: 출시일',
+      modelUsed: 'test',
+    }));
+    const execute = jest.fn(
+      async ({ run }: { run: () => Promise<{ result: unknown }> }) => run(),
+    );
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    await usecase.execute(makeSession());
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'CLOUNGE',
+        threadTs: '123.456',
+        text: expect.stringContaining('결론: 진행'),
+      }),
+    );
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'UHUMAN',
+        text: expect.stringContaining('결론: 진행'),
+      }),
+    );
+  });
+
+  it('모델 요약이 실패해도 전사 기반 보고를 스레드와 시작자 DM에 보낸다', async () => {
+    const postMessage = jest.fn(async (input: { text: string }) => {
+      expect(input.text).toBeTruthy();
+    });
+    const execute = jest.fn(async () => {
+      throw new Error('모델 실패');
+    });
+    const usecase = new FinishDebateUsecase(
+      { execute } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+    );
+    await usecase.execute(makeSession());
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'CLOUNGE',
+        threadTs: '123.456',
+        text: expect.stringContaining('사용자가 결정할 것:'),
+      }),
+    );
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: 'UHUMAN',
+        text: expect.stringContaining('사용자가 결정할 것:'),
+      }),
+    );
+    expect(postMessage.mock.calls[0][0].text).toBe(
+      postMessage.mock.calls[1][0].text,
+    );
+  });
+});

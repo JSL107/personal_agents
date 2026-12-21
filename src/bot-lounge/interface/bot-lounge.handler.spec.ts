@@ -1,0 +1,180 @@
+import { App } from '@slack/bolt';
+
+import { configStub, stubOf } from '../../common/testing/stub.helper';
+import { DebateCoordinator } from '../application/debate-coordinator.service';
+import { Participant } from '../domain/bot-lounge';
+import { BotLoungeHandler } from './bot-lounge.handler';
+
+type TestEvent = {
+  channel: string;
+  text: string;
+  user?: string;
+  bot_id?: string;
+  ts?: string;
+  thread_ts?: string;
+  subtype?: string;
+};
+
+type EventCallback = (input: { event: TestEvent }) => Promise<void>;
+
+const buildFixture = (enabled = true) => {
+  const callbacks = new Map<string, EventCallback>();
+  const start = jest.fn().mockResolvedValue(undefined);
+  const receive = jest.fn().mockResolvedValue(undefined);
+  const stop = jest.fn().mockResolvedValue(undefined);
+  const coordinator = stubOf<DebateCoordinator>({ start, receive, stop });
+  const config = configStub({
+    BOT_LOUNGE_CHANNEL_ID: enabled ? 'C_LOUNGE' : undefined,
+    BOT_LOUNGE_PICKLE_OUTBOX_CHANNEL_ID: 'C_OUTBOX',
+    PICKLE_BOT_USER_ID: 'U_PICKLE',
+    DOT_BOT_USER_ID: 'U_DOT',
+  });
+  const app = stubOf<App>({
+    event: jest.fn((eventName: string, callback: EventCallback) => {
+      callbacks.set(eventName, callback);
+    }),
+  });
+  new BotLoungeHandler(config, coordinator).register(app);
+  const invoke = async (eventName: string, event: TestEvent): Promise<void> => {
+    const callback = callbacks.get(eventName);
+    if (!callback) {
+      throw new Error(`${eventName} 핸들러가 등록되지 않았습니다.`);
+    }
+    await callback({ event });
+  };
+  return { invoke, start, receive, stop };
+};
+
+describe('BotLoungeHandler', () => {
+  it('사람이 라운지에서 토론 명령으로 멘션하면 주제와 시작 메시지 위치를 전달한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 토론: 새 기능',
+      user: 'U_STARTER',
+      ts: '123.456',
+    });
+    expect(fixture.start).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      topic: '새 기능',
+      starterUserId: 'U_STARTER',
+    });
+  });
+
+  it('봇 멘션이나 토론 명령이 아닌 멘션이면 토론을 시작하지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 토론: 봇 요청',
+      user: 'U_PICKLE',
+      bot_id: 'B_PICKLE',
+      ts: '123.456',
+    });
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 안녕',
+      user: 'U_STARTER',
+      ts: '123.457',
+    });
+    expect(fixture.start).not.toHaveBeenCalled();
+  });
+
+  it('피클 outbox 메시지는 형식을 읽어 피클 발언으로 전달하고 편집 이벤트는 무시한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_OUTBOX',
+      text: '[피클][abc123#2] 피클 의견',
+      user: 'U_STARTER',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_OUTBOX',
+      text: '[피클][abc123#2] 수정본',
+      user: 'U_STARTER',
+      subtype: 'message_changed',
+    });
+    expect(fixture.receive).toHaveBeenCalledTimes(1);
+    expect(fixture.receive).toHaveBeenCalledWith({
+      debateId: 'abc123',
+      turnNo: 2,
+      text: '피클 의견',
+      participant: Participant.PICKLE,
+    });
+  });
+
+  it('dot의 라운지 스레드 답글은 해당 스레드의 발언으로 전달한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '[토론 abc#2] dot 의견',
+      user: 'U_DOT',
+      ts: '123.458',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+      debateId: 'abc',
+      turnNo: 2,
+      text: 'dot 의견',
+      participant: Participant.DOT,
+    });
+  });
+
+  it('dot 답변에 턴 표식이 없으면 수용하지 않는다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '늦은 의견',
+      user: 'U_DOT',
+      thread_ts: '123.456',
+    });
+    expect(fixture.receive).not.toHaveBeenCalled();
+  });
+
+  it('사람의 중단어만 토론을 멈추고 봇이 쓴 중단어는 무시한다', async () => {
+    const fixture = buildFixture();
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: ' STOP ',
+      user: 'U_STARTER',
+      thread_ts: '123.456',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '그만',
+      user: 'U_PICKLE',
+      bot_id: 'B_PICKLE',
+      thread_ts: '123.456',
+    });
+    expect(fixture.stop).toHaveBeenCalledTimes(1);
+    expect(fixture.stop).toHaveBeenCalledWith({
+      channelId: 'C_LOUNGE',
+      rootTs: '123.456',
+    });
+  });
+
+  it('필수 설정이 빠지면 멘션과 메시지 모두 아무 동작도 하지 않는다', async () => {
+    const fixture = buildFixture(false);
+    await fixture.invoke('app_mention', {
+      channel: 'C_LOUNGE',
+      text: '<@U_IDAERI> 토론: 새 기능',
+      user: 'U_STARTER',
+      ts: '123.456',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_OUTBOX',
+      text: '[피클][abc123#1] 의견',
+      user: 'U_STARTER',
+    });
+    await fixture.invoke('message', {
+      channel: 'C_LOUNGE',
+      text: '그만',
+      user: 'U_STARTER',
+      thread_ts: '123.456',
+    });
+    expect(fixture.start).not.toHaveBeenCalled();
+    expect(fixture.receive).not.toHaveBeenCalled();
+    expect(fixture.stop).not.toHaveBeenCalled();
+  });
+});

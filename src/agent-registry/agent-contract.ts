@@ -456,6 +456,13 @@ export const AGENT_CONTRACTS: Record<AgentType, AgentContract> = {
     // 머리말이 모델에게 없는 스키마를 요구한다.
     skipPreamble: true,
   },
+  [AgentType.BOT_LOUNGE]: {
+    department: Department.INTERNAL_OPS,
+    job: '봇-라운지 토론의 결론과 쟁점, 사용자 결정 사항을 정리한다',
+    deliverableFields: ['conclusion', 'issues', 'decision'],
+    requireEvidence: false,
+    skipPreamble: true,
+  },
   [AgentType.SUBCONSCIOUS_GATE]: {
     department: Department.INTERNAL_OPS,
     job: '감지된 상태 변화를 제안으로 올릴지 판정한다',

@@ -220,6 +220,15 @@ export const AGENT_REGISTRY: readonly AgentRegistryEntry[] = [
       '자동 보고서 서술 필드 윤문 (AI 티 제거, 슬래시 없음, 내부 전용)',
   },
   {
+    agentType: AgentType.BOT_LOUNGE,
+    displayName: 'Bot Lounge Moderator',
+    nickname: '라운지 사회자',
+    taskLabel: '봇 토론 사회와 결론 보고',
+    slashCommands: [],
+    usecasePath: 'src/bot-lounge/application/finish-debate.usecase.ts',
+    description: '봇-라운지에서 피클과 dot 토론을 진행하고 결론을 보고',
+  },
+  {
     agentType: AgentType.DOCS_AUDIT_OPTIMIZER,
     displayName: 'Docs Audit Optimizer',
     nickname: '문고침',

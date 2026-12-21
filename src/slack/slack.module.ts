@@ -14,6 +14,8 @@ import { VideoWatchModule } from '../agent/video-watch/video-watch.module';
 import { WorkReviewerModule } from '../agent/work-reviewer/work-reviewer.module';
 import { AgentRunModule } from '../agent-run/agent-run.module';
 import { ArtJobFeedModule } from '../art-job-feed/art-job-feed.module';
+import { BotLoungeModule } from '../bot-lounge/bot-lounge.module';
+import { BotLoungeHandler } from '../bot-lounge/interface/bot-lounge.handler';
 import { HumanizeModule } from '../humanize/humanize.module';
 import { PaperTradingModule } from '../paper-trading/paper-trading.module';
 import { PreferenceProfileModule } from '../preference-profile/preference-profile.module';
@@ -57,6 +59,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
 
 @Module({
   imports: [
+    forwardRef(() => BotLoungeModule),
     PmAgentModule,
     WorkReviewerModule,
     CodeReviewerModule,
@@ -116,6 +119,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     CareerContextActionHandler,
     RetryRunHandler,
     RouterMessageHandler,
+    BotLoungeHandler,
     SlackInboxReactionHandler,
     SlackPushpinReactionHandler,
     PreferenceReactionHandler,
@@ -141,6 +145,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
         CareerContextActionHandler,
         RetryRunHandler,
         RouterMessageHandler,
+        BotLoungeHandler,
         SlackInboxReactionHandler,
         SlackPushpinReactionHandler,
         PreferenceReactionHandler,
