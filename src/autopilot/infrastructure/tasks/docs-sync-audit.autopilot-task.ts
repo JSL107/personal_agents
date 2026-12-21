@@ -19,7 +19,8 @@ import {
 } from '../../domain/port/autopilot-task-trace.port';
 
 // 주간 문서↔코드 동기화 점검 — Layer1 결정론(docs:check/check:env) + Layer2 codex 자기수정 루프.
-// 읽기 전용(파일 미수정)이라 T0_AUTO. DOCS_AUDIT_ENABLED='false' 면 전체 skip.
+// T1_PREVIEW: DOCS_AUDIT_PR_ENABLED='true' 면 확정 수정안을 승인 카드로 내고 ✅ 시 docs PR 을 연다(아니면 텍스트 보고만).
+// DOCS_AUDIT_ENABLED='false' 면 전체 skip.
 @Injectable()
 export class DocsSyncAuditTask implements AutopilotTask {
   readonly id = 'docs-sync-audit';
