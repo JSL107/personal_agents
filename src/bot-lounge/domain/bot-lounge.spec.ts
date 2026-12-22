@@ -1192,6 +1192,7 @@ describe('봇 라운지 도메인', () => {
     expect(
       toReadableText('### 공통점\n- **결정**은 사람이\n## *갈리는 쟁점* ##'),
     ).toBe('*공통점*\n- *결정*은 사람이\n*갈리는 쟁점*');
+    expect(toReadableText('### C#\n### F# 정리 ##')).toBe('*C#*\n*F# 정리*');
     expect(toReadableText('이슈 #12 와 `### 코드`')).toBe(
       '이슈 #12 와 `### 코드`',
     );

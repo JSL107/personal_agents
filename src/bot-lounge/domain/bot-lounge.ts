@@ -15,9 +15,10 @@ const tidyProse = (prose: string): string => {
     .replace(/[ \t]+--[ \t]+/g, ', ');
   const commas = dashes.replace(/,[ \t]*,[ \t]*/g, ', ');
   // Slack mrkdwn 은 `### 제목`·`**굵게**` 를 그대로 보여 주므로 `*굵게*` 로 바꾼다.
+  // 닫는 `#` 은 공백 뒤에 올 때만 지운다(`### C#` 의 `#` 은 본문).
   const bold = commas.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
   const headings = bold.replace(
-    /^[ \t]*#{1,6}[ \t]+\*?([^*\n]+?)\*?[ \t#]*$/gm,
+    /^[ \t]*#{1,6}[ \t]+\*?([^*\n]+?)\*?(?:[ \t]+#+)?[ \t]*$/gm,
     '*$1*',
   );
   return headings;
