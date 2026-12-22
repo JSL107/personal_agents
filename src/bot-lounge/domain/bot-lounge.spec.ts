@@ -1058,7 +1058,7 @@ describe('봇 라운지 도메인', () => {
       session: opening,
       participantUserId: 'UDOT',
     });
-    expect(openingCall).toContain('[토론 h1 · 1/3 첫 입장]');
+    expect(openingCall).toContain('[토론 h1 · 1/3] 첫 입장 · 주제:');
 
     let session = opening;
     for (const participant of participants) {
@@ -1072,7 +1072,7 @@ describe('봇 라운지 도메인', () => {
       session,
       participantUserId: 'UPICKLE',
     });
-    expect(rebuttalCall).toContain('[토론 h1 · 2/3 반박]');
+    expect(rebuttalCall).toContain('[토론 h1 · 2/3] 반박 · 주제:');
   });
 
   it('첫 입장이 전부 무응답이면 쟁점 정리·반박 없이 바로 종료한다', () => {
