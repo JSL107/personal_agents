@@ -14,7 +14,13 @@ const tidyProse = (prose: string): string => {
     .replace(/[ \t]*[—–][ \t]*/g, ', ')
     .replace(/[ \t]+--[ \t]+/g, ', ');
   const commas = dashes.replace(/,[ \t]*,[ \t]*/g, ', ');
-  return commas;
+  // Slack mrkdwn 은 `### 제목`·`**굵게**` 를 그대로 보여 주므로 `*굵게*` 로 바꾼다.
+  const bold = commas.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
+  const headings = bold.replace(
+    /^[ \t]*#{1,6}[ \t]+\*?([^*\n]+?)\*?[ \t#]*$/gm,
+    '*$1*',
+  );
+  return headings;
 };
 
 export const toReadableText = (text: string): string => {
