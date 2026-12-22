@@ -533,13 +533,23 @@ def collect_section(
     return collected, failures
 
 
+def read_limited(response, max_bytes: int, deadline: float) -> bytes:
+    """본문을 나눠 읽는다. urlopen 의 timeout 은 수신 한 번마다 새로 세므로, 조금씩 보내는 서버는 총 시간으로 끊는다."""
+    raw = bytearray()
+    while chunk := response.read1(65_536):
+        raw += chunk
+        if len(raw) > max_bytes:
+            raise ValueError(f"response over {max_bytes} bytes")
+        if time.monotonic() > deadline:
+            raise TimeoutError("response body too slow")
+    return bytes(raw)
+
+
 def fetch_bytes(url: str, headers: dict | None = None, max_bytes: int = TOOL_MAX_BYTES) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (morning-news)", **(headers or {})})
+    deadline = time.monotonic() + TOOL_TIMEOUT_SEC
     with urllib.request.urlopen(request, timeout=TOOL_TIMEOUT_SEC) as response:
-        raw = response.read(max_bytes + 1)
-    if len(raw) > max_bytes:
-        raise ValueError(f"response over {max_bytes} bytes")
-    return raw
+        return read_limited(response, max_bytes, deadline)
 
 
 # 아래 *_tools 는 응답을 기사 dict 로만 바꾸는 순수 함수다(--self-check 가 고정 샘플로 검사한다).
@@ -625,7 +635,9 @@ def blog_items(company: str, feed_url: str, raw: bytes, now: datetime | None = N
     """기술 블로그 피드(RSS·Atom)를 최근 BLOG_RECENCY_DAYS 일 글만 최신순 기사 dict 로 바꾼다.
 
     한글 없는 제목은 뺀다 — 당근은 같은 글의 영어판을 따로 올린다. 발행일을 못 읽는 글도 최근 글인지 알 수 없어 뺀다.
+    발행일이 미래인 글은 최신순 맨 앞을 차지하므로 그 시각이 될 때까지 뺀다.
     """
+    now = now or datetime.now(timezone.utc)
     atom = "{http://www.w3.org/2005/Atom}"
     root = ElementTree.fromstring(_XML_CONTROL_BYTES.sub(b"", raw))
     dated: list[tuple[datetime, dict]] = []
@@ -642,7 +654,7 @@ def blog_items(company: str, feed_url: str, raw: bytes, now: datetime | None = N
         title = text("title", f"{atom}title")
         if (
             published_at is None
-            or published_at < (now or datetime.now(timezone.utc)) - timedelta(days=BLOG_RECENCY_DAYS)
+            or not now - timedelta(days=BLOG_RECENCY_DAYS) <= published_at <= now
             or not _HANGUL_PATTERN.search(title)
         ):
             continue
@@ -1189,13 +1201,14 @@ def self_check() -> None:
     undated = atom.replace(b"<published>2026-11-04T08:32:30+09:00</published>", b"")
     assert geeknews_items(stale, now) == [] and geeknews_items(undated, now) == []
 
-    # 기술 블로그: 상대 주소는 절대 주소로, Medium 은 짧은 guid 로. 영어판·기간 밖·발행일 없는 글은 뺀다.
+    # 기술 블로그: 상대 주소는 절대 주소로, Medium 은 짧은 guid 로. 영어판·기간 밖·미래·발행일 없는 글은 뺀다.
     def rss_item(title: str, link: str, day: str, guid: str = "") -> str:
         return (f"<item><title>{title}</title><link>{link}</link><guid>{guid}</guid>"
                 f"<pubDate>{day}</pubDate><description>&lt;p&gt;본문&lt;/p&gt;</description></item>")
 
     blog_now = datetime(2026, 12, 22, tzinfo=timezone.utc)
     rss = ("<rss><channel>" + rss_item("오래된 글", "/old", "Mon, 02 Nov 2026 00:00:00 GMT")
+           + rss_item("미래 글", "/future", "Wed, 23 Dec 2026 00:00:00 GMT")
            + rss_item("둘\x08째", "/posts/b/", "Mon, 14 Dec 2026 00:00:00 GMT")
            + rss_item("첫째", "https://medium.com/daangn/long", "Mon, 21 Dec 2026 00:00:00 GMT", "https://medium.com/p/abc")
            + rss_item("English edition", "/en", "Tue, 22 Dec 2026 00:00:00 GMT") + rss_item("날짜 없음", "/x", "")
@@ -1213,6 +1226,15 @@ def self_check() -> None:
         pass
     else:
         raise AssertionError("empty feed not reported")
+
+    # 총 시간이나 크기를 넘긴 응답은 끊는다.
+    assert read_limited(io.BytesIO(b"abc"), 3, time.monotonic() + 60) == b"abc"
+    for limit, deadline, expected in ((2, time.monotonic() + 60, ValueError), (3, time.monotonic() - 1, TimeoutError)):
+        try:
+            read_limited(io.BytesIO(b"abc"), limit, deadline)
+        except expected:
+            continue
+        raise AssertionError(f"{expected.__name__} not raised")
 
     # 고르기: 보낸 글·인젝션에 걸린 글은 자리를 차지하지 않고, 회사당 상한을 지키며, 회사를 섞어 최신순으로 낸다.
     def post(company: str, day: int, note: str = "") -> dict:
