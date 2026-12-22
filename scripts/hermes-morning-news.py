@@ -30,7 +30,10 @@ docs/superpowers/plans/2026-10-06-morning-news-aihot.md.
 
 hermes 본체(`~/.hermes/hermes-agent`)는 업스트림 클론이라 개인 스크립트를 두지 않는다.
 
-뉴스 네 영역 뒤에 "오늘의 도구" 후보(AIHOT 제품·팁, GitHub 신규 저장소, Show HN, 요즘IT)를 따로 싣는다.
+뉴스 네 영역 뒤에 "오늘의 기술 블로그" 후보(국내 IT 기업 기술 블로그 RSS)를 싣는다. 회사마다 한 달에 몇 편뿐이라
+"오늘 올라온 글"이 아니라 최근 BLOG_RECENCY_DAYS 일 안의 글 중 아직 안 보낸 것을 최신순으로 준다.
+
+그 뒤에 "오늘의 도구" 후보(AIHOT 제품·팁, GitHub 신규 저장소, Show HN, 요즘IT)를 따로 싣는다.
 모델이 그중 최대 3건을 골라 무엇인지·어떻게 써 보는지까지 풀어 쓴다. 지난 발송본에 나온 URL 은 후보에서 뺀다.
 GitHub 후보는 토픽 검색(claude-code·agent-skills·claude-skills·mcp)을 앞세우고 스타순 일반 검색으로 보충한다.
 크랙·미끼로 보이는 저장소 이름은 거른다. 후보에는 README 앞부분(설치·사용 절 먼저)을 붙여 "써 보려면"을 쓸 근거를 준다.
@@ -56,6 +59,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -104,6 +108,39 @@ AIHOT_MAX_CANDIDATES = 5
 GEEKNEWS_FEED = "https://news.hada.io/rss/news"
 # 피드는 최신 20건을 준다. 그중 절반쯤이 개발 소식이라 앞 8건이면 3건을 고를 여유가 있다.
 GEEKNEWS_MAX_CANDIDATES = 8
+
+# ── 오늘의 기술 블로그 코너 ──
+# 2026-12-22 에 RSS 를 직접 호출해 최근 몇 달 안에 새 글이 있는 곳만 넣었다. 뺀 곳: 쿠팡·엔씨소프트·카카오엔터프라이즈·
+# 야놀자(1년 넘게 새 글 없음), 현대차·넥슨·SK 데보션(RSS 주소를 찾지 못함).
+BLOG_FEEDS = [
+    ("네이버", "https://d2.naver.com/d2.atom"),
+    ("카카오", "https://tech.kakao.com/feed/"),
+    ("카카오페이", "https://tech.kakaopay.com/rss"),
+    ("카카오뱅크", "https://tech.kakaobank.com/index.xml"),
+    ("LY(라인)", "https://techblog.lycorp.co.jp/ko/feed/index.xml"),
+    ("토스", "https://toss.tech/rss.xml"),
+    ("우아한형제들", "https://techblog.woowahan.com/feed/"),
+    ("당근", "https://medium.com/feed/daangn"),
+    ("삼성전자", "https://techblog.samsung.com/rss"),
+    ("무신사", "https://medium.com/feed/musinsa-tech"),
+    ("올리브영", "https://oliveyoung.tech/rss.xml"),
+    ("여기어때", "https://techblog.gccompany.co.kr/feed"),
+    ("쏘카", "https://tech.socar.kr/rss.xml"),
+    ("컬리", "https://helloworld.kurly.com/rss.xml"),
+    ("LG유플러스", "https://techblog.uplus.co.kr/feed"),
+    ("SK플래닛", "https://techtopic.skplanet.com/rss.xml"),
+    ("NHN Cloud", "https://meetup.nhncloud.com/rss"),
+]
+BLOG_RECENCY_DAYS = 30
+# 하루 3편을 고를 후보. 한 회사가 연재를 몰아 올려도 후보를 독식하지 않게 회사당 상한을 둔다.
+# 고르지 않은 글(행사 후기 등)은 기간이 끝날 때까지 자리를 차지하므로 넉넉히 두고, 대신 요약을 짧게 싣는다.
+BLOG_MAX_CANDIDATES = 20
+BLOG_MAX_PER_COMPANY = 3
+BLOG_SNIPPET_LIMIT = 100
+# 본문 전체를 싣는 피드가 있다(2026-12-22 실측: SK플래닛이 2MB 초과).
+BLOG_MAX_BYTES = 8_000_000
+# 발송본은 하루 한 개다. 후보 기간보다 길게 봐야 이미 보낸 글이 다시 나오지 않는다(수동 재실행분 여유 포함).
+BLOG_SENT_LOOKBACK_FILES = 45
 
 # ── 오늘의 도구 코너 ──
 # hermes 는 스크립트를 120초에 끊고, 그러면 그날 브리핑이 통째로 사라진다(cron/scheduler.py `_DEFAULT_SCRIPT_TIMEOUT`).
@@ -164,6 +201,9 @@ _HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
 # 원문 제목에 한자가 있으면 원문이 중국어(위챗 공중호 등)라 링크를 눌러도 읽을 수 없다.
 # 도메인 목록보다 단순하고, 영문 원문은 AIHOT 이 originalTitle 을 영어로 준다(2026-10-06 실측 7/8).
 _CJK_PATTERN = re.compile(r"[\u4e00-\u9fff]")
+_HANGUL_PATTERN = re.compile(r"[가-힣]")
+# XML 에 쓸 수 없는 제어 문자. 본문에 하나만 섞여도 피드 전체가 파싱되지 않는다(2026-12-22 실측: SK플래닛).
+_XML_CONTROL_BYTES = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 KST = timezone(timedelta(hours=9))
 # 편집 목록·피드 소스는 상한을 두고 자른다(Tavily 는 쿼리당 건수로 이미 묶여 있다).
@@ -493,13 +533,23 @@ def collect_section(
     return collected, failures
 
 
-def fetch_bytes(url: str, headers: dict | None = None) -> bytes:
+def read_limited(response, max_bytes: int, deadline: float) -> bytes:
+    """본문을 나눠 읽는다. urlopen 의 timeout 은 수신 한 번마다 새로 세므로, 조금씩 보내는 서버는 총 시간으로 끊는다."""
+    raw = bytearray()
+    while chunk := response.read1(65_536):
+        raw += chunk
+        if len(raw) > max_bytes:
+            raise ValueError(f"response over {max_bytes} bytes")
+        if time.monotonic() > deadline:
+            raise TimeoutError("response body too slow")
+    return bytes(raw)
+
+
+def fetch_bytes(url: str, headers: dict | None = None, max_bytes: int = TOOL_MAX_BYTES) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (morning-news)", **(headers or {})})
+    deadline = time.monotonic() + TOOL_TIMEOUT_SEC
     with urllib.request.urlopen(request, timeout=TOOL_TIMEOUT_SEC) as response:
-        raw = response.read(TOOL_MAX_BYTES + 1)
-    if len(raw) > TOOL_MAX_BYTES:
-        raise ValueError(f"response over {TOOL_MAX_BYTES} bytes")
-    return raw
+        return read_limited(response, max_bytes, deadline)
 
 
 # 아래 *_tools 는 응답을 기사 dict 로만 바꾸는 순수 함수다(--self-check 가 고정 샘플로 검사한다).
@@ -579,6 +629,102 @@ def geeknews_items(raw: bytes, now: datetime | None = None) -> list[dict]:
             "content": html.unescape(_HTML_TAG_PATTERN.sub(" ", entry.findtext(f"{atom}content") or "")),
         })
     return items
+
+
+def blog_items(company: str, feed_url: str, raw: bytes, now: datetime | None = None) -> list[dict]:
+    """기술 블로그 피드(RSS·Atom)를 최근 BLOG_RECENCY_DAYS 일 글만 최신순 기사 dict 로 바꾼다.
+
+    한글 없는 제목은 뺀다 — 당근은 같은 글의 영어판을 따로 올린다. 발행일을 못 읽는 글도 최근 글인지 알 수 없어 뺀다.
+    발행일이 미래인 글은 최신순 맨 앞을 차지하므로 그 시각이 될 때까지 뺀다.
+    """
+    now = now or datetime.now(timezone.utc)
+    atom = "{http://www.w3.org/2005/Atom}"
+    root = ElementTree.fromstring(_XML_CONTROL_BYTES.sub(b"", raw))
+    dated: list[tuple[datetime, dict]] = []
+    entries = [*root.iter("item"), *root.iter(f"{atom}entry")]
+    # 형식이 바뀌었거나 점검 페이지가 온 것을 "새 글 없음"으로 넘기지 않는다.
+    if not entries:
+        raise ValueError("feed has no entries")
+    for entry in entries:
+        def text(*names: str) -> str:
+            return next((value.strip() for name in names if (value := entry.findtext(name))), "")
+
+        published = text("pubDate", f"{atom}published", f"{atom}updated")
+        published_at = parse_published(published)
+        title = text("title", f"{atom}title")
+        if (
+            published_at is None
+            or not now - timedelta(days=BLOG_RECENCY_DAYS) <= published_at <= now
+            or not _HANGUL_PATTERN.search(title)
+        ):
+            continue
+        atom_link = entry.find(f"{atom}link")
+        link = text("link") or (atom_link.get("href", "") if atom_link is not None else "")
+        # Medium 링크는 한글이 퍼센트 인코딩돼 수백 자다. guid 의 짧은 주소가 같은 글로 이어진다.
+        guid = text("guid")
+        if guid.startswith("https://medium.com/p/"):
+            link = guid
+        if not link:
+            continue
+        content = text("description", f"{atom}summary", f"{atom}content",
+                       "{http://purl.org/rss/1.0/modules/content/}encoded")
+        dated.append((published_at, {
+            "source": "tech_blog",
+            "title": f"[{company}] {title}",
+            # 카카오뱅크 피드는 `/posts/...` 상대 주소를 준다.
+            "url": urllib.parse.urljoin(feed_url, link),
+            "published_date": published,
+            "content": html.unescape(_HTML_TAG_PATTERN.sub(" ", content)),
+        }))
+    return [article for _, article in sorted(dated, key=lambda pair: pair[0], reverse=True)]
+
+
+def pick_blog_posts(
+    batches: list[list[dict]], scan: Callable[[str], str] | None, ledger: list[dict], exclude: set[str]
+) -> list[str]:
+    """회사별 글 묶음에서 안 보낸 글을 회사당 BLOG_MAX_PER_COMPANY 건까지, 전체 최신순으로 골라 출력 줄로 만든다."""
+    fresh: list[dict] = []
+    for batch in batches:
+        taken = 0
+        for article in batch:
+            if taken >= BLOG_MAX_PER_COMPANY:
+                break
+            if normalize_url(article["url"]) in exclude:
+                ledger.append(ledger_row(article, False, "already_used"))
+                continue
+            if scan is not None and scan(format_article(1, article, BLOG_SNIPPET_LIMIT)):
+                ledger.append(ledger_row(article, False, "threat_pattern"))
+                continue
+            taken += 1
+            fresh.append(article)
+    fresh.sort(key=lambda article: parse_published(article["published_date"]), reverse=True)
+    picked = fresh[:BLOG_MAX_CANDIDATES]
+    ledger.extend(ledger_row(article, True, None) for article in picked)
+    ledger.extend(ledger_row(article, False, "over_cap") for article in fresh[BLOG_MAX_CANDIDATES:])
+    return [format_article(index, article, BLOG_SNIPPET_LIMIT) for index, article in enumerate(picked, 1)]
+
+
+def collect_blogs(
+    scan: Callable[[str], str] | None, ledger: list[dict], exclude: set[str], started_at: float = _STARTED_AT
+) -> tuple[list[str], list[str]]:
+    """기술 블로그 후보를 모은다. (출력 줄, 실패한 회사) 를 돌려준다."""
+    if time.monotonic() - started_at > TOOL_DEADLINE_SEC - TOOL_TIMEOUT_SEC:
+        return [], ["시간 부족으로 건너뜀"]
+
+    def fetch(feed: tuple[str, str]) -> list[dict] | str:
+        company, url = feed
+        try:
+            return blog_items(company, url, fetch_bytes(url, max_bytes=BLOG_MAX_BYTES))
+        # 덧붙인 코너라 피드 하나의 어떤 실패도 브리핑을 끌고 내려가면 안 된다.
+        except Exception as error:  # noqa: BLE001
+            print(f"blog feed '{company}' failed: {error!r}", file=sys.stderr)
+            return f"{company} {type(error).__name__}"
+
+    # 17곳을 차례로 받으면 몇 곳만 느려도 스크립트 상한(120초)을 넘으므로 한꺼번에 받는다.
+    with ThreadPoolExecutor(max_workers=len(BLOG_FEEDS)) as pool:
+        results = list(pool.map(fetch, BLOG_FEEDS))
+    lines = pick_blog_posts([result for result in results if isinstance(result, list)], scan, ledger, exclude)
+    return lines, [result for result in results if isinstance(result, str)]
 
 
 def is_bait_repo(url: str) -> bool:
@@ -767,10 +913,10 @@ def sent_urls(texts: list[str]) -> set[str]:
     return urls
 
 
-def load_recent_sent_urls() -> set[str]:
+def load_recent_sent_urls(lookback_files: int = SENT_LOOKBACK_FILES) -> set[str]:
     # 못 읽으면 중복 제외만 빠질 뿐 브리핑은 나가야 한다.
     try:
-        files = sorted(SENT_OUTPUT_DIR.glob("*.md"))[-SENT_LOOKBACK_FILES:]
+        files = sorted(SENT_OUTPUT_DIR.glob("*.md"))[-lookback_files:]
         return sent_urls([path.read_text(encoding="utf-8", errors="replace") for path in files])
     except OSError as error:
         print(f"sent briefing read failed: {error}", file=sys.stderr)
@@ -931,6 +1077,16 @@ def main() -> int:
     print(f"(총 후보 {total}건)")
     print()
 
+    print(f"### 오늘의 기술 블로그 후보 (국내 IT 기업 기술 블로그 · 최근 {BLOG_RECENCY_DAYS}일 중 아직 안 보낸 글)")
+    blog_lines, blog_failures = collect_blogs(scan, ledger, load_recent_sent_urls(BLOG_SENT_LOOKBACK_FILES) | news_urls)
+    for line in blog_lines:
+        print(line)
+    if not blog_lines:
+        print("- 기술 블로그 후보가 없습니다.")
+    if blog_failures:
+        print(f"   (일부 블로그 수집 실패: {', '.join(blog_failures)} — 이 사정은 본문에 쓰지 마세요)")
+    print()
+
     # 뉴스 후보와 최근 발송본에 이미 나온 것은 도구 후보에서 뺀다.
     print("### 오늘의 도구 후보 (AIHOT 제품·팁 · GitHub 최근 7일 신규 저장소 · Show HN 24시간 · 요즘IT 최신글)")
     tool_lines, tool_failures = collect_tools(scan, ledger, load_recent_sent_urls() | news_urls)
@@ -949,7 +1105,7 @@ def main() -> int:
         for line in skill_lines:
             print(line)
 
-    print(f"collected {total} articles, {len(tool_lines)} tools", file=sys.stderr)
+    print(f"collected {total} articles, {len(blog_lines)} blog posts, {len(tool_lines)} tools", file=sys.stderr)
     write_ledger(ledger)
     return 0
 
@@ -1045,6 +1201,52 @@ def self_check() -> None:
     undated = atom.replace(b"<published>2026-11-04T08:32:30+09:00</published>", b"")
     assert geeknews_items(stale, now) == [] and geeknews_items(undated, now) == []
 
+    # 기술 블로그: 상대 주소는 절대 주소로, Medium 은 짧은 guid 로. 영어판·기간 밖·미래·발행일 없는 글은 뺀다.
+    def rss_item(title: str, link: str, day: str, guid: str = "") -> str:
+        return (f"<item><title>{title}</title><link>{link}</link><guid>{guid}</guid>"
+                f"<pubDate>{day}</pubDate><description>&lt;p&gt;본문&lt;/p&gt;</description></item>")
+
+    blog_now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    rss = ("<rss><channel>" + rss_item("오래된 글", "/old", "Mon, 02 Nov 2026 00:00:00 GMT")
+           + rss_item("미래 글", "/future", "Wed, 23 Dec 2026 00:00:00 GMT")
+           + rss_item("둘\x08째", "/posts/b/", "Mon, 14 Dec 2026 00:00:00 GMT")
+           + rss_item("첫째", "https://medium.com/daangn/long", "Mon, 21 Dec 2026 00:00:00 GMT", "https://medium.com/p/abc")
+           + rss_item("English edition", "/en", "Tue, 22 Dec 2026 00:00:00 GMT") + rss_item("날짜 없음", "/x", "")
+           + "</channel></rss>").encode("utf-8")
+    posts = blog_items("당근", "https://blog.example/rss", rss, blog_now)
+    assert [post["url"] for post in posts] == ["https://medium.com/p/abc", "https://blog.example/posts/b/"], posts
+    assert [post["title"] for post in posts] == ["[당근] 첫째", "[당근] 둘째"] and posts[0]["content"].split() == ["본문"], posts[0]
+    # Atom(네이버)은 link 가 href 속성에 있다.
+    d2 = ("<feed xmlns='http://www.w3.org/2005/Atom'><entry><title>양자내성암호</title><link href='https://d2.naver.com/1'/>"
+          "<updated>2026-12-15T00:00:00Z</updated><content>c</content></entry></feed>").encode("utf-8")
+    assert [post["url"] for post in blog_items("네이버", "https://d2.naver.com/d2.atom", d2, blog_now)] == ["https://d2.naver.com/1"]
+    try:
+        blog_items("x", "https://x", b"<html/>", blog_now)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("empty feed not reported")
+
+    # 총 시간이나 크기를 넘긴 응답은 끊는다.
+    assert read_limited(io.BytesIO(b"abc"), 3, time.monotonic() + 60) == b"abc"
+    for limit, deadline, expected in ((2, time.monotonic() + 60, ValueError), (3, time.monotonic() - 1, TimeoutError)):
+        try:
+            read_limited(io.BytesIO(b"abc"), limit, deadline)
+        except expected:
+            continue
+        raise AssertionError(f"{expected.__name__} not raised")
+
+    # 고르기: 보낸 글·인젝션에 걸린 글은 자리를 차지하지 않고, 회사당 상한을 지키며, 회사를 섞어 최신순으로 낸다.
+    def post(company: str, day: int, note: str = "") -> dict:
+        return {"source": "tech_blog", "title": f"{company}{day}{note}", "url": f"https://{company}.example/{day}/",
+                "published_date": f"2026-12-{day:02d}T00:00:00Z", "content": ""}
+
+    blog_ledger: list[dict] = []
+    picked = pick_blog_posts([[post("a", 20), post("a", 19, "bad"), post("a", 18), post("a", 17), post("a", 16), post("a", 15)], [post("b", 19)]],
+                             lambda text: "x" if "bad" in text else "", blog_ledger, {"https://a.example/20"})
+    assert [line.split("\n")[0].split("] ")[1] for line in picked] == ["b19", "a18", "a17", "a16"], picked
+    assert sorted(row["reason"] or "" for row in blog_ledger) == ["", "", "", "", "already_used", "threat_pattern"], blog_ledger
+
     # 발송본 중복 제외는 모델이 쓴 부분(Response)만 본다 — 프롬프트에 실린 후보 URL 은 제외 대상이 아니다.
     briefing = "## Prompt\n2. 후보 https://not-chosen.example/x\n## Response\n- 고른 것 https://github.com/o/r/\n"
     assert sent_urls([briefing]) == {"https://github.com/o/r"}
@@ -1106,6 +1308,7 @@ def self_check() -> None:
                             scan=lambda text: "x" if "bad" in text else "") == ["- ok: fine"]
 
     # 시간 예산을 넘겼으면 네트워크를 건드리지 않고 모든 소스를 건너뛴다.
+    assert collect_blogs(None, [], set(), started_at=time.monotonic() - TOOL_DEADLINE_SEC) == ([], ["시간 부족으로 건너뜀"])
     skipped_lines, skipped = collect_tools(None, [], set(), started_at=time.monotonic() - TOOL_DEADLINE_SEC)
     assert skipped_lines == [] and len(skipped) == len(TOOL_SOURCES), skipped
     print("self-check ok")
