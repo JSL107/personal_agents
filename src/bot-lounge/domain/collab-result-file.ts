@@ -24,8 +24,10 @@ const toFileNamePart = (topic: string): string => {
   return name;
 };
 
-// dot 은 답을 "결과: 미완료 - …" 로 시작한다. 본문 중간의 "미완료" 는 다른 일을 가리킬 수 있어 보지 않는다.
-const INCOMPLETE_ANSWER = /^\s*\**결과\**\s*:\s*\**\s*미완료/;
+// dot 은 답을 "결과: 미완료 - …" 로 시작한다. 본문 중간의 "미완료" 와 "미완료 업무 3건" 같은
+// 명사구는 다른 일을 가리킬 수 있어, 바로 뒤에서 문장이 끊길 때만 상태로 본다.
+const INCOMPLETE_ANSWER =
+  /^\s*\**결과\**\s*:\s*\**\s*미완료(?:입니다)?\**[ \t]*(?:$|[\n\-–—:.,(])/;
 
 const isIncompleteTurn = (turn: DebateTurn): boolean => {
   if (turn.noResponse) {
