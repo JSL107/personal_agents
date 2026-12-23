@@ -46,7 +46,7 @@ describe('buildCollabResultFile', () => {
     });
     expect(file.fileName).toBe('2026-12-23_회의-준비_abc123.md');
     expect(file.content).toMatch(
-      /^제목: 회의 준비\n담당: dot\n상태: 완료\n다음: /,
+      /^제목: 회의 준비\n담당: dot\n상태: 일부 미완료\n다음: /,
     );
     expect(file.content).toContain('## 결과물\n안건');
     expect(file.content).toContain(longAnswer);
@@ -67,5 +67,19 @@ describe('buildCollabResultFile', () => {
     session.finishReason = DebateFinishReason.STOPPED_BY_HUMAN;
     const { content } = buildCollabResultFile({ session, report: '' });
     expect(content).toContain('상태: 중단');
+  });
+
+  it.each([
+    ['결과: 미완료 - 원문이 없어 확인하지 못했습니다.', '일부 미완료'],
+    ['*결과:* 미완료\n- 자료가 없습니다.', '일부 미완료'],
+    ['결과: 완료 - 미완료 업무 3건을 정리했습니다.', '완료'],
+    ['미완료 업무 3건을 정리했습니다.', '완료'],
+  ])('답변 "%s"는 상태를 %s로 적는다', (text, status) => {
+    const session = makeSession('회의');
+    session.turns = [
+      { turnNo: 1, participant: Participant.DOT, text, noResponse: false },
+    ];
+    const { content } = buildCollabResultFile({ session, report: '' });
+    expect(content).toContain(`\n상태: ${status}\n`);
   });
 });
