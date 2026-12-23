@@ -21,6 +21,53 @@ const makeSession = () =>
   });
 
 describe('FinishDebateUsecase', () => {
+  const save = jest.fn();
+
+  beforeEach(() => {
+    save.mockReset().mockResolvedValue(false);
+  });
+
+  it.each([
+    ['저장하면 파일명을', async () => true, '파일 저장: `'],
+    [
+      '저장에 실패하면 실패를',
+      async () => {
+        throw new Error('ENOENT');
+      },
+      '파일 저장에 실패했어요',
+    ],
+  ])('협업 결과를 %s DM에만 알린다', async (_name, saveResult, notice) => {
+    save.mockImplementation(saveResult);
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const usecase = new FinishDebateUsecase(
+      {
+        execute: jest.fn().mockRejectedValue(new Error('실패')),
+      } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+      { save },
+    );
+    await usecase.execute({ ...makeSession(), mode: DebateMode.COLLAB });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    expect(postMessage.mock.calls[0][0].text).not.toContain('파일 저장');
+    expect(postMessage.mock.calls[1][0].text).toContain(notice);
+  });
+
+  it('토론은 파일로 저장하지 않는다', async () => {
+    const postMessage = jest.fn().mockResolvedValue(undefined);
+    const usecase = new FinishDebateUsecase(
+      {
+        execute: jest.fn().mockRejectedValue(new Error('실패')),
+      } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+      { save },
+    );
+    await usecase.execute(makeSession());
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('토론 요약 요청에 쟁점 정리와 근거·추정 구분 지시를 포함한다', async () => {
     const postMessage = jest.fn().mockResolvedValue(undefined);
     const route = jest.fn().mockResolvedValue({
@@ -36,6 +83,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     const session = Object.assign(makeSession(), {
       synthesis: '피클은 A, dot은 B를 주장하며 근거가 갈립니다.',
@@ -68,6 +116,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     const session = createDebateSession({
       ...makeSession(),
@@ -98,6 +147,7 @@ describe('FinishDebateUsecase', () => {
       } as unknown as AgentRunService,
       { route: jest.fn() } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     const session = createDebateSession({
       ...makeSession(),
@@ -138,6 +188,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     await usecase.execute(makeSession());
     expect(postMessage).toHaveBeenCalledTimes(2);
@@ -167,6 +218,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route: jest.fn() } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     await usecase.execute(makeSession());
     expect(postMessage).toHaveBeenCalledTimes(2);
@@ -205,6 +257,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     const session = makeSession();
     if (mode === '협업') {
@@ -229,6 +282,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route: jest.fn() } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     await expect(usecase.execute(makeSession())).resolves.toBeUndefined();
     expect(postMessage).toHaveBeenCalledTimes(2);
@@ -244,6 +298,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route: jest.fn() } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
     await expect(usecase.execute(makeSession())).rejects.toThrow('thread 실패');
     expect(postMessage).toHaveBeenCalledTimes(1);
@@ -259,6 +314,7 @@ describe('FinishDebateUsecase', () => {
       { execute } as unknown as AgentRunService,
       { route: jest.fn() } as unknown as ModelRouterUsecase,
       { postMessage } as unknown as SlackService,
+      { save },
     );
 
     await usecase.execute({

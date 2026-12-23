@@ -12,9 +12,11 @@ import { PlanCollabUsecase } from './application/plan-collab.usecase';
 import { RecordAgentReportUsecase } from './application/record-agent-report.usecase';
 import { SynthesizeDebateUsecase } from './application/synthesize-debate.usecase';
 import { AGENT_REPORT_PORT } from './domain/port/agent-report.port';
+import { COLLAB_RESULT_FILE_PORT } from './domain/port/collab-result-file.port';
 import { DEBATE_SESSION_PORT } from './domain/port/debate-session.port';
 import { TURN_TIMEOUT_SCHEDULER_PORT } from './domain/port/turn-timeout-scheduler.port';
 import { AgentReportRedisRepository } from './infrastructure/agent-report.redis.repository';
+import { CollabResultFileWriter } from './infrastructure/collab-result-file.writer';
 import { DebateSessionRedisRepository } from './infrastructure/debate-session.redis.repository';
 import { TurnTimeoutConsumer } from './infrastructure/turn-timeout.consumer';
 import {
@@ -41,6 +43,12 @@ const BOT_LOUNGE_REDIS = Symbol('BOT_LOUNGE_REDIS');
     TurnTimeoutConsumer,
     { provide: TURN_TIMEOUT_SCHEDULER_PORT, useExisting: TurnTimeoutQueue },
     RecordAgentReportUsecase,
+    {
+      provide: COLLAB_RESULT_FILE_PORT,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        new CollabResultFileWriter(config.get<string>('BOT_LOUNGE_RESULT_DIR')),
+    },
     {
       provide: BOT_LOUNGE_REDIS,
       inject: [ConfigService],
