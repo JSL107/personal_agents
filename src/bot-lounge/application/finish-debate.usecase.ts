@@ -20,6 +20,11 @@ import {
   parseCollabSummaryOutput,
   parseSummaryOutput,
 } from '../domain/bot-lounge';
+import { buildCollabResultFile } from '../domain/collab-result-file';
+import {
+  COLLAB_RESULT_FILE_PORT,
+  CollabResultFilePort,
+} from '../domain/port/collab-result-file.port';
 
 const DEBATE_SUMMARY_SCHEMA: OutputJsonSchema = {
   type: 'object',
@@ -73,6 +78,8 @@ export class FinishDebateUsecase {
     private readonly model: ModelRouterUsecase,
     @Inject(forwardRef(() => SlackService))
     private readonly slack: SlackService,
+    @Inject(COLLAB_RESULT_FILE_PORT)
+    private readonly resultFile: CollabResultFilePort,
   ) {}
 
   async execute(session: DebateSession): Promise<void> {
@@ -89,16 +96,43 @@ export class FinishDebateUsecase {
       threadTs: session.rootTs,
       text,
     });
+    const fileNotice = await this.saveResultFile({ session, report: text });
     try {
       await this.slack.postMessage({
         kind: 'bot-lounge',
         target: session.starterUserId,
-        text,
+        text: `${text}${fileNotice}`,
       });
     } catch (error) {
       this.logger.warn(
         `토론 요약 DM 실패(스레드에는 게시됨): ${session.debateId}: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+
+  // 저장에 실패해도 던지지 않는다(재시도가 스레드 요약을 중복 게시한다). 대신 DM 에 실패를 알린다.
+  private async saveResultFile({
+    session,
+    report,
+  }: {
+    session: DebateSession;
+    report: string;
+  }): Promise<string> {
+    if (session.mode !== DebateMode.COLLAB) {
+      return '';
+    }
+    try {
+      const file = buildCollabResultFile({ session, report });
+      const saved = await this.resultFile.save(file);
+      if (!saved) {
+        return '';
+      }
+      return `\n\n파일 저장: \`${file.fileName}\``;
+    } catch (error) {
+      this.logger.warn(
+        `협업 결과 파일 저장 실패: ${session.debateId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return '\n\n파일 저장에 실패했어요. 저장 폴더와 드라이브 앱 상태를 확인해 주세요.';
     }
   }
 

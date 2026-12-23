@@ -358,6 +358,11 @@ export class EnvironmentVariables {
   @IsString()
   BOT_LOUNGE_DUET_ENABLED?: string;
 
+  // 봇-라운지 협업 결과를 .md 로 저장할 폴더의 절대경로. 미설정 시 저장하지 않는다.
+  @IsOptional()
+  @IsString()
+  BOT_LOUNGE_RESULT_DIR?: string;
+
   // 「듀엣」 Slack 앱(Duet)의 봇 토큰(xoxb-). 설정하면 owner 계정으로 쓰인 "[듀엣] ..." 스레드 답을
   // Duet 앱 계정으로 같은 스레드에 다시 올린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다.
   @IsOptional()

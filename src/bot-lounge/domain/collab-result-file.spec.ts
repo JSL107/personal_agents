@@ -1,0 +1,71 @@
+import {
+  createDebateSession,
+  DebateFinishReason,
+  DebateMode,
+  Participant,
+  StepKind,
+} from './bot-lounge';
+import { buildCollabResultFile } from './collab-result-file';
+
+const makeSession = (topic: string) =>
+  createDebateSession({
+    debateId: 'abc123',
+    channelId: 'CLOUNGE',
+    // 2026-12-22T15:30:00Z = KST 12월 23일 00:30
+    rootTs: '1797953400.000100',
+    topic,
+    mode: DebateMode.COLLAB,
+    plan: [
+      { kind: StepKind.TASK, participants: [Participant.DOT], task: '초안' },
+    ],
+    starterUserId: 'UHUMAN',
+    now: 1_000,
+  });
+
+describe('buildCollabResultFile', () => {
+  it('KST 시작일과 협업 ID로 이름을 짓고 보고와 답변 전문을 담는다', () => {
+    const longAnswer = '가'.repeat(5_000);
+    const session = makeSession('회의 준비');
+    session.turns = [
+      {
+        turnNo: 1,
+        participant: Participant.DOT,
+        text: longAnswer,
+        noResponse: false,
+      },
+      {
+        turnNo: 2,
+        participant: Participant.PICKLE,
+        text: null,
+        noResponse: true,
+      },
+    ];
+    const file = buildCollabResultFile({
+      session,
+      report: '*협업 결과*\n\n*결과물*\n안건',
+    });
+    expect(file.fileName).toBe('2026-12-23_회의-준비_abc123.md');
+    expect(file.content).toMatch(
+      /^제목: 회의 준비\n담당: dot\n상태: 완료\n다음: /,
+    );
+    expect(file.content).toContain('## 결과물\n안건');
+    expect(file.content).toContain(longAnswer);
+    expect(file.content).toContain('### 2단계 피클\n\n무응답');
+  });
+
+  it('경로 문자를 없애고 긴 요청은 파일명 상한 안으로 줄인다', () => {
+    const { fileName } = buildCollabResultFile({
+      session: makeSession(`../../etc/${'회의'.repeat(200)}`),
+      report: '',
+    });
+    expect(fileName).not.toMatch(/[/\\]|\.\./);
+    expect(Buffer.byteLength(fileName)).toBeLessThan(255);
+  });
+
+  it('사람이 멈춘 협업은 중단으로 적는다', () => {
+    const session = makeSession('회의');
+    session.finishReason = DebateFinishReason.STOPPED_BY_HUMAN;
+    const { content } = buildCollabResultFile({ session, report: '' });
+    expect(content).toContain('상태: 중단');
+  });
+});
