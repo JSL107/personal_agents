@@ -25,10 +25,9 @@ export const readYearlyGrantedDays = (
   if (!raw) {
     return new Map();
   }
-  return new Map(
-    raw.split(',').map((entry): [number, number] => {
-      const [year, days] = entry.split(':');
-      return [Number(year), Number(days)];
-    }),
-  );
+  const entries = raw.split(',').map((entry): [number, number] => {
+    const [year, days] = entry.split(':');
+    return [Number(year), Number(days)];
+  });
+  return new Map(entries);
 };
