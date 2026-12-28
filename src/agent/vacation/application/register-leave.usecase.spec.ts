@@ -126,4 +126,58 @@ describe('RegisterLeaveUsecase', () => {
     ).rejects.toBeInstanceOf(VacationException);
     expect(save).not.toHaveBeenCalled();
   });
+
+  describe('연도별 통보값 설정 (2027:20)', () => {
+    const asOf = { year: 2026, month: 12, day: 28 };
+
+    beforeEach(() => {
+      configGet.mockImplementation(
+        configFor({
+          VACATION_HIRE_DATE: '2026-04-06',
+          VACATION_FIRST_YEAR_ADVANCE_DAYS: 8,
+          VACATION_YEARLY_GRANTED_DAYS: '2027:20',
+        }),
+      );
+    });
+
+    it('해를 걸친 휴가는 저장하지 않고 나눠 등록하라고 안내한다', async () => {
+      await expect(
+        usecase.execute({
+          slackUserId: 'U1',
+          startDate: { year: 2026, month: 12, day: 30 },
+          endDate: { year: 2027, month: 1, day: 5 },
+          asOf,
+        }),
+      ).rejects.toThrow('2026-12-30~2026-12-31, 2027-01-01~2027-01-05');
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ year: 2026, month: 12, day: 30 }, 8],
+      [{ year: 2027, month: 1, day: 15 }, 20],
+    ])(
+      '%j 등록 응답은 그 휴가가 빠지는 해의 부여 %d일을 보여준다',
+      async (date, granted) => {
+        const { result } = await usecase.execute({
+          slackUserId: 'U1',
+          startDate: date,
+          endDate: date,
+          asOf,
+        });
+        expect(result.balance.grantedDays).toBe(granted);
+      },
+    );
+
+    it('통보값이 없는 해의 휴가도 저장된다', async () => {
+      const date = { year: 2028, month: 1, day: 5 };
+      const { result } = await usecase.execute({
+        slackUserId: 'U1',
+        startDate: date,
+        endDate: date,
+        asOf,
+      });
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(result.balance.remainingDays).toBeNull();
+    });
+  });
 });

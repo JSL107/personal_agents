@@ -102,7 +102,7 @@ export class AnswerVacationQuestionUsecase {
             memo: usage.memo,
           })),
           howToChange:
-            '부여 일수(1년차 선지급 포함)는 대화로 바꿀 수 없고 설정 VACATION_FIRST_YEAR_ADVANCE_DAYS 를 고쳐야 반영된다. 사용 기록은 "2026-10-20 휴가 등록해줘", "휴가 5번 취소해줘" 처럼 말하면 바뀐다.',
+            '부여 일수는 대화로 바꿀 수 없고 설정 VACATION_YEARLY_GRANTED_DAYS(연도별 총 일수) 또는 VACATION_FIRST_YEAR_ADVANCE_DAYS(1년차 선지급) 를 고쳐야 반영된다. 사용 기록은 "2026-10-20 휴가 등록해줘", "휴가 5번 취소해줘" 처럼 말하면 바뀐다.',
         };
         const answer = await this.factAnswer.answer({
           agentType: AgentType.VACATION,
@@ -138,7 +138,7 @@ export class AnswerVacationQuestionUsecase {
 const summarizePeriod = (balance: VacationBalance) => ({
   start: plainDateToIso(balance.periodStart),
   end: plainDateToIso(balance.periodEnd),
-  granted: balance.grantedDays,
+  granted: balance.grantedDays ?? '미입력',
   used: balance.usedDays,
-  remaining: balance.remainingDays,
+  remaining: balance.remainingDays ?? '부여 일수 미입력이라 계산 불가',
 });

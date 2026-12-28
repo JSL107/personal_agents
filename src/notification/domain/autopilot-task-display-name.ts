@@ -61,6 +61,7 @@ const AUTOPILOT_TASK_DISPLAY_NAME: Partial<Record<string, string>> = {
   'humanize-research': '윤문 연구',
   'idea-triage': '아이디어 분류',
   'instagram-token-check': '인스타그램 토큰 점검',
+  'vacation-yearly-grant': '연차 입력 확인',
   'knowledge-lint': '기억 점검',
   'memory-vacuum': '세션 기억 정리',
   'ops-supervisor': '운영 감독',

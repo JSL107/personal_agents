@@ -10,8 +10,16 @@ const period = (balance: VacationBalance): string =>
   `${plainDateToIso(balance.periodStart)} ~ ${plainDateToIso(balance.periodEnd)}`;
 
 const balanceLines = (balance: VacationBalance): string[] => {
+  if (balance.grantedDays === null || balance.remainingDays === null) {
+    return [
+      `*회기*: ${period(balance)}`,
+      '• 부여: 미입력',
+      `• 사용: ${balance.usedDays}일`,
+      `⚠️ ${balance.periodStart.year}년 연차가 입력되지 않아 잔여를 계산할 수 없습니다. \`.env\` 의 \`VACATION_YEARLY_GRANTED_DAYS\` 에 회사가 안내한 일수를 추가하고 이대리를 재시작해 주세요.`,
+    ];
+  }
   const lines = [
-    `*현재 회기*: ${period(balance)}`,
+    `*회기*: ${period(balance)}`,
     `• 부여: ${balance.grantedDays}일`,
     `• 사용: ${balance.usedDays}일`,
     `• 잔여: ${balance.remainingDays}일`,

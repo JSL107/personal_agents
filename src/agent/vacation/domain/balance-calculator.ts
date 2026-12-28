@@ -9,7 +9,7 @@ interface ComputeBalanceInput {
   usages: LeaveUsageRecord[];
 }
 
-// startDate 가 [periodStart, periodEnd] 안에 있으면 현재 회기 귀속.
+// startDate 가 [periodStart, periodEnd] 안에 있으면 그 회기 귀속.
 const isInPeriod = (
   usage: LeaveUsageRecord,
   periodStart: PlainDate,
@@ -38,6 +38,7 @@ export const computeBalance = ({
     (sum, usage) => sum + usage.businessDays,
     0,
   );
+  const remainingDays = grantedDays === null ? null : grantedDays - usedDays;
   return {
     hireDate,
     asOf,
@@ -45,7 +46,7 @@ export const computeBalance = ({
     periodEnd,
     grantedDays,
     usedDays,
-    remainingDays: grantedDays - usedDays,
+    remainingDays,
     usagesInPeriod,
   };
 };

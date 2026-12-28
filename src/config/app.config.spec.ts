@@ -179,3 +179,20 @@ describe('validateEnv 반응 트리거 이모지 이름', () => {
     },
   );
 });
+
+describe('validateEnv VACATION_YEARLY_GRANTED_DAYS', () => {
+  it.each(['', '2027:20', '2027:20,2028:18.5'])('%j 은 허용한다', (value) => {
+    expect(() =>
+      validateEnv({ ...requiredEnv, VACATION_YEARLY_GRANTED_DAYS: value }),
+    ).not.toThrow();
+  });
+
+  it.each(['2027', '2027:', '2027:20,', '2027:20, 2028:18', '27:20'])(
+    '%j 은 거부한다',
+    (value) => {
+      expect(() =>
+        validateEnv({ ...requiredEnv, VACATION_YEARLY_GRANTED_DAYS: value }),
+      ).toThrow('VACATION_YEARLY_GRANTED_DAYS');
+    },
+  );
+});

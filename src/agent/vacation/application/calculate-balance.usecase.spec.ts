@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { AgentRunService } from '../../../agent-run/application/agent-run.service';
 import { stubOf } from '../../../common/testing/stub.helper';
+import { PlainDate } from '../domain/plain-date';
 import { LeaveUsageRepositoryPort } from '../domain/port/leave-usage.repository.port';
 import { VacationException } from '../domain/vacation.exception';
 import { CalculateBalanceUsecase } from './calculate-balance.usecase';
@@ -87,6 +88,63 @@ describe('CalculateBalanceUsecase', () => {
       asOf: { year: 2026, month: 6, day: 10 },
     });
     expect(result.result.grantedDays).toBe(15);
+  });
+
+  describe('연도별 통보값 설정 (2027:20)', () => {
+    beforeEach(() => {
+      configGet.mockImplementation(
+        configFor({
+          VACATION_HIRE_DATE: '2026-04-06',
+          VACATION_FIRST_YEAR_ADVANCE_DAYS: 8,
+          VACATION_YEARLY_GRANTED_DAYS: '2027:20,2028:18.5',
+        }),
+      );
+      const usage = (id: number, date: PlainDate, businessDays: number) => ({
+        id,
+        slackUserId: 'U1',
+        startDate: date,
+        endDate: date,
+        businessDays,
+        memo: null,
+        createdAt: new Date('2026-12-01T00:00:00.000Z'),
+      });
+      findActiveByUser.mockResolvedValue([
+        usage(1, { year: 2026, month: 12, day: 4 }, 5),
+        usage(2, { year: 2027, month: 1, day: 15 }, 1),
+      ]);
+    });
+
+    it.each([
+      // 새해 휴가를 미리 등록해도 올해 잔여에서 빠지지 않는다.
+      [{ year: 2026, month: 12, day: 31 }, 8, 5, 3],
+      [{ year: 2027, month: 1, day: 1 }, 20, 1, 19],
+      // 입사 1주년에 다시 초기화되지 않는다.
+      [{ year: 2027, month: 4, day: 6 }, 20, 1, 19],
+      [{ year: 2028, month: 1, day: 1 }, 18.5, 0, 18.5],
+    ])('%j → 부여 %d, 사용 %d, 잔여 %d', async (asOf, granted, used, left) => {
+      const { result } = await usecase.execute({ slackUserId: 'U1', asOf });
+      expect(result.grantedDays).toBe(granted);
+      expect(result.usedDays).toBe(used);
+      expect(result.remainingDays).toBe(left);
+      expect(result.periodEnd).toEqual({
+        year: asOf.year,
+        month: 12,
+        day: 31,
+      });
+    });
+
+    it('전환 뒤 통보값이 없는 해는 입사일 계산 대신 미입력(null)이다', async () => {
+      const { result } = await usecase.execute({
+        slackUserId: 'U1',
+        asOf: { year: 2029, month: 1, day: 2 },
+      });
+      expect(result).toMatchObject({
+        grantedDays: null,
+        remainingDays: null,
+        periodStart: { year: 2029, month: 1, day: 1 },
+        periodEnd: { year: 2029, month: 12, day: 31 },
+      });
+    });
   });
 
   it('결정론 경로라 modelUsed=deterministic 로 audit', async () => {
