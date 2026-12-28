@@ -331,7 +331,7 @@ export class EnvironmentVariables {
   @IsString()
   PICKLE_BOT_USER_ID?: string;
 
-  // 봇-라운지 토론은 네 ID가 모두 있을 때만 활성화된다.
+  // 봇-라운지 토론 채널 ID. 토론은 BOT_LOUNGE_PICKLE_ANSWER_THREAD_TS·BOT_LOUNGE_PICKLE_APP_BOT_ID·DOT_BOT_USER_ID·PICKLE_BOT_USER_ID 까지 다섯 값이 모두 있을 때만 활성화된다.
   @IsOptional()
   @IsString()
   BOT_LOUNGE_CHANNEL_ID?: string;
