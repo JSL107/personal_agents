@@ -132,6 +132,19 @@ describe('CalculateBalanceUsecase', () => {
         day: 31,
       });
     });
+
+    it('전환 뒤 통보값이 없는 해는 입사일 계산 대신 미입력(null)이다', async () => {
+      const { result } = await usecase.execute({
+        slackUserId: 'U1',
+        asOf: { year: 2029, month: 1, day: 2 },
+      });
+      expect(result).toMatchObject({
+        grantedDays: null,
+        remainingDays: null,
+        periodStart: { year: 2029, month: 1, day: 1 },
+        periodEnd: { year: 2029, month: 12, day: 31 },
+      });
+    });
   });
 
   it('결정론 경로라 modelUsed=deterministic 로 audit', async () => {

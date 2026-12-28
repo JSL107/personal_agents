@@ -80,10 +80,12 @@ describe('AutopilotScheduler', () => {
     //   + humanize-research(주간 윤문 규칙 dry-run, 단독 그룹)
     //   + goal-checkin + schedule-reminder + schedule-collect
     //   + reels-publish-offer + instagram-token-check
-    //   + reels-insights-collect + reels-insights-weekly + param-tune = 46그룹.
-    expect(queue.add).toHaveBeenCalledTimes(47);
+    //   + reels-insights-collect + reels-insights-weekly + param-tune
+    //   + vacation-yearly-grant(연차 입력 확인, 단독 그룹) = 48그룹.
+    expect(queue.add).toHaveBeenCalledTimes(48);
     expect(addCalls).toContain('reels-publish-offer');
     expect(addCalls).toContain('instagram-token-check');
+    expect(addCalls).toContain('vacation-yearly-grant');
     expect(addCalls).toContain('reels-insights-collect');
     expect(addCalls).toContain('reels-insights-weekly');
     expect(addCalls).toContain('reels-format-decide');
@@ -153,7 +155,7 @@ describe('AutopilotScheduler', () => {
           (entry: unknown[]) => entry[0] === 'ai-tool-weekly',
         ),
       ).toBe(false);
-      expect(queue.add).toHaveBeenCalledTimes(47);
+      expect(queue.add).toHaveBeenCalledTimes(48);
       expect(warn).not.toHaveBeenCalled();
     },
   );
@@ -178,7 +180,7 @@ describe('AutopilotScheduler', () => {
     );
     expect(call?.[1]).toEqual({ ownerSlackUserId: 'U1', target: 'C0HARNESS' });
     expect(call?.[2]).toMatchObject({ attempts: 4 });
-    expect(queue.add).toHaveBeenCalledTimes(48);
+    expect(queue.add).toHaveBeenCalledTimes(49);
   });
 
   it('owner-dm 그룹은 AUTOPILOT_TARGET 을 무시하고 owner ID로 보낸다', async () => {

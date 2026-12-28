@@ -138,7 +138,7 @@ export class AnswerVacationQuestionUsecase {
 const summarizePeriod = (balance: VacationBalance) => ({
   start: plainDateToIso(balance.periodStart),
   end: plainDateToIso(balance.periodEnd),
-  granted: balance.grantedDays,
+  granted: balance.grantedDays ?? '미입력',
   used: balance.usedDays,
-  remaining: balance.remainingDays,
+  remaining: balance.remainingDays ?? '부여 일수 미입력이라 계산 불가',
 });

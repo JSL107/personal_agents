@@ -10,15 +10,15 @@ export interface LeaveUsageRecord {
   createdAt: Date;
 }
 
-// 잔여 조회 결과 (현재 회기 기준).
+// 잔여 조회 결과 (asOf 가 속한 회기 기준). 부여 일수가 미입력이면 부여·잔여가 null 이다.
 export interface VacationBalance {
   hireDate: PlainDate;
   asOf: PlainDate;
   periodStart: PlainDate;
   periodEnd: PlainDate;
-  grantedDays: number;
+  grantedDays: number | null;
   usedDays: number;
-  remainingDays: number;
+  remainingDays: number | null;
   usagesInPeriod: LeaveUsageRecord[];
 }
 

@@ -93,6 +93,8 @@ import {
   DEFAULT_STUDY_DEEPDIVE_TIMEZONE,
   DEFAULT_UNIVERSE_SWEEP_CRON,
   DEFAULT_UNIVERSE_SWEEP_TIMEZONE,
+  DEFAULT_VACATION_YEARLY_GRANT_CRON,
+  DEFAULT_VACATION_YEARLY_GRANT_TIMEZONE,
   DEFAULT_WEEKLY_SUMMARY_CRON,
   DEFAULT_WEEKLY_SUMMARY_TIMEZONE,
 } from './autopilot.playbook-defaults';
@@ -631,6 +633,18 @@ export const AUTOPILOT_PLAYBOOK: PlaybookEntry[] = [
       timezone: DEFAULT_INSTAGRAM_TOKEN_CHECK_TIMEZONE,
     },
     riskTier: 'T0_AUTO',
+  },
+  // 회사가 통보한 연차가 빠졌으면 알리고, 새해 첫 근무일에 바뀐 값을 확인받는다. 평소에는 skip 이다.
+  {
+    id: 'vacation-yearly-grant',
+    taskId: 'vacation-yearly-grant',
+    trigger: {
+      kind: 'CRON',
+      schedule: DEFAULT_VACATION_YEARLY_GRANT_CRON,
+      timezone: DEFAULT_VACATION_YEARLY_GRANT_TIMEZONE,
+    },
+    riskTier: 'T0_AUTO',
+    line: 'owner-dm',
   },
   {
     id: 'reels-insights-collect',

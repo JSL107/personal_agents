@@ -120,6 +120,7 @@ import { StockMonitorAutopilotTask } from './infrastructure/tasks/stock-monitor.
 import { StudyApplicabilityAutopilotTask } from './infrastructure/tasks/study-applicability.autopilot-task';
 import { StudyDeepdiveAutopilotTask } from './infrastructure/tasks/study-deepdive.autopilot-task';
 import { UniverseSweepAutopilotTask } from './infrastructure/tasks/universe-sweep.autopilot-task';
+import { VacationYearlyGrantAutopilotTask } from './infrastructure/tasks/vacation-yearly-grant.autopilot-task';
 import { WeeklySummaryAutopilotTask } from './infrastructure/tasks/weekly-summary.autopilot-task';
 import { WorkReviewerAutopilotTask } from './infrastructure/tasks/work-reviewer.autopilot-task';
 
@@ -225,6 +226,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     PrReviewSweepAutopilotTask,
     ReelsPublishOfferAutopilotTask,
     InstagramTokenCheckAutopilotTask,
+    VacationYearlyGrantAutopilotTask,
     ReelsInsightsCollectAutopilotTask,
     ReelsInsightsWeeklyAutopilotTask,
     ReelsFormatDecideAutopilotTask,
@@ -344,6 +346,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
         prReviewSweep: PrReviewSweepAutopilotTask,
         reelsPublishOffer: ReelsPublishOfferAutopilotTask,
         instagramTokenCheck: InstagramTokenCheckAutopilotTask,
+        vacationYearlyGrant: VacationYearlyGrantAutopilotTask,
         reelsInsightsCollect: ReelsInsightsCollectAutopilotTask,
         reelsInsightsWeekly: ReelsInsightsWeeklyAutopilotTask,
         reelsFormatDecide: ReelsFormatDecideAutopilotTask,
@@ -399,6 +402,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
         prReviewSweep,
         reelsPublishOffer,
         instagramTokenCheck,
+        vacationYearlyGrant,
         reelsInsightsCollect,
         reelsInsightsWeekly,
         reelsFormatDecide,
@@ -455,6 +459,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
         PrReviewSweepAutopilotTask,
         ReelsPublishOfferAutopilotTask,
         InstagramTokenCheckAutopilotTask,
+        VacationYearlyGrantAutopilotTask,
         ReelsInsightsCollectAutopilotTask,
         ReelsInsightsWeeklyAutopilotTask,
         ReelsFormatDecideAutopilotTask,

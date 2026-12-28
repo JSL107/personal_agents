@@ -83,7 +83,7 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 
 - **회사 롤플레이** — PM `/today` · Work Reviewer `/worklog` · Code Reviewer `/review-pr` · PO Shadow `/po-shadow` · Impact Reporter `/impact-report` · PO_EVAL `/po-eval` · CEO `/ceo-review`
 - **승인형 실행** — 사용자 승인 기반 branch + commit + PR open preview (문서 감사 · 블로그 발행)
-- **개인 업무** — 이직 메이트(merged PR 합성 → 역량 프로필 → 이력서/포트폴리오, JD 갭 분석) · 지원 추적 CRM(등록/상태/넛지 cron) · 휴가 `/휴가`(입사일 기반 결정론 계산) · 블로그 릴레이(Hermes `tistory-blog` 스킬 → Notion 초안)
+- **개인 업무** — 이직 메이트(merged PR 합성 → 역량 프로필 → 이력서/포트폴리오, JD 갭 분석) · 지원 추적 CRM(등록/상태/넛지 cron) · 휴가 `/휴가`(입사일 또는 회사 통보값 기반 결정론 계산) · 블로그 릴레이(Hermes `tistory-blog` 스킬 → Notion 초안)
 - **투자** — INVEST(보유 종목 감시, LLM 미사용) · PAPER_RECOMMEND(후보 추천) · PAPER_TRADE(가상 계좌 매매) — 셋 다 cron 발화, PAPER_TRADE 만 자연어 dispatch 가 있다
 - **내부 자동화** — Humanizer · Subconscious Gate · Contradiction Judge · Docs Audit Optimizer/Evaluator · Preference Learning · Evening Retro Publish · Ops Supervisor · Review Reply Judge · CTO Study
 
@@ -155,6 +155,7 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 | 🌄 매일 07:30 · 08:05 · 08:10 | 오늘의 공부 브리프 → 적용 판정 · 딥다이브(블로그 초안) — 채널에는 안 보내고 아침 한 통에 한 줄로 실린다 |
 | 🌅 매일 08:30 | 아침 한 통 — 할 일(승인 대기·장애·새 공고) + 투자·회사(PM 계획 최우선)·공부·어제 포트폴리오 한 줄씩. PM 계획 전문·공고 목록은 스레드. 비서실 결산은 콘솔 원장 |
 | 💡 평일 09:00 | 아이디어 채널 판정 (`IDEA_CHANNEL_ID`) — 원글 스레드에 답글과 일정 승인 카드 |
+| 🏖️ 평일 09:05 | 연차 입력 확인 (owner DM, `VACATION_YEARLY_GRANTED_DAYS` 를 쓸 때만) — 12/25 부터 다음 해 값이 없거나 올해 값이 없으면 입력할 때까지 알리고, 새해 첫 근무일에 바뀐 일수를 확인받는다. 평소엔 조용하다 |
 | 🚦 매일 09:10 | CUJ 점검 — 전날과 오늘 아침의 여섯 핵심 여정이 깨진 경우에만 Slack 알림 |
 | 🕐 매일 13:00 | PO Shadow — 오전 동안 계획이 틀어졌을 때만 발송(조용한 날은 원장에만) |
 | 🌆 매일 19:40 | 저녁 마감 한 통 — 오늘 머지·회고 핵심 / 투자(수익률·체결·다음 체결일 예정) / 넘어가는 것 한 줄씩. 회고 전문·발행 후보는 스레드, 승인 카드(블로그·경력·GitHub)는 바로 아래. Worklog·Daily Eval 은 콘솔 원장. 모의투자 추천(19:30) 뒤에 둔다 |
@@ -321,7 +322,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `IDEA_CHANNEL_ID` | ⭕ | 평일 09:00 KST 아이디어 판정 대상 Slack 채널 ID(`C...`/`G...`). 미설정 시 해당 task 건너뜀 |
 | `CONSOLE_OWNER_SLACK_USER_ID` | ❌ | 콘솔 지시·승인 주체 — 없으면 콘솔 쓰기 503 |
 | `KOREAN_HOLIDAY_API_KEY` | ❌ | 공공데이터포털 특일 정보 **디코딩** 서비스키 — 없으면 달력에 공휴일이 안 뜬다 |
-| `VACATION_HIRE_DATE` · `VACATION_FIRST_YEAR_ADVANCE_DAYS` · `VACATION_YEARLY_GRANTED_DAYS` | ❌ | 휴가 계산 입사일(YYYY-MM-DD)과 1년차 선지급 일수(1~11). 선지급을 설정하면 1년차 부여가 그 값으로 고정되고 2년차 15일은 그대로 — 없으면 한 달에 1일씩 계산. `VACATION_YEARLY_GRANTED_DAYS`(예: `2027:20`)는 회사가 통보한 그 해 총 연차(이월 포함)로, 설정한 해는 입사일 대신 1/1~12/31 기준으로 계산한다. 해마다 새 값을 추가해야 하고, 없는 해는 입사일 기준으로 돌아간다 |
+| `VACATION_HIRE_DATE` · `VACATION_FIRST_YEAR_ADVANCE_DAYS` · `VACATION_YEARLY_GRANTED_DAYS` | ❌ | 휴가 계산 입사일(YYYY-MM-DD)과 1년차 선지급 일수(1~11). 선지급을 설정하면 1년차 부여가 그 값으로 고정되고 2년차 15일은 그대로 — 없으면 한 달에 1일씩 계산. `VACATION_YEARLY_GRANTED_DAYS`(예: `2027:20`)는 회사가 통보한 그 해 총 연차(이월 포함)로, 설정한 해는 입사일 대신 1/1~12/31 기준으로 계산한다. 처음 설정한 해부터는 해마다 새 값을 추가해야 하고, 값이 없는 해는 부여·잔여를 "미입력"으로 표시한다 |
 | `CAREER_LOG_NOTION_PAGE_ID` · `CAREER_*_NOTION_PAGE_ID` | ⭕ | careerLog · 이력서/포트폴리오 Notion 적재 대상 |
 | `BLOG_PUBLISH_REPO` · `BLOG_PUBLISH_BRANCH` · `BLOG_MASK_FORBIDDEN_TERMS` · `BLOG_NOTION_STATUS_DRAFT_VALUE` · `BLOG_NOTION_STATUS_HOLD_VALUE` · `BLOG_GITHUB_PUBLISH_ENABLED` | ⭕ | `/blog-publish` 대상 저장소·브랜치·익명화 금지어·Notion 초안/보류 상태값과 저녁 GitHub 발행 승인 카드 스위치. 금지어 목록이 비면 발행 차단. 보류 상태값 기본은 `보류` — 편집 단계가 발행 부적합으로 판정한 초안이 여기로 옮겨져 큐를 막지 않는다 |
 | `PORTFOLIO_SITE_URL` | ⭕ | 포트폴리오 사이트 주소. autopilot 이 08~23시 10분마다 `/backend/health` 를 불러 무료 플랜에서 잠든 API 를 깨운다. 비우면 워밍업 슬롯이 꺼진다 |

@@ -33,6 +33,17 @@ describe('vacation.formatter', () => {
     expect(text).toContain('초과');
   });
 
+  it('부여 일수가 미입력이면 잔여 숫자 대신 입력 방법을 안내한다', () => {
+    const text = formatBalance({
+      ...balance,
+      grantedDays: null,
+      remainingDays: null,
+    });
+    expect(text).toContain('부여: 미입력');
+    expect(text).toContain('VACATION_YEARLY_GRANTED_DAYS');
+    expect(text).not.toContain('잔여: ');
+  });
+
   it('formatRegistered 는 등록 영업일 + 잔여', () => {
     const registered: LeaveUsageRecord = {
       id: 10,

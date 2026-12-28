@@ -61,6 +61,7 @@ export const AUTOPILOT_DELIVERY_ROUTE: Readonly<
   'pr-review-sweep': 'console',
   'reels-publish-offer': 'slack',
   'instagram-token-check': 'slack',
+  'vacation-yearly-grant': 'slack',
   // 수집은 평소 skip 이다. 연속 실패 알림만 보낸다(하루 1회).
   'reels-insights-collect': 'slack',
   'reels-insights-weekly': 'slack',
