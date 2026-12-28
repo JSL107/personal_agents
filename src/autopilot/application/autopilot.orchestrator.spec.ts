@@ -1850,6 +1850,84 @@ describe('AutopilotOrchestrator', () => {
     });
   });
 
+  describe('AutopilotPreviewRequest.expiresAt — 지연돼도 정한 시각에 만료된다', () => {
+    const EXPIRES_AT = new Date('2026-11-06T15:00:00Z');
+    const ENTRY: PlaybookEntry = {
+      ...makeEntry('reels-publish-offer', 'reels-publish-offer'),
+      riskTier: 'T1_PREVIEW',
+    };
+
+    // task 는 23:45 KST 에 돌고, 본문 발송이 끝난 시각만 바꾼다.
+    const runWithPostEndingAt = async (postedAtIso: string) => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-11-06T14:45:00Z'));
+      const createPreview = {
+        execute: jest.fn().mockResolvedValue({ id: 'PV1' }),
+      };
+      const slackNotifier = {
+        postMessage: jest.fn(async () => {
+          jest.setSystemTime(new Date(postedAtIso));
+          return { ts: 'TS1' };
+        }),
+        postPreviewMessage: jest
+          .fn()
+          .mockResolvedValue({ channelId: 'C1', messageTs: 'TS2' }),
+      };
+      const task = makeTask('reels-publish-offer', {
+        skip: false,
+        summaryText: '릴스',
+        previews: [
+          {
+            kind: PREVIEW_KIND.INSTAGRAM_REEL_PUBLISH,
+            payload: {},
+            previewText: '릴스',
+            expiresAt: EXPIRES_AT,
+          },
+        ],
+      });
+      const orchestrator = new AutopilotOrchestrator(
+        [task] as never,
+        slackNotifier as never,
+        {
+          acquireOnce: jest.fn().mockResolvedValue(true),
+          isDone: jest.fn().mockResolvedValue(false),
+        } as never,
+        createPreview as never,
+        { attachSlackMessage: jest.fn() } as never,
+      );
+      await orchestrator.runGroup('reels-publish-offer', [ENTRY], 'U1', 'C1');
+      return { createPreview, slackNotifier };
+    };
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('발송이 10분 걸리면 남은 5분만 유효한 카드를 만든다', async () => {
+      const { createPreview } = await runWithPostEndingAt(
+        '2026-11-06T14:55:00Z',
+      );
+
+      expect(createPreview.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ ttlMs: 5 * 60_000 }),
+      );
+    });
+
+    it('발송 중 만료 시각이 지나면 카드를 만들지 않고 알린다', async () => {
+      const { createPreview, slackNotifier } = await runWithPostEndingAt(
+        '2026-11-06T15:00:00Z',
+      );
+
+      expect(createPreview.execute).not.toHaveBeenCalled();
+      expect(slackNotifier.postPreviewMessage).not.toHaveBeenCalled();
+      expect(slackNotifier.postMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          text: expect.stringContaining('승인 카드 생략'),
+        }),
+      );
+    });
+  });
+
   // pr-review-sweep 이 도입한 계약 — 하루 1회 발송 가드(그룹×날짜)가 그날 첫 회차 이후
   // "이미 발송됨" 으로 막는 것을, 나중 회차에 새로 생긴 상태(예: 👎+수용 답글 모순 보류)
   // 까지 조용히 묻어 버리던 문제의 수정(카드 57 관련 봇 리뷰 대응).

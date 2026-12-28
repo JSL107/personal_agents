@@ -38,6 +38,17 @@ import {
 // 놓쳐도 다음 발화 직전까지 유효하도록 24h. (기존 1h 는 저녁 카드를 자주 EXPIRED 로 흘려보냄)
 const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
+const remainingTtlMs = ({
+  expiresAt,
+  ttlMs,
+}: AutopilotPreviewRequest): number => {
+  if (expiresAt === undefined) {
+    return ttlMs ?? PREVIEW_TTL_MS;
+  }
+  const remaining = expiresAt.getTime() - Date.now();
+  return remaining;
+};
+
 // 그룹 × 발화일 단위 발송 가드 키 — "같은 날 두 번 발송하지 않는다".
 const buildGuardKey = (groupKey: string, firedAtKst: string): string =>
   `autopilot:${groupKey}:${firedAtKst}`;
@@ -838,6 +849,18 @@ export class AutopilotOrchestrator {
         );
         continue;
       }
+      const ttlMs = remainingTtlMs(preview);
+      if (ttlMs <= 0) {
+        this.logger.warn(
+          `Autopilot[${groupKey}] 승인 카드 '${preview.kind}' 생성 생략 — 발송 전에 만료 시각이 지났습니다`,
+        );
+        await this.notifyOwner(
+          groupKey,
+          targets,
+          `_⚠️ 승인 카드 생략 (${preview.kind}) — 카드를 만들기 전에 만료 시각이 지났습니다._`,
+        );
+        continue;
+      }
       try {
         const created = await this.createPreview.execute({
           slackUserId: ownerSlackUserId,
@@ -845,7 +868,7 @@ export class AutopilotOrchestrator {
           payload: preview.payload,
           previewText: preview.previewText,
           slackText: preview.slackText,
-          ttlMs: preview.ttlMs ?? PREVIEW_TTL_MS,
+          ttlMs,
         });
         let coordinateSaved = false;
         for (const resolved of targets) {

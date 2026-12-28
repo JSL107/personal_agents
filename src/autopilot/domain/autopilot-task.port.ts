@@ -16,6 +16,9 @@ export interface AutopilotPreviewRequest {
   slackText?: string | null;
   // 개별 카드 보존 기간. 미지정이면 orchestrator 기본값(24시간)을 사용한다.
   ttlMs?: number;
+  // 정해진 시각에 만료돼야 하는 카드용. ttlMs 보다 우선한다. ttlMs 는 카드 저장 시점부터 세므로, task 실행·본문
+  // 발송이 늦어지면 그만큼 만료가 밀린다. 저장 시점에 이미 지난 시각이면 카드를 만들지 않는다.
+  expiresAt?: Date;
   // 승인 근거가 카드 밖(같은 task 의 `detailText` = 스레드 전문)에 있는 카드만 켠다.
   // 켜면 그 전문이 실제로 전달된 회차에만 카드를 만든다 — 전문이 유실됐는데 카드만 뜨면
   // 사용자는 확인할 것이 없는 채로 ✅ 를 누른다(blog-github-publish 카드는 본문에
