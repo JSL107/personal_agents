@@ -89,10 +89,9 @@ export class ReelsPublishOfferAutopilotTask implements AutopilotTask {
       : DEFAULT_SKILL_REELS_OUT_ROOT;
     const scanned = await scanReadyReels({ outRoot, day: firedAtKst });
     // 릴스는 당일에만 게시된다(assertReelOfToday). 카드도 그날 자정에 만료시켜 눌러도 실패할 버튼을 남기지 않는다.
-    const cardTtlMs =
-      kstDayStartOf(addDaysTo(firedAtKst, 1)).getTime() - this.now().getTime();
+    const cardExpiresAt = kstDayStartOf(addDaysTo(firedAtKst, 1));
     // 자정을 넘겨 늦게 돈 회차는 이미 만료된 카드를 만들게 되므로 내지 않는다.
-    const offerableReels = cardTtlMs > 0 ? scanned.ready : [];
+    const offerableReels = this.now() < cardExpiresAt ? scanned.ready : [];
     const cardPayloads: ReelPublishPayload[] = [];
     for (const reel of offerableReels) {
       // 같은 영상(해시)으로 낸 카드가 있으면 상태와 상관없이 다시 내지 않는다. reelKey 로 세면 취소한 카드도
@@ -114,7 +113,7 @@ export class ReelsPublishOfferAutopilotTask implements AutopilotTask {
       kind: PREVIEW_KIND.INSTAGRAM_REEL_PUBLISH,
       payload: reel,
       previewText: formatPreview(reel),
-      ttlMs: cardTtlMs,
+      expiresAt: cardExpiresAt,
     }));
     // 전날 것도 본다. 23:45 마지막 슬롯 뒤에 승인한 카드는 릴스만 올라가고 그 날짜를 다시 보는
     // 슬롯이 없어 스토리가 영영 남는다(2026-11-05 codex review). 카드가 그날 자정에 만료되므로 하루 전까지면 충분하다.

@@ -163,14 +163,13 @@ describe('ReelsPublishOfferAutopilotTask', () => {
     );
   });
 
-  it.each([
-    ['2026-11-06T00:00:00Z', 15 * 60 * 60_000],
-    ['2026-11-06T14:45:00Z', 15 * 60_000],
-  ])('%s 에 낸 카드는 그날 KST 자정에 만료된다', async (nowIso, ttlMs) => {
+  it('카드는 그날 KST 자정에 만료된다', async () => {
     await addDaily();
-    const result = await makeTask(nowIso).run(CONTEXT);
+    const result = await makeTask('2026-11-06T14:45:00Z').run(CONTEXT);
 
-    expect(result.previews?.[0].ttlMs).toBe(ttlMs);
+    expect(result.previews?.[0].expiresAt).toEqual(
+      new Date('2026-11-06T15:00:00Z'),
+    );
   });
 
   it('자정을 넘겨 돈 회차는 지난 날짜 카드를 내지 않는다', async () => {
