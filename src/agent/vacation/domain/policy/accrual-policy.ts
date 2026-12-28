@@ -1,6 +1,7 @@
 import {
   addDays,
   addYears,
+  comparePlainDate,
   monthsElapsed,
   PlainDate,
   yearsElapsed,
@@ -40,5 +41,37 @@ export class MonthlyThenFixed15Policy implements AccrualPolicy {
       periodStart: addYears(hireDate, years),
       periodEnd: addDays(addYears(hireDate, years + 1), -1),
     };
+  }
+}
+
+// 회사가 회계연도(1/1~12/31) 기준으로 통보한 부여 일수. 값이 있는 해는 통보값이 입사일 계산을 이긴다.
+// 통보 전 해의 입사일 회기는 12/31 에서 끊는다 — 안 끊으면 새해 사용분이 두 회기에 모두 잡힌다.
+// shortcut: 통보값이 없는 해는 입사일 기준으로 돌아간다, 매년 통보를 받으면 그 해 값을 추가한다.
+export class CalendarYearGrantPolicy implements AccrualPolicy {
+  constructor(
+    private readonly grantedDaysByYear: ReadonlyMap<number, number>,
+    private readonly fallback: AccrualPolicy,
+  ) {}
+
+  // eslint-disable-next-line no-restricted-syntax -- AccrualPolicy 인터페이스 시그니처를 따른다
+  accrualFor(hireDate: PlainDate, asOf: PlainDate): AccrualResult {
+    const yearEnd: PlainDate = { year: asOf.year, month: 12, day: 31 };
+    const grantedDays = this.grantedDaysByYear.get(asOf.year);
+    if (grantedDays !== undefined) {
+      return {
+        grantedDays,
+        periodStart: { year: asOf.year, month: 1, day: 1 },
+        periodEnd: yearEnd,
+      };
+    }
+
+    const accrual = this.fallback.accrualFor(hireDate, asOf);
+    const isCutByNextYear =
+      this.grantedDaysByYear.has(asOf.year + 1) &&
+      comparePlainDate(accrual.periodEnd, yearEnd) > 0;
+    if (isCutByNextYear) {
+      return { ...accrual, periodEnd: yearEnd };
+    }
+    return accrual;
   }
 }

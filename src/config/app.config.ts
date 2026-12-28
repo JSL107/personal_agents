@@ -1002,6 +1002,15 @@ export class EnvironmentVariables {
   @Max(11)
   VACATION_FIRST_YEAR_ADVANCE_DAYS?: number;
 
+  // 휴가 계산기 — 회사가 통보한 연도별 총 연차(이월 포함). 설정한 해는 1/1~12/31 회기로 계산한다.
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\d{4}:\d+(\.\d+)?(,\d{4}:\d+(\.\d+)?)*)?$/, {
+    message:
+      'VACATION_YEARLY_GRANTED_DAYS 는 "연도:일수" 를 공백 없이 쉼표로 이어야 합니다 (예: "2027:20,2028:18").',
+  })
+  VACATION_YEARLY_GRANTED_DAYS?: string;
+
   // Episodic Memory — 로컬 임베딩 모델 id + 차원. spec 2026-06-18.
   // 미설정 시 EpisodicMemoryModule 이 default('Xenova/multilingual-e5-small', 384) 사용.
   // 모델 변경 시 차원도 함께 변경하고 episodic_memory.embedding 컬럼/인덱스를 재생성해야 한다.

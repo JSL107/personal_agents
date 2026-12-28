@@ -89,6 +89,7 @@ describe('AnswerVacationQuestionUsecase', () => {
       used: 1,
     });
     expect(facts.usages).toHaveLength(2);
+    expect(facts.howToChange).toContain('VACATION_YEARLY_GRANTED_DAYS');
     expect(facts.howToChange).toContain('VACATION_FIRST_YEAR_ADVANCE_DAYS');
     // 답을 못 만들면 내보낼 결정론 요약도 함께 넘긴다.
     expect(answer.mock.calls[0][0].fallbackText).toContain('휴가 잔여');
