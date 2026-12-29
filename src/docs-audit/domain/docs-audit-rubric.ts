@@ -19,7 +19,7 @@ export const RUBRIC: readonly RubricItemSpec[] = [
     key: RubricItemKey.FACTUAL,
     label: '사실 일치',
     question:
-      '바뀐 문장에 들어간 이름·수치·기본값이 모두 코드 발췌에서 확인되는가',
+      '바뀐 문장에 들어간 이름·수치·기본값이 모두 코드 발췌에서 확인되고, 기존 서술을 뒤집는 편집은 주석이 아닌 실행 코드로 확인되는가',
     weight: 40,
     required: true,
   },
