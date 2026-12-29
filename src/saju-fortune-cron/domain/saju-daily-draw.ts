@@ -50,8 +50,10 @@ interface PersonalPickInput<T> extends DailyDrawInput {
   keyOf: (item: T) => string;
 }
 
-const hashOf = (value: string): string =>
-  createHash('sha256').update(value).digest('hex');
+const hashOf = (value: string): string => {
+  const hash = createHash('sha256').update(value).digest('hex');
+  return hash;
+};
 
 // 사람마다 다르게 섞은 순서를 하루 한 칸씩 돈다 — 한 바퀴를 다 돌기 전에는 같은 것이 나오지 않고,
 // 기록을 조회하지 않아도 같은 사람·날짜면 항상 같은 값이라 재시도해도 바뀌지 않는다.
