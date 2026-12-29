@@ -658,7 +658,7 @@ describe('EveningRetroPublishTask', () => {
     },
   );
 
-  it('(d) PR 없음 + worklog run 1건 있음 → previews.length === 1 (블로그만)', async () => {
+  it('(d) PR 없음 + worklog run 1건 있음 → 회고는 보내되 근거 본문이 없는 블로그 카드는 내지 않는다', async () => {
     const { task } = makeTask({
       prs: [],
       worklogRuns: [{ id: 1, output: 'worklog text', endedAt: new Date() }],
@@ -669,8 +669,7 @@ describe('EveningRetroPublishTask', () => {
     const result = await task.run(CTX);
 
     expect(result.skip).toBe(false);
-    expect(result.previews).toHaveLength(1);
-    expect(result.previews?.[0].kind).toBe(PREVIEW_KIND.EVENING_BLOG_PUBLISH);
+    expect(result.previews).toHaveLength(0);
   });
 
   // 시스템 시각(07-08 KST)과 회차 날짜(CTX 07-03)가 다르다 — 늦게 회수된 회차도 제목 날짜의 PR 을 읽어야 한다.
@@ -1115,6 +1114,41 @@ describe('EveningRetroPublishTask', () => {
     const outcome = await (agentRunService.execute as jest.Mock).mock.results[0]
       .value;
     expect(outcome.result.candidates).toHaveLength(2);
+  });
+
+  it('(p-2) 머지되지 않았거나 본문이 빈 PR 만 가리키는 후보는 건너뛰고 근거 본문이 있는 다음 후보를 낸다', async () => {
+    const candidate = (title: string, sourceRef: string) => ({
+      title,
+      keywords: ['k'],
+      blogValueScore: 80,
+      reason: '이유',
+      sourceRefs: [sourceRef],
+      outline: [],
+    });
+    const { task } = makeTask({
+      prs: [PR_ITEM, { ...PR_ITEM, number: 865, body: ' ' }],
+      worklogRuns: [],
+      dailyEvalRuns: [],
+      routeResult: {
+        ...RETRO_RESPONSE,
+        text: JSON.stringify({
+          candidates: [
+            candidate('근거없음', 'acme-corp/acme-api-v5#999'),
+            candidate('본문없음', 'acme-corp/acme-api-v5#865'),
+            candidate('근거있음', 'acme-corp/acme-api-v5#864'),
+          ],
+          prNotes: [],
+        }),
+      },
+    });
+
+    const result = await task.run(CTX);
+    const blogCards = (result.previews ?? []).filter(
+      (preview) => preview.kind === PREVIEW_KIND.EVENING_BLOG_PUBLISH,
+    );
+
+    expect(blogCards).toHaveLength(1);
+    expect(blogCards[0].previewText).toContain('근거있음');
   });
 
   // 메인 줄에서 키워드를 뺐으므로 스레드가 유일한 표시 위치다. 후보가 적고 이유도 짧다는

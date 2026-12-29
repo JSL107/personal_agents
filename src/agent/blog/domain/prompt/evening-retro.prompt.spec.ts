@@ -3,6 +3,7 @@ import {
   buildEveningBlogCandidatesPrompt,
   EVENING_BLOG_BODY_SYSTEM_PROMPT,
   EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT,
+  EXPERIENCE_BLOG_RULES,
   formatRetroContext,
   formatRetroPrSection,
   parseEveningBlogCandidatesOutput,
@@ -327,6 +328,39 @@ describe('buildEveningBlogBodyPrompt', () => {
     expect(prompt).toContain('정합성 불일치였다.');
   });
 
+  const promptWithBody = (body: string): string =>
+    buildEveningBlogBodyPrompt({
+      title: '주제',
+      keywords: [],
+      retroContext: '',
+      sourcePrs: [{ repo: 'acme/app', number: 1, url: 'u', title: 't', body }],
+    });
+
+  it('PR 뒤쪽의 검증 결과까지 싣고, 자르지 않았으면 생략 표시도 없다', () => {
+    const prompt = promptWithBody(`${'가'.repeat(5000)}검증: 819개 파일 일치`);
+
+    expect(prompt).toContain('검증: 819개 파일 일치');
+    expect(prompt).not.toContain('이하 생략');
+  });
+
+  it('작성자 PC 의 계정 이름을 가리고, 이어지는 경로는 발행 게이트에 걸리지 않게 줄인다', () => {
+    const prompt = promptWithBody(
+      '`/Users/kim.dev` 를 `C:\\Users\\kim` 으로. `/Users/kim/repos/a`, `C:/Users/kim/.claude`, (/Users/홍길동)',
+    );
+
+    expect(prompt).not.toContain('kim');
+    expect(prompt).toContain('(/Users/jdoe)');
+    expect(prompt).toContain('`/Users/jdoe` 를 `C:\\Users\\jdoe` 으로');
+    expect(prompt).toContain('`~/repos/a`, `~/.claude`');
+  });
+
+  it('상한을 넘겨 자르면 잘렸다고 밝힌다', () => {
+    const prompt = promptWithBody(`${'가'.repeat(6000)}꼬리`);
+
+    expect(prompt).not.toContain('꼬리');
+    expect(prompt).toContain('이하 생략');
+  });
+
   it('outline 이 있으면 초안 개요 섹션을 포함한다', () => {
     const input = {
       title: '유령 학급 근본 수정',
@@ -387,6 +421,7 @@ describe('EVENING_BLOG_BODY_SYSTEM_PROMPT', () => {
       '근거 PR 과 회고는 글쓴이가 직접 한 작업이다',
     );
     expect(KOREAN_BLOG_CONTENT_RULES).not.toContain('직접 한');
+    expect(EVENING_BLOG_BODY_SYSTEM_PROMPT).toContain(EXPERIENCE_BLOG_RULES);
   });
 });
 
