@@ -42,10 +42,16 @@ describe('buildSajuFortunePrompt', () => {
     expect(promptWithoutRecent).not.toContain('이미 보낸 문장');
   });
 
-  it('넘겨받은 올해·이번 달 흐름을 싣고, 총운에서만 엮으라고 한다', () => {
+  it('넘겨받은 올해·이번 달 흐름을 싣고, 맞닿는 날에만 총운에서 엮으라고 한다', () => {
     expect(prompt).toContain('- 올해(병오년)의 흐름:');
     expect(prompt).toContain('- 이번 달(무술월)의 흐름:');
-    expect(prompt).toContain('"총운:" 에서만 한 번 짧게 엮는다');
+    expect(prompt).toContain('"총운:" 에서만, 오늘과 잘 맞닿는 날에만');
+  });
+
+  it('기운 이름을 본문에 적지 말고 느낌으로 바꿔 쓰라고 한다', () => {
+    expect(prompt).toContain('기운 이름으로 적지 않는다');
+    expect(prompt).not.toContain('기운 이름은 "총운:" 에서만 쓴다');
+    expect(prompt).not.toContain('예: 계해일, 물 기운');
   });
 
   it('타고난 기운 소개로 시작하지 말라고 못박는다', () => {
