@@ -1557,125 +1557,36 @@ describe('PublishNotionDraftUsecase', () => {
     );
   });
 
-  // 기존 큐(회사 PR 회고 다수)는 하루 1건씩만 나간다. 오늘의 공부 초안을 뒤에 붙이면
-  // 오늘 만든 글이 2주 뒤에 발행돼 기술 내용이 낡는다.
-  it('오늘의 공부 초안은 더 오래된 초안보다 먼저 집는다', async () => {
-    const oldPrDraft = {
-      ...draft,
-      pageId: 'page-old-pr',
-      title: '오래된 PR 회고',
-      sourceType: 'PR',
-      // 고정 시각(2026-08-19)에서 9일 전. 굶음 기준(14일)을 넘기지 않는다 — 넘기면 이 테스트가
-      // 재려는 것이 새치기인지 굶음 통행권인지 갈리지 않는다.
-      createdTime: '2026-08-10T16:00:00.000Z',
-    };
-    const todayStudyDraft = {
-      ...draft,
-      pageId: 'page-study-today',
-      title: '오늘의 공부 딥다이브',
-      sourceType: '오늘의 공부',
-      createdTime: '2026-08-20T02:00:00.000Z',
-    };
-    const { usecase, notionClient } = buildUsecase({
-      drafts: [oldPrDraft, todayStudyDraft],
-    });
+  // 두 초안을 모두 과거 시각으로 둬 응답 순서·나이가 아니라 출처가 순서를 정하는지 본다.
+  // 40일 묵은 오늘의 공부도 앞서지 못해야 한다 — 오래 기다린 초안 예외를 되살리면 깨진다.
+  it.each(['PR', '공개 PR'])(
+    '%s 경험 글은 더 오래된 오늘의 공부보다 먼저 집는다',
+    async (sourceType) => {
+      const oldStudyDraft = {
+        ...draft,
+        pageId: 'page-old-study',
+        title: '오래된 오늘의 공부',
+        sourceType: '오늘의 공부',
+        createdTime: '2026-07-10T16:00:00.000Z',
+      };
+      const newExperienceDraft = {
+        ...draft,
+        pageId: 'page-new-experience',
+        title: '새 경험 글',
+        sourceType,
+        createdTime: '2026-08-19T02:00:00.000Z',
+      };
+      const { usecase, notionClient } = buildUsecase({
+        drafts: [oldStudyDraft, newExperienceDraft],
+      });
 
-    await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
+      await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
 
-    expect(notionClient.getPageMarkdown).toHaveBeenCalledWith(
-      'page-study-today',
-    );
-  });
-
-  // 위 새치기가 고정이면 뒤에 선 출처는 영원히 발행되지 않는다 — 오늘의 공부 초안이 매일 1건씩
-  // 들어오고 발행은 하루 1건이라, 2026-08~09 발행본 11편이 전부 오늘의 공부였고 그 사이 큐의
-  // 회고 초안은 한 건도 나가지 못했다. 굶은 쪽에 통행권을 준다.
-  //
-  // 날짜를 상대값으로 만든다. 하드코딩하면 시간이 지나면서 둘 다 굶어 이 테스트가 재려는
-  // "한쪽만 굶은" 상태를 재현하지 못한다.
-  const daysAgo = (days: number): string =>
-    new Date(Date.now() - days * 24 * 60 * 60 * 1_000).toISOString();
-
-  it('2주 넘게 밀린 회고 초안은 오늘 만든 오늘의 공부보다 먼저 집는다', async () => {
-    const starvedPrDraft = {
-      ...draft,
-      pageId: 'page-starved-pr',
-      title: '2주 넘게 밀린 PR 회고',
-      sourceType: 'PR',
-      createdTime: daysAgo(20),
-    };
-    const todayStudyDraft = {
-      ...draft,
-      pageId: 'page-study-today',
-      title: '오늘의 공부 딥다이브',
-      sourceType: '오늘의 공부',
-      createdTime: daysAgo(0),
-    };
-    const { usecase, notionClient } = buildUsecase({
-      drafts: [todayStudyDraft, starvedPrDraft],
-    });
-
-    await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
-
-    expect(notionClient.getPageMarkdown).toHaveBeenCalledWith(
-      'page-starved-pr',
-    );
-  });
-
-  // 통행권이 14일치만 풀고 다시 막히지 않는지 본다. 회고가 나가는 동안 쌓인 오늘의 공부도
-  // 14일을 넘기면 같은 굶음 그룹에 들어오는데, 그 안에서 출처 우선순위를 다시 적용하면
-  // 남은 회고가 또 뒤로 밀린다(리뷰 지적). 굶은 것끼리는 오래된 순이어야 한다.
-  it('둘 다 밀렸으면 출처를 보지 않고 오래된 초안을 먼저 집는다', async () => {
-    const olderPrDraft = {
-      ...draft,
-      pageId: 'page-older-pr',
-      title: '가장 오래 밀린 PR 회고',
-      sourceType: 'PR',
-      createdTime: daysAgo(40),
-    };
-    const starvedStudyDraft = {
-      ...draft,
-      pageId: 'page-starved-study',
-      title: '밀린 오늘의 공부',
-      sourceType: '오늘의 공부',
-      createdTime: daysAgo(20),
-    };
-    const { usecase, notionClient } = buildUsecase({
-      drafts: [starvedStudyDraft, olderPrDraft],
-    });
-
-    await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
-
-    expect(notionClient.getPageMarkdown).toHaveBeenCalledWith('page-older-pr');
-  });
-
-  // 통행권이 새치기를 대체하면 안 된다. 굶은 초안이 없을 때는 기존대로 오늘의 공부가 먼저다
-  // — 이 축이 없으면 위 테스트만 보고 우선순위를 통째로 뒤집어도 초록이 뜬다.
-  it('둘 다 밀리지 않았으면 오늘의 공부가 먼저다', async () => {
-    const recentPrDraft = {
-      ...draft,
-      pageId: 'page-recent-pr',
-      title: '최근 PR 회고',
-      sourceType: 'PR',
-      createdTime: daysAgo(3),
-    };
-    const todayStudyDraft = {
-      ...draft,
-      pageId: 'page-study-today',
-      title: '오늘의 공부 딥다이브',
-      sourceType: '오늘의 공부',
-      createdTime: daysAgo(0),
-    };
-    const { usecase, notionClient } = buildUsecase({
-      drafts: [recentPrDraft, todayStudyDraft],
-    });
-
-    await usecase.execute({ titleQuery: '', slackUserId: 'U1' });
-
-    expect(notionClient.getPageMarkdown).toHaveBeenCalledWith(
-      'page-study-today',
-    );
-  });
+      expect(notionClient.getPageMarkdown).toHaveBeenCalledWith(
+        'page-new-experience',
+      );
+    },
+  );
 
   // 편집이 고른 분류가 발행본 frontmatter 까지 실제로 전달되는지 본다. 파서와 frontmatter
   // 생성기는 각각 덮여 있지만, 그 사이 배선이 끊기면 두 테스트 모두 통과하면서 분류만 조용히
@@ -2217,7 +2128,7 @@ describe('차단된 초안 큐 막힘', () => {
   });
 
   // 예외로 끝난 회차는 원장에 FAILED 로 남아 성공 조회에 잡히지 않는다. 코드 변형·과삭제처럼
-  // 그 초안이 있는 한 매번 같은 결과를 내는 실패가 있고, 굶은 초안 우선 규칙과 겹치면 그 한 건이
+  // 그 초안이 있는 한 매번 같은 결과를 내는 실패가 있고, 오래된 초안 우선 규칙과 겹치면 그 한 건이
   // 매일 큐 맨 앞을 차지한다 — 2026-09-07 에 초안 32건이 그렇게 멈췄다.
   it('최근 실패한 초안도 뒤로 미루고 다음 초안을 집는다', async () => {
     const { usecase, notionClient } = buildUsecase({
