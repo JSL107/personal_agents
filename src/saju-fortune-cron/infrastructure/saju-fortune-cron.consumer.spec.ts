@@ -15,6 +15,7 @@ import { SendDailyFortunesUsecase } from '../application/send-daily-fortunes.use
 import { CardCollagePort } from '../domain/port/card-collage.port';
 import { FortuneCardImagePort } from '../domain/port/fortune-card-image.port';
 import { SajuFortuneDayRepositoryPort } from '../domain/port/saju-fortune-day.repository.port';
+import { drawDailyOf } from '../domain/saju-daily-draw';
 import { fortuneDateOf } from '../domain/saju-fortune-chat';
 import { SajuFortuneCronJobData } from '../domain/saju-fortune-cron.type';
 import * as renderModule from '../domain/saju-fortune-render';
@@ -26,6 +27,10 @@ const RECIPIENTS = 'U111|길동|丙寅 辛卯 壬戌 庚子;U222|철수|戊辰 �
 const ORDINARY_DAY = new Date('2026-11-10T00:00:00Z');
 // 2026-11-16 09:00 KST = 월요일(갑오일), 특별한 날 아님.
 const MONDAY = new Date('2026-11-16T00:00:00Z');
+const CARD = drawDailyOf({
+  slackUserId: 'U111',
+  fortuneDate: '2026-11-10',
+}).card;
 const JOB = {
   name: 'saju-fortune-cron',
   data: { recipientSlackUserIds: ['U111', 'U222'] },
@@ -42,6 +47,7 @@ describe('SajuFortuneCronConsumer', () => {
   let uploadImageFile: jest.Mock;
   let recordSent: jest.Mock;
   let findMissionKeys: jest.Mock;
+  let findBodies: jest.Mock;
   let toThumbnail: jest.Mock;
   let findMissionDay: jest.Mock;
   let consumer: SajuFortuneCronConsumer;
@@ -65,6 +71,7 @@ describe('SajuFortuneCronConsumer', () => {
     uploadImageFile = jest.fn().mockResolvedValue({ fileId: 'F1' });
     recordSent = jest.fn().mockResolvedValue(undefined);
     findMissionKeys = jest.fn().mockResolvedValue([]);
+    findBodies = jest.fn().mockResolvedValue([]);
     toThumbnail = jest.fn().mockResolvedValue(Buffer.from('jpg'));
     findMissionDay = jest.fn().mockResolvedValue(undefined);
     // 유스케이스는 실제 것을 쓰고 바깥 의존(설정·LLM·Slack·Redis·DB·그림)만 흉내 낸다 — 옮기기 전과 같은
@@ -85,6 +92,7 @@ describe('SajuFortuneCronConsumer', () => {
     const fortuneDays = stubOf<SajuFortuneDayRepositoryPort>({
       recordSent,
       findMissionKeys,
+      findBodies,
       findMissionDay,
     });
     const generator = new FortuneGenerator(
@@ -164,7 +172,10 @@ describe('SajuFortuneCronConsumer', () => {
   });
 
   it('발송이 실패하면 잡았던 가드를 풀어 재시도가 다시 보내게 한다', async () => {
-    postMessage.mockRejectedValueOnce(new Error('slack 500'));
+    // 그림 붙인 발송과 글만 보내는 재시도가 모두 실패해야 그 사람의 발송 실패다.
+    postMessage
+      .mockRejectedValueOnce(new Error('slack 500'))
+      .mockRejectedValueOnce(new Error('slack 500'));
 
     await expect(consumer.process(JOB)).rejects.toThrow('1/2명: 길동');
 
@@ -251,28 +262,29 @@ describe('SajuFortuneCronConsumer', () => {
     expect(fortuneDateOf(text)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('카드 두 줄은 본문에서 떼어 그림으로 그리고, 그림과 글을 한 메시지로 보낸다', async () => {
+  it('코드가 뽑은 타로 카드를 그리고, 카드 줄·글·그림을 한 메시지로 보낸다', async () => {
     route.mockResolvedValue({
-      text: '좋은 날이야\n\nCARD_TITLE: THE QUIET SUN\nCARD_SCENE: A golden sun over a field.',
+      text: '좋은 날이야',
     });
 
     await consumer.process(JOB);
 
-    expect(generateImage.mock.calls[0][0]).toContain('THE QUIET SUN');
-    expect(generateImage.mock.calls[0][0]).toContain('A golden sun');
+    expect(generateImage.mock.calls[0][0]).toContain(`"${CARD.title}"`);
+    expect(route.mock.calls[0][0].request.prompt).toContain(CARD.meaning);
     const [input] = postMessage.mock.calls[0];
     expect(input.text).toContain('좋은 날이야');
-    expect(input.text).not.toContain('CARD_');
+    expect(input.text.split('\n')[1]).toBe(
+      `🃏 오늘의 카드: ${CARD.name}(${CARD.title}) · ${CARD.meaning}`,
+    );
+    expect(fortuneDateOf(input.text)).toBe('2026-11-10');
     expect(input.image).toEqual({
       fileId: 'F1',
-      altText: '오늘의 운세 카드 — THE QUIET SUN',
+      altText: `오늘의 운세 카드 — ${CARD.name}(${CARD.title})`,
     });
   });
 
   it('그림 생성이 실패해도 글만은 보낸다', async () => {
-    route.mockResolvedValue({
-      text: '좋은 날이야\nCARD_TITLE: THE QUIET SUN\nCARD_SCENE: A sun.',
-    });
+    route.mockResolvedValue({ text: '좋은 날이야' });
     generateImage.mockRejectedValue(new Error('codex 시간 초과'));
 
     await consumer.process(JOB);
@@ -283,9 +295,7 @@ describe('SajuFortuneCronConsumer', () => {
   });
 
   it('그림을 붙인 발송이 실패하면 글만 한 번 더 보내고 가드는 유지한다', async () => {
-    route.mockResolvedValue({
-      text: '좋은 날이야\nCARD_TITLE: THE QUIET SUN\nCARD_SCENE: A sun.',
-    });
+    route.mockResolvedValue({ text: '좋은 날이야' });
     postMessage
       .mockRejectedValueOnce(new Error('invalid_blocks'))
       .mockResolvedValue(undefined);
@@ -302,19 +312,9 @@ describe('SajuFortuneCronConsumer', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
-  it('카드 줄이 없으면 그림을 만들지 않는다', async () => {
-    await consumer.process(JOB);
-
-    expect(generateImage).not.toHaveBeenCalled();
-    expect(postMessage.mock.calls[0][0].image).toBeUndefined();
-  });
-
   describe('오늘의 미션과 하루 기록', () => {
-    const CARD_RESPONSE =
-      '좋은 날이야\nCARD_TITLE: THE QUIET SUN\nCARD_SCENE: A sun.';
-
     it('발송 뒤 고른 미션·AI 본문·카드를 기록한다', async () => {
-      route.mockResolvedValue({ text: CARD_RESPONSE });
+      route.mockResolvedValue({ text: '좋은 날이야' });
 
       await consumer.process(JOB);
 
@@ -324,7 +324,7 @@ describe('SajuFortuneCronConsumer', () => {
         slackUserId: 'U111',
         fortuneDate: '2026-11-10',
         aiBody: '좋은 날이야',
-        card: { title: 'THE QUIET SUN', thumbnail: Buffer.from('jpg') },
+        card: { title: CARD.title, thumbnail: Buffer.from('jpg') },
       });
       expect(toThumbnail).toHaveBeenCalledWith(Buffer.from('png'));
       expect(postMessage.mock.calls[0][0].text).toContain(
@@ -342,6 +342,28 @@ describe('SajuFortuneCronConsumer', () => {
         slackUserId: 'U111',
         period: { from: '2026-10-27', until: '2026-11-10' },
       });
+    });
+
+    it('지난 7일 본문을 피할 문장으로 프롬프트에 싣는다', async () => {
+      findBodies.mockResolvedValue(['어제는 맑은 날이야']);
+
+      await consumer.process(JOB);
+
+      expect(findBodies).toHaveBeenCalledWith({
+        slackUserId: 'U111',
+        period: { from: '2026-11-03', until: '2026-11-10' },
+      });
+      expect(route.mock.calls[0][0].request.prompt).toContain(
+        '> 어제는 맑은 날이야',
+      );
+    });
+
+    it('지난 본문 조회가 실패해도 보낸다', async () => {
+      findBodies.mockRejectedValue(new Error('db down'));
+
+      await consumer.process(JOB);
+
+      expect(postMessage).toHaveBeenCalledTimes(2);
     });
 
     it('진 실행(다른 실행이 키를 잡음)은 기록하지 않는다', async () => {
@@ -363,7 +385,7 @@ describe('SajuFortuneCronConsumer', () => {
     });
 
     it('그림 첨부가 실패해 글만 나가면 카드 없이 기록한다', async () => {
-      route.mockResolvedValue({ text: CARD_RESPONSE });
+      route.mockResolvedValue({ text: '좋은 날이야' });
       postMessage
         .mockRejectedValueOnce(new Error('invalid_blocks'))
         .mockResolvedValue(undefined);
@@ -375,7 +397,7 @@ describe('SajuFortuneCronConsumer', () => {
     });
 
     it('썸네일 변환이 실패하면 카드 없이 기록한다', async () => {
-      route.mockResolvedValue({ text: CARD_RESPONSE });
+      route.mockResolvedValue({ text: '좋은 날이야' });
       toThumbnail.mockRejectedValue(new Error('sharp'));
 
       await consumer.process(JOB);
@@ -455,13 +477,19 @@ describe('SajuFortuneCronConsumer', () => {
 
     it('일일이 실패한 사람은 추가를 건너뛰고, 다른 사람은 둘 다 받는다', async () => {
       jest.setSystemTime(MONDAY);
-      postMessage.mockRejectedValueOnce(new Error('slack 500'));
+      // 그림 붙인 발송과 글만 보내는 재시도가 모두 실패해야 그 사람의 발송 실패다.
+      postMessage
+        .mockRejectedValueOnce(new Error('slack 500'))
+        .mockRejectedValueOnce(new Error('slack 500'));
 
       await expect(consumer.process(JOB)).rejects.toThrow(
         '사주 운세 발송 실패 1/2명: 길동',
       );
 
-      expect(textsFor('U111')).toHaveLength(1);
+      // 일일을 두 번 시도했을 뿐 추가 메시지는 없다.
+      const failed = textsFor('U111');
+      expect(failed).toHaveLength(2);
+      expect(failed.every((text) => text.includes('오늘의 운세'))).toBe(true);
       expect(textsFor('U222')).toHaveLength(2);
     });
 

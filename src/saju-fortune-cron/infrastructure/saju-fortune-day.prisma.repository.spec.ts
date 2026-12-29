@@ -77,6 +77,28 @@ describe('SajuFortuneDayPrismaRepository', () => {
     expect(argument.orderBy).toEqual({ fortuneDate: 'desc' });
   });
 
+  it('findBodies 는 기간 안의 본문만 최근 순으로 읽는다', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ aiBody: '본문' }]);
+
+    const bodies = await repositoryWith({ findMany }).findBodies({
+      slackUserId: 'U1',
+      period: { from: '2026-11-03', until: '2026-11-10' },
+    });
+
+    expect(bodies).toEqual(['본문']);
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        slackUserId: 'U1',
+        fortuneDate: {
+          gte: utcMidnightOf('2026-11-03'),
+          lt: utcMidnightOf('2026-11-10'),
+        },
+      },
+      orderBy: { fortuneDate: 'desc' },
+      select: { aiBody: true },
+    });
+  });
+
   it('findMissionDay 는 본문·썸네일을 읽지 않는다', async () => {
     const createdAt = new Date('2026-11-10T00:00:00Z');
     const findUnique = jest.fn().mockResolvedValue({

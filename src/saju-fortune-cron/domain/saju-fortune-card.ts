@@ -1,82 +1,31 @@
-// 운세 응답 끝의 카드 두 줄(받는 사람에게는 안 보임)을 떼어 그림 생성 입력으로 쓴다.
-export const CARD_TITLE_LABEL = 'CARD_TITLE:';
-export const CARD_SCENE_LABEL = 'CARD_SCENE:';
+import { TarotCard } from './saju-tarot-deck';
 
-// 그림에 실제로 찍히는 글자라 영문 대문자만 받는다 — 한글은 그림 모델이 깨뜨린다.
-const CARD_TITLE_PATTERN = /^[A-Z][A-Z' -]{2,39}$/;
-const MAXIMUM_SCENE_LENGTH = 400;
+// 날마다 돌아가는 그림풍. 하나로 고정하면 카드가 달라도 같은 그림으로 보였다.
+// 2:3 비율과 아래 제목 띠만 같게 두어 카드 모음에서 한 덱처럼 보이게 한다.
+export const CARD_ART_STYLES = [
+  'Loose watercolor on textured white paper, soft bleeding washes, unpainted white space, palette of coral, mint and pale yellow, thin hand-drawn pencil border. Write the title in dark, clearly readable ink.',
+  'Traditional Korean minhwa folk painting on aged hanji paper, flat mineral pigments in obangsaek red, blue, yellow, white and green, bold ink outlines, stylised clouds and pine, simple red line border.',
+  'Bold woodblock linocut print, only three flat inks: black, vermilion red and cream paper, visible carving marks, strong graphic shapes, thick black border.',
+  'Stained glass window, thick black lead lines, luminous jewel colours of emerald, ruby, amber and violet, geometric facets, light glowing through the glass, lead frame border.',
+  'Art nouveau poster, flowing whiplash curves, flat pastel colours of sage, dusty rose and ivory, elegant botanical outline, decorative arch border.',
+  'Layered paper-cut craft diorama photographed from the front, stacked coloured cardstock with real soft shadows, playful palette of tangerine, teal, pink and cream, cut-paper border.',
+  '16-bit pixel art, crisp large square pixels, limited palette of magenta, cyan, purple and lemon, retro game item-card look, chunky pixel border.',
+] as const;
 
-export interface FortuneCard {
-  title: string;
-  scene: string;
+export interface FortuneCardImagePromptInput {
+  card: TarotCard;
+  artStyle: string;
 }
 
-export interface ParsedFortune {
-  body: string;
-  // 두 줄 중 하나라도 없거나 형식이 틀리면 없다 — 그림 없이 글만 보낸다.
-  card?: FortuneCard;
-}
-
-const valueAfter = ({
-  line,
-  label,
-}: {
-  line: string;
-  label: string;
-}): string => {
-  const valueStart = line.indexOf(label) + label.length;
-  const value = line.slice(valueStart).trim();
-  return value;
-};
-
-// 줄이 없으면(모델이 라벨을 빼먹음) 빈 문자열 — 뒤의 형식 검사가 카드 없음으로 처리한다.
-const valueOfLine = ({
-  line,
-  label,
-}: {
-  line: string | undefined;
-  label: string;
-}): string => {
-  if (line === undefined) {
-    return '';
-  }
-  const value = valueAfter({ line, label });
-  return value;
-};
-
-export const parseFortuneResponse = (text: string): ParsedFortune => {
-  const lines = text.split('\n');
-  const titleLine = lines.find((line) => line.includes(CARD_TITLE_LABEL));
-  const sceneLine = lines.find((line) => line.includes(CARD_SCENE_LABEL));
-  // 카드 줄은 형식이 틀려도 본문에서 뺀다 — 받는 사람에게 "CARD_TITLE:" 이 보이면 안 된다.
-  const body = lines
-    .filter(
-      (line) =>
-        !line.includes(CARD_TITLE_LABEL) && !line.includes(CARD_SCENE_LABEL),
-    )
-    .join('\n')
-    .trim();
-
-  const title = valueOfLine({ line: titleLine, label: CARD_TITLE_LABEL });
-  const scene = valueOfLine({
-    line: sceneLine,
-    label: CARD_SCENE_LABEL,
-  }).slice(0, MAXIMUM_SCENE_LENGTH);
-  if (!CARD_TITLE_PATTERN.test(title) || scene.length === 0) {
-    return { body };
-  }
-  return { body, card: { title, scene } };
-};
-
-// 그림 모델에 넘기는 지시. 스타일은 고정해 매일 같은 카드 덱처럼 보이게 하고, 장면만 바꾼다.
+// 그림 모델에 넘기는 지시.
 export const buildFortuneCardImagePrompt = ({
-  title,
-  scene,
-}: FortuneCard): string =>
+  card,
+  artStyle,
+}: FortuneCardImagePromptInput): string =>
   [
     'Generate exactly one image with your image generation tool. Do not run any shell commands.',
-    'A mystical tarot card, portrait 2:3, ornate gold border with star motifs, rich painterly illustration, deep navy and gold palette.',
-    `Scene: ${scene}`,
-    `The only text on the card is the title "${title}" in a gold banner at the bottom. No other letters, numbers or faces.`,
+    `A tarot card, portrait 2:3. Art style: ${artStyle}`,
+    `Scene: ${card.scene}.`,
+    `The only text on the card is the title "${card.title}" in a banner at the bottom, drawn in the same art style, with no punctuation after it. No other letters or numbers. No human faces.`,
     'After the image is generated, reply with the single word DONE.',
   ].join('\n');

@@ -317,7 +317,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `AUTOPILOT_HARNESS_TARGET` | ⭕ | AI 도구 주간 점검 전용 채널. 미설정 시 등록하지 않음 |
 | `COMPANY_GITHUB_ORG` · `COMPANY_PATH_KEYWORDS` | ⭕ | AI 도구 주간 점검이 회사 작업을 가르는 조직명과, remote 없는 세션 경로용 키워드(콤마 구분). 조직명 미설정 시 회사로 가르지 않음(전부 개인 + 「회사 PR 0건」 경고) |
 | `AUTOPILOT_REVIEW_TARGET` | ⭕ | 리뷰 라인(PR 리뷰 스윕 요약) 전용 발송 대상. 미설정 시 `AUTOPILOT_TARGET` |
-| `SAJU_FORTUNE_RECIPIENTS` · `SAJU_FORTUNE_CRON` | ❌ | 매일 사주 운세 DM. 받는 사람마다 발송 시각을 따로 정할 수 있다. 형식은 [표 아래](#사주-운세-받는-사람-형식) |
+| `SAJU_FORTUNE_RECIPIENTS` · `SAJU_FORTUNE_CRON` | ❌ | 매일 사주 운세 DM. 타로 78장 중 하루 한 장을 사람마다 다른 순서로 뽑아(78일 동안 겹치지 않음) 7가지 그림풍으로 돌려 그린다. 받는 사람마다 발송 시각을 따로 정할 수 있다. 형식은 [표 아래](#사주-운세-받는-사람-형식) |
 | `SAJU_MISSION_CHECK_CRON` | ❌ | 아침 사주 운세에 붙는 「오늘의 미션」을 했는지 저녁에 버튼 DM 으로 묻는다(KST cron, 기본 `0 21 * * *`). 답한 메시지의 「N월 카드 모음」 버튼은 그달 받은 운세 카드를 한 장으로 모아 보여 준다. `off` 면 저녁 확인을 끈다 |
 | `IDEA_CHANNEL_ID` | ⭕ | 평일 09:00 KST 아이디어 판정 대상 Slack 채널 ID(`C...`/`G...`). 미설정 시 해당 task 건너뜀 |
 | `CONSOLE_OWNER_SLACK_USER_ID` | ❌ | 콘솔 지시·승인 주체 — 없으면 콘솔 쓰기 503 |

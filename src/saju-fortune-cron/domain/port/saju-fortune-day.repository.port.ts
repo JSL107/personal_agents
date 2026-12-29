@@ -60,6 +60,8 @@ export interface SajuFortuneDayRepositoryPort {
   recordSent(day: SentFortuneDay): Promise<void>;
   // 날짜 내림차순.
   findMissionKeys(query: PeriodQuery): Promise<RecentMission[]>;
+  // 날짜 내림차순.
+  findBodies(query: PeriodQuery): Promise<string[]>;
   findMissionDay(key: SajuFortuneDayKey): Promise<MissionDay | undefined>;
   // false = 그날 행이 없다.
   answerMission(answer: MissionAnswer): Promise<boolean>;
