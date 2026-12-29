@@ -145,7 +145,7 @@ const MISSION_CATEGORIES = FORTUNE_SCORE_KEYS.filter(
   (key): key is FortuneCategory => key !== FortuneScoreKey.총운,
 );
 
-const dayIndexOf = (fortuneDate: string): number =>
+export const dayIndexOf = (fortuneDate: string): number =>
   countKstDaysBetween(DAY_INDEX_EPOCH, utcMidnightOf(fortuneDate));
 
 // 가장 낮은 항목들. 네 항목이 모두 높으면 약한 곳이 없는 날이라 네 항목 전부.

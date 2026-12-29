@@ -1,5 +1,6 @@
 import {
   monthPeriodOf,
+  recentBodyPeriodOf,
   recentMissionPeriodOf,
   weekPeriodOf,
 } from './saju-fortune-period';
@@ -8,6 +9,13 @@ describe('사주 하루 기록 조회 기간', () => {
   it('최근 미션은 오늘을 빼고 그 앞 14일', () => {
     expect(recentMissionPeriodOf({ today: '2026-11-10' })).toEqual({
       from: '2026-10-27',
+      until: '2026-11-10',
+    });
+  });
+
+  it('지난 본문은 오늘을 빼고 그 앞 7일', () => {
+    expect(recentBodyPeriodOf({ today: '2026-11-10' })).toEqual({
+      from: '2026-11-03',
       until: '2026-11-10',
     });
   });

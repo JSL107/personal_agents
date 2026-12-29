@@ -1,8 +1,5 @@
-import {
-  buildSajuFortunePrompt,
-  METAPHOR_THEMES,
-  metaphorThemeOf,
-} from './saju-fortune.prompt';
+import { drawDailyOf } from './saju-daily-draw';
+import { buildSajuFortunePrompt } from './saju-fortune.prompt';
 
 const RECIPIENT = {
   slackUserId: 'U1',
@@ -10,40 +7,39 @@ const RECIPIENT = {
   natalPillars: ['丙寅', '辛卯', '壬戌', '庚子'],
 };
 
-describe('metaphorThemeOf', () => {
-  it('같은 날짜는 같은 소재, 연속한 날짜는 다른 소재다', () => {
-    expect(metaphorThemeOf('2026-11-02')).toBe(metaphorThemeOf('2026-11-02'));
-    expect(metaphorThemeOf('2026-11-02')).not.toBe(
-      metaphorThemeOf('2026-11-03'),
-    );
-  });
-
-  it('소재 수만큼의 연속한 날짜에 모든 소재가 한 번씩 나온다', () => {
-    const themes = Array.from({ length: METAPHOR_THEMES.length }, (_, day) =>
-      metaphorThemeOf(
-        new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10),
-      ),
-    );
-
-    expect(new Set(themes).size).toBe(METAPHOR_THEMES.length);
-  });
+const DRAW = drawDailyOf({
+  slackUserId: RECIPIENT.slackUserId,
+  fortuneDate: '2026-11-02',
 });
 
 describe('buildSajuFortunePrompt', () => {
-  const prompt = buildSajuFortunePrompt({
+  const input = {
     recipient: RECIPIENT,
     todayKst: '2026-11-02',
     todayPillar: '庚辰',
     // 2026-11-02 는 입동(11-07) 전이라 아직 무술월이다.
     yearMonthPillars: { yearPillar: '丙午', monthPillar: '戊戌' },
+    draw: DRAW,
+    recentBodies: ['맑은 날이야\n\n돈: 아껴 봐'],
+  };
+  const prompt = buildSajuFortunePrompt(input);
+
+  it('뽑은 비유 소재와 타로 카드를 싣고 카드를 짓게 하지 않는다', () => {
+    expect(prompt).toContain(`- 오늘의 비유 소재: ${DRAW.metaphorTheme}`);
+    expect(prompt).toContain(
+      `- 오늘 뽑은 타로 카드: ${DRAW.card.name} — ${DRAW.card.meaning}`,
+    );
+    expect(prompt).not.toContain('CARD_');
   });
 
-  it('오늘의 비유 소재와 카드 두 줄 형식을 싣는다', () => {
-    expect(prompt).toContain(
-      `- 오늘의 비유 소재: ${metaphorThemeOf('2026-11-02')}`,
-    );
-    expect(prompt).toContain('CARD_TITLE:');
-    expect(prompt).toContain('CARD_SCENE:');
+  it('지난 문장이 있을 때만 피할 문장으로 싣는다', () => {
+    const promptWithoutRecent = buildSajuFortunePrompt({
+      ...input,
+      recentBodies: [],
+    });
+
+    expect(prompt).toContain('> 맑은 날이야\n> 돈: 아껴 봐');
+    expect(promptWithoutRecent).not.toContain('이미 보낸 문장');
   });
 
   it('넘겨받은 올해·이번 달 흐름을 싣고, 총운에서만 엮으라고 한다', () => {

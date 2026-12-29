@@ -111,6 +111,17 @@ describe('그리는 줄', () => {
   });
 });
 
+describe('stripInventedMarks — 작업 보고 꼬리말', () => {
+  it('"남은 일:" 줄만 지우고 문장 속 남은 일은 둔다', () => {
+    const body =
+      '오늘은 남은 일: 정리하는 날이야\n\n**남은 일**: 없어.\n남은 일: 없음';
+
+    expect(stripInventedMarks(body).trim()).toBe(
+      '오늘은 남은 일: 정리하는 날이야',
+    );
+  });
+});
+
 describe('composeFortuneBody', () => {
   it('라벨 형식과 무관하게 첫 줄 뒤에 별점 줄, 끝에 아이템 줄과 미션 줄을 둔다', () => {
     const { body } = composeFortuneBody({

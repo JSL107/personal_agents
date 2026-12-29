@@ -14,6 +14,14 @@ const STAR_PATTERN = /[★☆]|\d\s*점/;
 const LUCKY_PATTERN = /행운의 숫자|행운 숫자|행운 아이템/;
 // AI 가 쓴 미션 줄 — 코드가 그린 미션 줄과 겹치지 않게 지우기만 한다. 재생성 사유는 아니다(지울 수 있고, 넣으면 LLM 호출만 는다).
 const MISSION_PATTERN = /미션|🎯/;
+// codex 가 읽는 사용자 전역 지침의 작업 보고 꼬리말 — 운세 끝에 "남은 일: 없어." 로 새어 나왔다(98건 중 2건).
+const REPORT_FOOTER_PATTERN = /^[^\p{L}\p{N}]*남은 일\s*\**\s*[:：]/u;
+
+const INVENTED_LINE_PATTERNS: readonly RegExp[] = [
+  LUCKY_PATTERN,
+  MISSION_PATTERN,
+  REPORT_FOOTER_PATTERN,
+];
 
 // AI 응답의 위반 종류. 값은 재생성 뒤에도 남은 위반을 적는 경고 로그에 그대로 찍힌다.
 export enum FortuneViolation {
@@ -57,7 +65,9 @@ export const findFortuneViolations = (text: string): FortuneViolation[] => {
 export const stripInventedMarks = (body: string): string => {
   const kept = body
     .split('\n')
-    .filter((line) => !LUCKY_PATTERN.test(line) && !MISSION_PATTERN.test(line));
+    .filter(
+      (line) => !INVENTED_LINE_PATTERNS.some((pattern) => pattern.test(line)),
+    );
   const cleaned = kept.map((line) => line.replace(/\s*[★☆]+/g, ''));
   const stripped = cleaned.join('\n');
   return stripped;

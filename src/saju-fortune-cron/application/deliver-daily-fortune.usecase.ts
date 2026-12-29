@@ -21,13 +21,9 @@ import {
   SentCard,
 } from '../domain/port/saju-fortune-day.repository.port';
 import { analyzeSajuDay, YearMonthPillars } from '../domain/saju-analysis';
+import { DailyDraw, drawDailyOf } from '../domain/saju-daily-draw';
 import { buildSajuFortunePrompt } from '../domain/saju-fortune.prompt';
-import {
-  buildFortuneCardImagePrompt,
-  FortuneCard,
-  ParsedFortune,
-  parseFortuneResponse,
-} from '../domain/saju-fortune-card';
+import { buildFortuneCardImagePrompt } from '../domain/saju-fortune-card';
 import { formatFortuneHeader } from '../domain/saju-fortune-chat';
 import {
   MAXIMUM_FORTUNE_LENGTH,
@@ -35,12 +31,16 @@ import {
   SajuFortuneRecipient,
   SENT_GUARD_TTL_SECONDS,
 } from '../domain/saju-fortune-cron.type';
-import { recentMissionPeriodOf } from '../domain/saju-fortune-period';
+import {
+  recentBodyPeriodOf,
+  recentMissionPeriodOf,
+} from '../domain/saju-fortune-period';
 import {
   ComposedFortune,
   composeFortuneBody,
 } from '../domain/saju-fortune-render';
 import { Mission, pickMission } from '../domain/saju-mission';
+import { renderCardLine } from '../domain/saju-tarot-deck';
 import { FortuneGenerator, inspectBody } from './fortune-generator';
 
 export interface DeliverDailyFortuneInput {
@@ -56,6 +56,15 @@ export enum DailyDeliveryResult {
   SENT = 'sent',
   ALREADY = 'already',
   RACED = 'raced',
+}
+
+interface GenerateFortuneInput extends DeliverDailyFortuneInput {
+  draw: DailyDraw;
+}
+
+interface RecentQuery {
+  recipient: SajuFortuneRecipient;
+  todayKst: string;
 }
 
 interface UploadedCard {
@@ -94,15 +103,15 @@ interface RecordSentInput {
 }
 
 // 길이 자르기는 그린 줄 몫을 뺀 예산으로 composeFortuneBody 가 줄 단위로 한다.
-const parseDailyFortune = (text: string): ParsedFortune => {
-  const parsed = parseFortuneResponse(text);
-  if (parsed.body.length === 0) {
+const parseDailyFortune = (text: string): string => {
+  const body = text.trim();
+  if (body.length === 0) {
     throw new Error('운세 응답이 비어 있음');
   }
-  return parsed;
+  return body;
 };
 
-// 한 사람의 아침 사주 운세 — 미션 고르기 → 글 생성 → 카드 → 조립 → 발송 → 하루 기록.
+// 한 사람의 아침 사주 운세 — 미션·카드 고르기 → 글 생성 → 카드 → 조립 → 발송 → 하루 기록.
 @Injectable()
 export class DeliverDailyFortuneUsecase {
   private readonly logger = new Logger(DeliverDailyFortuneUsecase.name);
@@ -144,18 +153,22 @@ export class DeliverDailyFortuneUsecase {
       recent: await this.findRecentMissions({ recipient, todayKst }),
       fortuneDate: todayKst,
     });
-    const fortune = await this.generateFortune(input);
+    const draw = drawDailyOf({
+      slackUserId: recipient.slackUserId,
+      fortuneDate: todayKst,
+    });
+    const body = await this.generateFortune({ ...input, draw });
     // 업로드는 채널에 공유되지 않는 파일만 만든다 — 발송이 아니라서 가드 앞에 둔다.
-    const card = await this.prepareCard({ recipient, card: fortune.card });
+    const card = await this.prepareCard({ recipient, draw });
 
     // 조립은 가드 앞에서 한다 — 키를 잡은 뒤 조립이 던지면 키만 남아 그날 일일이 빠진다.
     const composed = composeFortuneBody({
-      body: fortune.body,
+      body,
       analysis,
       mission,
       maximum: MAXIMUM_FORTUNE_LENGTH,
     });
-    const text = `${formatFortuneHeader({ todayKst, todayPillar })}\n\n${escapeSlackMrkdwn(composed.body)}`;
+    const text = `${formatFortuneHeader({ todayKst, todayPillar })}\n${renderCardLine(draw.card)}\n\n${escapeSlackMrkdwn(composed.body)}`;
 
     // stalled 재처리로 같은 사람이 동시에 두 번 처리되면 뒤쪽은 여기서 막힌다.
     const firstRun = await this.cronIdempotency.acquireOnce(
@@ -183,17 +196,16 @@ export class DeliverDailyFortuneUsecase {
     return DailyDeliveryResult.SENT;
   }
 
-  // 본문과 카드는 같은 응답의 것을 함께 쓴다. 별·행운 숫자는 조립 함수가 마지막에 걷어 낸다.
-  private async generateFortune(
-    input: DeliverDailyFortuneInput,
-  ): Promise<ParsedFortune> {
-    const fortune = await this.generator.generateWithRetry({
-      prompt: buildSajuFortunePrompt(input),
+  // 별·행운 숫자는 조립 함수가 마지막에 걷어 낸다.
+  private async generateFortune(input: GenerateFortuneInput): Promise<string> {
+    const recentBodies = await this.findRecentBodies(input);
+    const body = await this.generator.generateWithRetry({
+      prompt: buildSajuFortunePrompt({ ...input, recentBodies }),
       parse: parseDailyFortune,
-      inspect: ({ body }) => inspectBody(body),
+      inspect: inspectBody,
       slackUserId: input.recipient.slackUserId,
     });
-    return fortune;
+    return body;
   }
 
   // 발송이 실패하면 가드를 풀어 BullMQ 재시도가 다시 보내게 한다.
@@ -246,10 +258,7 @@ export class DeliverDailyFortuneUsecase {
   private async findRecentMissions({
     recipient,
     todayKst,
-  }: {
-    recipient: SajuFortuneRecipient;
-    todayKst: string;
-  }): Promise<RecentMission[]> {
+  }: RecentQuery): Promise<RecentMission[]> {
     try {
       return await this.fortuneDays.findMissionKeys({
         slackUserId: recipient.slackUserId,
@@ -258,6 +267,24 @@ export class DeliverDailyFortuneUsecase {
     } catch (error) {
       this.logger.warn(
         `Saju Fortune 최근 미션 조회 실패 — 반복 회피 없이 고름 (${recipient.slackUserId}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
+    }
+  }
+
+  // 지난 본문도 되풀이를 피하는 데만 쓴다 — 조회가 실패하면 참고 없이 쓴다.
+  private async findRecentBodies({
+    recipient,
+    todayKst,
+  }: RecentQuery): Promise<string[]> {
+    try {
+      return await this.fortuneDays.findBodies({
+        slackUserId: recipient.slackUserId,
+        period: recentBodyPeriodOf({ today: todayKst }),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Saju Fortune 지난 본문 조회 실패 — 참고 없이 씀 (${recipient.slackUserId}): ${error instanceof Error ? error.message : String(error)}`,
       );
       return [];
     }
@@ -313,19 +340,17 @@ export class DeliverDailyFortuneUsecase {
   // 카드 그림은 덤이다 — 생성·업로드가 실패하면 경고만 남기고 글만 보낸다.
   private async prepareCard({
     recipient,
-    card,
+    draw,
   }: {
     recipient: SajuFortuneRecipient;
-    card?: FortuneCard;
+    draw: DailyDraw;
   }): Promise<PreparedCard | undefined> {
-    if (!card) {
-      return undefined;
-    }
+    const { card } = draw;
     try {
       const png = await this.cardImage.generate(
-        buildFortuneCardImagePrompt(card),
+        buildFortuneCardImagePrompt(draw),
       );
-      const altText = `오늘의 운세 카드 — ${card.title}`;
+      const altText = `오늘의 운세 카드 — ${card.name}(${card.title})`;
       const { fileId } = await this.slackNotifier.uploadImageFile({
         png,
         filename: 'fortune-card.png',

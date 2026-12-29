@@ -13,6 +13,8 @@ export interface DatePeriod {
 
 // 같은 미션을 다시 고르지 않으려고 돌아보는 날 수.
 export const MISSION_LOOKBACK_DAYS = 14;
+// 되풀이를 피하려고 다시 읽는 지난 운세 본문의 날 수.
+export const BODY_LOOKBACK_DAYS = 7;
 const DAYS_PER_WEEK = 7;
 
 // 오늘은 뺀다 — 같은 날 재시도가 자기 기록을 보고 다른 미션을 고르지 않게.
@@ -23,6 +25,18 @@ export const recentMissionPeriodOf = ({
 }): DatePeriod => {
   const period: DatePeriod = {
     from: addDaysTo(today, -MISSION_LOOKBACK_DAYS),
+    until: today,
+  };
+  return period;
+};
+
+export const recentBodyPeriodOf = ({
+  today,
+}: {
+  today: string;
+}): DatePeriod => {
+  const period: DatePeriod = {
+    from: addDaysTo(today, -BODY_LOOKBACK_DAYS),
     until: today,
   };
   return period;

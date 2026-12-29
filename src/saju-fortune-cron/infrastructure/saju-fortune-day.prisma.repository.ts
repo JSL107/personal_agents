@@ -85,6 +85,16 @@ export class SajuFortuneDayPrismaRepository implements SajuFortuneDayRepositoryP
     return recent;
   }
 
+  async findBodies({ slackUserId, period }: PeriodQuery): Promise<string[]> {
+    const rows = await this.prisma.sajuFortuneDay.findMany({
+      where: { slackUserId, fortuneDate: fortuneDateIn(period) },
+      orderBy: { fortuneDate: 'desc' },
+      select: { aiBody: true },
+    });
+    const bodies = rows.map(({ aiBody }) => aiBody);
+    return bodies;
+  }
+
   async findMissionDay(
     key: SajuFortuneDayKey,
   ): Promise<MissionDay | undefined> {
