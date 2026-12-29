@@ -30,12 +30,16 @@ describe('READER_WRITING_RULES', () => {
     expect(EVENING_KPT_SYSTEM_PROMPT).not.toContain('한 문장은 60자 안팎');
   });
 
+  // 공개 기술 글의 독자는 개발자다. 오류 원문과 긴 문장을 막는 이 규칙을 다시 실으면 안 된다.
+  it('저녁 블로그 본문에는 휴대폰 메시지용 규칙을 넣지 않는다', () => {
+    expect(EVENING_BLOG_BODY_SYSTEM_PROMPT).not.toContain(READER_WRITING_RULES);
+  });
+
   it.each([
     ['work reviewer', WORK_REVIEWER_SYSTEM_PROMPT],
     ['PO evaluation', PO_EVAL_SYSTEM_PROMPT],
     ['impact report', IMPACT_REPORTER_SYSTEM_PROMPT],
     ['evening blog candidates', EVENING_BLOG_CANDIDATE_SYSTEM_PROMPT],
-    ['evening blog', EVENING_BLOG_BODY_SYSTEM_PROMPT],
     ['career intent', CAREER_MATE_INTENT_SYSTEM_PROMPT],
     ['career calibration', CALIBRATION_SYSTEM_PROMPT],
     ['career profile', CAREER_PROFILE_SYNTH_SYSTEM_PROMPT],

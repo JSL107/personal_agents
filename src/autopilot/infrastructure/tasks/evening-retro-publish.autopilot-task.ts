@@ -559,8 +559,13 @@ export class EveningRetroPublishTask implements AutopilotTask {
         .join('\n\n');
 
       const previews: AutopilotPreviewRequest[] = [];
-      // 블로그 카드 — 대표(최고점) 후보 기준. candidates 있을 때만.
-      const top = parsed.candidates[0];
+      // 블로그 카드 — 근거 PR 본문이 있는 후보 중 최고점. 아직 머지되지 않은 PR 만 가리키는 후보는
+      // 본문 없이 글을 쓰게 되고, 머지된 날 다시 후보로 올라와 같은 작업이 두 편으로 나갔다(#777).
+      const top = parsed.candidates.find(({ sourceRefs }) =>
+        this.resolveSourcePrs(sourceRefs, mergedPrs).some(({ body }) =>
+          body.trim(),
+        ),
+      );
       if (top) {
         const sourcePrs = this.resolveSourcePrs(top.sourceRefs, mergedPrs);
         const sourceLabel = this.formatSourceRefsLabel(
