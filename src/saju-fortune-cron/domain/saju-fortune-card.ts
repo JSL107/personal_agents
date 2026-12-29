@@ -5,7 +5,8 @@ import { TarotCard } from './saju-tarot-deck';
 export const CARD_ART_STYLES = [
   'Loose watercolor on textured white paper, soft bleeding washes, unpainted white space, palette of coral, mint and pale yellow, thin hand-drawn pencil border. Write the title in dark, clearly readable ink.',
   'Traditional Korean minhwa folk painting on aged hanji paper, flat mineral pigments in obangsaek red, blue, yellow, white and green, bold ink outlines, stylised clouds and pine, simple red line border.',
-  'Bold woodblock linocut print, only three flat inks: black, vermilion red and cream paper, visible carving marks, strong graphic shapes, thick black border.',
+  // 빨강 잉크는 쏟아진 컵 같은 장면에서 피처럼 보였다.
+  'Bold woodblock linocut print, only three flat inks: black, teal and cream paper, visible carving marks, strong graphic shapes, thick black border.',
   'Stained glass window, thick black lead lines, luminous jewel colours of emerald, ruby, amber and violet, geometric facets, light glowing through the glass, lead frame border.',
   'Art nouveau poster, flowing whiplash curves, flat pastel colours of sage, dusty rose and ivory, elegant botanical outline, decorative arch border.',
   'Layered paper-cut craft diorama photographed from the front, stacked coloured cardstock with real soft shadows, playful palette of tangerine, teal, pink and cream, cut-paper border.',
