@@ -10,6 +10,7 @@ import {
   SlackDeliveryRepositoryPort,
 } from '../../slack/domain/port/slack-delivery.repository.port';
 import { findSendBlocker, readAlertAddress } from '../domain/herdr-alert';
+import { findTextProblem, toSendText } from '../domain/herdr-send-text';
 import { HerdrSendPayload } from '../domain/herdr-terminal.type';
 import {
   HERDR_TERMINAL_PORT,
@@ -18,7 +19,6 @@ import {
 
 // 상황이 바뀐 뒤 옛 지시가 들어가지 않게 짧게 둔다.
 const PREVIEW_TTL_MS = 10 * 60_000;
-const MAX_TEXT_LENGTH = 2_000;
 
 export interface PrepareHerdrReplyInput {
   slackUserId: string;
@@ -54,7 +54,8 @@ export class PrepareHerdrReplyUsecase {
     text,
   }: PrepareHerdrReplyInput): Promise<HerdrReply | null> {
     const owner = this.config.get<string>('AUTOPILOT_OWNER_SLACK_USER_ID');
-    if (!this.terminals.isEnabled() || !owner || slackUserId !== owner) {
+    const isOwner = Boolean(owner) && slackUserId === owner;
+    if (!this.terminals.isEnabled() || !isOwner) {
       return null;
     }
     const alertText = await this.deliveries.findSentTextPreview({
@@ -62,18 +63,14 @@ export class PrepareHerdrReplyUsecase {
       channelId,
       messageTs: rootTs,
     });
-    const address = alertText === null ? null : readAlertAddress(alertText);
+    const address = readAlertAddress(alertText ?? '');
     if (address === null) {
       return null;
     }
-    const command = decodeSlackText(text).trim();
-    if (command.length === 0) {
-      return { text: '보낼 글이 없어요. 글로 답장해 주세요.' };
-    }
-    if (command.length > MAX_TEXT_LENGTH) {
-      return {
-        text: `한 번에 ${MAX_TEXT_LENGTH}자까지만 보낼 수 있어요.`,
-      };
+    const sendText = toSendText(decodeSlackText(text));
+    const problem = findTextProblem(sendText);
+    if (problem !== null) {
+      return { text: problem };
     }
     const terminal = await this.terminals.get(address);
     const blocker = findSendBlocker(terminal);
@@ -83,10 +80,10 @@ export class PrepareHerdrReplyUsecase {
     const payload: HerdrSendPayload = {
       address,
       createdMs: terminal.createdMs,
-      text: command,
+      text: sendText,
     };
-    const quoted = escapeSlackMrkdwn(command).replace(/^/gm, '> ');
-    const previewText = `⌨️ Herdr \`${address}\` 에 아래 글을 보낼까요?\n${quoted}`;
+    const quoted = escapeSlackMrkdwn(sendText);
+    const previewText = `⌨️ Herdr \`${address}\` 에 아래 글을 보낼까요?\n> ${quoted}`;
     const preview = await this.createPreview.execute({
       slackUserId,
       kind: PREVIEW_KIND.HERDR_SEND,

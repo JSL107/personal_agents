@@ -17,7 +17,8 @@ const readFirstLine = (value: unknown): string => {
   if (typeof value !== 'string') {
     return '';
   }
-  return value.split('\n')[0].trim();
+  const [firstLine] = value.split('\n');
+  return firstLine.trim();
 };
 
 // 콘솔 스냅샷 응답({ data: { runs, approvals } })을 사이드바 상태로 바꾼다.

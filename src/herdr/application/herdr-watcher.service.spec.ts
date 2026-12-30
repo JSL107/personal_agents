@@ -13,6 +13,7 @@ import {
 } from '../domain/port/herdr-terminal.port';
 import {
   ALERT_DELAY_MS,
+  ALERT_MAX_ATTEMPTS,
   HerdrWatcherService,
   RECONNECT_DELAY_MS,
 } from './herdr-watcher.service';
@@ -92,6 +93,41 @@ describe('HerdrWatcherService', () => {
     follows[0].onStatus(blocked);
     await jest.advanceTimersByTimeAsync(ALERT_DELAY_MS);
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(['조회', '발송'])(
+    '%s이 한 번 실패해도 다시 시도해 한 번 알린다',
+    async (step) => {
+      const { follows, get, postMessage } = setup();
+      const failing = step === '조회' ? get : postMessage;
+      failing.mockRejectedValueOnce(new Error('일시 장애'));
+      follows[0].onStatus(blocked);
+      await jest.advanceTimersByTimeAsync(ALERT_DELAY_MS * 5);
+      const delivered = postMessage.mock.results.length;
+      expect(delivered).toBe(step === '조회' ? 1 : 2);
+    },
+  );
+
+  it('계속 실패하면 정한 횟수에서 멈춘다', async () => {
+    const { follows, postMessage } = setup();
+    postMessage.mockRejectedValue(new Error('Slack 장애'));
+    follows[0].onStatus(blocked);
+    await jest.advanceTimersByTimeAsync(ALERT_DELAY_MS * 10);
+    expect(postMessage).toHaveBeenCalledTimes(ALERT_MAX_ATTEMPTS);
+  });
+
+  it('실패 뒤 상태가 풀리면 재시도하지 않는다', async () => {
+    const { follows, postMessage } = setup();
+    postMessage.mockRejectedValue(new Error('Slack 장애'));
+    follows[0].onStatus(blocked);
+    await jest.advanceTimersByTimeAsync(ALERT_DELAY_MS);
+    follows[0].onStatus({
+      ...blocked,
+      state: HerdrState.WORKING,
+      stateChangedMs: 20,
+    });
+    await jest.advanceTimersByTimeAsync(ALERT_DELAY_MS * 5);
+    expect(postMessage).toHaveBeenCalledTimes(1);
   });
 
   it('이대리 자신의 승인 대기는 알리지 않는다', async () => {

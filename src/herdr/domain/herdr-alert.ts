@@ -11,11 +11,15 @@ const ALERT_ADDRESS_PATTERN = /^🖥 Herdr `([^`\s]+)`/u;
 export const isAlertState = (state: HerdrState | null): boolean =>
   state === HerdrState.BLOCKED || state === HerdrState.ERROR;
 
-const singleLine = (text: string): string =>
-  escapeSlackMrkdwn(text.replace(/\s+/g, ' ').trim());
+const singleLine = (text: string): string => {
+  const flattened = text.replace(/\s+/g, ' ').trim();
+  return escapeSlackMrkdwn(flattened);
+};
 
-const folderName = (cwd: string): string =>
-  cwd.split('/').filter(Boolean).at(-1) ?? cwd;
+const folderName = (cwd: string): string => {
+  const name = cwd.split('/').filter(Boolean).at(-1);
+  return name ?? cwd;
+};
 
 export const formatHerdrAlert = (terminal: HerdrTerminal): string => {
   const isBlocked = terminal.state === HerdrState.BLOCKED;
@@ -26,13 +30,14 @@ export const formatHerdrAlert = (terminal: HerdrTerminal): string => {
     ? '권한 승인과 질문에는 Mac 의 Herdr 에서 직접 답해 주세요.'
     : '이 스레드에 답장하면 확인 카드를 거쳐 그 터미널로 보내요.';
   const name = singleLine(terminal.title) || folderName(terminal.cwd);
-  return [
+  const lines = [
     // 첫 줄은 readAlertAddress 가 되읽는다.
     `${ALERT_MARK} \`${terminal.address}\` ${headline}`,
     `• 작업: ${name} (${singleLine(folderName(terminal.cwd))})`,
     ...(terminal.message ? [`• 내용: ${singleLine(terminal.message)}`] : []),
     guide,
-  ].join('\n');
+  ];
+  return lines.join('\n');
 };
 
 // 발송 원장에 남은 알림 본문에서 터미널 주소를 되읽는다.

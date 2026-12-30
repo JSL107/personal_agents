@@ -53,14 +53,14 @@ const reply = {
   slackUserId: 'U_OWNER',
   channelId: 'D1',
   rootTs: '1.1',
-  text: '계속 &lt;진행&gt;해줘',
+  text: '계속\n진행해줘',
 };
 
 const previewOf = (payload: unknown): PreviewAction =>
   stubOf<PreviewAction>({ id: 'p1', payload });
 
 describe('Herdr 답장 → 승인 → 전송', () => {
-  it('답장은 카드만 만들고, 승인해야 사용자가 적은 글자 그대로 간다', async () => {
+  it('답장은 카드만 만들고, 승인해야 확인한 상태를 조건으로 보낸다', async () => {
     const { usecase, applier, send, create } = setup();
     await expect(usecase.execute(reply)).resolves.toMatchObject({
       previewId: 'p1',
@@ -69,7 +69,8 @@ describe('Herdr 답장 → 승인 → 전송', () => {
     await applier.apply(previewOf(create.mock.calls[0][0].payload));
     expect(send).toHaveBeenCalledWith({
       address: 't1',
-      text: '계속 <진행>해줘',
+      text: '슬랙답장: 계속 진행해줘',
+      expectedState: HerdrState.ERROR,
     });
   });
 
@@ -80,6 +81,21 @@ describe('Herdr 답장 → 승인 → 전송', () => {
     const { usecase, create } = setup(options);
     await expect(usecase.execute(input)).resolves.toBeNull();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('Slack 이 바꿔 적은 기호도 되돌려서 거른다', async () => {
+    const { usecase, create } = setup();
+    const text = '계속 &gt; file';
+    const result = await usecase.execute({ ...reply, text });
+    expect(result?.previewId).toBeUndefined();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('카드 내용이 셸에서 실행될 수 있는 글이면 승인해도 보내지 않는다', async () => {
+    const { applier, send } = setup();
+    const payload = { address: 't1', createdMs: 1, text: '슬랙답장: a; ls' };
+    await expect(applier.apply(previewOf(payload))).rejects.toThrow('기호');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('승인 대기 중이면 카드도 만들지 않는다', async () => {
@@ -98,7 +114,7 @@ describe('Herdr 답장 → 승인 → 전송', () => {
     ['닫힘', null],
   ])('카드를 만든 뒤 %s 이면 보내지 않는다', async (_name, current) => {
     const { applier, send } = setup({ current });
-    const payload = { address: 't1', createdMs: 1, text: 'a' };
+    const payload = { address: 't1', createdMs: 1, text: '슬랙답장: a' };
     await expect(applier.apply(previewOf(payload))).rejects.toThrow();
     expect(send).not.toHaveBeenCalled();
   });

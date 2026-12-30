@@ -17,15 +17,19 @@ import {
   parseStatusEvent,
   parseTerminal,
 } from '../domain/herdr-message.parser';
-import { HerdrTerminal } from '../domain/herdr-terminal.type';
+import { HerdrState, HerdrTerminal } from '../domain/herdr-terminal.type';
 import {
   HerdrFollowInput,
+  HerdrSendInput,
   HerdrTerminalPort,
 } from '../domain/port/herdr-terminal.port';
 
 const GET_TIMEOUT_MS = 10_000;
 // hc 는 사람이 쓰던 글이 있으면 최대 60초 기다렸다가 보낸다.
 const SEND_TIMEOUT_MS = 90_000;
+
+// terminal.send 의 `if` 가 받는 상태는 이 둘뿐이다.
+const CONDITIONAL_STATES = [HerdrState.IDLE, HerdrState.WORKING];
 
 interface HcCall {
   method: string;
@@ -47,6 +51,13 @@ const toReply = (message: Record<string, unknown>): HcReply => {
   const errorKind = typeof data.kind === 'string' ? data.kind : 'unknown';
   return { result: null, errorKind };
 };
+
+const rejected = (message: string): HerdrException =>
+  new HerdrException({
+    message,
+    code: HerdrErrorCode.SEND_REJECTED,
+    status: DomainStatus.PRECONDITION_FAILED,
+  });
 
 const unavailable = (message: string): HerdrException =>
   new HerdrException({
@@ -82,24 +93,25 @@ export class HcCliClient implements HerdrTerminalPort {
     return terminal;
   }
 
-  async send({
-    address,
-    text,
-  }: {
-    address: string;
-    text: string;
-  }): Promise<void> {
-    const { errorKind } = await this.call({
+  async send({ address, text, expectedState }: HerdrSendInput): Promise<void> {
+    const condition = CONDITIONAL_STATES.find(
+      (state) => state === expectedState,
+    );
+    const { result, errorKind } = await this.call({
       method: 'terminal.send',
-      params: { terminal: address, text },
+      params: {
+        terminal: address,
+        text,
+        ...(condition ? { if: condition } : {}),
+      },
       timeoutMs: SEND_TIMEOUT_MS,
     });
     if (errorKind !== null) {
-      throw new HerdrException({
-        message: `Herdr 가 전송을 거부했어요 (${errorKind}).`,
-        code: HerdrErrorCode.SEND_REJECTED,
-        status: DomainStatus.PRECONDITION_FAILED,
-      });
+      throw rejected(`Herdr 가 전송을 거부했어요 (${errorKind}).`);
+    }
+    // 글이 들어간 순간의 상태. 비어 있으면 에이전트가 끝난 셸에 들어간 것이다.
+    if (isRecord(result) && !result.status) {
+      throw rejected('그사이 에이전트가 끝나 전달되지 않았어요.');
     }
   }
 
@@ -181,6 +193,7 @@ export class HcCliClient implements HerdrTerminalPort {
 
   // hc 는 HOME 아래 소켓으로 엔진을 찾는다. .env 의 비밀값은 넘기지 않는다.
   private childEnv(): NodeJS.ProcessEnv {
-    return buildSafeChildEnv({ homeDir: getRealHomeDir() });
+    const homeDir = getRealHomeDir();
+    return buildSafeChildEnv({ homeDir });
   }
 }
