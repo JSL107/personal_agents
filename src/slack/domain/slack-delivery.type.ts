@@ -29,6 +29,7 @@ export type DeliveryKind =
   | 'code-review-webhook'
   | 'pr-careerlog'
   | 'bot-lounge'
+  | 'herdr-alert'
   | 'alert:claude-auth'
   | 'alert:cron-failure';
 

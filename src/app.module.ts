@@ -43,6 +43,9 @@ import { ConsoleEventBusModule } from './console/console-event-bus.module';
 import { CrawlerModule } from './crawler/crawler.module';
 import { DocsAuditPrApplier } from './docs-audit/infrastructure/docs-audit-pr.applier';
 import { GithubModule } from './github/github.module';
+import { HerdrTerminalModule } from './herdr/herdr-terminal.module';
+import { HerdrWatchModule } from './herdr/herdr-watch.module';
+import { HerdrSendApplier } from './herdr/infrastructure/herdr-send.applier';
 import { HermesWatchdogModule } from './hermes-watchdog/hermes-watchdog.module';
 import { HumanizeModule } from './humanize/humanize.module';
 import { IdeaTriageModule } from './idea-triage/idea-triage.module';
@@ -161,6 +164,7 @@ import { WorkContextModule } from './work-context/work-context.module';
         EveningCareerReflectApplier,
         ProductGoalApplier,
         PriorityRecordApplier,
+        HerdrSendApplier,
         IdeaScheduleApplier,
         HeldScheduleRegisterApplier,
         HeldVacationWriteApplier,
@@ -192,6 +196,7 @@ import { WorkContextModule } from './work-context/work-context.module';
         AgentRunModule,
         ProductGoalModule,
         PriorityRecordModule,
+        HerdrTerminalModule,
         IdeaTriageModule,
         InstagramModule,
         ScheduleModule,
@@ -241,6 +246,7 @@ import { WorkContextModule } from './work-context/work-context.module';
     // PR_REVIEW_LOOP_ENABLED 미설정/false 시 스윕이 즉시 skip(기본 OFF).
     PrReviewLoopModule,
     StudyBriefCronModule,
+    HerdrWatchModule,
   ],
   providers: [WorkerStartupCoordinator],
 })

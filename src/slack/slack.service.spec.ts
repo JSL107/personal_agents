@@ -49,6 +49,7 @@ const mockDeliveryRepository = {
   record: jest.fn().mockResolvedValue(undefined),
   incrementReactionCount: jest.fn().mockResolvedValue(0),
   incrementReplyCount: jest.fn().mockResolvedValue(0),
+  findSentTextPreview: jest.fn(),
   findSince: jest.fn().mockResolvedValue([]),
   findByStatus: jest.fn().mockResolvedValue([]),
   findRecent: jest.fn().mockResolvedValue([]),

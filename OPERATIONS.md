@@ -298,6 +298,7 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `DUET_BOT_USER_ID` | ❌ | 「듀엣」(Claude Duet) Slack 사용자 ID. 설정하면 `@듀엣 ...` 멘션 요청에 📥 접수 표시. 미설정 시 표시 안 함 |
 | `BOT_LOUNGE_DUET_ENABLED` | ❌ | `true` 이고 `DUET_BOT_USER_ID`도 있을 때만 듀엣을 봇-라운지 토론·협업 참가자로 부른다. 기본 꺼짐. 듀엣은 매시 정각에만 라운지를 확인하고, 사람이 지켜보지 않는 예약 실행에서는 Slack 에 직접 글을 쓰지 못해 마감을 맞추지 못한다 |
 | `BOT_LOUNGE_RESULT_DIR` | ❌ | 협업이 끝나면 결과와 단계별 답변 전문을 `.md` 로 저장할 폴더의 절대경로. Google Drive 데스크톱 앱의 동기화 폴더를 지정하면 드라이브에 올라간다. 폴더는 미리 만들어 둔다(없으면 만들지 않고 시작자 DM 에 실패를 알림). 미설정 시 저장 안 함 |
+| `HERDR_HC_PATH` | ❌ | Herdr 앱 엔진 `hc` 의 절대경로(예: `/Users/me/.local/bin/herdr-core`). 설정하면 Herdr 터미널의 에이전트가 승인·질문 대기나 오류로 1분 넘게 멈췄을 때 owner DM 으로 알리고, 그 스레드의 답장을 ✅ 승인 뒤 터미널로 보낸다(`AUTOPILOT_OWNER_SLACK_USER_ID` 필요). 승인·질문 대기 중에는 보내지 않는다. 이대리 상태를 Herdr 사이드바에 띄우려면 Herdr 탭에서 `pnpm herdr:status` 를 실행해 둔다(이 변수와 무관). 미설정 시 꺼짐 |
 | `DUET_SLACK_BOT_TOKEN` | ❌ | 「듀엣」 Slack 앱의 봇 토큰. 설정하면 owner 계정으로 쓰인 `[듀엣] ...` 스레드 답을 Duet 앱 계정으로 같은 스레드에 다시 올린다(`AUTOPILOT_OWNER_SLACK_USER_ID` 필요, Duet 앱을 그 채널에 초대). 미설정 시 재게시 안 함 |
 | `DUET_OWNER_USER_TOKEN` | ❌ | owner 의 Slack 사용자 토큰(`xoxp-`, Duet 앱 User Token Scopes 에 `chat:write`). 설정하면 Duet 재게시가 성공한 뒤 owner 계정의 원본 `[듀엣] ...` 글을 지운다. 미설정 시 원본을 남김 |
 | `GITHUB_TOKEN` · `NOTION_TOKEN` / `NOTION_TASK_DB_IDS` | ⭕ | 미설정 시 해당 연동 skip |

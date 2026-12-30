@@ -10,6 +10,11 @@ import {
 import { escapeSlackMrkdwn } from '../../common/util/slack-mrkdwn-escape.util';
 import { parseTopicSelection } from '../../common/util/topic-selection.util';
 import { detectYesNoIntent } from '../../common/util/yes-no-intent.util';
+import {
+  HerdrReply,
+  PrepareHerdrReplyInput,
+  PrepareHerdrReplyUsecase,
+} from '../../herdr/application/prepare-herdr-reply.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
@@ -264,6 +269,7 @@ export class RouterMessageHandler implements SlackHandler {
     private readonly handlePriorityRecord: HandlePriorityRecordCommandUsecase,
     @Inject(PREVIEW_ACTION_REPOSITORY_PORT)
     private readonly previewRepository: PreviewActionRepositoryPort,
+    private readonly prepareHerdrReply: PrepareHerdrReplyUsecase,
   ) {}
 
   register(app: App): void {
@@ -553,6 +559,20 @@ export class RouterMessageHandler implements SlackHandler {
         say,
       });
       return;
+    }
+
+    // Herdr 알림에 단 답장은 이대리에게 한 말이 아니라 터미널로 보낼 글이다.
+    if (source === 'dm' && replyToTs) {
+      const reply = await this.findHerdrReply({
+        slackUserId,
+        channelId,
+        rootTs: replyToTs,
+        text: originalText,
+      });
+      if (reply) {
+        await this.postHerdrReply({ reply, channelId, rootTs: replyToTs, say });
+        return;
+      }
     }
 
     if (replyToTs) {
@@ -908,7 +928,7 @@ export class RouterMessageHandler implements SlackHandler {
         ...(blocks.length > 0 ? { blocks } : {}),
       });
       if (previewId) {
-        await this.attachPriorityCard({
+        await this.attachReplyCard({
           id: previewId,
           slackChannelId: channelId,
           slackMessageTs: response?.ts,
@@ -916,6 +936,50 @@ export class RouterMessageHandler implements SlackHandler {
         });
       }
     }
+  }
+
+  // 처리하지 못하면 안내만 한다. 평소 경로로 넘기면 터미널로 보낼 글이 이대리 업무로 실행된다.
+  private async findHerdrReply(
+    input: PrepareHerdrReplyInput,
+  ): Promise<HerdrReply | null> {
+    try {
+      return await this.prepareHerdrReply.execute(input);
+    } catch (error: unknown) {
+      this.logger.warn(
+        `Herdr 답장 처리 실패: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return {
+        text: '답장을 처리하지 못했어요. 터미널로 보낸 것은 없어요. 잠시 뒤 다시 보내 주세요.',
+      };
+    }
+  }
+
+  private async postHerdrReply({
+    reply,
+    channelId,
+    rootTs,
+    say,
+  }: {
+    reply: HerdrReply;
+    channelId: string;
+    rootTs: string;
+    say: SayFn;
+  }): Promise<void> {
+    const { text, previewId } = reply;
+    if (!previewId) {
+      await say({ thread_ts: rootTs, text });
+      return;
+    }
+    const blocks = buildPreviewBlocks({ previewText: text, previewId }).map(
+      (block) => ({ ...block, type: String(block.type) }),
+    );
+    const response = await say({ thread_ts: rootTs, text, blocks });
+    await this.attachReplyCard({
+      id: previewId,
+      slackChannelId: channelId,
+      slackMessageTs: response?.ts,
+      slackThreadTs: rootTs,
+    });
   }
 
   private async runPriorityRecord({
@@ -943,7 +1007,7 @@ export class RouterMessageHandler implements SlackHandler {
   }
 
   // 카드 좌표를 남겨야 취소·만료·가림 때 버튼을 없앨 수 있다. 실패해도 승인은 된다.
-  private async attachPriorityCard({
+  private async attachReplyCard({
     id,
     slackChannelId,
     slackMessageTs,
@@ -965,7 +1029,7 @@ export class RouterMessageHandler implements SlackHandler {
         slackThreadTs: slackThreadTs ?? slackMessageTs,
       });
     } catch {
-      this.logger.warn(`우선순위 기록 카드 좌표 저장 실패 preview=${id}`);
+      this.logger.warn(`승인 카드 좌표 저장 실패 preview=${id}`);
     }
   }
 

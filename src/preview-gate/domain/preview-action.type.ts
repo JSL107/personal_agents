@@ -47,6 +47,9 @@ export const PREVIEW_KIND = {
   // 우선순위 기록 — 결정·결과·수정·가림을 승인 후에만 반영한다. 취소·만료되면 카드 내용을 비운다.
   // payload = PriorityRecordPayload (PriorityRecordApplier).
   PRIORITY_RECORD: 'PRIORITY_RECORD',
+  // Herdr 터미널로 글 보내기 — owner 가 알림 스레드에 단 답장을 승인 후에만 전송한다.
+  // payload = HerdrSendPayload (HerdrSendApplier).
+  HERDR_SEND: 'HERDR_SEND',
   // CTO 분배 확정 — 사용자가 분배 결과에 "응" 하면 BE / BE_SCHEMA / BE_TEST 를 순차 실행.
   // payload = { ctoAgentRunId, slackUserId, assignments } (CtoBeChainPayload).
   // 슬래시(`/be plan ...`) 를 손으로 치던 실행 경로를 자연어 승인 한 마디로 대체하는 게 목적.
@@ -91,6 +94,7 @@ export const BUTTON_ONLY_APPROVAL_KINDS: ReadonlySet<PreviewKind> = new Set([
   PREVIEW_KIND.HELD_VACATION_WRITE,
   PREVIEW_KIND.HELD_JOB_APPLICATION_WRITE,
   PREVIEW_KIND.PRIORITY_RECORD,
+  PREVIEW_KIND.HERDR_SEND,
 ]);
 
 export const BUTTON_ONLY_APPROVAL_TEXT =
