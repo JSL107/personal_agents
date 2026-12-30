@@ -51,6 +51,7 @@ func renderDashboardPreview(
                 store: store,
                 status: .live,
                 baseURLLabel: "preview",
+                onBack: {},
                 onSend: { _, _ in }
             )
         } else {

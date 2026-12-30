@@ -5,10 +5,10 @@ import SwiftUI
 /// 운영 대시보드. "지금 무엇이 돌고, 무엇이 막혔고, 요즘 얼마나 일했나" 를 한 화면에서 답한다.
 ///
 /// 위에서부터 지금 일하는 담당자 → 숫자 4개 → 14일 추이 → 최근 실행·승인·세션 순이다.
-/// 담당자별 방 장면 카드는 "에이전트 상태" 탭(`AgentStatusView`)으로 옮겼다 — 카드 한 장이
+/// 담당자별 방 장면 카드는 「전체 보기」 화면(`AgentStatusView`)에 있다 — 카드 한 장이
 /// 470pt 라 여기 두면 숫자와 추이가 화면 밖으로 밀려난다.
 ///
-/// 승인·세션 처리는 이 탭에만 둔다. 같은 입구가 두 탭에 있으면 어느 쪽이 정본인지 알 수 없다.
+/// 승인·세션 처리는 이 화면에 둔다. 같은 입구가 두 탭에 있으면 어느 쪽이 정본인지 알 수 없다.
 struct DashboardView: View {
     /// store·연결은 AppRootView 가 소유하고 주입한다(다른 탭과 공유).
     @ObservedObject var store: ConsoleStore
@@ -19,7 +19,7 @@ struct DashboardView: View {
     let onInject: (String, String) async throws -> InjectOutcome
     /// 실패 실행 재시도(원본 run id). 미리보기 렌더는 넘기지 않는다.
     var onRetryRun: (Int) -> Void = { _ in }
-    /// "전체 보기" — 에이전트 상태 탭으로 넘어간다.
+    /// "전체 보기" — 담당자 목록을 연다.
     let onShowAgents: () -> Void
 
     @State private var injectTarget: ConsoleSession?

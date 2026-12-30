@@ -7,8 +7,6 @@ enum ConsoleTab: Hashable {
     case calendar
     case dashboard
     case reports
-    case agents
-    case workContext
     case priority
 }
 
@@ -64,8 +62,6 @@ struct ConsoleHeaderView: View {
                 Label("캘린더", systemImage: "calendar").tag(ConsoleTab.calendar)
                 Label("대시보드", systemImage: "chart.bar.xaxis").tag(ConsoleTab.dashboard)
                 Label("보고서", systemImage: "doc.text").tag(ConsoleTab.reports)
-                Label("에이전트", systemImage: "rectangle.grid.2x2.fill").tag(ConsoleTab.agents)
-                Label("업무 노트", systemImage: "note.text").tag(ConsoleTab.workContext)
                 Label("우선순위", systemImage: "list.number").tag(ConsoleTab.priority)
             }
             .pickerStyle(.segmented)

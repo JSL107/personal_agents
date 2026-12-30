@@ -5,7 +5,7 @@ import SwiftUI
 private let answeredCommandTTL: TimeInterval = 30 * 60
 
 /// 콘솔 루트. 공유 ConsoleStore 의 연결(스냅샷+SSE+백오프)을 소유하고,
-/// 캘린더·대시보드·보고서·에이전트 탭을 전환한다. 모든 탭이 같은 store 를 관측한다.
+/// 캘린더·대시보드·보고서·우선순위 탭을 전환한다. 업무 노트는 메뉴로 여는 별도 창이다(`WorkContextWindow`).
 struct AppRootView: View {
     let client: ConsoleClient
     let baseURLLabel: String
@@ -20,33 +20,36 @@ struct AppRootView: View {
     /// 첫 화면은 캘린더다(2026-09-18 결정) — 마감·신청·예약을 Slack 에 등록한 뒤 이 화면에서
     /// 확인하는 것이 목표라, 앱을 열자마자 그 확인이 보여야 한다.
     @State private var tab: ConsoleTab = .calendar
-    @State private var workContextHasChanges = false
-    @State private var workContextIsSaving = false
+    /// 대시보드 「전체 보기」로 연 담당자 목록. 탭을 고르거나 대시보드를 다시 요청하면 닫힌다.
+    @State private var showsAgents = false
     @State private var priorityIsEditing = false
-    @State private var pendingTab: ConsoleTab?
-    @State private var showDiscardConfirmation = false
 
     private var tabSelection: Binding<ConsoleTab> {
         Binding(get: { tab }, set: { selected in
-            if tab == .workContext && workContextIsSaving { return }
             if tab == .priority && priorityIsEditing { return }
-            if tab == .workContext && selected != tab && workContextHasChanges {
-                pendingTab = selected
-                showDiscardConfirmation = true
-            } else {
-                tab = selected
-            }
+            showsAgents = false
+            tab = selected
         })
     }
 
     var body: some View {
         VStack(spacing: 0) {
             ConsoleHeaderView(tab: tabSelection, status: status)
-                .disabled(workContextIsSaving)
 
             switch tab {
             case .calendar:
                 CalendarView(store: store, client: client, baseURLLabel: baseURLLabel, connection: status)
+            case .dashboard where showsAgents:
+                AgentStatusView(
+                    store: store,
+                    status: status,
+                    baseURLLabel: baseURLLabel,
+                    onBack: { showsAgents = false },
+                    onSend: { text, agentTypeHint in sendCommand(text: text, agentTypeHint: agentTypeHint) },
+                    onApprove: approve,
+                    onReject: reject,
+                    onRetryRun: retryRun
+                )
             case .dashboard:
                 DashboardView(
                     store: store,
@@ -56,38 +59,16 @@ struct AppRootView: View {
                     onReject: reject,
                     onInject: inject,
                     onRetryRun: retryRun,
-                    onShowAgents: { tabSelection.wrappedValue = .agents }
+                    onShowAgents: { showsAgents = true }
                 )
             case .reports:
                 ReportsView(client: client)
-            case .workContext:
-                WorkContextView(client: client, hasChanges: $workContextHasChanges, isSaving: $workContextIsSaving)
             case .priority:
                 PriorityRecordsView(client: client, isEditing: $priorityIsEditing)
-            case .agents:
-                AgentStatusView(
-                    store: store,
-                    status: status,
-                    baseURLLabel: baseURLLabel,
-                    onSend: { text, agentTypeHint in sendCommand(text: text, agentTypeHint: agentTypeHint) },
-                    onApprove: approve,
-                    onReject: reject,
-                    onRetryRun: retryRun
-                )
             }
         }
         .background(CozyPalette.canvas)
         .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.windowMinHeight)
-        .alert("저장하지 않은 변경이 있습니다", isPresented: $showDiscardConfirmation) {
-            Button("계속 편집", role: .cancel) { pendingTab = nil }
-            Button("변경 버리고 이동", role: .destructive) {
-                workContextHasChanges = false
-                if let pendingTab { tab = pendingTab }
-                pendingTab = nil
-            }
-        } message: {
-            Text("다른 화면으로 이동하면 저장하지 않은 업무 노트·정정 메모와 결과를 확인하지 못한 정정·삭제·연결 요청이 사라집니다.")
-        }
         .onReceive(NotificationCenter.default.publisher(for: .idaeriMascotCommand)) { notification in
             guard let text = notification.userInfo?["text"] as? String else {
                 return
