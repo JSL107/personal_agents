@@ -77,6 +77,7 @@ describe('PreviewDecisionSignalSource', () => {
         'CAREER_JD_GAP_BLOG',
         'PRODUCT_GOAL',
         'PRIORITY_RECORD',
+        'HERDR_SEND',
         'INSTAGRAM_REEL_PUBLISH',
       ],
     });

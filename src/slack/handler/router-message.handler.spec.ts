@@ -4,6 +4,7 @@ import { App } from '@slack/bolt';
 import { HandleGoalAnswerUsecase } from '../../agent/po-shadow/application/handle-goal-answer.usecase';
 import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { stubOf } from '../../common/testing/stub.helper';
+import { PrepareHerdrReplyUsecase } from '../../herdr/application/prepare-herdr-reply.usecase';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
@@ -62,6 +63,7 @@ const buildHandler = (
     answerFortuneQuestion?: AnswerFortuneQuestionUsecase;
     handlePriorityRecord?: HandlePriorityRecordCommandUsecase;
     previewRepository?: PreviewActionRepositoryPort;
+    prepareHerdrReply?: PrepareHerdrReplyUsecase;
     pickleBotUserId?: string;
     duetBotUserId?: string;
     botLoungeChannelId?: string;
@@ -161,6 +163,10 @@ const buildHandler = (
     options.previewRepository ??
       stubOf<PreviewActionRepositoryPort>({
         attachSlackMessage: jest.fn().mockResolvedValue(undefined),
+      }),
+    options.prepareHerdrReply ??
+      stubOf<PrepareHerdrReplyUsecase>({
+        execute: jest.fn().mockResolvedValue(null),
       }),
   );
 };
@@ -4142,5 +4148,61 @@ describe('RouterMessageHandler — 피클 요청 접수 표시', () => {
       channelEvent(overrides),
     );
     expect(client.reactions.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('RouterMessageHandler — Herdr 알림 답장', () => {
+  const event = {
+    channel: 'D1',
+    channel_type: 'im',
+    user: 'U_USER',
+    text: '계속해줘',
+    ts: '2.2',
+    thread_ts: '1.1',
+  };
+
+  const run = async (execute: jest.Mock) => {
+    const dispatch = jest.fn();
+    const attachSlackMessage = jest.fn().mockResolvedValue(undefined);
+    const { app, getHandler } = buildAppMock();
+    buildHandler(
+      { dispatch },
+      {
+        prepareHerdrReply: stubOf<PrepareHerdrReplyUsecase>({ execute }),
+        previewRepository: stubOf<PreviewActionRepositoryPort>({
+          attachSlackMessage,
+        }),
+      },
+    ).register(app);
+    const say = jest.fn().mockResolvedValue({ ts: '3.3' });
+    const client = { reactions: { add: jest.fn(), remove: jest.fn() } };
+    await getHandler('message')({ event, say, client });
+    return { dispatch, say, attachSlackMessage };
+  };
+
+  it('승인 버튼을 스레드에 달고 이대리 업무로 넘기지 않는다', async () => {
+    const execute = jest
+      .fn()
+      .mockResolvedValue({ text: '보낼까요?', previewId: 'p1' });
+    const { dispatch, say, attachSlackMessage } = await run(execute);
+    expect(execute).toHaveBeenCalledWith({
+      slackUserId: 'U_USER',
+      channelId: 'D1',
+      rootTs: '1.1',
+      text: '계속해줘',
+    });
+    expect(JSON.stringify(say.mock.calls[0][0])).toContain('preview:apply');
+    expect(attachSlackMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'p1', slackMessageTs: '3.3' }),
+    );
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('처리에 실패해도 터미널로 보낼 글을 업무로 실행하지 않는다', async () => {
+    const { dispatch, say } = await run(
+      jest.fn().mockRejectedValue(new Error('hc 끊김')),
+    );
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 });

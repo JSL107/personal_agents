@@ -363,6 +363,12 @@ export class EnvironmentVariables {
   @IsString()
   BOT_LOUNGE_RESULT_DIR?: string;
 
+  // Herdr 앱 엔진 hc(herdr-core) 의 절대경로. 설정하면 Herdr 터미널의 에이전트가 사람을 기다리거나 오류로
+  // 멈췄을 때 owner DM 으로 알린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다. 미설정 시 꺼짐.
+  @IsOptional()
+  @IsString()
+  HERDR_HC_PATH?: string;
+
   // 「듀엣」 Slack 앱(Duet)의 봇 토큰(xoxb-). 설정하면 owner 계정으로 쓰인 "[듀엣] ..." 스레드 답을
   // Duet 앱 계정으로 같은 스레드에 다시 올린다. AUTOPILOT_OWNER_SLACK_USER_ID 도 필요하다.
   @IsOptional()

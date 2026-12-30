@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  FindSentTextInput,
   RecordSlackDeliveryInput,
   SlackDeliveryActivityRow,
   SlackDeliveryListInput,
@@ -40,6 +41,18 @@ export class SlackDeliveryPrismaRepository implements SlackDeliveryRepositoryPor
       data: { replyCount: { increment: 1 } },
     });
     return result.count;
+  }
+
+  async findSentTextPreview({
+    kind,
+    channelId,
+    messageTs,
+  }: FindSentTextInput): Promise<string | null> {
+    const row = await this.prisma.slackDelivery.findFirst({
+      where: { kind, channelId, messageTs, status: 'SENT' },
+      select: { textPreview: true },
+    });
+    return row?.textPreview ?? null;
   }
 
   async findSince(since: Date, until?: Date): Promise<SlackDeliveryStatRow[]> {

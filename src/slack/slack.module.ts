@@ -18,6 +18,8 @@ import { AgentRunModule } from '../agent-run/agent-run.module';
 import { ArtJobFeedModule } from '../art-job-feed/art-job-feed.module';
 import { BotLoungeModule } from '../bot-lounge/bot-lounge.module';
 import { BotLoungeHandler } from '../bot-lounge/interface/bot-lounge.handler';
+import { PrepareHerdrReplyUsecase } from '../herdr/application/prepare-herdr-reply.usecase';
+import { HerdrTerminalModule } from '../herdr/herdr-terminal.module';
 import { HumanizeModule } from '../humanize/humanize.module';
 import { PaperTradingModule } from '../paper-trading/paper-trading.module';
 import { PreferenceProfileModule } from '../preference-profile/preference-profile.module';
@@ -92,6 +94,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     HumanizeModule,
     PriorityRecordModule,
     PriorityRecordConsoleModule,
+    HerdrTerminalModule,
     RunReplayModule,
     SlackDeliveryModule,
     // PO-2 PreviewGate 는 AppModule 에서 forRoot(global: true) 로 한번 등록 — 별도 import 불필요.
@@ -146,6 +149,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     RunVerdictNoteActionHandler,
     ProposeWorkContextFromFeedbackUsecase,
     HandlePriorityRecordCommandUsecase,
+    PrepareHerdrReplyUsecase,
     {
       provide: SLACK_HANDLER_PORT,
       useFactory: (...handlers: SlackHandler[]) => handlers,

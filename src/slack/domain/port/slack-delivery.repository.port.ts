@@ -25,6 +25,10 @@ export type SlackDeliveryMessageRef = {
   messageTs: string;
 };
 
+export interface FindSentTextInput extends SlackDeliveryMessageRef {
+  kind: DeliveryKind;
+}
+
 export type SlackDeliveryStatRow = {
   kind: string;
   itemKinds: string[];
@@ -67,6 +71,8 @@ export interface SlackDeliveryRepositoryPort {
   record(input: RecordSlackDeliveryInput): Promise<void>;
   incrementReactionCount(target: SlackDeliveryMessageRef): Promise<number>;
   incrementReplyCount(target: SlackDeliveryMessageRef): Promise<number>;
+  // 보낸 메시지 한 건의 본문 앞부분. 그 종류로 보낸 적이 없으면 null.
+  findSentTextPreview(input: FindSentTextInput): Promise<string | null>;
   // until 은 선택 — 주어지면 createdAt < until 로 끝을 닫는다(기간이 고정된 주간 요약용).
   findSince(since: Date, until?: Date): Promise<SlackDeliveryStatRow[]>;
   findByStatus(input: SlackDeliveryListInput): Promise<SlackDeliveryListRow[]>;
