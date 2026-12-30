@@ -17,7 +17,9 @@ import type { FormatPolicyRead } from './port/format-policy-store.port';
 import { INSIGHT_LOOKBACK_MINUTES } from './snapshot-window.policy';
 
 export const MIN_SAMPLES = 6;
-export const MIN_VIEWS = 60;
+// 12월에는 절반 가까운 편이 조회 5~23회라 60 이면 표본이 모이지 않았다(2026-12-30 첫 화면 실험 설계). 조회가 적은 편은
+// 넘김률이 흔들리지만 판정은 편 단위 순열검정이라 한 편이 결과를 뒤집지 못한다. 뺀 편 수는 판정 보고에 남는다.
+export const MIN_VIEWS = 20;
 export const MIN_DIFF_POINTS = 6;
 // 새 릴스는 먼저 약 100명에게 보인다. 판정과 같은 3일 도달(11-05~11-20, 조회 60 이상 12편)이 중앙값 107, 11편이 100~152, 11-08 만 293이었다.
 // 이를 넘으면 노출이 넓어진 것으로 본다(PR #1056 리뷰: 24시간 자료로 정했던 근거를 같은 시점으로 맞춤).

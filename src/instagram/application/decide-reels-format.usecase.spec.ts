@@ -352,6 +352,7 @@ describe('DecideReelsFormatUsecase', () => {
         candidateIds: [
           'segments=1',
           'hook_frame="big_text"',
+          'hook_frame="bold"',
           'hook_style="result"',
           'early_card=true',
         ],

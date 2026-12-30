@@ -15,7 +15,7 @@ export const FORMAT_KNOBS: Readonly<
   Record<FormatKnob, readonly FormatKnobValue[]>
 > = {
   [FormatKnob.SEGMENTS]: [2, 1],
-  [FormatKnob.HOOK_FRAME]: ['none', 'big_text'],
+  [FormatKnob.HOOK_FRAME]: ['none', 'big_text', 'bold'],
   [FormatKnob.HOOK_STYLE]: ['question', 'result'],
   [FormatKnob.EARLY_CARD]: [false, true],
 };
