@@ -1,16 +1,17 @@
 import ConsoleCore
 import SwiftUI
 
-/// 에이전트 상태 탭. 담당자 한 명당 카드 한 장으로, 누가 어떤 상태인지와 지시 입구를 모은다.
+/// 대시보드 「전체 보기」로 여는 담당자 목록. 담당자 한 명당 카드 한 장으로, 누가 어떤 상태인지와 지시 입구를 모은다.
 ///
 /// 원래 대시보드 탭이었다. 카드 한 장이 470pt 라 한 화면에 여섯 장이면 끝나고, 운영 숫자는
 /// 머리 칩 한 줄로 밀려 "관제판" 이 아니라 "캐릭터 도감" 으로 읽혔다(2026-10-06 사용자 피드백).
-/// 숫자·추이·최근 실행은 새 대시보드(`DashboardView`)가 맡고, 이 탭은 사람 단위 상태만 본다.
+/// 숫자·추이·최근 실행은 새 대시보드(`DashboardView`)가 맡고, 이 화면은 사람 단위 상태만 본다.
 struct AgentStatusView: View {
     @ObservedObject var store: ConsoleStore
     let status: ConnectionStatus
     /// 연결 대상 표시용(빈 상태 안내에 노출). 동작에는 영향 없음.
     let baseURLLabel: String
+    let onBack: () -> Void
     let onSend: (String, String?) -> Void
     var onApprove: (String) -> Void = { _ in }
     var onReject: (String) -> Void = { _ in }
@@ -157,7 +158,11 @@ struct AgentStatusView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Text("에이전트 상태")
+            Button(action: onBack) { Label("대시보드", systemImage: "chevron.left") }
+                .buttonStyle(.link)
+                .font(Typography.caption)
+                .accessibilityLabel("대시보드로 돌아가기")
+            Text("담당자")
                 .font(Typography.screenTitle)
 
             HStack(spacing: Spacing.lg) {

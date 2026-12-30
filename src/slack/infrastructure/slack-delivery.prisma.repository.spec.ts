@@ -158,13 +158,14 @@ describe('SlackDeliveryPrismaRepository', () => {
     });
   });
 
-  it('억제 사유를 주면 take 와 같은 조회 조건에 넣는다', async () => {
+  it('억제 사유와 뺄 종류를 주면 take 와 같은 조회 조건에 넣는다', async () => {
     findMany.mockResolvedValue([]);
     const since = new Date('2026-10-01T00:00:00Z');
 
     await repository.findByStatus({
       status: 'SUPPRESSED',
       suppressReason: 'CONSOLE_ROUTE',
+      excludeKind: 'autopilot:pr-review-sweep',
       since,
       limit: 200,
     });
@@ -174,6 +175,7 @@ describe('SlackDeliveryPrismaRepository', () => {
         where: {
           status: 'SUPPRESSED',
           suppressReason: 'CONSOLE_ROUTE',
+          kind: { not: 'autopilot:pr-review-sweep' },
           createdAt: { gte: since },
         },
         take: 200,

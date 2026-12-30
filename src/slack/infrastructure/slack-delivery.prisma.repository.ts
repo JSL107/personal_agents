@@ -64,6 +64,7 @@ export class SlackDeliveryPrismaRepository implements SlackDeliveryRepositoryPor
   async findByStatus({
     status,
     suppressReason,
+    excludeKind,
     since,
     limit,
   }: SlackDeliveryListInput): Promise<SlackDeliveryListRow[]> {
@@ -71,6 +72,7 @@ export class SlackDeliveryPrismaRepository implements SlackDeliveryRepositoryPor
       where: {
         status,
         ...(suppressReason === undefined ? {} : { suppressReason }),
+        ...(excludeKind === undefined ? {} : { kind: { not: excludeKind } }),
         createdAt: { gte: since },
       },
       select: {

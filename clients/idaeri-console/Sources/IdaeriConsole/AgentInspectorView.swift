@@ -1,7 +1,7 @@
 import ConsoleCore
 import SwiftUI
 
-/// 에이전트 탭의 담당자 상세 화면.
+/// 담당자 목록에서 여는 담당자 상세 화면.
 struct AgentInspectorView: View {
     let agent: ConsoleAgent
     let approval: ConsoleApproval?

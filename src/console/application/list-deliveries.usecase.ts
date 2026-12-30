@@ -6,6 +6,7 @@ import {
   SlackDeliveryRepositoryPort,
 } from '../../slack/domain/port/slack-delivery.repository.port';
 import {
+  DeliveryKind,
   SlackDeliveryStatus,
   SlackDeliverySuppressReason,
 } from '../../slack/domain/slack-delivery.type';
@@ -15,10 +16,13 @@ import {
 } from '../../slack/domain/slack-delivery-summary';
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
+// 3분마다 도는 PR 리뷰 점검. 콘솔 보고서의 절반을 넘어 조회 한도에서 다른 보고서를 밀어낸다.
+const PR_REVIEW_KIND: DeliveryKind = 'autopilot:pr-review-sweep';
 
 export type ListDeliveriesInput = {
   status: SlackDeliveryStatus;
   suppressReason?: SlackDeliverySuppressReason;
+  includePrReviews: boolean;
   days: number;
   limit: number;
 };
@@ -46,6 +50,7 @@ export class ListDeliveriesUsecase {
       ...(input.suppressReason === undefined
         ? {}
         : { suppressReason: input.suppressReason }),
+      ...(input.includePrReviews ? {} : { excludeKind: PR_REVIEW_KIND }),
       since,
       limit,
     });

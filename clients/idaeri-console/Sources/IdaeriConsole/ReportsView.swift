@@ -9,23 +9,34 @@ struct ReportsView: View {
     @State private var expandedIds: Set<Int> = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    /// PR 리뷰 점검은 보고서의 절반이 넘어 다른 보고서를 밀어낸다. 볼 때만 켠다.
+    @State private var showsPrReviews = false
+    @State private var refreshCount = 0
+
+    /// 값이 바뀌면 앞선 조회를 취소하고 다시 받는다 — 늦게 온 옛 응답이 새 목록을 덮지 않게.
+    private struct LoadKey: Equatable {
+        let showsPrReviews: Bool
+        let refreshCount: Int
+    }
 
     var body: some View {
-        ReportsContent(rows: rows, expandedIds: $expandedIds,
+        ReportsContent(rows: rows, expandedIds: $expandedIds, showsPrReviews: $showsPrReviews,
                        isLoading: isLoading, errorMessage: errorMessage,
                        isTruncated: isTruncated,
-                       onRefresh: { Task { await load() } })
-            .task { await load() }
+                       onRefresh: { refreshCount += 1 })
+            .task(id: LoadKey(showsPrReviews: showsPrReviews, refreshCount: refreshCount)) { await load() }
     }
 
     private func load() async {
         isLoading = true
         errorMessage = nil
         do {
-            let result = try await client.fetchDeliveries()
+            let result = try await client.fetchDeliveries(includePrReviews: showsPrReviews)
+            if Task.isCancelled { return }
             rows = result.items
             isTruncated = result.isTruncated
         } catch {
+            if Task.isCancelled { return }
             errorMessage = "보고서를 불러오지 못했습니다: \(error.localizedDescription)"
         }
         isLoading = false
@@ -36,6 +47,7 @@ struct ReportsView: View {
 struct ReportsContent: View {
     let rows: [SlackDeliveryListRow]
     @Binding var expandedIds: Set<Int>
+    @Binding var showsPrReviews: Bool
     let isLoading: Bool
     let errorMessage: String?
     var isTruncated = false
@@ -47,6 +59,7 @@ struct ReportsContent: View {
                 Text("보고서").font(.title2.bold()).foregroundStyle(CozyPalette.ink)
                 Text("\(rows.count)건").font(Typography.captionEmphasis).foregroundStyle(.secondary)
                 Spacer()
+                Toggle("PR 리뷰 점검도 보기", isOn: $showsPrReviews).toggleStyle(.checkbox)
                 Button(action: onRefresh) { Label("새로고침", systemImage: "arrow.clockwise") }
                     .disabled(isLoading)
             }
@@ -57,7 +70,7 @@ struct ReportsContent: View {
                 Text(errorMessage).foregroundStyle(.red)
                     .frame(maxWidth: .infinity, minHeight: 180)
             } else if rows.isEmpty {
-                Text("콘솔로 온 보고서가 없습니다").foregroundStyle(.secondary)
+                Text(showsPrReviews ? "콘솔로 온 보고서가 없습니다" : "PR 리뷰 점검 말고는 온 보고서가 없습니다").foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 180)
             } else {
                 if isTruncated {

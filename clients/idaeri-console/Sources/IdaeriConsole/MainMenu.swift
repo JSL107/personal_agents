@@ -9,8 +9,9 @@ import ConsoleCore
 /// 마스코트 더블클릭은 마우스만 받으므로, 담당자 미지정 지시를 키보드·보조기술에서도
 /// 시작할 수 있도록 같은 입력창을 여는 메뉴 항목을 둔다.
 /// - Returns: 메뉴 항목이 약하게 참조하는 액션 대상. 호출자가 앱 수명 동안 붙들어야 한다.
-func installMainMenu(on application: NSApplication) -> MainMenuBridge {
-    let bridge = MainMenuBridge()
+@MainActor
+func installMainMenu(on application: NSApplication, workContextWindow: WorkContextWindow) -> MainMenuBridge {
+    let bridge = MainMenuBridge(workContextWindow: workContextWindow)
     let mainMenu = NSMenu()
 
     // 첫 항목은 macOS 가 앱 메뉴로 취급한다.
@@ -51,13 +52,37 @@ func installMainMenu(on application: NSApplication) -> MainMenuBridge {
     commandMenuItem.submenu = commandMenu
     mainMenu.addItem(commandMenuItem)
 
+    // 가끔 고치는 설정 성격이라 탭이 아니라 메뉴에 둔다.
+    let workMenuItem = NSMenuItem()
+    let workMenu = NSMenu(title: "업무")
+    let noteMenuItem = NSMenuItem(
+        title: "업무 노트…",
+        action: #selector(MainMenuBridge.openWorkContext),
+        keyEquivalent: ""
+    )
+    noteMenuItem.target = bridge
+    workMenu.addItem(noteMenuItem)
+    workMenuItem.submenu = workMenu
+    mainMenu.addItem(workMenuItem)
+
     application.mainMenu = mainMenu
     return bridge
 }
 
 /// 메뉴 항목에서 앱 쪽으로 넘어가는 통로. `NSMenuItem` 은 `@objc` 셀렉터만 부를 수 있어
 /// SwiftUI 상태를 직접 만지지 못하므로, 통지를 한 번 쏘고 마스코트가 입력창을 연다.
+@MainActor
 final class MainMenuBridge: NSObject {
+    private let workContextWindow: WorkContextWindow
+
+    init(workContextWindow: WorkContextWindow) {
+        self.workContextWindow = workContextWindow
+    }
+
+    @objc func openWorkContext() {
+        workContextWindow.show()
+    }
+
     @objc func openMascotCommand() {
         NotificationCenter.default.post(name: .idaeriOpenMascotCommand, object: nil)
     }

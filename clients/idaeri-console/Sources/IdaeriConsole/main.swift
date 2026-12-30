@@ -50,7 +50,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--render-reports") {
 
 // 개인 사무실 카드 대시보드 시각 회귀 렌더. 백엔드 없이 고정 상태 6종을 한 장에 굽는다.
 //   swift run IdaeriConsole --render-dashboard /tmp/dashboard.png [--dark] [--size 2560x1600] [--agents]
-//   (`--agents` 는 대시보드 대신 에이전트 상태 탭을 굽는다)
+//   (`--agents` 는 대시보드 대신 담당자 목록을 굽는다)
 if let renderIndex = CommandLine.arguments.firstIndex(of: "--render-dashboard") {
     let outputPath =
         renderIndex + 1 < CommandLine.arguments.count
@@ -172,7 +172,9 @@ if let iconURL = Bundle.module.url(forResource: "appicon", withExtension: "png")
 
 // 메뉴 바. 마스코트에게 지시하는 키보드 입구가 여기 있다 — 자세한 이유는 MainMenu.swift.
 // 브리지는 메뉴 항목이 약하게 참조하므로 앱이 사는 동안 여기서 붙들고 있어야 한다.
-let menuBridge = installMainMenu(on: application)
+let menuBridge = MainActor.assumeIsolated {
+    installMainMenu(on: application, workContextWindow: WorkContextWindow(client: client))
+}
 
 // 남은 탭의 최소 크기보다 여유 있는 기본 창. 작은 화면에서는 보이는 영역에 맞춘다.
 let fallbackWindowSize = NSSize(width: 1100, height: 760)
