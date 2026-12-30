@@ -84,4 +84,25 @@ describe('findReactedMessage', () => {
     );
     expect(history).not.toHaveBeenCalled();
   });
+
+  it.each(['replies', 'history'])(
+    '우선순위 기록에 단 반응은 찾지 못한 것으로 본다 (%s)',
+    async (path) => {
+      const response = {
+        ok: true,
+        messages: [{ ts: '1.0', text: '우선순위 기록 확인\n일: 도서 앱' }],
+      };
+      const notFound = Object.assign(new Error('thread_not_found'), {
+        data: { ok: false, error: 'thread_not_found' },
+      });
+      const { client } =
+        path === 'replies'
+          ? stubClient(jest.fn().mockResolvedValue(response))
+          : stubClient(
+              jest.fn().mockRejectedValue(notFound),
+              jest.fn().mockResolvedValue(response),
+            );
+      expect(await findReactedMessage(client, 'D1', '1.0')).toBeNull();
+    },
+  );
 });

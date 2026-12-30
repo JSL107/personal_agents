@@ -228,3 +228,40 @@ it('스레드에서 현재 메시지와 그 뒤에 달린 글은 뺀다', async 
   });
   expect(messages?.map((message) => message.ts)).toEqual(['1.0', '2.0']);
 });
+
+it('우선순위 기록의 명령과 답은 DM 기록과 스레드에서 모두 빠진다', async () => {
+  const command = {
+    ts: '1',
+    user: 'U',
+    text: '<@UBOT> 우선순위 기록\n일: 도서 앱',
+    reply_count: 1,
+  };
+  const card = {
+    ts: '1.1',
+    bot_id: 'B',
+    text: '도서 앱 카드',
+    metadata: { event_type: 'idaeri_priority_record', event_payload: {} },
+  };
+  // 버튼을 눌러 바뀐 메시지는 metadata 가 없을 수 있다.
+  const saved = {
+    ts: '1.2',
+    bot_id: 'B',
+    text: '우선순위 기록 3번을 저장했어요.',
+  };
+  const ordinary = { ts: '2', user: 'U', text: '오늘 할 일 뭐야?' };
+  const history = jest
+    .fn()
+    .mockResolvedValue({ messages: [ordinary, command] });
+  const replies = jest
+    .fn()
+    .mockResolvedValue({ messages: [command, card, saved, ordinary] });
+  const reader = new SlackConversationReader();
+  const client = stubOf<WebClient>({ conversations: { history, replies } });
+  const base = { client, channelId: 'D', isDirectMessage: true, nowMs: 0 };
+
+  const topLevel = await reader.read(base);
+  const thread = await reader.read({ ...base, threadTs: '1' });
+
+  expect(topLevel?.map(({ ts }) => ts)).toEqual(['2']);
+  expect(thread?.map(({ ts }) => ts)).toEqual(['2']);
+});

@@ -10,6 +10,7 @@ import { parseTopicSelection } from '../../common/util/topic-selection.util';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
+import { isPriorityRecordText } from '../../priority-record/domain/priority-record.command';
 import { ReplyPersona } from '../../router/domain/conversation-context.type';
 import { ReplayFailedRunUsecase } from '../../run-replay/application/replay-failed-run.usecase';
 import { RunReplayException } from '../../run-replay/domain/run-replay.exception';
@@ -72,6 +73,15 @@ export class ConsoleWriteService {
 
   sendCommand(input: ConsoleCommandInput): void {
     const slackUserId = this.requireOwner();
+    // 오케스트레이터가 안내만 하고 끊는다. 여기서 먼저 넘겨 기다리던 입력·제안을 소비하지 않는다.
+    if (isPriorityRecordText(input.text)) {
+      this.runChain({
+        slackUserId,
+        text: input.text,
+        commandId: input.commandId,
+      });
+      return;
+    }
     const pendingTurn = this.pendingTurns.peek(slackUserId);
     if (pendingTurn?.kind === 'AWAITING_INPUT') {
       this.pendingTurns.consume(slackUserId);

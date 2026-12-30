@@ -1560,6 +1560,43 @@ model ProductGoal {
   @@map("product_goal")
 }
 
+// 우선순위 기록의 처음 결정. 행은 확인 카드를 승인했을 때만 생기고(`PriorityRecordApplier`), 내용은
+// 고치지 않는다 — 결과와 수정은 PriorityDecisionEntry 에 쌓는다. 번호(id)가 사용자가 부르는 번호다.
+// 가림만 예외로 cells 를 지우고 redactedAt 을 남긴다.
+model PriorityDecision {
+  id          Int       @id @default(autoincrement())
+  slackUserId String    @map("slack_user_id")
+  // 같은 카드를 다시 승인해도 한 번만 저장하게 하는 키.
+  previewId   String    @unique @map("preview_id")
+  // 칸 이름 → 적은 값 배열(`PriorityCells`). 가리면 null.
+  cells       Json?
+  // 카드를 만든 서버 시각. "나중에 적음" 은 승인 시각이 아니라 이 값으로 판정한다.
+  writtenAt   DateTime  @map("written_at")
+  approvedAt  DateTime  @map("approved_at")
+  redactedAt  DateTime? @map("redacted_at")
+
+  entries PriorityDecisionEntry[]
+
+  @@index([slackUserId])
+  @@map("priority_decision")
+}
+
+// 우선순위 기록에 덧붙인 결과·수정 한 건. 고치거나 지우지 않고 쌓기만 한다.
+model PriorityDecisionEntry {
+  id         Int      @id @default(autoincrement())
+  decisionId Int      @map("decision_id")
+  previewId  String   @unique @map("preview_id")
+  // `PriorityEntryContent`. 가리면 null.
+  content    Json?
+  writtenAt  DateTime @map("written_at")
+  approvedAt DateTime @map("approved_at")
+
+  decision PriorityDecision @relation(fields: [decisionId], references: [id])
+
+  @@index([decisionId])
+  @@map("priority_decision_entry")
+}
+
 // 이대리가 먼저 던진 목표 질문 하나(goal-checkin). 열려 있는 동안(closedAt IS NULL, expiresAt > now)
 // 그 사용자의 다음 DM 을 라우터가 목표 답으로 먼저 본다. "질문 몇 번에 답 몇 번" 도 이 표로 센다.
 model GoalQuestion {

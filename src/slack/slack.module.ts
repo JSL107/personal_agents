@@ -21,6 +21,8 @@ import { BotLoungeHandler } from '../bot-lounge/interface/bot-lounge.handler';
 import { HumanizeModule } from '../humanize/humanize.module';
 import { PaperTradingModule } from '../paper-trading/paper-trading.module';
 import { PreferenceProfileModule } from '../preference-profile/preference-profile.module';
+import { HandlePriorityRecordCommandUsecase } from '../priority-record/application/handle-priority-record-command.usecase';
+import { PriorityRecordModule } from '../priority-record/priority-record.module';
 import { PushpinTaskModule } from '../pushpin-task/pushpin-task.module';
 import { RouterModule } from '../router/router.module';
 import { RunReplayModule } from '../run-replay/run-replay.module';
@@ -87,6 +89,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     AgentRunModule,
     WorkContextModule,
     HumanizeModule,
+    PriorityRecordModule,
     RunReplayModule,
     SlackDeliveryModule,
     // PO-2 PreviewGate 는 AppModule 에서 forRoot(global: true) 로 한번 등록 — 별도 import 불필요.
@@ -140,6 +143,7 @@ import { SlackDeliveryModule } from './slack-delivery.module';
     RunVerdictActionHandler,
     RunVerdictNoteActionHandler,
     ProposeWorkContextFromFeedbackUsecase,
+    HandlePriorityRecordCommandUsecase,
     {
       provide: SLACK_HANDLER_PORT,
       useFactory: (...handlers: SlackHandler[]) => handlers,

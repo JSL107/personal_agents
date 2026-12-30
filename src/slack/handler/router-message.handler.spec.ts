@@ -10,6 +10,7 @@ import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-prev
 import { FindAnswerablePreviewUsecase } from '../../preview-gate/application/find-answerable-preview.usecase';
 import { FindLatestPendingPreviewUsecase } from '../../preview-gate/application/find-latest-pending-preview.usecase';
 import { RecordPreviewThreadUsecase } from '../../preview-gate/application/record-preview-thread.usecase';
+import { PreviewActionRepositoryPort } from '../../preview-gate/domain/port/preview-action.repository.port';
 import {
   BUTTON_ONLY_APPROVAL_TEXT,
   PREVIEW_ANSWER_AMBIGUOUS_TEXT,
@@ -17,6 +18,7 @@ import {
   PREVIEW_STATUS,
   PreviewAction,
 } from '../../preview-gate/domain/preview-action.type';
+import { HandlePriorityRecordCommandUsecase } from '../../priority-record/application/handle-priority-record-command.usecase';
 import { ConversationMemoryService } from '../../router/application/conversation-memory.service';
 import { ConversationalReplyUsecase } from '../../router/application/conversational-reply.usecase';
 import { AUTO_POST_LABEL } from '../../router/domain/auto-post-turn';
@@ -58,6 +60,8 @@ const buildHandler = (
     conversationReader?: SlackConversationReader;
     imageDownloader?: SlackImageDownloader;
     answerFortuneQuestion?: AnswerFortuneQuestionUsecase;
+    handlePriorityRecord?: HandlePriorityRecordCommandUsecase;
+    previewRepository?: PreviewActionRepositoryPort;
     pickleBotUserId?: string;
     duetBotUserId?: string;
     botLoungeChannelId?: string;
@@ -150,6 +154,14 @@ const buildHandler = (
           })[key],
       ),
     }),
+    options.handlePriorityRecord ??
+      stubOf<HandlePriorityRecordCommandUsecase>({
+        execute: jest.fn().mockResolvedValue([]),
+      }),
+    options.previewRepository ??
+      stubOf<PreviewActionRepositoryPort>({
+        attachSlackMessage: jest.fn().mockResolvedValue(undefined),
+      }),
   );
 };
 
@@ -261,6 +273,177 @@ const invokeHandler = async (
   await handler({ event: event as Record<string, unknown>, say, client });
   return { say, client };
 };
+
+describe('RouterMessageHandler — 우선순위 기록', () => {
+  const command = '우선순위 기록\n일: 도서 앱 출시 준비';
+  const buildSpies = () => ({
+    router: { dispatch: jest.fn() },
+    conversationalReply: { reply: jest.fn() },
+    memory: new ConversationMemoryService(),
+    goal: {
+      execute: jest.fn().mockResolvedValue({ replyText: '목표 카드' }),
+      findOpenQuestionCard: jest.fn(),
+    },
+    fortune: { answer: jest.fn() },
+    record: {
+      execute: jest
+        .fn()
+        .mockResolvedValue([{ text: '우선순위 기록 확인', previewId: 'p1' }]),
+    },
+    previews: { attachSlackMessage: jest.fn().mockResolvedValue(undefined) },
+  });
+  const register = (spies: ReturnType<typeof buildSpies>) => {
+    const { app, getHandler } = buildAppMock();
+    buildHandler(spies.router, {
+      conversationalReply: stubOf<ConversationalReplyUsecase>(
+        spies.conversationalReply,
+      ),
+      conversationMemory: spies.memory,
+      handleGoalAnswer: stubOf<HandleGoalAnswerUsecase>(spies.goal),
+      answerFortuneQuestion: stubOf<AnswerFortuneQuestionUsecase>(
+        spies.fortune,
+      ),
+      handlePriorityRecord: stubOf<HandlePriorityRecordCommandUsecase>(
+        spies.record,
+      ),
+      previewRepository: stubOf<PreviewActionRepositoryPort>(spies.previews),
+    }).register(app);
+    return getHandler;
+  };
+
+  it.each([undefined, '1.0'])(
+    '목표 질문이 열려 있어도 DM 명령은 모델·대화 기억·다른 인터셉터에 닿지 않는다 (thread_ts=%s)',
+    async (threadTs) => {
+      const spies = buildSpies();
+      const getRecentTurns = jest.spyOn(spies.memory, 'getRecentTurns');
+      const appendTurn = jest.spyOn(spies.memory, 'appendTurn');
+      const getHandler = register(spies);
+      const say = jest.fn().mockResolvedValue({ ts: '9.9' });
+
+      await getHandler('message')({
+        event: {
+          user: 'U_USER',
+          text: command,
+          ts: '1.1',
+          thread_ts: threadTs,
+          channel: 'D_DM',
+          channel_type: 'im',
+        },
+        say,
+        client: { reactions: { add: jest.fn(), remove: jest.fn() } },
+      });
+
+      expect(spies.record.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ slackUserId: 'U_USER', text: command }),
+      );
+      expect(say).toHaveBeenCalledWith(
+        expect.objectContaining({
+          blocks: expect.any(Array),
+          metadata: { event_type: 'idaeri_priority_record', event_payload: {} },
+        }),
+      );
+      expect(spies.previews.attachSlackMessage).toHaveBeenCalledWith({
+        id: 'p1',
+        slackChannelId: 'D_DM',
+        slackMessageTs: '9.9',
+        slackThreadTs: threadTs ?? '1.1',
+      });
+      expect(spies.router.dispatch).not.toHaveBeenCalled();
+      expect(spies.conversationalReply.reply).not.toHaveBeenCalled();
+      expect(spies.goal.execute).not.toHaveBeenCalled();
+      expect(spies.fortune.answer).not.toHaveBeenCalled();
+      expect(getRecentTurns).not.toHaveBeenCalled();
+      expect(appendTurn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('처리가 실패해도 라우터로 넘기지 않고 오류 원문을 싣지 않는다', async () => {
+    const spies = buildSpies();
+    spies.record.execute.mockRejectedValue(new Error('도서 앱 출시 준비'));
+    const getHandler = register(spies);
+
+    const { say } = await invokeHandler(getHandler('message'), {
+      user: 'U_USER',
+      text: command,
+      ts: '1.1',
+      channel: 'D_DM',
+      channel_type: 'im',
+    });
+
+    expect(spies.router.dispatch).not.toHaveBeenCalled();
+    expect(JSON.stringify(say.mock.calls)).not.toContain('도서 앱');
+  });
+
+  it('채널 멘션이면 저장하지 않고 DM 안내만 한다', async () => {
+    const spies = buildSpies();
+    const getHandler = register(spies);
+
+    const { say } = await invokeHandler(getHandler('app_mention'), {
+      user: 'U_USER',
+      text: `<@UBOT> ${command}`,
+      ts: '1.1',
+      channel: 'C1',
+    });
+
+    expect(spies.record.execute).not.toHaveBeenCalled();
+    expect(spies.router.dispatch).not.toHaveBeenCalled();
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith(
+      expect.objectContaining({ text: 'Slack DM에서 적어 주세요' }),
+    );
+  });
+
+  it.each([
+    { ts: '1.0', user: 'U_USER', text: command },
+    {
+      ts: '1.0',
+      bot_id: 'B_IDAERI',
+      text: '내용이 든 답',
+      metadata: { event_type: 'idaeri_priority_record', event_payload: {} },
+    },
+  ])(
+    '기록 스레드에 단 평범한 답글의 모델 입력과 기억에 스레드 원문을 싣지 않는다',
+    async (root) => {
+      const spies = buildSpies();
+      spies.goal.execute.mockResolvedValue(null as never);
+      spies.router.dispatch.mockResolvedValue({
+        agentRunId: 1,
+        workerType: AgentType.PM,
+        output: {},
+        modelUsed: 'mock',
+        formattedText: '일반 응답',
+      });
+      const appendTurn = jest.spyOn(spies.memory, 'appendTurn');
+      const getHandler = register(spies);
+
+      await getHandler('message')({
+        event: {
+          user: 'U_USER',
+          text: '이거 어떻게 생각해?',
+          ts: '2.0',
+          thread_ts: '1.0',
+          channel: 'D_DM',
+          channel_type: 'im',
+        },
+        say: jest.fn(),
+        client: {
+          reactions: { add: jest.fn(), remove: jest.fn() },
+          conversations: {
+            replies: jest.fn().mockResolvedValue({ messages: [root] }),
+          },
+        } as never,
+      });
+
+      const seen = JSON.stringify([
+        spies.router.dispatch.mock.calls,
+        appendTurn.mock.calls,
+      ]);
+      expect(spies.router.dispatch).toHaveBeenCalled();
+      expect(seen).not.toContain('도서 앱');
+      expect(seen).not.toContain('내용이 든 답');
+    },
+  );
+});
 
 describe('RouterMessageHandler — 목표 질문 DM 인터셉트', () => {
   const dispatchResult: DispatchResult = {

@@ -1,5 +1,7 @@
 import { WebClient } from '@slack/web-api';
 
+import { isPriorityRecordMessage } from '../../priority-record/domain/priority-record.command';
+
 type RepliesResponse = Awaited<
   ReturnType<WebClient['conversations']['replies']>
 >;
@@ -25,6 +27,14 @@ export const findReactedMessage = async (
   const isSameTs = (candidate: ReactedMessage): boolean => {
     return candidate.ts === ts;
   };
+  const pick = (messages: ReactedMessage[] = []): ReactedMessage | null => {
+    const found = messages.find(isSameTs);
+    // 우선순위 기록에 단 반응은 없는 셈 친다 — 저장하면 내용이 선호 학습·PM 계획의 모델 입력과 Notion 으로 간다.
+    if (!found || isPriorityRecordMessage({ text: found.text })) {
+      return null;
+    }
+    return found;
+  };
   try {
     const thread = await client.conversations.replies({
       channel,
@@ -32,7 +42,7 @@ export const findReactedMessage = async (
       inclusive: true,
       limit: 1,
     });
-    return thread.messages?.find(isSameTs) ?? null;
+    return pick(thread.messages);
   } catch (error) {
     if (!isThreadNotFound(error)) {
       throw error;
@@ -44,7 +54,7 @@ export const findReactedMessage = async (
       inclusive: true,
       limit: 1,
     });
-    return history.messages?.find(isSameTs) ?? null;
+    return pick(history.messages);
   }
 };
 

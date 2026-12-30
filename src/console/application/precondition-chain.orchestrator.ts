@@ -19,6 +19,10 @@ import {
   PREVIEW_KIND,
   PreviewAction,
 } from '../../preview-gate/domain/preview-action.type';
+import {
+  isPriorityRecordText,
+  PRIORITY_RECORD_DM_ONLY_TEXT,
+} from '../../priority-record/domain/priority-record.command';
 import { ConversationMemoryService } from '../../router/application/conversation-memory.service';
 import {
   ConversationalReplyFailedException,
@@ -78,6 +82,11 @@ export class PreconditionChainOrchestrator {
   ) {}
 
   async run(input: ConsoleChainInput): Promise<void> {
+    // 우선순위 기록은 Slack DM 에서만 받는다. 대화 기억과 모델에 닿기 전에 끊는다.
+    if (isPriorityRecordText(input.text ?? '')) {
+      this.publishPreviewAnswer(input, PRIORITY_RECORD_DM_ONLY_TEXT);
+      return;
+    }
     if (input.agentTypeHint === undefined && input.text) {
       const handled = await this.tryHandlePreviewYesNo(input);
       if (handled) {

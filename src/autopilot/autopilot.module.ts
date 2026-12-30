@@ -48,6 +48,7 @@ import { ParamTuneLedgerModule } from '../param-tune/param-tune-ledger.module';
 import { PrReviewLoopModule } from '../pr-review-loop/pr-review-loop.module';
 import { PreferenceProfileModule } from '../preference-profile/preference-profile.module';
 import { PreviewGateModule } from '../preview-gate/preview-gate.module';
+import { PriorityRecordModule } from '../priority-record/priority-record.module';
 import { ScheduleModule } from '../schedule/schedule.module';
 import { ScreenerModule } from '../screener/screener.module';
 import { SLACK_NOTIFIER_PORT } from '../slack/domain/port/slack-notifier.port';
@@ -102,6 +103,7 @@ import { PortfolioWarmupAutopilotTask } from './infrastructure/tasks/portfolio-w
 import { PrReviewSweepAutopilotTask } from './infrastructure/tasks/pr-review-sweep.autopilot-task';
 import { PreferenceLearningAutopilotTask } from './infrastructure/tasks/preference-learning.autopilot-task';
 import { PreviewSweeperAutopilotTask } from './infrastructure/tasks/preview-sweeper.autopilot-task';
+import { PriorityRecordCheckinAutopilotTask } from './infrastructure/tasks/priority-record-checkin.autopilot-task';
 import { ReelsFormatDecideAutopilotTask } from './infrastructure/tasks/reels-format-decide.autopilot-task';
 import { ReelsInsightsCollectAutopilotTask } from './infrastructure/tasks/reels-insights-collect.autopilot-task';
 import { ReelsInsightsWeeklyAutopilotTask } from './infrastructure/tasks/reels-insights-weekly.autopilot-task';
@@ -151,6 +153,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     ImpactReporterModule,
     PoShadowModule,
     ProductGoalModule,
+    PriorityRecordModule,
     AgentRunModule,
     EpisodicMemoryModule,
     MemoryVacuumModule,
@@ -195,6 +198,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
     PoEvalAutopilotTask,
     PoShadowAutopilotTask,
     GoalCheckinAutopilotTask,
+    PriorityRecordCheckinAutopilotTask,
     SecretariatAutopilotTask,
     MorningBriefingAutopilotTask,
     WorkReviewerAutopilotTask,
@@ -314,6 +318,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
       useFactory: (
         poShadow: PoShadowAutopilotTask,
         goalCheckin: GoalCheckinAutopilotTask,
+        priorityRecordCheckin: PriorityRecordCheckinAutopilotTask,
         poEval: PoEvalAutopilotTask,
         secretariat: SecretariatAutopilotTask,
         morning: MorningBriefingAutopilotTask,
@@ -370,6 +375,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
       ) => [
         poShadow,
         goalCheckin,
+        priorityRecordCheckin,
         poEval,
         secretariat,
         morning,
@@ -427,6 +433,7 @@ const STOCK_MONITOR_US_TASK = Symbol('STOCK_MONITOR_US_TASK');
       inject: [
         PoShadowAutopilotTask,
         GoalCheckinAutopilotTask,
+        PriorityRecordCheckinAutopilotTask,
         PoEvalAutopilotTask,
         SecretariatAutopilotTask,
         MorningBriefingAutopilotTask,

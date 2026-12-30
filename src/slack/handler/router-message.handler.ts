@@ -21,12 +21,26 @@ import {
 import { FindLatestPendingPreviewUsecase } from '../../preview-gate/application/find-latest-pending-preview.usecase';
 import { RecordPreviewThreadUsecase } from '../../preview-gate/application/record-preview-thread.usecase';
 import {
+  PREVIEW_ACTION_REPOSITORY_PORT,
+  PreviewActionRepositoryPort,
+} from '../../preview-gate/domain/port/preview-action.repository.port';
+import {
   BUTTON_ONLY_APPROVAL_KINDS,
   BUTTON_ONLY_APPROVAL_TEXT,
   PREVIEW_ANSWER_AMBIGUOUS_TEXT,
   PREVIEW_KIND,
   PreviewAction,
 } from '../../preview-gate/domain/preview-action.type';
+import {
+  HandlePriorityRecordCommandUsecase,
+  PriorityRecordReply,
+} from '../../priority-record/application/handle-priority-record-command.usecase';
+import {
+  isPriorityRecordMessage,
+  isPriorityRecordText,
+  PRIORITY_RECORD_DM_ONLY_TEXT,
+  PRIORITY_RECORD_REPLY_EVENT_TYPE,
+} from '../../priority-record/domain/priority-record.command';
 import { ConversationMemoryService } from '../../router/application/conversation-memory.service';
 import { ConversationalReplyUsecase } from '../../router/application/conversational-reply.usecase';
 import { ConversationTurn } from '../../router/domain/conversation-memory.type';
@@ -93,6 +107,15 @@ const THREAD_ROOT_LABEL =
 
 // 멘션 수신 경로. 같은 리터럴을 여러 곳에 적지 않도록 이름을 붙인다(mention_receipt.source 와 같은 값).
 type MentionSource = 'app_mention' | 'dm';
+
+interface PriorityRecordMessage {
+  text: string;
+  slackUserId: string;
+  channelId: string;
+  threadTs: string | undefined;
+  source: MentionSource;
+  say: SayFn;
+}
 
 type RouterMessageParams = {
   text: string;
@@ -238,6 +261,9 @@ export class RouterMessageHandler implements SlackHandler {
     private readonly imageDownloader: SlackImageDownloader,
     private readonly answerFortuneQuestion: AnswerFortuneQuestionUsecase,
     private readonly configService: ConfigService,
+    private readonly handlePriorityRecord: HandlePriorityRecordCommandUsecase,
+    @Inject(PREVIEW_ACTION_REPOSITORY_PORT)
+    private readonly previewRepository: PreviewActionRepositoryPort,
   ) {}
 
   register(app: App): void {
@@ -516,6 +542,19 @@ export class RouterMessageHandler implements SlackHandler {
     fileShare,
     markErrorReply,
   }: RouterMessageParams & { markErrorReply: () => void }): Promise<void> {
+    // 우선순위 기록은 대화 기억·모델·다른 인터셉터보다 먼저 받는다. 형식이 틀려도 뒤로 넘기지 않는다.
+    if (isPriorityRecordText(originalText)) {
+      await this.replyPriorityRecord({
+        text: originalText,
+        slackUserId,
+        channelId,
+        threadTs,
+        source,
+        say,
+      });
+      return;
+    }
+
     if (replyToTs) {
       try {
         await this.deliveryRepository.incrementReplyCount({
@@ -838,6 +877,98 @@ export class RouterMessageHandler implements SlackHandler {
     }
   }
 
+  // 명령과 답을 대화 기억에 넣지 않고, 로그에는 오류 종류만 남긴다(원문에 적은 내용이 섞일 수 있다).
+  private async replyPriorityRecord({
+    text,
+    slackUserId,
+    channelId,
+    threadTs,
+    source,
+    say,
+  }: PriorityRecordMessage): Promise<void> {
+    const replies =
+      source === 'dm'
+        ? await this.runPriorityRecord({ text, slackUserId })
+        : [{ text: PRIORITY_RECORD_DM_ONLY_TEXT }];
+    for (const { text: replyText, previewId } of replies) {
+      const cardBlocks = previewId
+        ? buildPreviewBlocks({ previewText: replyText, previewId })
+        : [];
+      const blocks = cardBlocks.map((block) => ({
+        ...block,
+        type: String(block.type),
+      }));
+      const response = await say({
+        thread_ts: threadTs,
+        text: replyText,
+        metadata: {
+          event_type: PRIORITY_RECORD_REPLY_EVENT_TYPE,
+          event_payload: {},
+        },
+        ...(blocks.length > 0 ? { blocks } : {}),
+      });
+      if (previewId) {
+        await this.attachPriorityCard({
+          id: previewId,
+          slackChannelId: channelId,
+          slackMessageTs: response?.ts,
+          slackThreadTs: threadTs,
+        });
+      }
+    }
+  }
+
+  private async runPriorityRecord({
+    text,
+    slackUserId,
+  }: {
+    text: string;
+    slackUserId: string;
+  }): Promise<PriorityRecordReply[]> {
+    try {
+      return await this.handlePriorityRecord.execute({
+        slackUserId,
+        text,
+        now: new Date(),
+      });
+    } catch (error: unknown) {
+      const kind = error instanceof Error ? error.name : typeof error;
+      this.logger.warn(`우선순위 기록 처리 실패 (${kind})`);
+      return [
+        {
+          text: '우선순위 기록을 처리하지 못했어요. 저장된 것은 없어요. 잠시 뒤 다시 보내 주세요.',
+        },
+      ];
+    }
+  }
+
+  // 카드 좌표를 남겨야 취소·만료·가림 때 버튼을 없앨 수 있다. 실패해도 승인은 된다.
+  private async attachPriorityCard({
+    id,
+    slackChannelId,
+    slackMessageTs,
+    slackThreadTs,
+  }: {
+    id: string;
+    slackChannelId: string;
+    slackMessageTs: string | undefined;
+    slackThreadTs: string | undefined;
+  }): Promise<void> {
+    if (!slackMessageTs) {
+      return;
+    }
+    try {
+      await this.previewRepository.attachSlackMessage({
+        id,
+        slackChannelId,
+        slackMessageTs,
+        slackThreadTs: slackThreadTs ?? slackMessageTs,
+      });
+    } catch {
+      this.logger.warn(`우선순위 기록 카드 좌표 저장 실패 preview=${id}`);
+    }
+  }
+
   // 비동기 worker(BLOG)의 완료 답장을 대화 기억에 남긴다.
   //
   // DM 최상위 발화는 channel 키에 쌓이지만 봇 답장은 그 발화의 스레드에 달린다. 작업이 도는 몇 분 사이
@@ -991,11 +1122,20 @@ export class RouterMessageHandler implements SlackHandler {
         ts: threadTs,
         inclusive: true,
         limit: 1,
+        include_all_metadata: true,
       });
       const root = thread.messages?.find(
         (candidate) => candidate.ts === threadTs,
       );
-      return root?.text ? root.text : null;
+      // 우선순위 기록의 명령·답은 모델 입력과 대화 기억에 넣지 않는다.
+      const isPriorityRecord = isPriorityRecordMessage({
+        text: root?.text,
+        eventType: root?.metadata?.event_type,
+      });
+      if (!root?.text || isPriorityRecord) {
+        return null;
+      }
+      return root.text;
     } catch (error: unknown) {
       this.logger.warn(
         `스레드 부모 조회 실패 — 부모 없이 진행 (channel=${channelId} ts=${threadTs}): ${error instanceof Error ? error.message : String(error)}`,

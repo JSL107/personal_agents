@@ -24,6 +24,8 @@ const EXCLUDED_KINDS = [
   // 목표 확정은 사용자가 직접 선언한 내용을 되묻는 확인이다. 승인을 "제안을 받아들였다" 로
   // 학습하면 자기 말에 동의한 것을 선호로 배운다.
   PREVIEW_KIND.PRODUCT_GOAL,
+  // 사용자가 직접 적은 업무 기록이다. 승인이 선호가 아니고, 카드 내용이 학습(모델 입력)에 들어가면 안 된다.
+  PREVIEW_KIND.PRIORITY_RECORD,
   // 정기 발송되는 릴스 카드 취소는 제안 선호에 대한 거절이 아니다.
   PREVIEW_KIND.INSTAGRAM_REEL_PUBLISH,
 ];

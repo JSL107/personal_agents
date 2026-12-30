@@ -130,6 +130,7 @@ const APPROVAL_KIND_LABEL: Partial<Record<string, string>> = {
   [PREVIEW_KIND.EVENING_CAREER_REFLECT]: '경력 반영',
   [PREVIEW_KIND.BLOG_GITHUB_PUBLISH]: 'GitHub 발행',
   [PREVIEW_KIND.STUDY_APPLY_ISSUE]: '공부 적용',
+  [PREVIEW_KIND.PRIORITY_RECORD]: '우선순위 기록',
 };
 
 const toApprovalLabel = (preview: PreviewAction): string => {

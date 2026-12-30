@@ -57,6 +57,7 @@ const AUTOPILOT_TASK_DISPLAY_NAME: Partial<Record<string, string>> = {
   'blog-revision-report': '블로그 수정률 보고',
   'docs-sync-audit': '문서·코드 맞춤 점검',
   'goal-checkin': '목표 점검',
+  'priority-record-checkin': '우선순위 결과 확인',
   'holiday-sync': '공휴일 동기화',
   'humanize-research': '윤문 연구',
   'idea-triage': '아이디어 분류',

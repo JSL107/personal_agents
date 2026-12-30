@@ -180,6 +180,19 @@ describe('AUTOPILOT_PLAYBOOK', () => {
     expect(goalCheckin?.digestGroup).toBeUndefined();
   });
 
+  it('priority-record-checkin 은 월요일 아침 owner DM 독립 그룹이다', () => {
+    const checkin = AUTOPILOT_PLAYBOOK.find(
+      (entry) => entry.id === 'priority-record-checkin',
+    );
+
+    expect(checkin).toMatchObject({
+      riskTier: 'T0_AUTO',
+      line: 'owner-dm',
+      trigger: { schedule: '20 9 * * 1', timezone: 'Asia/Seoul' },
+    });
+    expect(checkin?.digestGroup).toBeUndefined();
+  });
+
   it('주식 알림 사후 채점을 평일 18시 독립 T0 task로 포함한다', () => {
     const scoring = AUTOPILOT_PLAYBOOK.find(
       (entry) => entry.id === 'stock-alert-scoring',

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { WebClient } from '@slack/web-api';
 
+import { isPriorityRecordMessage } from '../../priority-record/domain/priority-record.command';
 import { SlackTranscriptMessage } from '../domain/slack-transcript';
 
 export const THREAD_MESSAGE_LIMIT = 30;
@@ -82,7 +83,7 @@ export class SlackConversationReader {
         inclusive: false,
         include_all_metadata: true,
       });
-      const history = (response.messages ?? []).map(toTranscriptMessage);
+      const history = toTranscriptMessages(response.messages ?? []);
       const parents = history
         .filter((message) => (message.replyCount ?? 0) > 0)
         .sort((left, right) => Number(right.ts) - Number(left.ts))
@@ -125,9 +126,21 @@ export class SlackConversationReader {
       limit: 200,
       include_all_metadata: true,
     });
-    return (response.messages ?? []).map(toTranscriptMessage);
+    return toTranscriptMessages(response.messages ?? []);
   }
 }
+
+// 우선순위 기록의 명령과 답은 모델 입력에 들어가면 안 된다. 스레드 보강 대상을 고르기 전에 빼서, 답이 달린
+// 명령들이 보강 자리(3개)를 차지해 다른 대화가 밀려나는 일도 막는다.
+const toTranscriptMessages = (
+  messages: SlackMessage[],
+): SlackTranscriptMessage[] =>
+  messages
+    .filter(
+      ({ text, metadata }) =>
+        !isPriorityRecordMessage({ text, eventType: metadata?.event_type }),
+    )
+    .map(toTranscriptMessage);
 
 const toTranscriptMessage = (
   message: SlackMessage,
