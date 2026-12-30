@@ -2,8 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { match } from 'ts-pattern';
 
 import { getKstDateOf } from '../../common/util/kst-date.util';
+import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
 import { CreatePreviewUsecase } from '../../preview-gate/application/create-preview.usecase';
+import { PreviewActionException } from '../../preview-gate/domain/preview-action.exception';
 import { PREVIEW_KIND } from '../../preview-gate/domain/preview-action.type';
+import { PreviewActionErrorCode } from '../../preview-gate/domain/preview-action-error-code.enum';
 import {
   formatAlreadyRedacted,
   formatBlankForm,
@@ -100,6 +103,7 @@ export class HandlePriorityRecordCommandUsecase {
     @Inject(PRIORITY_RECORD_REPOSITORY_PORT)
     private readonly repository: PriorityRecordRepositoryPort,
     private readonly createPreview: CreatePreviewUsecase,
+    private readonly cancelPreview: CancelPreviewUsecase,
   ) {}
 
   async execute({
@@ -313,7 +317,7 @@ export class HandlePriorityRecordCommandUsecase {
     record: PriorityRecord;
     entry: PriorityEntryContent;
   }): Promise<PriorityRecordReply[]> {
-    return this.createCard({
+    const replies = await this.createCard({
       slackUserId,
       payload: {
         action: PriorityPayloadAction.APPEND,
@@ -323,6 +327,43 @@ export class HandlePriorityRecordCommandUsecase {
       },
       previewText: formatEntryCard({ record, content: entry }),
     });
+    // 읽고 카드를 만드는 사이 가림이 끝났으면 가림은 이 카드를 못 봤다. 가림은 표시를 먼저 확정하고 카드를
+    // 찾으므로, 만든 뒤 다시 읽으면 어느 순서로 겹쳐도 둘 중 하나는 내용을 지운다.
+    const latest = await this.repository.find({
+      slackUserId,
+      decisionId: record.id,
+    });
+    if (latest !== null && latest.redactedAt === null) {
+      return replies;
+    }
+    for (const { previewId } of replies) {
+      await this.discardCard({ previewId, slackUserId });
+    }
+    const message = formatAlreadyRedacted(record.id);
+    return reply(message);
+  }
+
+  private async discardCard({
+    previewId,
+    slackUserId,
+  }: {
+    previewId: string | undefined;
+    slackUserId: string;
+  }): Promise<void> {
+    if (previewId === undefined) {
+      return;
+    }
+    try {
+      await this.cancelPreview.execute({ previewId, slackUserId });
+    } catch (error: unknown) {
+      // 가림이 먼저 취소했으면 할 일이 없다. 내용을 못 지운 것만 알린다(만료 때 다시 지운다).
+      const isAlreadyClosed =
+        error instanceof PreviewActionException &&
+        error.errorCode !== PreviewActionErrorCode.CLEANUP_FAILED;
+      if (!isAlreadyClosed) {
+        throw error;
+      }
+    }
   }
 
   private async createCard({

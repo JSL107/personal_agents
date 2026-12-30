@@ -192,6 +192,7 @@ const setup = () => {
   const usecase = new HandlePriorityRecordCommandUsecase(
     repository,
     new CreatePreviewUsecase(previewRepository),
+    cancel,
   );
   const send = (lines: string[], now = NOW) =>
     usecase.execute({ slackUserId: OWNER, text: lines.join('\n'), now });
@@ -408,6 +409,45 @@ describe('우선순위 기록 흐름', () => {
 
     await expect(flow.approve(waiting)).rejects.toThrow('가린 기록');
     expect((await flow.repository.findAll(OWNER))[0].entries).toEqual([]);
+  });
+
+  it('기록을 읽은 뒤 카드를 만들기 전에 가림이 끝나도 카드에 내용이 남지 않는다', async () => {
+    const flow = setup();
+    const id = await flow.save(DECISION);
+    const redactCard = await flow.makeCard([`우선순위 가림 ${id}`]);
+    const { create } = flow.previewRepository;
+    jest
+      .spyOn(flow.previewRepository, 'create')
+      .mockImplementationOnce(async (input) => {
+        await flow.approve(redactCard);
+        return create(input);
+      });
+
+    const [reply] = await flow.send([`우선순위 결과 ${id}`, ...RESULT]);
+
+    expect(reply.previewId).toBeUndefined();
+    expect(reply.text).toContain('가린 기록');
+    const left = await flow.dump();
+    expect(left).not.toContain(SECRET);
+    expect(left).not.toContain('검색 실패');
+  });
+
+  it('새 결과에서 비운 칸에 이전 결과의 근거와 숫자를 쓰지 않는다', async () => {
+    const flow = setup();
+    const id = await flow.save(DECISION);
+    await flow.save([
+      `우선순위 결과 ${id}`,
+      '지킴: 일부',
+      '실제: 검색만 고침',
+      '숫자: 7건',
+      '근거: https://example.com/old',
+    ]);
+    await flow.save([`우선순위 결과 ${id}`, '지킴: 지킴', '실제: 모두 끝냄']);
+
+    const exported = await flow.exportText();
+    expect(exported).toContain('### 근거\n- 근거: 본인 기록');
+    expect(exported).not.toContain('결과 때 7건');
+    expect(exported).toContain('숫자: 7건(2026-12-29) → 비움(2026-12-29)');
   });
 
   it('가림 중 카드 비우기가 실패하면 번호를 알리고, 다시 승인하면 마저 지운다', async () => {

@@ -1,7 +1,10 @@
 import { addDaysTo, getKstDateOf } from '../../common/util/kst-date.util';
 import { countDaysBetween } from './priority-record.date';
+import { RESULT_FIELDS } from './priority-record.form';
 import {
   PriorityCells,
+  PriorityEntryContent,
+  PriorityEntryType,
   PriorityField,
   PriorityKept,
   PriorityRecord,
@@ -45,6 +48,26 @@ const lateNote = ({
   return `나중에 적음(${days}일 뒤)`;
 };
 
+// 결과는 통째로 새로 적은 것이다. 이전 결과에만 있던 칸은 비운 것으로 보고, 한 칸만 바꾸는 수정과 구분한다.
+const withClearedCells = ({
+  content,
+  history,
+}: {
+  content: PriorityEntryContent | null;
+  history: Map<PriorityField, PriorityFieldChange[]>;
+}): PriorityCells => {
+  if (content?.type !== PriorityEntryType.RESULT) {
+    return content?.cells ?? {};
+  }
+  const cleared: PriorityCells = {};
+  for (const field of RESULT_FIELDS) {
+    if (history.has(field)) {
+      cleared[field] = [];
+    }
+  }
+  return { ...cleared, ...content.cells };
+};
+
 const buildHistory = (
   record: PriorityRecord,
 ): Map<PriorityField, PriorityFieldChange[]> => {
@@ -68,7 +91,7 @@ const buildHistory = (
   addCells({ cells: record.cells ?? {}, on: null });
   for (const entry of record.entries) {
     addCells({
-      cells: entry.content?.cells ?? {},
+      cells: withClearedCells({ content: entry.content, history }),
       on: getKstDateOf(entry.writtenAt),
     });
   }

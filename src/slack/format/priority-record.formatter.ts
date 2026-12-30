@@ -127,7 +127,7 @@ const describeEvidence = (evidence: string[]): string => {
 };
 
 const describeChange = ({ values, on }: PriorityFieldChange): string => {
-  const text = values.join('; ');
+  const text = values.join('; ') || '비움';
   if (on === null) {
     return text;
   }
