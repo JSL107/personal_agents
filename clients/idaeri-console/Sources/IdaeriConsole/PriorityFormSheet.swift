@@ -140,22 +140,23 @@ struct PriorityFormSheet: View {
         isBusy = false
     }
 
-    /// 확인을 그만두면 서버의 카드 내용도 비운다. 못 비워도 적던 화면은 막지 않는다(24시간 뒤 만료되며 비워진다).
+    /// 확인을 그만두면 서버의 카드 내용도 비운다. 못 비우면 승인 목록에서 옛 내용을 적용할 수 있어 카드를 쥐고 다시 하게 한다.
     private func discardCard() async {
         guard let previewId = card?.previewId else { return }
         isBusy = true
+        defer { isBusy = false }
         do {
             try await client.cancelPriorityCard(previewId: previewId)
-            notice = nil
         } catch let refused as PriorityRequestError where refused.isAlreadyApplied {
             onFinished(refused.message)
             dismiss()
             return
         } catch {
-            notice = "확인 카드를 바로 지우지 못했어요. 24시간 뒤 만료되면 지워져요."
+            notice = "확인 카드를 아직 지우지 못했어요. 잠시 뒤 다시 눌러 주세요. 그냥 닫으면 카드가 최대 24시간 승인 목록에 남아요."
+            return
         }
+        notice = nil
         card = nil
-        isBusy = false
         if mode.isRedact { dismiss() }
     }
 
@@ -215,6 +216,8 @@ struct PriorityFormContent: View {
             if isBusy { ProgressView().controlSize(.small) }
             Spacer()
             if card != nil {
+                // 취소·적용이 계속 실패해도 창에 갇히지 않게 한다.
+                if notice != nil { Button("닫기", action: onClose) }
                 Button(mode.isRedact ? "취소" : "돌아가서 고치기", action: onBack)
                     .keyboardShortcut(.cancelAction)
                 if mode.isRedact {

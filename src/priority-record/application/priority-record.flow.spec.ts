@@ -656,6 +656,20 @@ describe('콘솔 우선순위 탭', () => {
     expect(await flow.consoleService.list(OWNER)).toHaveLength(1);
   });
 
+  it('취소가 실패하면 오류로 알려 다시 하게 하고, 이미 취소된 카드는 그대로 둔다', async () => {
+    const flow = setup();
+    const card = await fill({ flow });
+    const target = { slackUserId: OWNER, previewId: card.previewId ?? '' };
+    jest
+      .spyOn(flow.previewRepository, 'clearContent')
+      .mockRejectedValueOnce(new Error('db down'));
+
+    await expect(flow.consoleService.cancel(target)).rejects.toThrow();
+    await flow.consoleService.cancel(target);
+    expect(await flow.dump()).not.toContain(SECRET);
+    await expect(flow.consoleService.cancel(target)).resolves.toBeUndefined();
+  });
+
   it('다른 종류의 승인 카드는 이 경로로 처리하지 못한다', async () => {
     const flow = setup();
     const other = await flow.previewRepository.create({

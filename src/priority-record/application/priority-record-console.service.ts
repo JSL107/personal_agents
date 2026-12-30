@@ -244,6 +244,10 @@ export class PriorityRecordConsoleService {
         status: DomainStatus.CONFLICT,
       });
     }
+    // 대시보드에서 먼저 취소했거나 만료된 카드다. 내용은 그때 비워졌다.
+    if (status !== PREVIEW_STATUS.PENDING) {
+      return;
+    }
     await this.cancelPreview.execute(input);
   }
 

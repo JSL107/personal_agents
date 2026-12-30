@@ -42,6 +42,11 @@ func runPriorityRecordsTests(_ t: TestRunner) {
     t.expectEqual(first.values(.first), ["검색 / 나 / 없음", "알림 / 나 / 2027-01-05"], "채운 값은 그대로 돌아온다")
     let later = PriorityDraft(prefilling: .later, from: record)
     t.expectEqual(later.rows(.later), [["책장", "급하지 않음 / 다음 달"]], "이유에 든 / 를 잃지 않는다")
+    t.expectEqual(later.separatorProblems([.later]), [], "이유에 든 / 는 막지 않는다")
+    t.expectEqual(later.values(.later), ["책장 / 급하지 않음 / 다음 달"], "이유에 든 / 를 그대로 보낸다")
+    var due = first
+    due.set("1월 5일 / 오전", field: .first, row: 0, part: 2)
+    t.expectEqual(due.separatorProblems([.first]).map(\.field), ["먼저"], "셋으로 나뉜 칸은 마지막 칸도 막는다")
 
     var correction = first
     correction.set("잘못 적음", field: .correctionType, row: 0, part: 0)

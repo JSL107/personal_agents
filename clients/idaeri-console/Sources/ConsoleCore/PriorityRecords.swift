@@ -269,9 +269,10 @@ public struct PriorityDraft: Equatable, Sendable {
     }
 
     /// 나눠 적는 칸 안에 띄어 쓴 `/` 가 있으면 서버가 다른 작은 칸으로 읽는다. 조용히 밀리지 않게 먼저 막는다.
+    /// 둘로 나뉜 칸(할 일 / 이유)은 서버가 첫 구분자에서만 나누므로 뒤 칸은 막지 않는다.
     public func separatorProblems(_ fields: [PriorityField]) -> [PriorityProblem] {
         fields.filter { $0.parts.count > 1 }.flatMap { field in
-            rows(field).joined()
+            rows(field).flatMap { $0.count == 2 ? Array($0.prefix(1)) : $0 }
                 .filter { " \($0) ".range(of: #"\s/\s"#, options: .regularExpression) != nil }
                 .map { PriorityProblem(field: field.rawValue, raw: $0, message: "앞뒤를 띄운 / 는 쓸 수 없어요. 붙여 쓰거나 쉼표로 바꿔 주세요") }
         }
