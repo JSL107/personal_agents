@@ -33,5 +33,6 @@ runScheduleComposeTests(runner)
 runScheduleLinkTests(runner)
 runScheduleCategoryTests(runner)
 runScheduleEditPatchTests(runner)
+runPriorityRecordsTests(runner)
 
 runner.finish()

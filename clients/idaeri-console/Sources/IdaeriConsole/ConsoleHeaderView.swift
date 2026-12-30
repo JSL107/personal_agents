@@ -9,6 +9,7 @@ enum ConsoleTab: Hashable {
     case reports
     case agents
     case workContext
+    case priority
 }
 
 /// 창 맨 위 머리글 — 신호등·앱 이름·탭 전환·연결 상태.
@@ -21,7 +22,21 @@ struct ConsoleHeaderView: View {
     @Binding var tab: ConsoleTab
     let status: ConnectionStatus
 
+    /// 창 하한(720pt)에서는 탭이 자리를 다 쓴다. 글자를 세로로 누르는 대신 앱 이름을 뺀다.
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(showsName: true)
+            row(showsName: false)
+        }
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.sm)
+        .background(CozyPalette.surface)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(CozyPalette.outline.opacity(0.12)).frame(height: 1)
+        }
+    }
+
+    private func row(showsName: Bool) -> some View {
         HStack(spacing: Spacing.lg) {
             HStack(spacing: Spacing.sm) {
                 Circle().fill(Color(red: 0.96, green: 0.33, blue: 0.27)).frame(width: 12, height: 12)
@@ -35,9 +50,12 @@ struct ConsoleHeaderView: View {
                         .foregroundStyle(CozyPalette.butter)
                 }
                 .frame(width: 32, height: 32)
-                Text("이대리 콘솔")
-                    .font(.title3.bold())
-                    .foregroundStyle(CozyPalette.ink)
+                if showsName {
+                    Text("이대리 콘솔")
+                        .font(.title3.bold())
+                        .foregroundStyle(CozyPalette.ink)
+                        .fixedSize()
+                }
             }
             // 폭을 고정하지 않는다. 240pt 를 박아 두면 탭이 늘어날수록 칸이 좁아져
             // (둘일 땐 120pt, 셋이 되며 80pt) 한글 라벨이 눌린다. `fixedSize` 는 반대로
@@ -48,23 +66,19 @@ struct ConsoleHeaderView: View {
                 Label("보고서", systemImage: "doc.text").tag(ConsoleTab.reports)
                 Label("에이전트", systemImage: "rectangle.grid.2x2.fill").tag(ConsoleTab.agents)
                 Label("업무 노트", systemImage: "note.text").tag(ConsoleTab.workContext)
+                Label("우선순위", systemImage: "list.number").tag(ConsoleTab.priority)
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .fixedSize()
-            Spacer()
+            Spacer(minLength: 0)
             HStack(spacing: Spacing.sm) {
                 Circle().fill(status.color).frame(width: Stroke.dot, height: Stroke.dot)
-                Text(status.label).font(Typography.captionEmphasis).foregroundStyle(.secondary)
+                Text(status.label).font(Typography.captionEmphasis).foregroundStyle(.secondary).fixedSize()
             }
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.sm)
             .background(CozyPalette.canvas, in: Capsule())
-        }
-        .padding(.horizontal, Spacing.lg)
-        .padding(.vertical, Spacing.sm)
-        .background(CozyPalette.surface)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(CozyPalette.outline.opacity(0.12)).frame(height: 1)
         }
     }
 }

@@ -4,6 +4,8 @@ import { PriorityCommand } from './priority-record.type';
 export const PRIORITY_RECORD_REPLY_EVENT_TYPE = 'idaeri_priority_record';
 
 export const PRIORITY_RECORD_DM_ONLY_TEXT = 'Slack DM에서 적어 주세요';
+export const PRIORITY_RECORD_CONSOLE_TAB_TEXT =
+  '위쪽 「우선순위」 탭에서 적어 주세요';
 
 // 돌려준 양식에서 빈칸·잘못 적은 칸을 가리키는 표시. 이 글자부터 줄 끝까지는 읽을 때 버린다.
 export const FORM_MARK = '⟵';
@@ -45,15 +47,19 @@ const MAX_RECORD_NUMBER = 2_147_483_647;
 const LEADING_NUMBER = /^#?\s*(\d+)\s*번?/;
 const LEADING_NOISE = /^[\s`*_~:：]+/;
 
-// Slack 이 붙인 표기를 사용자가 적은 글자로 되돌린다.
-export const decodeSlackText = (text: string): string =>
+// 줄바꿈·공백 모양을 맞추고 DB(jsonb)가 받지 못하는 글자를 버린다. 어디서 적었든 공통이다.
+export const cleanPriorityText = (text: string): string =>
   text
     .normalize('NFC')
     .replace(/\r\n?/g, '\n')
     .replace(/\u00A0/g, ' ')
     .replace(/[\u200B-\u200D\uFEFF]/g, '')
     // eslint-disable-next-line no-control-regex -- DB(jsonb)가 받지 못하는 제어문자를 버린다.
-    .replace(/[\u0000-\u0008\u000B-\u001F]/g, '')
+    .replace(/[\u0000-\u0008\u000B-\u001F]/g, '');
+
+// Slack 이 붙인 표기를 사용자가 적은 글자로 되돌린다.
+export const decodeSlackText = (text: string): string =>
+  cleanPriorityText(text)
     .replace(/```/g, '')
     .replace(
       /<([^<>|]+)(?:\|([^<>]*))?>/g,

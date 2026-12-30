@@ -15,6 +15,7 @@
 #   --crop-check            투명 여백 잘라내기 계약 (몸 경계 보존·여백 유지·여백 상한)
 #   --prewarm-check         워밍이 백그라운드에서 캐시를 채우는지 (중복 접힘 + 적재)
 #   --render-dashboard      대시보드 카드가 실제로 그려지는지 (라이트·다크 두 장)
+#   --render-priority       우선순위 목록·양식·확인 화면이 그려지는지
 #   --render-calendar       캘린더 격자·머리글이 그려지는지 (5주 달·6주 달)
 #   --render-schedule-compose  등록 폼이 그려지는지 (빈 폼·채운 폼+실패·길이 초과)
 #
@@ -59,6 +60,12 @@ swift run IdaeriConsole --render-dashboard "$RENDER_DIR/dashboard-dark.png" --da
 
 echo "── 보고서 렌더"
 swift run IdaeriConsole --render-reports "$RENDER_DIR/reports.png"
+
+echo "── 우선순위 렌더 (목록·창 하한·양식·확인)"
+swift run IdaeriConsole --render-priority "$RENDER_DIR/priority.png"
+swift run IdaeriConsole --render-priority "$RENDER_DIR/priority-min.png" --size 720x560
+swift run IdaeriConsole --render-priority "$RENDER_DIR/priority-form.png" --scene form
+swift run IdaeriConsole --render-priority "$RENDER_DIR/priority-confirm.png" --scene confirm
 
 # 캘린더는 앱의 첫 화면이라 여기서 터지면 아무것도 못 한다. **6주 달을 함께 굽는다** —
 # 행이 하나 늘어 창 하한에서 넘치는 조판은 그 달을 굽지 않으면 드러나지 않는다.

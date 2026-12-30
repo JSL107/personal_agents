@@ -24,6 +24,24 @@ if let index = CommandLine.arguments.firstIndex(of: "--render-work-context") {
     exit(renderWorkContextPreview(path: path, size: size, client: client) ? 0 : 1)
 }
 
+// 우선순위 탭 시각 회귀 렌더.
+//   swift run IdaeriConsole --render-priority /tmp/p.png [--scene form] [--dark] [--size 720x560]
+if let index = CommandLine.arguments.firstIndex(of: "--render-priority") {
+    let value = { (name: String) -> String? in
+        guard let at = CommandLine.arguments.firstIndex(of: name), at + 1 < CommandLine.arguments.count else { return nil }
+        return CommandLine.arguments[at + 1]
+    }
+    let path = index + 1 < CommandLine.arguments.count ? CommandLine.arguments[index + 1] : "priority.png"
+    let size = value("--size").flatMap(officeParseRenderSize).map { CGSize(width: $0.width, height: $0.height) }
+    let rendered = MainActor.assumeIsolated {
+        renderPriorityPreview(
+            path: path, scene: value("--scene") ?? "list", size: size,
+            darkMode: CommandLine.arguments.contains("--dark")
+        )
+    }
+    exit(rendered ? 0 : 1)
+}
+
 // 보고서 목록 시각 회귀 렌더. 백엔드 없이 고정 fixture를 사용한다.
 if let index = CommandLine.arguments.firstIndex(of: "--render-reports") {
     let path = index + 1 < CommandLine.arguments.count ? CommandLine.arguments[index + 1] : "reports.png"

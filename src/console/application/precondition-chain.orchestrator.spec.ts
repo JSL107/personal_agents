@@ -1025,7 +1025,7 @@ describe('PreconditionChainOrchestrator', () => {
     );
   });
 
-  it('우선순위 기록은 저장도 모델 호출도 없이 DM 안내만 한다', async () => {
+  it('우선순위 기록은 저장도 모델 호출도 없이 전용 탭으로 안내만 한다', async () => {
     const { orchestrator, handleConversationTurn, consoleEvents, ...rest } =
       make();
 
@@ -1038,7 +1038,7 @@ describe('PreconditionChainOrchestrator', () => {
     expect(handleConversationTurn.execute).not.toHaveBeenCalled();
     expect(rest.conversationMemory.appendTurn).not.toHaveBeenCalled();
     const published = JSON.stringify(consoleEvents.publish.mock.calls);
-    expect(published).toContain('Slack DM에서 적어 주세요');
+    expect(published).toContain('「우선순위」 탭');
     expect(published).not.toContain('도서 앱');
   });
 });
