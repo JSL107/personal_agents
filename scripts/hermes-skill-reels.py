@@ -126,11 +126,18 @@ LOUDNESS_TARGET, LOUDNESS_TOLERANCE, TRUE_PEAK_MAX = -14.0, 1.0, -1.0
 # 형식 실험(2026-11-09 자가 개선 설계). 정책 파일은 이대리가 쓰고 여기서는 읽기만 한다. 손잡이와 허용 값은 코드가 정한다.
 POLICY_NAME = "format-policy.json"
 # 손잡이 순서는 이대리 쪽 FORMAT_KNOB_NAMES 가 정한다(첫 3초에 큰 축부터, 2026-11-23 지표 분석).
-KNOBS = {"segments": (2, 1), "hook_frame": ("none", "big_text"), "hook_style": ("question", "result"),
+KNOBS = {"segments": (2, 1), "hook_frame": ("none", "big_text", "bold"), "hook_style": ("question", "result"),
          "early_card": (False, True)}
 DEFAULT_VALUES = {"segments": 2, "hook_frame": "none", "hook_style": "question", "early_card": False}
 BASE_KNOB = "early_card"  # 첫 정책부터 모든 정책 파일에 있던 손잡이. 없으면 옛 모양이 아니라 손상으로 본다
 HOOK_FRAME_SEC = 1.5  # big_text 면 이 시각까지 제목 카드·자막 없이 첫 줄만 크게 보인다(2026-11-23 시안 A 채택)
+# bold 첫 화면: 진한 바탕에 핵심 숫자(없으면 첫 꼭지 제목)를 크게. 매일 같은 크림색 화면이라 넘긴다는 가설(2026-12-30 시안).
+# 바탕색 번호는 날짜로 정해 렌더러가 고른다. 숫자는 대본의 number 카드 문구에서 첫 숫자+단위만 뽑는다.
+HOOK_TONES = 4
+# 단위가 붙은 숫자만 잡는다. 「GPT-6.3」「Glimmer 1.5」 같은 이름 속 버전 번호를 핵심 숫자로 띄우지 않게 한다.
+HOOK_NUMBER_UNITS = r"(?:%|배|명|곳|건|장|초|분|시간|일|주|개월|년|달러|원|대|개|점|프레임|fps|위)"
+HOOK_NUMBER_RE = re.compile(r"(?<![A-Za-z0-9.\-])\d[\d,.]*(?:\s*~\s*\d[\d,.]*)?"
+                            rf"(?:[만억조천]\s?{HOOK_NUMBER_UNITS}?|\s?{HOOK_NUMBER_UNITS})")
 # big_text 첫 화면 아래에 까는 원문 미디어. 원문 og:image 는 28건 중 2건만 결과물이라 쓰지 않고(제목 카드·로고·스톡),
 # X 첨부 미디어는 14건 중 9~10건이 제품 화면·시연이었다(2026-12-14 실측). X 는 로그인 없이 못 읽어 비공식 FxTwitter API 를 쓴다.
 # shortcut: FxTwitter 가 끊기면 첫 화면이 글씨만으로 돌아갈 뿐 영상은 나온다. 오래 끊기면 공식 임베드 캡처로 바꾼다.
@@ -813,6 +820,11 @@ def choose_assignment(out_dir: Path, out_root: Path, day: str) -> dict:
     return assignment
 
 
+def hook_kind(hook: dict | None) -> str:
+    """타임라인 첫 화면이 실제로 어느 hook_frame 값으로 나왔는지."""
+    return "none" if hook is None else hook.get("style", "big_text")
+
+
 def experiment_record(assignment: dict, timeline: dict, segments: list[dict]) -> dict:
     """script.json 에 남길 배정·실현 기록. 실현 검사는 배정한 값이 실제 영상에 모두 나타났는지다.
     실험 손잡이만 보지 않는다. 소재가 없어 꼭지 수가 우연히 바뀐 날을 남기면 길이가 섞여 비교가 기운다(2026-11-23 분석)."""
@@ -824,7 +836,7 @@ def experiment_record(assignment: dict, timeline: dict, segments: list[dict]) ->
     hook = timeline.get("hook")
     realized = (early == values["early_card"] and len(segments) == values["segments"]
                 and question == (values["hook_style"] == "question")
-                and (hook is not None) == (values["hook_frame"] == "big_text"))
+                and hook_kind(hook) == values["hook_frame"])
     # hookImageSec 은 손잡이가 아니다(배정 없음, 출처가 X 이고 미디어를 받은 날만 값이 있다). 실현 판정에 넣지 않고 사후 비교용으로만
     # 남긴다. 이대리(reel-features.ts)가 checks 값을 숫자나 null 로만 받으므로 불리언이 아니라 초로 적는다.
     return {**assignment, "realized": realized, "checks": {"firstCardSec": first_card, "segmentCount": len(segments),
@@ -886,11 +898,31 @@ def build_timeline(lines: list[dict], durations: list[float], sections: list[dic
         del section["index"]
     # 첫 3초에 시청자 대부분이 넘긴다(11-23 분석). big_text 는 그 사이 제목 카드와 경쟁하지 않게 첫 줄만 크게 보인다.
     hook = ({"until": HOOK_FRAME_SEC, "text": lines[0]["subtitle"], "subject": timeline_sections[0]["subject"]}
-            if hook_frame == "big_text" and lines else None)
+            if hook_frame in ("big_text", "bold") and lines else None)
+    if hook and hook_frame == "bold":
+        hook.update(bold_hook(lines, timeline_sections[0]["headline"], day))
     return {"fps": FPS, "duration": round(total, 3), "events": events, "subtitles": subtitles, "points": points, "hook": hook,
             "speech_starts": speech, "walk_in": WALK_SEC, "blinks": blinks, "sections": timeline_sections,
             "cover": {"start": round(cover_start, 3), "end": round(total, 3), "label": f"오늘의 {'·'.join(fields)} 소식",
                       "lines": [section["headline"] for section in sections if section["field"] != "all"]}}
+
+
+def bold_hook(lines: list[dict], headline: str, day: str) -> dict:
+    """bold 첫 화면의 큰 글씨. 첫 꼭지의 number 카드에 숫자가 있으면 그 숫자+단위를 크게, 나머지 문구를 작게 둔다.
+    없으면 첫 꼭지 제목을 크게 둔다(12-15~29 대본 15건 중 숫자가 있던 날은 6건). tone 은 날짜 순번으로 정해 같은 날 재실행에도 같고 이웃한 날끼리는 다르다."""
+    tone = datetime.strptime(day, "%Y-%m-%d").toordinal() % HOOK_TONES  # 날짜 순번이라 이웃한 날은 늘 색이 다르다
+    first = lines[0]["section"]
+    for line in lines:
+        if line["section"] != first or line["point_kind"] != "number":
+            continue
+        found = HOOK_NUMBER_RE.search(line["point"])
+        if found:
+            # 숫자가 문구 앞뒤 끝에 있을 때만 떼어 낸다. 가운데서 떼면 「평균 뒤 따라잡음」처럼 말이 깨진다(12-27 실측).
+            text = line["point"]
+            at_edge = found.start() == 0 or found.end() == len(text.rstrip())
+            rest = (text[:found.start()] + " " + text[found.end():]).strip(" :·,") if at_edge else text
+            return {"style": "bold", "tone": tone, "number": True, "big": found.group().strip(), "small": " ".join(rest.split())}
+    return {"style": "bold", "tone": tone, "number": False, "big": headline, "small": ""}
 
 
 def x_media(tweet: dict) -> dict | None:
@@ -943,8 +975,8 @@ def attach_visual(timeline: dict, source: str, out_dir: Path, fetch=fetch_x_visu
     """big_text 첫 화면이면 원문 미디어를 hook.image 로 붙인다. 붙였으면 빈 문자열, 아니면 사유(로그용).
     받은 이미지는 출처별 파일(visual-<출처 해시>.jpg)로 남겨 재개 때 다시 받지 않는다. 어떤 실패도 영상 제작을 멈추지 않는다.
     파일 이름에 출처를 넣는 이유: 첫 꼭지가 소재 없음으로 빠졌다가 재개 때 채워지면 첫 꼭지가 바뀐다(#1148 리뷰)."""
-    if not timeline.get("hook"):
-        return "big_text 아님"
+    if not timeline.get("hook") or timeline["hook"].get("style") == "bold":
+        return "big_text 아님"  # bold 는 외부 이미지 없이 매일 같은 방식으로 만든다(원문 이미지는 15건 중 8건만 쓸 만했다)
     path = out_dir / f"visual-{hashlib.sha256(source.encode()).hexdigest()[:12]}.jpg"
     if not path.is_file():
         try:
@@ -1681,6 +1713,29 @@ def self_check() -> None:
     hooked = build_timeline(lines, [2.0] * len(lines), sections, "2026-11-06", hook_frame="big_text")
     assert timeline["hook"] is None and hooked["subtitles"] == timeline["subtitles"]
     assert hooked["hook"] == {"until": HOOK_FRAME_SEC, "text": lines[0]["subtitle"], "subject": "OpenAI"}, hooked["hook"]
+    # bold: 첫 꼭지 number 카드의 숫자+단위를 크게, 없으면 첫 꼭지 제목. 같은 날짜는 같은 바탕색
+    bold = build_timeline(lines, [2.0] * len(lines), sections, "2026-11-06", hook_frame="bold")["hook"]
+    assert bold["style"] == "bold" and 0 <= bold["tone"] < HOOK_TONES and bold["text"] == lines[0]["subtitle"]
+    assert hook_kind(bold) == "bold" and hook_kind(hooked["hook"]) == "big_text" and hook_kind(None) == "none"
+    numbered = [{**line, "section": 0, "point_kind": "number", "point": text} for line, text in
+                zip(lines[:1] * 5, ["인터뷰한 고객 기업 58곳", "60년 넘은 100만 달러 문제", "구글 몫 51.5%", "초당 40~45프레임",
+                                     "Anthropic 직원: 사람의 10배 AI"])]
+    picked = [bold_hook([line], "제목", "2026-12-30") for line in numbered]
+    assert [(h["big"], h["small"]) for h in picked] == [("58곳", "인터뷰한 고객 기업"), ("60년", "넘은 100만 달러 문제"),
+                                                        ("51.5%", "구글 몫"), ("40~45프레임", "초당"),
+                                                        ("10배", "Anthropic 직원: 사람의 10배 AI")], picked
+    only_number = bold_hook([{**numbered[0], "point": "58곳"}], "제목", "2026-12-30")
+    assert (only_number["number"], only_number["big"], only_number["small"]) == (True, "58곳", "")  # 문구가 없어도 숫자 화면이다
+    versioned = [{**lines[0], "section": 0, "point_kind": "number", "point": text}
+                 for text in ("GPT-6.3 점수 80점", "Glimmer 1.5 공개", "Gemini 3 출시")]
+    assert [bold_hook([line], "제목", "2026-12-30")["big"] for line in versioned] == ["80점", "제목", "제목"]
+    plain_hook = bold_hook([{**lines[0], "section": 0, "point_kind": "point", "point": "숫자 없음"}], "제목", "2026-12-30")
+    assert (plain_hook["number"], plain_hook["big"], plain_hook["small"]) == (False, "제목", "") and plain_hook["tone"] == picked[0]["tone"]
+    assert bold_hook(numbered[:1], "제목", "2026-12-31")["tone"] != picked[0]["tone"]
+    with tempfile.TemporaryDirectory() as tmp:
+        bold_timeline = {"hook": dict(bold)}
+        assert attach_visual(bold_timeline, "https://x.com/a/status/1", Path(tmp)) == "big_text 아님"
+        assert "image" not in bold_timeline["hook"]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         assert load_policy(root)[1] == "default:missing"
@@ -1748,6 +1803,11 @@ def self_check() -> None:
     framed = experiment_record(frame_arm, hooked, [seg, seg_dev])
     assert framed["realized"] and framed["checks"]["hookFrameSec"] == HOOK_FRAME_SEC
     assert not experiment_record(frame_arm, timeline, [seg, seg_dev])["realized"]
+    bold_arm = {**challenger, "knob": "hook_frame", "values": {**DEFAULT_VALUES, "hook_frame": "bold"}}
+    bold_timeline = build_timeline(lines, [2.0] * len(lines), sections, "2026-11-06", hook_frame="bold")
+    assert experiment_record(bold_arm, bold_timeline, [seg, seg_dev])["realized"]
+    assert not experiment_record(bold_arm, hooked, [seg, seg_dev])["realized"]  # big_text 로 나온 날은 bold 실현이 아니다
+    assert not experiment_record(frame_arm, bold_timeline, [seg, seg_dev])["realized"]
     # 첫 화면 원문 미디어: 본문 첨부 → 없으면 인용 첨부. 허용 호스트·https·최소 폭이 아니면 쓰지 않는다
     photo = {"type": "photo", "url": "https://pbs.twimg.com/media/a.jpg", "width": 1672}
     video = {"type": "video", "url": "https://video.twimg.com/v.mp4", "width": 1920, "duration": 22.0}

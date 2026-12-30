@@ -379,6 +379,31 @@ describe('collectSamples', () => {
     expect(result.champion.length + result.challenger.length).toBe(0);
     expect(result.excluded.watch_null).toBe(1);
   });
+  it.each([
+    { views: 19, sampled: 0, lowViews: 1 },
+    { views: 20, sampled: 1, lowViews: 0 },
+  ])(
+    '조회 $views회 영상은 표본 $sampled편, low_views 제외 $lowViews편이다',
+    ({ views, sampled, lowViews }) => {
+      const result = collectSamples({
+        policy: POLICY,
+        posts: [post('2026-11-01')],
+        snapshots: [
+          snapshot('2026-11-01', {
+            metrics: {
+              views,
+              skipRate: 70,
+              avgWatchMs: 5000,
+            } as InsightSnapshot['metrics'],
+          }),
+        ],
+        today: '2026-11-10',
+        now: new Date('2026-11-20'),
+      });
+      expect(result.champion.length + result.challenger.length).toBe(sampled);
+      expect(result.excluded.low_views).toBe(lowViews);
+    },
+  );
   it('꼭지 수 실험은 평균 시청이 비어 있어도 넘김률 표본으로 센다', () => {
     const policy: FormatPolicy = {
       ...POLICY,
