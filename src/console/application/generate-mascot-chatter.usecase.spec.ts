@@ -37,6 +37,19 @@ const SECOND_SUGGESTION = {
 
 const CANDIDATE_SOURCE = `[이 한 마디를 만들 때 본 제안 후보: 오늘 계획(PM) — 오늘 계획을 세울 차례 / 코드 리뷰(CODE_REVIEWER) — 검토할 PR이 남음]`;
 
+// 5분 넘게 걸린 실행으로 만들어 EVENTS 의 「오래 걸린 일」 거름을 통과시킨다.
+const LONG_AGO = new Date(Date.now() - 10 * 60_000);
+
+const FINISHED_RUN = {
+  runId: 1,
+  agentType: AgentType.INVEST,
+  triggerType: null,
+  status: 'SUCCEEDED',
+  startedAt: LONG_AGO,
+  endedAt: new Date(),
+  summary: null,
+};
+
 const completion = (text: string): CompletionResponse => ({
   text,
   modelUsed: 'test-model',
@@ -602,6 +615,7 @@ describe('GenerateMascotChatterUsecase', () => {
         agentType: AgentType.HUMANIZER,
         triggerType: 'REPORT_HUMANIZE',
         status: 'SUCCEEDED',
+        startedAt: LONG_AGO,
         endedAt: new Date(),
         summary: null,
       },
@@ -630,6 +644,7 @@ describe('GenerateMascotChatterUsecase', () => {
         agentType: AgentType.PM,
         triggerType: 'SLACK_COMMAND_TODAY',
         status: 'SUCCEEDED',
+        startedAt: LONG_AGO,
         endedAt: new Date(),
         summary: `요약${index + 1}`,
       })),
@@ -662,6 +677,7 @@ describe('GenerateMascotChatterUsecase', () => {
         agentType: AgentType.CODE_REVIEWER,
         triggerType: 'SLACK_COMMAND_REVIEW_PR',
         status: 'FAILED',
+        startedAt: LONG_AGO,
         endedAt: new Date(),
         summary: 'PR #1079 조회 실패: other side closed',
       },
@@ -687,7 +703,93 @@ describe('GenerateMascotChatterUsecase', () => {
     expect(remembered).toContain('PR #1079 조회 실패: other side closed');
   });
 
+  it('EVENTS는 5분 넘게 걸린 실행만 알리고 짧은 실행뿐이면 모델을 부르지 않는다', async () => {
+    const endedAt = new Date();
+    const runOf = (summary: string, seconds: number) => ({
+      runId: 1,
+      agentType: AgentType.CODE_REVIEWER,
+      triggerType: null,
+      status: 'FAILED',
+      startedAt: new Date(endedAt.getTime() - seconds * 1000),
+      endedAt,
+      summary,
+    });
+    runs.findFinishedRunsSince.mockResolvedValue([
+      runOf('긴 실행', 300),
+      runOf('짧은 실행', 299),
+    ]);
+
+    await usecase.execute({ declinedAgentTypes: [], trigger: 'EVENTS' });
+    const prompt = modelRouter.route.mock.calls[0][0].request.prompt as string;
+    expect(prompt).toContain('긴 실행');
+    expect(prompt).not.toContain('짧은 실행');
+
+    modelRouter.route.mockClear();
+    runs.findFinishedRunsSince.mockResolvedValue([runOf('짧은 실행', 299)]);
+    const quiet = await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'EVENTS',
+    });
+    expect(quiet.reason).toBe('NOTHING_TO_SAY');
+    expect(modelRouter.route).not.toHaveBeenCalled();
+  });
+
+  it('앱이 알린 것으로 치는 시각 이후와 직접 시킨 실행은 읽지 않는다', async () => {
+    const until = new Date('2026-12-30T03:00:00.250Z');
+    const at = (runId: number, offsetMs: number) => ({
+      ...FINISHED_RUN,
+      runId,
+      endedAt: new Date(until.getTime() + offsetMs),
+      summary: `실행${runId}`,
+    });
+    runs.findFinishedRunsSince.mockResolvedValue([
+      at(1, 0),
+      at(2, -1),
+      at(3, -2),
+    ]);
+
+    await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'RETURN',
+      until,
+      excludeRunIds: ['3'],
+    });
+
+    const prompt = modelRouter.route.mock.calls[0][0].request.prompt as string;
+    expect(prompt).toContain('실행2');
+    expect(prompt).not.toContain('실행1');
+    expect(prompt).not.toContain('실행3');
+  });
+
+  // #1073 — 할 일 재촉과 "~도 볼까?" 제안이 방해된다는 지적으로 말 걸기를 껐었다.
+  it.each(['EVENTS', 'RETURN'] as const)(
+    '%s에는 할 일과 제안 후보를 싣지 않는다',
+    async (trigger) => {
+      runs.findFinishedRunsSince.mockResolvedValue([FINISHED_RUN]);
+
+      const result = await usecase.execute({ declinedAgentTypes: [], trigger });
+
+      const prompt = modelRouter.route.mock.calls[0][0].request
+        .prompt as string;
+      expect(prompt).not.toContain('승인 1건');
+      expect(prompt).not.toContain(FIRST_SUGGESTION.reason);
+      expect(result.suggestion).toBeNull();
+      expect(briefing.execute).not.toHaveBeenCalled();
+      expect(suggestions.execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it('RETURN은 그사이 끝난 일이 없으면 인사하지 않는다', async () => {
+    const result = await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'RETURN',
+    });
+    expect(result.reason).toBe('NOTHING_TO_SAY');
+    expect(modelRouter.route).not.toHaveBeenCalled();
+  });
+
   it('RETURN은 120자를 허용하고 121자는 INVALID_LINE으로 처리한다', async () => {
+    runs.findFinishedRunsSince.mockResolvedValue([FINISHED_RUN]);
     modelRouter.route.mockResolvedValueOnce(
       completion(
         JSON.stringify({ line: '가'.repeat(120), suggestionIndex: null }),
@@ -698,7 +800,7 @@ describe('GenerateMascotChatterUsecase', () => {
       trigger: 'RETURN',
     });
     expect(valid.line).toHaveLength(120);
-    expect(valid.hasEvents).toBe(false);
+    expect(valid.hasEvents).toBe(true);
 
     modelRouter.route.mockResolvedValueOnce(
       completion(
@@ -799,6 +901,7 @@ describe('GenerateMascotChatterUsecase', () => {
         agentType: AgentType.PM,
         triggerType: null,
         status: 'FAILED',
+        startedAt: LONG_AGO,
         endedAt: new Date(),
         summary: '실패',
       },

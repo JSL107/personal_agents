@@ -21,6 +21,15 @@ import SwiftUI
     /// 하는 일 소리는 완료 소리처럼 10분에 한 번 — 예약 실행이 돌 때마다 울리지 않게.
     private var lastActivitySoundAt: Date?
     private var lastPerformanceAt: Date?
+    /// 먼저 말 걸기 — 이 시각 뒤에 끝난 일만 다음 알림에 싣는다.
+    private var talkReportedUntil = Date()
+    private var lastTalkAttemptAt: Date?
+    private var lastTalkCheckAt: Date?
+    private var awaySince: Date?
+    private var longRunsFinished = 0
+    private var talkRequestActive = false
+    /// 우사기에게 직접 시킨 실행. 답장이 결과를 알려 주므로 먼저 말 걸기에서 뺀다. 최근 것만 둔다.
+    private var mascotRunIds: [String] = []
     private var performanceIndex = 0
     /// 랩·돌 깎기를 하는 중인가. 현재 몸짓(`flourish`)과 따로 둔다 — 클릭 등으로 몸짓이 바뀌어도
     /// 노래는 계속 나오므로, 몸짓만 보고서는 공연이 끝났는지 알 수 없다.
@@ -819,8 +828,89 @@ import SwiftUI
         updateWorkday(now: now)
         updateSleep(now: now)
         updateBoredom(now: now)
+        maybeTalk(now: now)
         resumeMotionIfVisible()
         refreshBubble()
+    }
+
+    /// 돌아왔거나 오래 걸린 일이 끝났으면 서버가 만든 한 마디를 받아 말한다. 혼잣말·할 일 재촉은 하지 않는다(#1073).
+    private func maybeTalk(now: Date) {
+        let userIdleSeconds = CGEventSource.secondsSinceLastEventType(
+            .combinedSessionState, eventType: CGEventType(rawValue: ~0)!
+        )
+        awaySince = mascotAwaySince(
+            current: awaySince, lastCheckedAt: lastTalkCheckAt, userIdleSeconds: userIdleSeconds, now: now
+        )
+        lastTalkCheckAt = now
+        guard panel.isVisible, !talkRequestActive, canShowTalk, !performing else {
+            return
+        }
+        let dayPrefix = "talk:\(Self.dayString(now: now)):"
+        let state = MascotTalkState(
+            lastAttemptAt: lastTalkAttemptAt, userIdleSeconds: userIdleSeconds, awaySince: awaySince,
+            finishedSinceLastTalk: longRunsFinished,
+            talkedToday: reactionLedger.fired.keys.filter { $0.hasPrefix(dayPrefix) }.count
+        )
+        guard let trigger = mascotNextTalkTrigger(state: state, now: now, calendar: .current) else {
+            return
+        }
+        lastTalkAttemptAt = now
+        talkRequestActive = true
+        let since = mascotTalkSince(awaySince: awaySince, reportedUntil: talkReportedUntil)
+        let excludeRunIds = mascotRunIds
+        let countAtRequest = longRunsFinished
+        Task { [weak self] in
+            guard let self else { return }
+            let line = try? await self.client.postMascotChatter(
+                trigger: trigger, since: since, until: now, excludeRunIds: excludeRunIds
+            )
+            self.talkRequestActive = false
+            let shown = self.presentTalk(line)
+            guard !mascotShouldRetryTalk(reason: line?.reason, transportFailed: line == nil, shown: shown) else {
+                return
+            }
+            // 서버도 이 시각(until) 전에 끝난 일만 읽었다. 답을 기다리는 동안 끝난 일은 다음 알림의 몫이다.
+            self.talkReportedUntil = now
+            self.longRunsFinished = mascotUnreportedFinishedCount(
+                currentCount: self.longRunsFinished, countAtRequest: countAtRequest
+            )
+            if trigger == .returning {
+                self.awaySince = nil
+            }
+        }
+    }
+
+    private var canShowTalk: Bool {
+        bubble == nil && !hasPriorityBubble
+    }
+
+    /// 받은 한 마디를 띄우고, 띄웠는지를 돌려준다. 하루 횟수는 실제로 띄운 것만 센다.
+    private func presentTalk(_ line: MascotChatterLine?) -> Bool {
+        guard canShowTalk, let line, let text = line.line, !text.isEmpty else {
+            return false
+        }
+        showTransient(.chatter(
+            sound: mascotQuip(.chatter, random: .random(in: 0..<1)).sound, line: text,
+            suggestion: line.suggestion, asks: line.asks, showDashboard: line.hasEvents
+        ), duration: 30)
+        guard bubble == reactionBubble else {
+            return false
+        }
+        play(.hop)
+        let now = Date()
+        if reactionLedger.fireDaily(
+            prefix: "talk", max: mascotTalkDailyMax, chance: 1, random: 0, now: now, calendar: .current
+        ) {
+            saveReactionLedger(now: now)
+        }
+        conversationTurns = mascotAppendTurn(
+            conversationTurns, MascotTurn(role: .usagi, text: text, at: now), now: now
+        )
+        if let chatterId = line.chatterId {
+            // 기억 저장은 되물었을 때 쓰는 보조 정보라 실패해도 말풍선은 그대로 둔다.
+            Task { try? await self.client.postMascotChatterShown(chatterId: chatterId) }
+        }
+        return true
     }
 
     func acceptChatter(_ suggestion: MascotChatterSuggestion) {
@@ -862,13 +952,25 @@ import SwiftUI
         })?.id
     }
 
+    /// 직접 시킨 지시에 묶인 실행을 기억한다. 이어서 처리한 실행(부모가 직접 시킨 실행)도 같은 답장에 담긴다.
+    private func rememberMascotRun(finished run: ConsoleRun? = nil) {
+        bindMascotCommandId()
+        let bound = store.pendingCommands.first(where: { $0.id == mascotCommandId })?.boundRunId
+        let chained = run.flatMap { run in
+            run.parentId.flatMap { $0 == bound || mascotRunIds.contains($0) ? run.id : nil }
+        }
+        for id in [bound, chained].compactMap({ $0 }) where !mascotRunIds.contains(id) {
+            mascotRunIds = Array((mascotRunIds + [id]).suffix(20))
+        }
+    }
+
     /// 보낸 지시가 실패했는지를 그 지시 한 건의 기록(`pendingCommands`)에서 읽는다.
     ///
     /// 답장은 여기서 읽지 않는다 — worker 가 도는 지시는 `run.finished` 가 먼저 와 기록이 `.done`
     /// 이 되고, 뒤이은 `command.answered` 는 phase 를 바꾸지 않는다(`ConsoleStore.markCommand`).
     /// 게다가 `.done` 기록은 5초 정리 루프가 지운다. 그래서 답장은 이벤트로 받는다(`receive`).
     private func refreshCommandResult() {
-        bindMascotCommandId()
+        rememberMascotRun()
         refreshThinking()
         guard let mascotCommandId,
               let command = store.pendingCommands.first(where: { $0.id == mascotCommandId }),
@@ -1071,6 +1173,12 @@ import SwiftUI
     private func receive(_ event: ConsoleEvent) {
         if case let .commandAnswered(commandId, message) = event {
             showReply(commandId: commandId, message: message)
+        }
+        if case let .runFinished(run) = event {
+            rememberMascotRun(finished: run)
+            if mascotIsLongRun(run), !mascotRunIds.contains(run.id) {
+                longRunsFinished += 1
+            }
         }
         if case let .runFinished(run) = event, run.status == "SUCCEEDED" {
             celebrateCompletion()

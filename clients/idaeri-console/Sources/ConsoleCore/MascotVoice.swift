@@ -78,35 +78,58 @@ public func mascotSay(_ quip: MascotQuip, _ info: String? = nil) -> String {
     return "\(quip.sound) (\(aside))"
 }
 
-/// 혼잣말을 꺼내도 되는 조용한 시간. 사람이 자리에 있을 법한 시간에만 말한다.
-public let mascotChatterQuietSeconds: TimeInterval = 5 * 60
-public let mascotChatterChance = 0.5
-
-public let mascotTalkDailyMax = 40
-
-/// 혼잣말 사이 최소 간격 — 근무 시간을 하루 상한으로 나눈 값(12시간 ÷ 40 = 18분).
-///
-/// "5분 조용 + 확률 0.5" 만 두면 사실상 5~6분마다 말해 상한을 출근 첫 한 시간에 다 쓰고 나머지는 침묵한다
-/// (2026-10-22 실측: 혼잣말 12번이 09:05~10:05 에 몰림). "지난 시간 비율만큼" 같은 누적 몫으로 막으면 앱을
-/// 늦게 켰을 때 못 쓴 몫이 한꺼번에 풀려 몰리는 시각만 옮겨 간다(#882 리뷰). 직전 혼잣말과의 간격으로 막으면
-/// 쌓이는 몫이 없어 언제 켜도 고르게 나온다. 끝난 일·복귀·진행 상황은 사건이 있을 때만 나오므로 이 간격과 무관하다.
-public let mascotIdleMinIntervalSeconds: TimeInterval =
-    TimeInterval(officeDepartureHour - officeArrivalHour) * 3600 / TimeInterval(mascotTalkDailyMax)
+/// 먼저 말 거는 하루 상한. 자주 말해 방해된다는 이유로 한 번 껐던 기능이라(#1073) 적게 둔다.
+public let mascotTalkDailyMax = 5
+/// 말을 걸려고 시도한 뒤 다음 시도까지의 간격. 실패한 요청을 갱신마다 되풀이하지 않게도 막는다.
 public let mascotTalkMinGapSeconds: TimeInterval = 180
 public let mascotAwaySeconds: TimeInterval = 15 * 60
-public let mascotProgressGapSeconds: TimeInterval = 10 * 60
-public let mascotProgressMinRunSeconds: TimeInterval = 120
+/// 끝났을 때 알릴 만큼 오래 걸린 실행. 서버 `generate-mascot-chatter.usecase.ts` 의 LONG_RUN_MS 와 같은 값.
+/// 2026-12-30 실측으로 5분은 하루 1~2건, 3분은 대부분 PR 리뷰라 하루 5건을 넘는다.
+public let mascotLongRunSeconds: TimeInterval = 5 * 60
 
-/// 응답(빈 EVENTS 든 실제로 말한 한 마디든)은 요청 전에 끝난 실행만 소비한다. 서버는 요청을 받은 순간의
-/// 실행을 조회하므로, 모델 답을 기다리는 동안 도착한 종료 이벤트는 다음 알림으로 남겨야 한다.
+/// 끝났을 때 먼저 알려 줄 만큼 오래 걸린 실행인가.
+public func mascotIsLongRun(_ run: ConsoleRun) -> Bool {
+    guard let startedAt = officeParseIsoDate(run.startedAt),
+          let finishedAt = run.finishedAt.flatMap(officeParseIsoDate) else {
+        return false
+    }
+    return finishedAt.timeIntervalSince(startedAt) >= mascotLongRunSeconds
+}
+
+/// 자리를 비우기 시작한 시각. 이미 기록했으면 그대로 둔다.
+///
+/// 맥이 잠들면 앱도 멈추고, 깨우는 입력이 유휴 시간을 0 으로 되돌린다. 그래서 유휴 시간만 보면 덮개를 닫고
+/// 다녀온 경우를 놓친다. 1분마다 하던 확인이 15분 넘게 끊겼으면 그동안 비운 것으로 본다.
+public func mascotAwaySince(
+    current: Date?, lastCheckedAt: Date?, userIdleSeconds: TimeInterval, now: Date
+) -> Date? {
+    if let current {
+        return current
+    }
+    if userIdleSeconds >= mascotAwaySeconds {
+        return now.addingTimeInterval(-userIdleSeconds)
+    }
+    if let lastCheckedAt, now.timeIntervalSince(lastCheckedAt) >= mascotAwaySeconds {
+        return lastCheckedAt
+    }
+    return nil
+}
+
+/// 조회 시작 시각. 자리를 비우기 직전에 이미 알린 일을 복귀 요약에서 또 말하지 않도록 늦은 쪽을 쓴다.
+public func mascotTalkSince(awaySince: Date?, reportedUntil: Date) -> Date {
+    max(awaySince ?? reportedUntil, reportedUntil)
+}
+
+/// 응답은 요청 전에 끝난 실행만 소비한다. 서버는 요청을 받은 순간의 실행을 조회하므로, 모델 답을 기다리는
+/// 동안 도착한 종료 이벤트는 다음 알림으로 남겨야 한다.
 public func mascotUnreportedFinishedCount(currentCount: Int, countAtRequest: Int) -> Int {
     max(0, currentCount - countAtRequest)
 }
 
-/// 복귀 인사를 다음 틱에 다시 시도할지. 화면에 띄웠으면 끝, 모델까지 갔다가 실패했으면 같은 실패를 매분
-/// 되풀이하지 않도록 접는다. 서버에 닿지 못했거나(`transportFailed`) 조회가 실패했거나(`CONTEXT_FAILED`),
+/// 같은 일을 다시 말해 볼지. 화면에 띄웠거나 말할 거리가 없었으면 끝이고, 모델까지 갔다가 실패했으면 같은
+/// 실패를 되풀이하지 않도록 접는다. 서버에 닿지 못했거나(`transportFailed`) 조회가 실패했거나(`CONTEXT_FAILED`),
 /// 응답은 왔는데 더 급한 말풍선 때문에 못 띄웠으면(사유 없음) 다시 시도한다.
-public func mascotShouldRetryReturn(reason: String?, transportFailed: Bool, shown: Bool) -> Bool {
+public func mascotShouldRetryTalk(reason: String?, transportFailed: Bool, shown: Bool) -> Bool {
     if shown {
         return false
     }
@@ -118,76 +141,38 @@ public func mascotShouldRetryReturn(reason: String?, transportFailed: Bool, show
 
 /// 말할 계기를 고르는 데 필요한, 현재 시점의 관찰값.
 public struct MascotTalkState {
-    public var lastSpokeAt: Date
+    public var lastAttemptAt: Date?
     public var userIdleSeconds: TimeInterval
     public var awaySince: Date?
     public var finishedSinceLastTalk: Int
-    public var longestRunningSeconds: TimeInterval?
-    public var lastProgressAt: Date?
-    public var mood: MascotMood
     public var talkedToday: Int
-    public var idleChanceRoll: Double
-    /// 마지막으로 혼잣말을 띄운 시각. 없으면 오늘(앱을 켠 뒤) 아직 혼잣말을 안 했다.
-    public var lastIdleAt: Date?
 
     public init(
-        lastSpokeAt: Date, userIdleSeconds: TimeInterval, awaySince: Date?, finishedSinceLastTalk: Int,
-        longestRunningSeconds: TimeInterval?, lastProgressAt: Date?, mood: MascotMood,
-        talkedToday: Int, idleChanceRoll: Double, lastIdleAt: Date? = nil
+        lastAttemptAt: Date?, userIdleSeconds: TimeInterval, awaySince: Date?,
+        finishedSinceLastTalk: Int, talkedToday: Int
     ) {
-        self.lastIdleAt = lastIdleAt
-        self.lastSpokeAt = lastSpokeAt
+        self.lastAttemptAt = lastAttemptAt
         self.userIdleSeconds = userIdleSeconds
         self.awaySince = awaySince
         self.finishedSinceLastTalk = finishedSinceLastTalk
-        self.longestRunningSeconds = longestRunningSeconds
-        self.lastProgressAt = lastProgressAt
-        self.mood = mood
         self.talkedToday = talkedToday
-        self.idleChanceRoll = idleChanceRoll
     }
 }
 
-/// 복귀, 끝난 일, 진행 상황, 혼잣말 순서로 한 가지 계기만 고른다.
+/// 돌아왔을 때와 오래 걸린 일이 끝났을 때만 말한다. 둘 다면 복귀 요약이 끝난 일까지 담으므로 복귀가 먼저다.
 public func mascotNextTalkTrigger(state: MascotTalkState, now: Date, calendar: Calendar) -> MascotTalkTrigger? {
     let hour = calendar.component(.hour, from: now)
     guard hour >= officeArrivalHour, hour < officeDepartureHour,
-          state.talkedToday < mascotTalkDailyMax, state.userIdleSeconds < mascotAwaySeconds else {
+          state.talkedToday < mascotTalkDailyMax, state.userIdleSeconds < mascotAwaySeconds,
+          state.lastAttemptAt.map({ now.timeIntervalSince($0) >= mascotTalkMinGapSeconds }) ?? true else {
         return nil
     }
     // 자리 비움은 유휴가 15분을 넘어야 기록되고, 유휴 시간은 입력이 있어야만 줄어든다. 그래서 기록이 남아
-    // 있는데 지금 유휴가 15분 미만이면 그사이 입력이 있었다는 뜻 — 곧 돌아온 것이다. "막 돌아옴(60초 미만)"
-    // 으로 좁히면 1분 틱 사이에 돌아와 가만히 읽고 있는 경우를 다음 입력 때까지 놓친다.
+    // 있는데 지금 유휴가 15분 미만이면 그사이 입력이 있었다는 뜻 — 곧 돌아온 것이다.
     if state.awaySince != nil {
         return .returning
     }
-    let quietSeconds = now.timeIntervalSince(state.lastSpokeAt)
-    guard quietSeconds >= mascotTalkMinGapSeconds else {
-        return nil
-    }
-    if state.finishedSinceLastTalk > 0 {
-        return .events
-    }
-    if let longest = state.longestRunningSeconds, longest >= mascotProgressMinRunSeconds,
-       state.lastProgressAt.map({ now.timeIntervalSince($0) >= mascotProgressGapSeconds }) ?? true {
-        return .progress
-    }
-    if state.mood == .idle, quietSeconds >= mascotChatterQuietSeconds,
-       state.idleChanceRoll < mascotChatterChance,
-       state.lastIdleAt.map({ now.timeIntervalSince($0) >= mascotIdleMinIntervalSeconds }) ?? true {
-        return .idle
-    }
-    return nil
-}
-
-/// 지금 혼잣말을 해도 되는가 — 쉬는 중이고, 오래 조용했고, 근무 시간 안일 때.
-public func mascotChatterDue(
-    mood: MascotMood, lastSpokeAt: Date, now: Date, calendar: Calendar
-) -> Bool {
-    let hour = calendar.component(.hour, from: now)
-    return mood == .idle
-        && now.timeIntervalSince(lastSpokeAt) >= mascotChatterQuietSeconds
-        && hour >= officeArrivalHour && hour < officeDepartureHour
+    return state.finishedSinceLastTalk > 0 ? .events : nil
 }
 
 /// 답장을 본문과 서명으로 나눈다.

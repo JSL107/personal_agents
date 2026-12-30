@@ -181,40 +181,6 @@ func runMascotTests(_ runner: TestRunner) {
     runner.expectEqual(mascotFidgetDance(random: 0.09)?.rawValue, "una", "우나나나 춤에 우나나나 소리")
     runner.expectEqual(mascotFidgetDance(random: 0.5), nil, "대부분은 평소 몸짓")
 
-    runner.suite("Mascot chatter")
-    let chatterNoon = mascotTestDate("2026-10-14T03:00:00.000Z")  // 수 12:00 KST
-    let longAgo = chatterNoon.addingTimeInterval(-300)
-    runner.expect(
-        mascotChatterDue(mood: .idle, lastSpokeAt: longAgo, now: chatterNoon, calendar: mascotTestCalendar()),
-        "쉬는 중·5분 조용·근무 시간이면 혼잣말"
-    )
-    runner.expect(
-        !mascotChatterDue(
-            mood: .idle, lastSpokeAt: chatterNoon.addingTimeInterval(-299), now: chatterNoon,
-            calendar: mascotTestCalendar()
-        ),
-        "5분 직전에는 혼잣말 안 함"
-    )
-    runner.expect(
-        !mascotChatterDue(
-            mood: .idle, lastSpokeAt: chatterNoon.addingTimeInterval(-60), now: chatterNoon,
-            calendar: mascotTestCalendar()
-        ),
-        "방금 말했으면 혼잣말 안 함"
-    )
-    runner.expect(
-        !mascotChatterDue(mood: .working, lastSpokeAt: longAgo, now: chatterNoon, calendar: mascotTestCalendar()),
-        "작업 중엔 혼잣말 안 함"
-    )
-    let lateNight = mascotTestDate("2026-10-14T14:00:00.000Z")  // 23:00 KST
-    runner.expect(
-        !mascotChatterDue(
-            mood: .idle, lastSpokeAt: lateNight.addingTimeInterval(-3600), now: lateNight,
-            calendar: mascotTestCalendar()
-        ),
-        "근무 시간 밖엔 혼잣말 안 함"
-    )
-
     runner.suite("Mascot approval arming")
     let shownAt = Date(timeIntervalSince1970: 1_000_000)
     runner.expect(!mascotApprovalArmed(shownAt: shownAt, now: shownAt), "뜬 순간에는 승인 불가")

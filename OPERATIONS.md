@@ -244,6 +244,8 @@ Slack 없이 회사 전체를 눈으로 보고 조작하는 네이티브 관제 
 | 상태가 바뀌는 순간 | `thinking`(지시 답 기다리기 시작), `reading`(답장 쪽지, 완료 소리 뒤), `sleeping`(잠들 때) |
 | 하는 일 그림이 새로 보일 때 (10분에 한 번) | `planning`, `reviewing`, `evaluating`, `counting`, `writing`, `fixing` |
 
+우사기는 두 경우에만 먼저 말한다. 15분 넘게 자리를 비웠다 돌아왔는데 그사이 끝난 일이 있을 때와, 5분 넘게 걸린 일이 끝났을 때다. 09~21시에 하루 5번까지이고, 혼잣말·할 일 재촉·작업 제안은 하지 않는다. 문구는 서버(`POST /v1/console/mascot/chatter`)가 모델로 만든다.
+
 퇴근 시계는 `~/Library/Application Support/IdaeriConsole/workday.json` 을 읽는다. 파일이 없으면 우사기 우클릭 → 「퇴근 시계 보기」가 기본값(09:00~18:00, 점심 12:00~13:00, 월~금)으로 파일을 만들어 텍스트 편집기로 연다. `annualSalary`(연봉, 원)를 적으면 260일로 나눠 일급으로 쓰고, 일급을 알면 `dailyWage` 를 대신 적는다(둘 다 있으면 `dailyWage` 우선). 시각은 `09:00` 꼴, 요일은 월=1 … 일=7 이다.
 
 - **읽기** — `GET /v1/console/{snapshot,agents,runs,approvals,briefing,ledger}` + `GET /v1/console/stream`(SSE) 로 실시간 반영. 같은 머신(loopback)은 그대로 통과하고, **원격에서 읽으려면 `CONSOLE_REMOTE_TOKEN` 과 같은 값을 `x-console-token` 헤더로** 보내야 한다(미설정이면 원격은 아예 막힌다). 스냅샷에 세션 경로·pid 가, 스트림에 워커 산출물이 실려 나가기 때문이다.

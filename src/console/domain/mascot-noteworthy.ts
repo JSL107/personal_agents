@@ -1,4 +1,7 @@
-import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import {
+  STALE_RUN_SWEPT_ERROR,
+  TriggerType,
+} from '../../agent-run/domain/agent-run.type';
 import { FinishedRunDigest } from '../../agent-run/domain/port/agent-run.repository.port';
 import { AgentType } from '../../model-router/domain/model-router.type';
 
@@ -11,7 +14,8 @@ export const MASCOT_QUIET_SUCCESS_AGENT_TYPES: readonly AgentType[] = [
 
 export const isNoteworthyRun = (run: FinishedRunDigest): boolean => {
   if (run.status === 'FAILED') {
-    return true;
+    // 재시작으로 끊긴 실행을 스위퍼가 나중에 닫은 기록이다. 끝난 일이 아니고, 소요 시간도 실제와 다르다.
+    return run.summary !== STALE_RUN_SWEPT_ERROR;
   }
 
   if (

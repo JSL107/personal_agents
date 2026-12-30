@@ -33,10 +33,8 @@ public struct MascotChatterLine: Decodable, Equatable, Sendable {
 
 /// 우사기가 말을 꺼낸 이유. 서버 DTO 의 trigger 값과 일치한다.
 public enum MascotTalkTrigger: String, Sendable {
-    case idle = "IDLE"
     case events = "EVENTS"
     case returning = "RETURN"
-    case progress = "PROGRESS"
 }
 
 /// 답장 말풍선에 보여 줄, 앱 프로세스 안의 최근 대화 한 줄.
@@ -93,5 +91,48 @@ public func buildMascotSuggestionAcceptRequest(
     request.httpBody = try JSONEncoder().encode(
         MascotSuggestionAcceptBody(agentType: agentType, commandId: commandId, persona: persona)
     )
+    return request
+}
+
+/// REST 공통 봉투의 data 를 디코딩한다.
+struct MascotChatterEnvelope: Decodable {
+    let data: MascotChatterLine
+}
+
+struct MascotChatterRequestBody: Encodable {
+    let trigger: String
+    let since: String
+    let until: String
+    let excludeRunIds: [String]
+}
+
+/// 말을 꺼낼 계기와 조회 범위(since 이상 until 미만)를 서버에 보낸다. loopback guard 와 token header 는 그대로 따른다.
+public func buildMascotChatterRequest(
+    baseURL: URL, trigger: MascotTalkTrigger, since: Date, until: Date, excludeRunIds: [String], token: String?
+) throws -> URLRequest {
+    var request = URLRequest(url: baseURL.appendingPathComponent("v1/console/mascot/chatter"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    if let token {
+        request.setValue(token, forHTTPHeaderField: "x-console-token")
+    }
+    // 초 단위로 자르면 직전 범위의 끝과 겹쳐 같은 실행을 두 번 알린다.
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    request.httpBody = try JSONEncoder().encode(MascotChatterRequestBody(
+        trigger: trigger.rawValue, since: formatter.string(from: since), until: formatter.string(from: until),
+        excludeRunIds: excludeRunIds
+    ))
+    return request
+}
+
+public func buildMascotChatterShownRequest(baseURL: URL, chatterId: String, token: String?) -> URLRequest {
+    let url = baseURL.appendingPathComponent("v1/console/mascot/chatter")
+        .appendingPathComponent(chatterId).appendingPathComponent("shown")
+    var request = URLRequest(url: url)
+    request.httpMethod = "POST"
+    if let token {
+        request.setValue(token, forHTTPHeaderField: "x-console-token")
+    }
     return request
 }
