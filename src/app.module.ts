@@ -64,6 +64,9 @@ import { GithubFileVerifier } from './preview-gate/infrastructure/github-file.ve
 import { GithubIssueVerifier } from './preview-gate/infrastructure/github-issue.verifier';
 import { GithubPrVerifier } from './preview-gate/infrastructure/github-pr.verifier';
 import { PreviewGateModule } from './preview-gate/preview-gate.module';
+import { PriorityRecordApplier } from './priority-record/infrastructure/priority-record.applier';
+import { PriorityRecordCanceller } from './priority-record/infrastructure/priority-record.canceller';
+import { PriorityRecordModule } from './priority-record/priority-record.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ResumeCalibrationCronModule } from './resume-calibration-cron/resume-calibration-cron.module';
 import { RouterModule } from './router/router.module';
@@ -155,6 +158,7 @@ import { WorkContextModule } from './work-context/work-context.module';
         StudyApplyIssueApplier,
         EveningCareerReflectApplier,
         ProductGoalApplier,
+        PriorityRecordApplier,
         IdeaScheduleApplier,
         HeldScheduleRegisterApplier,
         HeldVacationWriteApplier,
@@ -164,7 +168,11 @@ import { WorkContextModule } from './work-context/work-context.module';
       // 레버 3b: apply 후 결과 검증 — DOCS_AUDIT_PR 의 PR open 을 getPullRequest 로 재확인.
       verifiers: [GithubPrVerifier, GithubIssueVerifier, GithubFileVerifier],
       // v2 reject-signal: PREFERENCE_PROFILE 제안 ❌ 거부 시 연결 proposal 을 REJECTED 로 기록.
-      cancellers: [PreferenceProfileCanceller, WorkContextPreviewCanceller],
+      cancellers: [
+        PreferenceProfileCanceller,
+        WorkContextPreviewCanceller,
+        PriorityRecordCanceller,
+      ],
       imports: [
         GithubModule,
         HumanizeResearchModule,
@@ -181,6 +189,7 @@ import { WorkContextModule } from './work-context/work-context.module';
         // 않는 이상 여기 없으면 부팅이 index[1] 에서 끊긴다(런타임에만 드러난다).
         AgentRunModule,
         ProductGoalModule,
+        PriorityRecordModule,
         IdeaTriageModule,
         InstagramModule,
         ScheduleModule,

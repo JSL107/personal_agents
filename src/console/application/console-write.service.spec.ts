@@ -125,6 +125,23 @@ describe('ConsoleWriteService', () => {
       );
     },
   );
+  it('우선순위 기록은 기다리던 입력을 소비하지 않고 넘긴다', () => {
+    const { service, chainOrchestrator, pendingTurns } = makeService(OWNER);
+    pendingTurns.peek.mockReturnValue({
+      kind: 'AWAITING_INPUT',
+      agentType: AgentType.PM,
+    });
+
+    service.sendCommand({ text: '우선순위 기록', commandId: 'c1' });
+
+    expect(pendingTurns.consume).not.toHaveBeenCalled();
+    expect(chainOrchestrator.run).toHaveBeenCalledWith({
+      slackUserId: OWNER,
+      text: '우선순위 기록',
+      commandId: 'c1',
+    });
+  });
+
   it('보관된 제안에 2번으로 답하면 두 번째 worker를 agentTypeHint로 착수시킨다', () => {
     const { service, chainOrchestrator, pendingTurns } = makeService(OWNER);
     pendingTurns.peek.mockReturnValue({

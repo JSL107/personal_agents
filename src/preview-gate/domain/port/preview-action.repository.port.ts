@@ -70,6 +70,16 @@ export interface PreviewActionRepositoryPort {
     id: string;
     payload: unknown;
   }): Promise<PreviewAction>;
+  // 카드에 남은 내용(payload·previewText·slackText)을 한 번에 비운다. status 는 건드리지 않는다.
+  // previewText 는 빈 문자열이면 Slack·콘솔이 카드를 못 그려, 내용이 없는 고정 문구를 받는다.
+  clearContent(input: { id: string; previewText: string }): Promise<void>;
+  // payload 의 특정 키가 값과 같은 이 사용자의 카드 전부 — status 무관.
+  findByPayloadValue(input: {
+    kind: PreviewKind;
+    slackUserId: string;
+    payloadPath: string[];
+    payloadValue: string | number;
+  }): Promise<PreviewAction[]>;
   countOutcomesByKind(input: {
     sinceDays: number;
     now: Date;

@@ -44,6 +44,8 @@ const buildRepo = (
   findLatestPendingForUser: jest.fn().mockResolvedValue(null),
   findPendingAnswerCandidates: jest.fn().mockResolvedValue([]),
   updatePayload: jest.fn(),
+  clearContent: jest.fn().mockResolvedValue(undefined),
+  findByPayloadValue: jest.fn().mockResolvedValue([]),
   countOutcomesByKind: jest.fn().mockResolvedValue([]),
   countByPayloadValue: jest.fn().mockResolvedValue(0),
   transition: jest.fn().mockImplementation(({ id, status }) =>

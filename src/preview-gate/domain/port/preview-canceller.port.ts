@@ -23,5 +23,9 @@ export type PreviewCancelReason =
 // canceller 미등록 kind 는 no-op (기존 kind 하위호환).
 export interface PreviewCanceller {
   readonly kind: PreviewKind;
+  // true 면 사용자 취소에서 onCancel 을 전이보다 먼저 돌리고, 실패하면 취소하지 않는다. 카드 내용을 꼭
+  // 비워야 하는 kind 용이다 — 전이 뒤에 실패하면 닫힌 카드에 내용이 남고 다시 시도할 버튼도 없다.
+  // 만료는 이 값과 무관하게 실패 시 PENDING 으로 되돌아가 스위퍼가 다시 돈다.
+  readonly cleansBeforeCancel?: boolean;
   onCancel(preview: PreviewAction, reason: PreviewCancelReason): Promise<void>;
 }

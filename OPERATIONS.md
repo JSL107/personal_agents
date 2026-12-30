@@ -125,6 +125,8 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 - **VACATION** — `/휴가` 와 자연어 둘 다 지원
 - **RUN_RETRY** — `실행번호 14034 다시 해줘`처럼 번호를 지목하면 실패 실행은 재시도하고, 질문으로 멈춘 일정 등록은 확인 카드를 띄운다.
 
+**우선순위 기록 (DM 전용, 모델 미사용)** — `우선순위 기록` · `우선순위 결과 3` · `우선순위 수정 3` · `우선순위 가림 3` · `우선순위 목록` · `우선순위 내보내기 [3]`. 이 말로 시작하는 DM 은 Router 로 가지 않고 대화 기억에도 남지 않는다. 저장·가림은 확인 카드의 ✅ 적용 버튼으로만 된다(24시간). 채널과 콘솔에서는 DM 으로 안내만 한다. 가려도 Slack 에 남은 글과 DB 백업은 지워지지 않는다.
+
 필요한 이벤트 구독과 Bot scope 는 아래 [Slack 봇 최초 설정](#slack-봇-최초-설정)에 모아 두었다.
 
 아이디어 판정은 평일 09:00 KST에 `IDEA_CHANNEL_ID`의 최근 최상위 글을 최대 10건 읽어 개발 가치를 판단한다. 판정 답글과 개발 대상의 ✅/❌ 일정 승인 카드는 원글 스레드에 붙는다. ✅ 승인 뒤 내부 `ScheduleItem`에 일정이 등록된다. 봇을 해당 채널에 초대해야 한다.
@@ -188,6 +190,7 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 | 📅 월 05:00 | 한국 공휴일 동기화 (`KOREAN_HOLIDAY_API_KEY` 없으면 건너뜀) |
 | 📅 월 09:00 | Run-Retro (주간 실행 통계 회고) |
 | 📅 월 09:15 | PO Shadow 주간 목표 점검 (owner DM) |
+| 📅 월 09:20 | 우선순위 기록 결과 확인 (owner DM, 확인 날짜가 지났고 결과가 빈 기록의 번호만. 없으면 안 보냄) |
 | 📅 월 09:30 | 블로그 수정률 주간 보고 |
 | 📅 월 10:00 | 윤문 규칙 연구 및 선택적 PR 승인 카드 (`HUMANIZE_RESEARCH_ENABLED`, `HUMANIZE_RULE_PR_ENABLED`) |
 | 📅 매월 1일 09:00 | Ops Supervisor (운영 점검) |

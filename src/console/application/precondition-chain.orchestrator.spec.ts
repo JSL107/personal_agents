@@ -1024,4 +1024,21 @@ describe('PreconditionChainOrchestrator', () => {
       expect.objectContaining({ type: 'command.answered' }),
     );
   });
+
+  it('우선순위 기록은 저장도 모델 호출도 없이 DM 안내만 한다', async () => {
+    const { orchestrator, handleConversationTurn, consoleEvents, ...rest } =
+      make();
+
+    await orchestrator.run({
+      slackUserId: 'U1',
+      text: '우선순위 기록\n일: 도서 앱',
+      commandId: 'c1',
+    });
+
+    expect(handleConversationTurn.execute).not.toHaveBeenCalled();
+    expect(rest.conversationMemory.appendTurn).not.toHaveBeenCalled();
+    const published = JSON.stringify(consoleEvents.publish.mock.calls);
+    expect(published).toContain('Slack DM에서 적어 주세요');
+    expect(published).not.toContain('도서 앱');
+  });
 });

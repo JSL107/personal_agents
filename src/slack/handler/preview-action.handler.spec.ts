@@ -1,14 +1,18 @@
 import { App } from '@slack/bolt';
 
+import { DomainStatus } from '../../common/exception/domain-status.enum';
 import { stubOf } from '../../common/testing/stub.helper';
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
+import { PreviewActionException } from '../../preview-gate/domain/preview-action.exception';
 import { PREVIEW_ACTION_IDS } from '../../preview-gate/domain/preview-action.type';
+import { PreviewActionErrorCode } from '../../preview-gate/domain/preview-action-error-code.enum';
 import { PreviewActionHandler } from './preview-action.handler';
 
 describe('PreviewActionHandler', () => {
   const register = (
     applyExecute = jest.fn().mockResolvedValue({ resultText: '동기화 완료' }),
+    cancelExecute = jest.fn().mockResolvedValue(undefined),
   ) => {
     const handlers = new Map<string, (args: never) => Promise<void>>();
     const app = stubOf<App>({
@@ -19,7 +23,7 @@ describe('PreviewActionHandler', () => {
       execute: applyExecute,
     });
     const cancelPreview = stubOf<CancelPreviewUsecase>({
-      execute: jest.fn().mockResolvedValue(undefined),
+      execute: cancelExecute,
     });
     new PreviewActionHandler(applyPreview, cancelPreview).register(app);
     return handlers;
@@ -67,6 +71,23 @@ describe('PreviewActionHandler', () => {
     await register().get(PREVIEW_ACTION_IDS.CANCEL)?.(args(respond) as never);
     expect(respond.mock.calls[0][0].text).toBe(
       '❌ 취소했어요. 다른 변경은 없어요.',
+    );
+  });
+
+  it.each([
+    [PreviewActionErrorCode.CLEANUP_FAILED, false],
+    [PreviewActionErrorCode.ALREADY_RESOLVED, true],
+  ])('취소가 %s 로 실패하면 카드를 덮어쓰는가: %s', async (code, replaced) => {
+    const respond = jest.fn();
+    const error = new PreviewActionException({
+      code,
+      message: '취소 못 함',
+      status: DomainStatus.INTERNAL,
+    });
+    const handlers = register(undefined, jest.fn().mockRejectedValue(error));
+    await handlers.get(PREVIEW_ACTION_IDS.CANCEL)?.(args(respond) as never);
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({ replace_original: replaced }),
     );
   });
 });

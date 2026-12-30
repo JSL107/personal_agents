@@ -44,6 +44,9 @@ export const PREVIEW_KIND = {
   // PO 대행 제품 목표 — 자연어 선언·닫기를 승인 후에만 반영한다. 목표는 사람만 확정한다.
   // payload = { action:'CREATE', draft } | { action:'CLOSE', goalId, title } (ProductGoalApplier).
   PRODUCT_GOAL: 'PRODUCT_GOAL',
+  // 우선순위 기록 — 결정·결과·수정·가림을 승인 후에만 반영한다. 취소·만료되면 카드 내용을 비운다.
+  // payload = PriorityRecordPayload (PriorityRecordApplier).
+  PRIORITY_RECORD: 'PRIORITY_RECORD',
   // CTO 분배 확정 — 사용자가 분배 결과에 "응" 하면 BE / BE_SCHEMA / BE_TEST 를 순차 실행.
   // payload = { ctoAgentRunId, slackUserId, assignments } (CtoBeChainPayload).
   // 슬래시(`/be plan ...`) 를 손으로 치던 실행 경로를 자연어 승인 한 마디로 대체하는 게 목적.
@@ -80,13 +83,14 @@ export const PREVIEW_ANSWER_WINDOW_MS = 30 * 60 * 1000;
 export const PREVIEW_ANSWER_AMBIGUOUS_TEXT =
   '어느 카드에 대한 답인지 정할 수 없어 실행하지 않았어요. 카드의 버튼으로 골라 주세요.';
 
-// 자연어 "응" 으로는 승인하지 않는 kind. 되돌릴 수 없는 공개 게시라 카드 버튼만 받는다.
+// 자연어 "응" 으로는 승인하지 않는 kind. 되돌릴 수 없는 공개 게시나 고칠 수 없는 기록이라 카드 버튼만 받는다.
 // Slack 멘션(router-message)과 콘솔 채팅(precondition-chain) 두 경로가 이 집합을 함께 본다.
 export const BUTTON_ONLY_APPROVAL_KINDS: ReadonlySet<PreviewKind> = new Set([
   PREVIEW_KIND.INSTAGRAM_REEL_PUBLISH,
   PREVIEW_KIND.HELD_SCHEDULE_REGISTER,
   PREVIEW_KIND.HELD_VACATION_WRITE,
   PREVIEW_KIND.HELD_JOB_APPLICATION_WRITE,
+  PREVIEW_KIND.PRIORITY_RECORD,
 ]);
 
 export const BUTTON_ONLY_APPROVAL_TEXT =

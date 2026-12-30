@@ -27,6 +27,7 @@ export const AUTOPILOT_DELIVERY_ROUTE: Readonly<
   'morning-briefing': 'slack',
   'po-shadow': 'slack',
   'goal-checkin': 'slack',
+  'priority-record-checkin': 'slack',
   'weekly-summary': 'slack',
   'ai-tool-weekly': 'slack',
   'impact-report': 'slack',
