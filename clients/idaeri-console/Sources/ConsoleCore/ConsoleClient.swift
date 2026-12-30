@@ -52,6 +52,23 @@ public func buildScheduleUndatedRequest(baseURL: URL) -> URLRequest {
     URLRequest(url: baseURL.appendingPathComponent("v1/console/schedules/undated"))
 }
 
+/// 보고서 목록 요청. SUPPRESSED 에는 빈 결과(EMPTY)도 섞이고 PR 리뷰 점검이 절반을 넘으므로,
+/// 둘 다 서버가 limit 전에 거르게 한다 — 받은 뒤 거르면 오래된 보고서가 한도에서 밀려난다.
+func buildDeliveriesRequest(baseURL: URL, includePrReviews: Bool) -> URLRequest? {
+    var components = URLComponents(
+        url: baseURL.appendingPathComponent("v1/console/deliveries"),
+        resolvingAgainstBaseURL: false
+    )
+    components?.queryItems = [
+        URLQueryItem(name: "status", value: "SUPPRESSED"),
+        URLQueryItem(name: "reason", value: "CONSOLE_ROUTE"),
+        URLQueryItem(name: "days", value: "14"),
+        URLQueryItem(name: "limit", value: "200"),
+        URLQueryItem(name: "includePrReviews", value: includePrReviews ? "true" : "false"),
+    ]
+    return components?.url.map { URLRequest(url: $0) }
+}
+
 public func buildScheduleDetailRequest(baseURL: URL, id: Int) -> URLRequest {
     URLRequest(url: baseURL.appendingPathComponent("v1/console/schedules/\(id)"))
 }
@@ -486,22 +503,11 @@ public actor ConsoleClient {
     }
 
     /// 콘솔로 전달된 보고서를 조회한다. 응답 본문은 공통 `data` 봉투다.
-    public func fetchDeliveries(
-        status: String = "SUPPRESSED", reason: String? = "CONSOLE_ROUTE",
-        days: Int = 14, limit: Int = 200
-    ) async throws -> ListDeliveriesResult {
-        var components = URLComponents(
-            url: baseURL.appendingPathComponent("v1/console/deliveries"),
-            resolvingAgainstBaseURL: false
-        )
-        // SUPPRESSED 에는 빈 결과(EMPTY)도 섞이므로 서버가 limit 전에 사유로 거르게 한다.
-        components?.queryItems = [
-            URLQueryItem(name: "status", value: status),
-            URLQueryItem(name: "days", value: String(days)),
-            URLQueryItem(name: "limit", value: String(limit)),
-        ] + (reason.map { [URLQueryItem(name: "reason", value: $0)] } ?? [])
-        guard let url = components?.url else { throw ConsoleClientError.notHTTP }
-        let (data, response) = try await session.data(for: authorized(URLRequest(url: url)))
+    public func fetchDeliveries(includePrReviews: Bool) async throws -> ListDeliveriesResult {
+        guard let request = buildDeliveriesRequest(baseURL: baseURL, includePrReviews: includePrReviews) else {
+            throw ConsoleClientError.notHTTP
+        }
+        let (data, response) = try await session.data(for: authorized(request))
         guard let http = response as? HTTPURLResponse else { throw ConsoleClientError.notHTTP }
         guard (200..<300).contains(http.statusCode) else {
             throw ConsoleClientError.badStatus(http.statusCode)

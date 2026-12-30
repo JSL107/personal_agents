@@ -70,21 +70,29 @@ describe('ConsoleController deliveries', () => {
       stubOf<ListDeliveriesUsecase>(listDeliveries),
     );
 
-    expect(await controller.getDeliveries('SENT', 7, 20, undefined)).toBe(
+    expect(await controller.getDeliveries('SENT', 7, 20, undefined, true)).toBe(
       expected,
     );
     expect(listDeliveries.execute).toHaveBeenCalledWith({
       status: 'SENT',
       days: 7,
       limit: 20,
+      includePrReviews: true,
     });
 
     // 콘솔 앱 보고서 탭은 CONSOLE_ROUTE 만 요청한다 — 사유가 오면 그대로 넘긴다.
-    await controller.getDeliveries('SUPPRESSED', 14, 200, 'CONSOLE_ROUTE');
+    await controller.getDeliveries(
+      'SUPPRESSED',
+      14,
+      200,
+      'CONSOLE_ROUTE',
+      false,
+    );
     expect(listDeliveries.execute).toHaveBeenLastCalledWith({
       status: 'SUPPRESSED',
       days: 14,
       limit: 200,
+      includePrReviews: false,
       suppressReason: 'CONSOLE_ROUTE',
     });
   });

@@ -2,6 +2,7 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
+  ParseBoolPipe,
   ParseEnumPipe,
   ParseIntPipe,
   Query,
@@ -75,11 +76,15 @@ export class ConsoleController {
       new ParseEnumPipe(SLACK_DELIVERY_SUPPRESS_REASON, { optional: true }),
     )
     reason: SlackDeliverySuppressReason | undefined,
+    // 보고서 탭의 기본 목록은 PR 리뷰 점검을 뺀다. 생략하면 예전처럼 전부 준다.
+    @Query('includePrReviews', new DefaultValuePipe(true), ParseBoolPipe)
+    includePrReviews: boolean,
   ): Promise<ListDeliveriesResult> {
     return await this.listDeliveries.execute({
       status,
       days,
       limit,
+      includePrReviews,
       ...(reason === undefined ? {} : { suppressReason: reason }),
     });
   }

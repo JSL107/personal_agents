@@ -3,6 +3,12 @@ import Foundation
 
 func runDeliveriesTests(_ t: TestRunner) {
     t.suite("Deliveries")
+    for included in [true, false] {
+        let query = buildDeliveriesRequest(baseURL: URL(string: "http://127.0.0.1:3099")!, includePrReviews: included)?
+            .url?.query ?? ""
+        t.expect(query.contains("reason=CONSOLE_ROUTE") && query.contains("includePrReviews=\(included)"),
+                 "PR 리뷰 포함 여부를 서버에 넘긴다")
+    }
     let json = """
     {"data":{"status":"SUPPRESSED","days":14,"limit":50,"items":[
       {"id":1,"kind":"AUTOPILOT","itemKinds":["work-reviewer","daily-eval"],"target":"owner","channelId":null,"messageTs":null,"threadTs":null,"status":"SUPPRESSED","suppressReason":"CONSOLE_ROUTE","textPreview":"미리보기","fullText":"전체\\n내용","errorMessage":null,"reactionCount":0,"replyCount":0,"createdAt":"2026-10-12T15:30:00.000Z"},
