@@ -921,8 +921,8 @@ def bold_hook(lines: list[dict], headline: str, day: str) -> dict:
             text = line["point"]
             at_edge = found.start() == 0 or found.end() == len(text.rstrip())
             rest = (text[:found.start()] + " " + text[found.end():]).strip(" :·,") if at_edge else text
-            return {"style": "bold", "tone": tone, "big": found.group().strip(), "small": " ".join(rest.split())}
-    return {"style": "bold", "tone": tone, "big": headline, "small": ""}
+            return {"style": "bold", "tone": tone, "number": True, "big": found.group().strip(), "small": " ".join(rest.split())}
+    return {"style": "bold", "tone": tone, "number": False, "big": headline, "small": ""}
 
 
 def x_media(tweet: dict) -> dict | None:
@@ -1724,11 +1724,13 @@ def self_check() -> None:
     assert [(h["big"], h["small"]) for h in picked] == [("58곳", "인터뷰한 고객 기업"), ("60년", "넘은 100만 달러 문제"),
                                                         ("51.5%", "구글 몫"), ("40~45프레임", "초당"),
                                                         ("10배", "Anthropic 직원: 사람의 10배 AI")], picked
+    only_number = bold_hook([{**numbered[0], "point": "58곳"}], "제목", "2026-12-30")
+    assert (only_number["number"], only_number["big"], only_number["small"]) == (True, "58곳", "")  # 문구가 없어도 숫자 화면이다
     versioned = [{**lines[0], "section": 0, "point_kind": "number", "point": text}
                  for text in ("GPT-6.3 점수 80점", "Glimmer 1.5 공개", "Gemini 3 출시")]
     assert [bold_hook([line], "제목", "2026-12-30")["big"] for line in versioned] == ["80점", "제목", "제목"]
     plain_hook = bold_hook([{**lines[0], "section": 0, "point_kind": "point", "point": "숫자 없음"}], "제목", "2026-12-30")
-    assert (plain_hook["big"], plain_hook["small"]) == ("제목", "") and plain_hook["tone"] == picked[0]["tone"]
+    assert (plain_hook["number"], plain_hook["big"], plain_hook["small"]) == (False, "제목", "") and plain_hook["tone"] == picked[0]["tone"]
     assert bold_hook(numbered[:1], "제목", "2026-12-31")["tone"] != picked[0]["tone"]
     with tempfile.TemporaryDirectory() as tmp:
         bold_timeline = {"hook": dict(bold)}

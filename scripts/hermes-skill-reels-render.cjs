@@ -242,11 +242,11 @@ function html(timeline) {
   // 매일 같은 크림색 화면이 피드에서 넘겨진다는 가설을 외부 이미지 없이 시험한다. 새싹은 오른쪽 아래에 작게(draw 참고).
   const BOLD_TONES=[['#1D2B64','#0B0F2A','#FFD54A'],['#0F7B5F','#064233','#B8FFDF'],['#E0532F','#8F2412','#FFF3C4'],['#5B3CC4','#2A1670','#D9CCFF']];
   // 큰 글씨를 maxLines 줄 안에 다 넣는 가장 큰 크기. 줄이 넘치면 자르지 않고 글씨를 줄인다(잘리면 끝말이 사라진다).
-  function fitLines(c,text,size,maxWidth,maxLines){
-    for(;;size-=10){
-      c.font='900 '+size+'px '+FONT;
+  function fitLines(c,text,size,maxWidth,maxLines,weight=900,min=90){
+    for(;;size-=(size>120?10:4)){
+      c.font=weight+' '+size+'px '+FONT;
       const lines=greedy(c,text,maxWidth);
-      if(size<=90 || (lines.length<=maxLines && lines.every(l=>c.measureText(l).width<=maxWidth))) return {size,lines};
+      if(size<=min || (lines.length<=maxLines && lines.every(l=>c.measureText(l).width<=maxWidth))) return {size,lines};
     }
   }
   function drawBoldHook(c){
@@ -260,18 +260,17 @@ function html(timeline) {
       c.fillStyle='#FFFFFF'; c.textBaseline='middle'; c.fillText(T.hook.subject,X+30,340); c.textBaseline='alphabetic';
     }
     // 숫자는 한 줄로 크게, 숫자가 없어 제목을 쓰는 날은 세 줄까지 접는다. 넘치면 글씨를 줄인다(자르지 않는다).
-    const number=!!T.hook.small;
+    const number=T.hook.number;   // 숫자만 있는 카드는 small 이 비므로 small 로 판단하지 않는다(PR #1192 리뷰)
     const {size,lines:bigLines}=fitLines(c,T.hook.big,number?340:230,MAXW,number?1:3);
     let y=560+size*0.85;
     c.fillStyle=accent;
     bigLines.forEach((line,i)=>{ c.fillText(line,X,y); if(i<bigLines.length-1) y+=size*1.05; });
-    if(number){
-      c.font='800 110px '+FONT; c.fillStyle='#FFFFFF';
-      greedy(c,T.hook.small,MAXW).slice(0,2).forEach((line,i)=>c.fillText(line,X,y+150+i*130));
+    if(T.hook.small){
+      const small=fitLines(c,T.hook.small,110,MAXW,2,800,60); c.fillStyle='#FFFFFF';
+      small.lines.forEach((line,i)=>c.fillText(line,X,y+150+i*130));
     }
     // 첫 줄은 새싹 왼쪽에 자막으로. 인스타 하단 UI 에 덜 가리게 1600 위에서 끝낸다.
-    c.font='800 72px '+FONT;
-    const caption=greedy(c,T.hook.text,560).slice(0,4);   // 새싹(오른쪽 아래, 왼쪽 끝 약 x=660) 왼쪽에 둔다
+    const {lines:caption}=fitLines(c,T.hook.text,72,560,4,800,40);   // 새싹(오른쪽 아래, 왼쪽 끝 약 x=660) 왼쪽에 둔다
     caption.forEach((line,i)=>{
       const ly=1600-(caption.length-1-i)*96;
       c.lineJoin='round'; c.lineWidth=14; c.strokeStyle='rgba(0,0,0,0.35)'; c.strokeText(line,X,ly);
