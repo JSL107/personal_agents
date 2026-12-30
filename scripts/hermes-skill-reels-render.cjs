@@ -249,6 +249,8 @@ function html(timeline) {
       if(size<=min || (lines.length<=maxLines && lines.every(l=>c.measureText(l).width<=maxWidth))) return {size,lines};
     }
   }
+  // 글씨는 모두 y=1248 위에 둔다. 인스타 하단 UI(계정 이름·설명)가 덮을 수 있는 아래 35%(광고 기준)에 들면 첫 줄이 가려져
+  // big_text 와의 비교가 기운다(2026-12-30 시험 영상). 배지 300~376, 큰 글씨 430~1030, 자막 1070~1230.
   function drawBoldHook(c){
     const [top,bottom,accent]=BOLD_TONES[T.hook.tone%BOLD_TONES.length], X=90, MAXW=W-2*X;
     const g=c.createLinearGradient(0,0,W*0.45,H); g.addColorStop(0,top); g.addColorStop(1,bottom);
@@ -261,18 +263,18 @@ function html(timeline) {
     }
     // 숫자는 한 줄로 크게, 숫자가 없어 제목을 쓰는 날은 세 줄까지 접는다. 넘치면 글씨를 줄인다(자르지 않는다).
     const number=T.hook.number;   // 숫자만 있는 카드는 small 이 비므로 small 로 판단하지 않는다(PR #1192 리뷰)
-    const {size,lines:bigLines}=fitLines(c,T.hook.big,number?340:230,MAXW,number?1:3);
-    let y=560+size*0.85;
+    const {size,lines:bigLines}=fitLines(c,T.hook.big,number?340:190,MAXW,number?1:3);
+    let y=430+size*0.85;
     c.fillStyle=accent;
     bigLines.forEach((line,i)=>{ c.fillText(line,X,y); if(i<bigLines.length-1) y+=size*1.05; });
     if(T.hook.small){
       const small=fitLines(c,T.hook.small,110,MAXW,2,800,60); c.fillStyle='#FFFFFF';
       small.lines.forEach((line,i)=>c.fillText(line,X,y+150+i*130));
     }
-    // 첫 줄은 새싹 왼쪽에 자막으로. 인스타 하단 UI 에 덜 가리게 1600 위에서 끝낸다.
-    const {lines:caption}=fitLines(c,T.hook.text,72,560,4,800,40);   // 새싹(오른쪽 아래, 왼쪽 끝 약 x=660) 왼쪽에 둔다
+    // 첫 줄은 새싹(머리 끝 약 y=1365) 위에 전체 폭 두 줄 자막으로.
+    const {lines:caption}=fitLines(c,T.hook.text,64,MAXW,2,800,40);
     caption.forEach((line,i)=>{
-      const ly=1600-(caption.length-1-i)*96;
+      const ly=1214-(caption.length-1-i)*84;
       c.lineJoin='round'; c.lineWidth=14; c.strokeStyle='rgba(0,0,0,0.35)'; c.strokeText(line,X,ly);
       c.fillStyle='#FFFFFF'; c.fillText(line,X,ly);
     });
