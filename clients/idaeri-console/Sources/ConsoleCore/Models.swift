@@ -420,15 +420,6 @@ public struct CommandRequest: Encodable, Sendable {
     }
 }
 
-/// `POST /v1/console/sessions/:id/inject` 요청 바디.
-public struct InjectRequestBody: Codable {
-    public let text: String
-
-    public init(text: String) {
-        self.text = text
-    }
-}
-
 /// 알 수 없는 서버 상태는 OPEN 으로 읽어 목록 전체의 디코딩 실패를 막는다.
 public enum ScheduleStatus: String, Codable, Sendable {
     case open = "OPEN"
