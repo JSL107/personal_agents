@@ -253,6 +253,41 @@ export class PreviewActionPrismaRepository implements PreviewActionRepositoryPor
     return toDomain(row);
   }
 
+  // updateMany 라 행이 없으면 조용히 지나간다 — 지울 내용이 없다는 뜻이다.
+  async clearContent({
+    id,
+    previewText,
+  }: {
+    id: string;
+    previewText: string;
+  }): Promise<void> {
+    await this.prisma.previewAction.updateMany({
+      where: { id },
+      data: { payload: {}, previewText, slackText: null },
+    });
+  }
+
+  async findByPayloadValue({
+    kind,
+    slackUserId,
+    payloadPath,
+    payloadValue,
+  }: {
+    kind: PreviewKind;
+    slackUserId: string;
+    payloadPath: string[];
+    payloadValue: string | number;
+  }): Promise<PreviewAction[]> {
+    const rows = await this.prisma.previewAction.findMany({
+      where: {
+        kind,
+        slackUserId,
+        payload: { path: payloadPath, equals: payloadValue },
+      },
+    });
+    return rows.map(toDomain);
+  }
+
   async countOutcomesByKind({
     sinceDays,
     now,

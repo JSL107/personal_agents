@@ -3,7 +3,9 @@ import { App } from '@slack/bolt';
 
 import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
+import { PreviewActionException } from '../../preview-gate/domain/preview-action.exception';
 import { PREVIEW_ACTION_IDS } from '../../preview-gate/domain/preview-action.type';
+import { PreviewActionErrorCode } from '../../preview-gate/domain/preview-action-error-code.enum';
 import {
   extractActionUserId,
   extractActionValue,
@@ -76,9 +78,13 @@ export class PreviewActionHandler implements SlackHandler {
           text: '❌ 취소했어요. 다른 변경은 없어요.',
         });
       } catch (error: unknown) {
+        // 내용을 못 지워 취소하지 않은 카드는 버튼을 남겨야 다시 누를 수 있다.
+        const canRetry =
+          error instanceof PreviewActionException &&
+          error.errorCode === PreviewActionErrorCode.CLEANUP_FAILED;
         await respond({
           response_type: 'ephemeral',
-          replace_original: true,
+          replace_original: !canRetry,
           text: `취소 실패: ${toUserFacingErrorMessage(error)}`,
         });
       }
