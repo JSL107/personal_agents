@@ -793,12 +793,13 @@ export class AgentRunPrismaRepository implements AgentRunRepositoryPort {
         agent_type: string;
         trigger_type: string | null;
         status: 'SUCCEEDED' | 'FAILED';
+        started_at: Date;
         ended_at: Date;
         summary: string | null;
       }>
     >`
       SELECT
-        id, agent_type, trigger_type, status, ended_at,
+        id, agent_type, trigger_type, status, started_at, ended_at,
         CASE WHEN status = 'FAILED'
           THEN substring(output->>'error' from 1 for 200)
           ELSE NULL
@@ -815,6 +816,7 @@ export class AgentRunPrismaRepository implements AgentRunRepositoryPort {
       agentType: row.agent_type,
       triggerType: row.trigger_type,
       status: row.status,
+      startedAt: row.started_at,
       endedAt: row.ended_at,
       summary: row.summary,
     }));

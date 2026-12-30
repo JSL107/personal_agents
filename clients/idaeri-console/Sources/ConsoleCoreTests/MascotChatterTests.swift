@@ -2,26 +2,6 @@ import Foundation
 
 @testable import ConsoleCore
 
-private extension MascotTalkState {
-    init(
-        copying source: MascotTalkState, lastSpokeAt: Date? = nil, userIdleSeconds: TimeInterval? = nil,
-        awaySince: Date? = nil, finishedSinceLastTalk: Int? = nil, longestRunningSeconds: TimeInterval? = nil,
-        lastProgressAt: Date? = nil, mood: MascotMood? = nil, talkedToday: Int? = nil,
-        idleChanceRoll: Double? = nil
-    ) {
-        self.init(
-            lastSpokeAt: lastSpokeAt ?? source.lastSpokeAt,
-            userIdleSeconds: userIdleSeconds ?? source.userIdleSeconds,
-            awaySince: awaySince ?? source.awaySince,
-            finishedSinceLastTalk: finishedSinceLastTalk ?? source.finishedSinceLastTalk,
-            longestRunningSeconds: longestRunningSeconds ?? source.longestRunningSeconds,
-            lastProgressAt: lastProgressAt ?? source.lastProgressAt,
-            mood: mood ?? source.mood, talkedToday: talkedToday ?? source.talkedToday,
-            idleChanceRoll: idleChanceRoll ?? source.idleChanceRoll
-        )
-    }
-}
-
 func runMascotChatterTests(_ runner: TestRunner) {
     runner.suite("Mascot chatter conversation")
     let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
@@ -84,107 +64,99 @@ func runMascotChatterTests(_ runner: TestRunner) {
         "말한 뒤에도 응답 대기 중 끝난 실행은 남긴다"
     )
 
-    runner.suite("Mascot return retry")
-    runner.expect(!mascotShouldRetryReturn(reason: nil, transportFailed: false, shown: true), "띄웠으면 복귀 계기를 접는다")
-    runner.expect(mascotShouldRetryReturn(reason: nil, transportFailed: true, shown: false), "서버에 못 닿으면 다시 시도")
+    runner.suite("Mascot talk retry")
+    runner.expect(!mascotShouldRetryTalk(reason: nil, transportFailed: false, shown: true), "띄웠으면 복귀 계기를 접는다")
+    runner.expect(mascotShouldRetryTalk(reason: nil, transportFailed: true, shown: false), "서버에 못 닿으면 다시 시도")
     runner.expect(
-        mascotShouldRetryReturn(reason: "CONTEXT_FAILED", transportFailed: false, shown: false), "조회 실패면 다시 시도"
+        mascotShouldRetryTalk(reason: "CONTEXT_FAILED", transportFailed: false, shown: false), "조회 실패면 다시 시도"
     )
-    runner.expect(mascotShouldRetryReturn(reason: nil, transportFailed: false, shown: false), "급한 말풍선에 밀렸으면 다시 시도")
+    runner.expect(mascotShouldRetryTalk(reason: nil, transportFailed: false, shown: false), "급한 말풍선에 밀렸으면 다시 시도")
     runner.expect(
-        !mascotShouldRetryReturn(reason: "MODEL_FAILED", transportFailed: false, shown: false), "모델 실패는 매분 되풀이하지 않는다"
+        !mascotShouldRetryTalk(reason: "MODEL_FAILED", transportFailed: false, shown: false), "모델 실패는 매분 되풀이하지 않는다"
+    )
+
+    runner.expect(
+        !mascotShouldRetryTalk(reason: "NOTHING_TO_SAY", transportFailed: false, shown: false), "말할 거리가 없었으면 접는다"
     )
 
     runner.suite("Mascot talk trigger")
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     let officeNow = calendar.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: 12))!
-    let state = MascotTalkState(
-        lastSpokeAt: officeNow.addingTimeInterval(-600), userIdleSeconds: 0, awaySince: nil,
-        finishedSinceLastTalk: 0, longestRunningSeconds: nil, lastProgressAt: nil,
-        mood: .idle, talkedToday: 0, idleChanceRoll: 0
+    let quiet = MascotTalkState(
+        lastAttemptAt: nil, userIdleSeconds: 0, awaySince: nil, finishedSinceLastTalk: 0, talkedToday: 0
     )
-    runner.expectEqual(mascotNextTalkTrigger(state: state, now: officeNow, calendar: calendar), .idle, "idle")
+    func trigger(at moment: Date = officeNow, _ change: (inout MascotTalkState) -> Void = { _ in }) -> MascotTalkTrigger? {
+        var state = quiet
+        change(&state)
+        return mascotNextTalkTrigger(state: state, now: moment, calendar: calendar)
+    }
+    let away = officeNow.addingTimeInterval(-40 * 60)
+    runner.expectNil(trigger(), "일이 없으면 혼잣말하지 않는다")
+    runner.expectEqual(trigger { $0.finishedSinceLastTalk = 1 }, .events, "오래 걸린 일이 끝나면 말한다")
+    runner.expectEqual(
+        trigger { $0.awaySince = away; $0.finishedSinceLastTalk = 1 }, .returning, "복귀 요약이 끝난 일을 함께 담는다"
+    )
+    runner.expectEqual(
+        trigger { $0.awaySince = away; $0.userIdleSeconds = 5 * 60 }, .returning, "돌아와 가만히 읽고 있어도 복귀로 본다"
+    )
+    runner.expectNil(
+        trigger { $0.awaySince = away; $0.userIdleSeconds = mascotAwaySeconds }, "자리를 비운 동안 침묵"
+    )
+    runner.expectNil(
+        trigger { $0.finishedSinceLastTalk = 1; $0.talkedToday = mascotTalkDailyMax }, "하루 상한"
+    )
+    runner.expectNil(
+        trigger { $0.awaySince = away; $0.lastAttemptAt = officeNow.addingTimeInterval(-179) }, "직전 시도 3분 미만"
+    )
+    runner.expectEqual(
+        trigger { $0.awaySince = away; $0.lastAttemptAt = officeNow.addingTimeInterval(-180) }, .returning, "3분 경계"
+    )
+    runner.expectNil(
+        trigger(at: officeNow.addingTimeInterval(-4 * 3600)) { $0.finishedSinceLastTalk = 1 }, "근무시간 밖"
+    )
 
-    runner.suite("Mascot idle interval")
-    runner.expectEqual(mascotIdleMinIntervalSeconds, 18 * 60, "근무 12시간 ÷ 하루 40번 = 18분")
-    var recentIdle = state
-    recentIdle.lastIdleAt = officeNow.addingTimeInterval(-(mascotIdleMinIntervalSeconds - 1))
-    runner.expectNil(
-        mascotNextTalkTrigger(state: recentIdle, now: officeNow, calendar: calendar), "직전 혼잣말 18분 미만이면 쉰다"
-    )
-    var oldIdle = state
-    oldIdle.lastIdleAt = officeNow.addingTimeInterval(-mascotIdleMinIntervalSeconds)
+    runner.suite("Mascot away")
+    func awayStart(current: Date? = nil, checked: TimeInterval?, idle: TimeInterval) -> Date? {
+        mascotAwaySince(
+            current: current, lastCheckedAt: checked.map { officeNow.addingTimeInterval(-$0) },
+            userIdleSeconds: idle, now: officeNow
+        )
+    }
+    runner.expectNil(awayStart(checked: 60, idle: 899), "15분 미만은 비운 것이 아니다")
+    runner.expectEqual(awayStart(checked: 60, idle: 900), officeNow.addingTimeInterval(-900), "유휴 15분이면 그때부터")
     runner.expectEqual(
-        mascotNextTalkTrigger(state: oldIdle, now: officeNow, calendar: calendar), .idle, "18분 지나면 다시 말한다"
+        awayStart(checked: 3600, idle: 1), officeNow.addingTimeInterval(-3600), "맥이 잠들었다 깨면 마지막 확인부터"
     )
-    // 15시에 앱을 처음 켜도(오늘 0번) 쌓인 몫이 없다 — 한 번 말하면 다시 18분을 기다린다.
-    var lateStart = state
-    lateStart.talkedToday = 0
-    lateStart.lastIdleAt = officeNow.addingTimeInterval(-60)
-    runner.expectNil(
-        mascotNextTalkTrigger(state: lateStart, now: officeNow, calendar: calendar), "늦게 켜도 못 쓴 몫을 몰아 쓰지 않는다"
+    runner.expectNil(awayStart(checked: nil, idle: 1), "앱을 막 켰으면 비운 것이 아니다")
+    runner.expectEqual(awayStart(current: away, checked: 60, idle: 1000), away, "이미 적은 시각은 유지")
+
+    runner.suite("Mascot long run")
+    func run(finishedAt: String?) -> ConsoleRun {
+        ConsoleRun(
+            id: "1", agentType: "INVEST", status: "SUCCEEDED", parentId: nil,
+            startedAt: "2026-12-30T01:00:00.000Z", finishedAt: finishedAt
+        )
+    }
+    runner.expect(mascotIsLongRun(run(finishedAt: "2026-12-30T01:05:00.000Z")), "5분 걸린 실행")
+    runner.expect(!mascotIsLongRun(run(finishedAt: "2026-12-30T01:04:59.000Z")), "5분 미만")
+    runner.expect(!mascotIsLongRun(run(finishedAt: nil)), "종료 시각이 없으면 세지 않는다")
+
+    runner.suite("Mascot chatter request")
+    let request = try! buildMascotChatterRequest(
+        baseURL: URL(string: "http://127.0.0.1:3002")!, trigger: .returning,
+        since: Date(timeIntervalSince1970: 0), token: "secret"
     )
-    var eventsWhileResting = recentIdle
-    eventsWhileResting.finishedSinceLastTalk = 1
-    runner.expectEqual(
-        mascotNextTalkTrigger(state: eventsWhileResting, now: officeNow, calendar: calendar), .events,
-        "끝난 일은 혼잣말 간격과 상관없이 말한다"
+    runner.expectEqual(request.httpMethod, "POST", "method")
+    runner.expectEqual(request.url?.path, "/v1/console/mascot/chatter", "경로")
+    runner.expectEqual(request.value(forHTTPHeaderField: "x-console-token"), "secret", "토큰")
+    let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
+    runner.expectEqual(body, ["trigger": "RETURN", "since": "1970-01-01T00:00:00Z"], "계기와 UTC 시작 시각")
+    let shown = buildMascotChatterShownRequest(
+        baseURL: URL(string: "http://127.0.0.1:3002")!, chatterId: "chatter-1", token: "secret"
     )
-    runner.expectNil(mascotNextTalkTrigger(
-        state: state, now: officeNow.addingTimeInterval(-4 * 3600), calendar: calendar
-    ), "근무시간 밖")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, talkedToday: mascotTalkDailyMax), now: officeNow, calendar: calendar
-    ), "하루 상한")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, userIdleSeconds: mascotAwaySeconds), now: officeNow, calendar: calendar
-    ), "자리를 비운 동안 침묵")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, lastSpokeAt: officeNow, userIdleSeconds: 0,
-                               awaySince: officeNow.addingTimeInterval(-mascotAwaySeconds), finishedSinceLastTalk: 1),
-        now: officeNow, calendar: calendar
-    ), .returning, "복귀가 일보다 우선하며 최소 간격을 무시")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, userIdleSeconds: 5 * 60,
-                               awaySince: officeNow.addingTimeInterval(-40 * 60)),
-        now: officeNow, calendar: calendar
-    ), .returning, "1분 틱 사이에 돌아와 가만히 읽고 있어도 복귀로 본다")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, lastSpokeAt: officeNow.addingTimeInterval(-179),
-                               finishedSinceLastTalk: 1), now: officeNow, calendar: calendar
-    ), "3분 미만")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, finishedSinceLastTalk: 1, longestRunningSeconds: 600),
-        now: officeNow, calendar: calendar
-    ), .events, "끝난 일이 진행 상황보다 우선")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state,
-                               finishedSinceLastTalk: mascotUnreportedFinishedCount(currentCount: 1, countAtRequest: 1),
-                               longestRunningSeconds: 600), now: officeNow, calendar: calendar
-    ), .progress, "빈 EVENTS 이후 진행 상황을 다시 고른다")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, longestRunningSeconds: mascotProgressMinRunSeconds),
-        now: officeNow, calendar: calendar
-    ), .progress, "2분 진행")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, longestRunningSeconds: mascotProgressMinRunSeconds - 1,
-                               mood: .working), now: officeNow, calendar: calendar
-    ), "2분 미만 진행")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, longestRunningSeconds: 600,
-                               lastProgressAt: officeNow.addingTimeInterval(-599), mood: .working),
-        now: officeNow, calendar: calendar
-    ), "진행 알림 10분 미만")
-    runner.expectEqual(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, longestRunningSeconds: 600,
-                               lastProgressAt: officeNow.addingTimeInterval(-600), mood: .working),
-        now: officeNow, calendar: calendar
-    ), .progress, "진행 알림 10분 경계")
-    runner.expectNil(mascotNextTalkTrigger(
-        state: MascotTalkState(copying: state, idleChanceRoll: mascotChatterChance),
-        now: officeNow, calendar: calendar
-    ), "idle 확률 경계")
+    runner.expectEqual(shown.url?.path, "/v1/console/mascot/chatter/chatter-1/shown", "표시 확인 경로")
+    runner.expectEqual(shown.httpMethod, "POST", "표시 확인 method")
 
     let accept = try! buildMascotSuggestionAcceptRequest(
         baseURL: URL(string: "http://127.0.0.1:3002")!, agentType: "CODE_REVIEWER",

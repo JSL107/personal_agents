@@ -33,6 +33,8 @@ const MEMORY_TEXT_MAX_LENGTH = 200;
 const FINISHED_RUN_LIMIT = 200;
 const NOTEWORTHY_RUN_LIMIT = 6;
 const PROGRESS_MIN_RUN_MS = 2 * 60_000;
+// 앱의 mascotLongRunSeconds(MascotVoice.swift)와 같은 값. 짧은 실행까지 알리면 하루 수십 번 말하게 된다.
+const LONG_RUN_MS = 5 * 60_000;
 const SINCE_MAX_AGE_MS = 24 * 60 * 60_000;
 const MEMORY_TURN_LIMIT = 4;
 const TODO_TARGET_LIMIT = 3;
@@ -173,10 +175,7 @@ export class GenerateMascotChatterUsecase {
     if (runContext.lookupFailed) {
       return this.failure('CONTEXT_FAILED');
     }
-    if (
-      (input.trigger === 'EVENTS' || input.trigger === 'PROGRESS') &&
-      runContext.lines.length === 0
-    ) {
+    if (input.trigger !== 'IDLE' && runContext.lines.length === 0) {
       return this.failure('NOTHING_TO_SAY');
     }
     const context = await this.collectContext(input);
@@ -330,6 +329,11 @@ export class GenerateMascotChatterUsecase {
       });
       const noteworthy = finished
         .filter(isNoteworthyRun)
+        .filter(
+          (run) =>
+            input.trigger !== 'EVENTS' ||
+            run.endedAt.getTime() - run.startedAt.getTime() >= LONG_RUN_MS,
+        )
         .slice(0, NOTEWORTHY_RUN_LIMIT);
       if (noteworthy.length === 0) {
         return { lines: [], hasEvents: false, lookupFailed: false };
@@ -356,7 +360,7 @@ export class GenerateMascotChatterUsecase {
       case 'EVENTS':
         return '끝난 일의 결과를 알려 줘. 여러 건이면 묶어서 한 마디로 말해.';
       case 'RETURN':
-        return '다녀온 사용자에게 그사이 일을 짧게 요약해. 끝난 일이 없으면 짧게 인사해.';
+        return '다녀온 사용자에게 그사이 끝난 일을 짧게 요약해.';
       case 'PROGRESS':
         return '지금 하는 일을 짧게 알려 줘.';
       case 'IDLE':
@@ -376,6 +380,15 @@ export class GenerateMascotChatterUsecase {
       : null;
     let todoLines: string[] = [];
     let candidates: readonly WorkSuggestion[] = [];
+    // 끝난 일을 알리는 자리에 할 일·제안 후보를 함께 주면 모델이 재촉이나 "~도 볼까?" 로 흐른다. 그 말이
+    // 방해된다는 지적으로 말 걸기를 껐었다(#1073).
+    if (input.trigger === 'EVENTS' || input.trigger === 'RETURN') {
+      const recentTurns = conversationKey
+        ? await this.readRecentTurns(conversationKey)
+        : [];
+      const turns = recentTurns.slice(-MEMORY_TURN_LIMIT);
+      return { conversationKey, todoLines, turns, candidates };
+    }
     try {
       const briefing = await this.buildBriefing.execute();
       todoLines = briefing.todos.slice(0, 3).map(formatTodoLine);

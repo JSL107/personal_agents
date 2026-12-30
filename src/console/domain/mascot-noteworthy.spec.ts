@@ -1,4 +1,7 @@
-import { TriggerType } from '../../agent-run/domain/agent-run.type';
+import {
+  STALE_RUN_SWEPT_ERROR,
+  TriggerType,
+} from '../../agent-run/domain/agent-run.type';
 import { FinishedRunDigest } from '../../agent-run/domain/port/agent-run.repository.port';
 import { AgentType } from '../../model-router/domain/model-router.type';
 import { isNoteworthyRun } from './mascot-noteworthy';
@@ -9,6 +12,7 @@ describe('isNoteworthyRun', () => {
     agentType: AgentType.PM,
     triggerType: TriggerType.SLACK_COMMAND_TODAY,
     status: 'SUCCEEDED',
+    startedAt: new Date(),
     endedAt: new Date('2026-10-21T03:00:00.000Z'),
     summary: null,
   };
@@ -29,6 +33,16 @@ describe('isNoteworthyRun', () => {
         status: 'FAILED',
       }),
     ).toBe(true);
+  });
+
+  it('끊긴 실행을 나중에 닫은 기록은 실패여도 알리지 않는다', () => {
+    expect(
+      isNoteworthyRun({
+        ...run,
+        status: 'FAILED',
+        summary: STALE_RUN_SWEPT_ERROR,
+      }),
+    ).toBe(false);
   });
 
   it.each([

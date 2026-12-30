@@ -1225,6 +1225,7 @@ describe('AgentRunService', () => {
           agentType: AgentType.PM,
           triggerType: TriggerType.SLACK_COMMAND_TODAY,
           status: 'SUCCEEDED' as const,
+          startedAt: new Date('2026-10-21T00:00:00.000Z'),
           endedAt: since,
           summary: null,
         },

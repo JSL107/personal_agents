@@ -252,6 +252,7 @@ export interface FinishedRunDigest {
   agentType: string;
   triggerType: string | null;
   status: 'SUCCEEDED' | 'FAILED';
+  startedAt: Date;
   endedAt: Date;
   summary: string | null;
 }

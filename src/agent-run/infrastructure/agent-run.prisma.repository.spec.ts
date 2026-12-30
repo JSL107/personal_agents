@@ -808,6 +808,7 @@ describe('AgentRunPrismaRepository.findRecentlyFinishedRuns', () => {
 describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
   it('종료 상태만 최신순으로 제한 조회하고 실패 요약은 DB 에서 200자로 자른다', async () => {
     const since = new Date('2026-10-21T03:00:00.000Z');
+    const startedAt = new Date('2026-10-21T02:50:00.000Z');
     const endedAt = new Date('2026-10-21T03:01:00.000Z');
     const queryRaw = jest.fn().mockResolvedValue([
       {
@@ -815,6 +816,7 @@ describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
         agent_type: 'PM',
         trigger_type: 'SLACK_COMMAND_TODAY',
         status: 'FAILED',
+        started_at: startedAt,
         ended_at: endedAt,
         summary: '오류',
       },
@@ -823,6 +825,7 @@ describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
         agent_type: 'CODE_REVIEWER',
         trigger_type: 'PR_REVIEW_SWEEP',
         status: 'SUCCEEDED',
+        started_at: startedAt,
         ended_at: since,
         summary: null,
       },
@@ -838,6 +841,7 @@ describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
         agentType: 'PM',
         triggerType: 'SLACK_COMMAND_TODAY',
         status: 'FAILED',
+        startedAt,
         endedAt,
         summary: '오류',
       },
@@ -846,6 +850,7 @@ describe('AgentRunPrismaRepository.findFinishedRunsSince', () => {
         agentType: 'CODE_REVIEWER',
         triggerType: 'PR_REVIEW_SWEEP',
         status: 'SUCCEEDED',
+        startedAt,
         endedAt: since,
         summary: null,
       },
