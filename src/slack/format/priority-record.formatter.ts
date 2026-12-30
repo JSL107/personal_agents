@@ -162,29 +162,29 @@ export const describeDecision = (record: PriorityRecord): string[] => {
   ];
 };
 
-const card = (lines: string[]): string => {
+// 카드 본문 줄. 콘솔은 이 줄을 그대로 그리고, Slack 은 toPriorityCardText 로 감싼다.
+export const toPriorityCardText = (lines: string[]): string => {
   const body = escapeSlackMrkdwn(lines.join('\n'));
   return `${PRIORITY_CARD_TITLE}\n${body}\n\n${CARD_FOOTER}`;
 };
 
-export const formatDecisionCard = ({
+export const describeDecisionCard = ({
   cells,
   writtenAt,
 }: {
   cells: PriorityCells;
   writtenAt: Date;
-}): string =>
-  card([
-    ...describeDecision({
-      id: 0,
-      cells,
-      writtenAt,
-      approvedAt: writtenAt,
-      redactedAt: null,
-      entries: [],
-    }),
-    `적은 시각: ${formatKstDateTime(writtenAt)}`,
-  ]);
+}): string[] => [
+  ...describeDecision({
+    id: 0,
+    cells,
+    writtenAt,
+    approvedAt: writtenAt,
+    redactedAt: null,
+    entries: [],
+  }),
+  `적은 시각: ${formatKstDateTime(writtenAt)}`,
+];
 
 export const describeEntry = (content: PriorityEntryContent): string[] => {
   if (content.type === PriorityEntryType.RESULT) {
@@ -224,20 +224,20 @@ const describePrevious = ({
   });
 };
 
-export const formatEntryCard = ({
+export const describeEntryCard = ({
   record,
   content,
 }: {
   record: PriorityRecord;
   content: PriorityEntryContent;
-}): string => {
+}): string[] => {
   const kind = content.type === PriorityEntryType.RESULT ? '결과를' : '수정을';
-  return card([
+  return [
     `${record.id}번에 ${kind} 덧붙여요. 처음 결정은 그대로 남아요.`,
     `처음 결정의 일: ${(record.cells?.[PriorityField.WORK] ?? []).join('')}`,
     ...describePrevious({ record, content }),
     ...describeEntry(content),
-  ]);
+  ];
 };
 
 export const formatRedactCard = (id: number): string =>

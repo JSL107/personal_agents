@@ -67,6 +67,7 @@ import { PreviewGateModule } from './preview-gate/preview-gate.module';
 import { PriorityRecordApplier } from './priority-record/infrastructure/priority-record.applier';
 import { PriorityRecordCanceller } from './priority-record/infrastructure/priority-record.canceller';
 import { PriorityRecordModule } from './priority-record/priority-record.module';
+import { PriorityRecordConsoleModule } from './priority-record/priority-record-console.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ResumeCalibrationCronModule } from './resume-calibration-cron/resume-calibration-cron.module';
 import { RouterModule } from './router/router.module';
@@ -108,6 +109,7 @@ import { WorkContextModule } from './work-context/work-context.module';
     CronIdempotencyModule,
     PrismaModule,
     WorkContextModule,
+    PriorityRecordConsoleModule,
     ModelRouterModule,
     // ConsoleEventBus 전역 제공 — agent-run/preview-gate emit 과 SSE 구독이 같은 버스를 공유.
     ConsoleEventBusModule,

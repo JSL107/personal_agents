@@ -3,8 +3,10 @@ import { ApplyPreviewUsecase } from '../../preview-gate/application/apply-previe
 import { CancelPreviewUsecase } from '../../preview-gate/application/cancel-preview.usecase';
 import { CreatePreviewUsecase } from '../../preview-gate/application/create-preview.usecase';
 import { ExpirePreviewsUsecase } from '../../preview-gate/application/expire-previews.usecase';
+import { FindPreviewByIdUsecase } from '../../preview-gate/application/find-preview-by-id.usecase';
 import { PreviewActionRepositoryPort } from '../../preview-gate/domain/port/preview-action.repository.port';
 import {
+  PREVIEW_KIND,
   PREVIEW_STATUS,
   PreviewAction,
 } from '../../preview-gate/domain/preview-action.type';
@@ -12,10 +14,16 @@ import {
   AppendPriorityEntryResult,
   PriorityRecordRepositoryPort,
 } from '../domain/port/priority-record.repository.port';
-import { PriorityField, PriorityRecord } from '../domain/priority-record.type';
+import {
+  PriorityCommand,
+  PriorityField,
+  PriorityRecord,
+} from '../domain/priority-record.type';
 import { PriorityRecordApplier } from '../infrastructure/priority-record.applier';
 import { PriorityRecordCanceller } from '../infrastructure/priority-record.canceller';
 import { HandlePriorityRecordCommandUsecase } from './handle-priority-record-command.usecase';
+import { PreparePriorityCardUsecase } from './prepare-priority-card.usecase';
+import { PriorityRecordConsoleService } from './priority-record-console.service';
 
 const OWNER = 'U_OWNER';
 const NOW = new Date('2026-12-29T03:00:00.000Z');
@@ -189,9 +197,17 @@ const setup = () => {
     card,
   );
   const expire = new ExpirePreviewsUsecase(previewRepository, cancellers, card);
-  const usecase = new HandlePriorityRecordCommandUsecase(
+  const prepare = new PreparePriorityCardUsecase(
     repository,
     new CreatePreviewUsecase(previewRepository),
+    cancel,
+  );
+  const usecase = new HandlePriorityRecordCommandUsecase(repository, prepare);
+  const consoleService = new PriorityRecordConsoleService(
+    repository,
+    prepare,
+    new FindPreviewByIdUsecase(previewRepository),
+    apply,
     cancel,
   );
   const send = (lines: string[], now = NOW) =>
@@ -224,6 +240,7 @@ const setup = () => {
     approve,
     save,
     exportText,
+    consoleService,
   };
 };
 
@@ -538,5 +555,150 @@ describe('우선순위 기록 흐름', () => {
     expect(record.cells?.[PriorityField.FIRST]).toEqual([
       '도서 앱 검색 고치기 / 나 / 2027-01-05',
     ]);
+  });
+});
+
+describe('콘솔 우선순위 탭', () => {
+  const FORM = [
+    { field: PriorityField.WORK, value: '도서 앱 R&D <1차>\n출시' },
+    { field: PriorityField.DECIDER, value: '내가 정함' },
+    { field: PriorityField.CRITERION, value: '급한 것' },
+    { field: PriorityField.FIRST, value: '검색 고치기' },
+    { field: PriorityField.LATER, value: '책장 / 급하지 않음' },
+    { field: PriorityField.CHECK_ON, value: '2026-12-29' },
+  ];
+  const fill = ({
+    flow,
+    command = PriorityCommand.RECORD as const,
+    number = null,
+    lines = FORM,
+  }: {
+    flow: ReturnType<typeof setup>;
+    command?: PriorityCommand.RECORD | PriorityCommand.REDACT;
+    number?: number | null;
+    lines?: typeof FORM;
+  }) =>
+    flow.consoleService.prepare({
+      slackUserId: OWNER,
+      command,
+      number,
+      lines,
+      now: NOW,
+    });
+
+  it('적용을 눌러야 저장되고, 적은 글자를 바꾸지 않고 보여 준다', async () => {
+    const flow = setup();
+    const card = await fill({ flow });
+
+    expect(card.lines).toContain('일: 도서 앱 R&D <1차> 출시');
+    expect(card.problems).toEqual([]);
+    expect(await flow.consoleService.list(OWNER)).toEqual([]);
+
+    const message = await flow.consoleService.apply({
+      slackUserId: OWNER,
+      previewId: card.previewId ?? '',
+    });
+
+    expect(message).toContain('저장했어요');
+    const [record] = await flow.consoleService.list(OWNER);
+    expect(record).toMatchObject({
+      id: 1,
+      kept: null,
+      hasResult: false,
+      dateNotes: ['정한 날 안 적음(적은 날로 봄)'],
+    });
+    expect(record.current).toContainEqual({
+      field: '먼저',
+      values: ['검색 고치기 / 나 / 없음'],
+    });
+  });
+
+  it('고칠 칸을 칸 이름과 함께 돌려주고 카드를 만들지 않는다', async () => {
+    const flow = setup();
+    const lines = FORM.filter(({ field }) => field !== PriorityField.CRITERION);
+    const card = await fill({
+      flow,
+      lines: [...lines, { field: PriorityField.DECIDED_ON, value: '내일' }],
+    });
+
+    expect(card.previewId).toBeNull();
+    expect(card.problems.map(({ field }) => field)).toEqual([
+      '정한 날',
+      '기준',
+    ]);
+    expect(await flow.dump()).not.toContain(SECRET);
+  });
+
+  it('민감한 모양은 종류만 알리고 내용을 되풀이하지 않는다', async () => {
+    const flow = setup();
+    const card = await fill({
+      flow,
+      lines: [
+        ...FORM,
+        { field: PriorityField.METRIC, value: 'reader@example.com / 1' },
+      ],
+    });
+    expect(card.previewId).toBeNull();
+    expect(card.notice).toContain('이메일');
+    expect(JSON.stringify(card)).not.toContain('reader@');
+  });
+
+  it('이미 적용한 카드를 다시 눌러도 기록은 하나이고, 취소는 저장됐다고 알린다', async () => {
+    const flow = setup();
+    const card = await fill({ flow });
+    const target = { slackUserId: OWNER, previewId: card.previewId ?? '' };
+    await flow.consoleService.apply(target);
+
+    expect(await flow.consoleService.apply(target)).toContain('이미 적용한');
+    await expect(flow.consoleService.cancel(target)).rejects.toThrow(
+      '이미 적용한',
+    );
+    expect(await flow.consoleService.list(OWNER)).toHaveLength(1);
+  });
+
+  it('다른 종류의 승인 카드는 이 경로로 처리하지 못한다', async () => {
+    const flow = setup();
+    const other = await flow.previewRepository.create({
+      slackUserId: OWNER,
+      kind: PREVIEW_KIND.PRODUCT_GOAL,
+      payload: {},
+      previewText: '목표',
+      ttlMs: 1000,
+    });
+    const target = { slackUserId: OWNER, previewId: other.id };
+
+    await expect(flow.consoleService.apply(target)).rejects.toThrow('못했어요');
+    await expect(flow.consoleService.cancel(target)).rejects.toThrow(
+      '못했어요',
+    );
+    expect((await flow.previewRepository.findById(other.id))?.status).toBe(
+      PREVIEW_STATUS.PENDING,
+    );
+  });
+
+  it('취소하면 카드 내용이 비워지고, 가린 기록은 내용 없이 보인다', async () => {
+    const flow = setup();
+    const cancelled = await fill({ flow });
+    await flow.consoleService.cancel({
+      slackUserId: OWNER,
+      previewId: cancelled.previewId ?? '',
+    });
+    expect(await flow.dump()).not.toContain(SECRET);
+
+    const id = await flow.save(DECISION);
+    const redact = await fill({
+      flow,
+      command: PriorityCommand.REDACT,
+      number: id,
+      lines: [],
+    });
+    expect(redact.lines.join()).toContain('되돌릴 수 없어요');
+    await flow.consoleService.apply({
+      slackUserId: OWNER,
+      previewId: redact.previewId ?? '',
+    });
+    const [record] = await flow.consoleService.list(OWNER);
+    expect(record.redactedAt).not.toBeNull();
+    expect(JSON.stringify(record)).not.toContain(SECRET);
   });
 });

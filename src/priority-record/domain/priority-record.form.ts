@@ -65,6 +65,7 @@ const REQUIRED_RESULT_FIELDS: ReadonlySet<PriorityField> = new Set([
 ]);
 
 const FILL_IN = '적어 주세요';
+const UNREAD_PROBLEM = '어느 칸인지 앞에 적어 주세요';
 
 export const splitParts = (value: string): string[] =>
   value.split(PART_SEPARATOR).map((part) => part.trim());
@@ -261,8 +262,18 @@ const collectLines = ({
   return collected;
 };
 
+export interface PriorityFormProblem {
+  // 어느 칸인지 알 수 없는 줄이면 null.
+  field: PriorityField | null;
+  // 사용자가 적은 값. 빈칸이면 빈 문자열.
+  raw: string;
+  message: string;
+}
+
 export interface PriorityForm {
   cells: PriorityCells;
+  // 칸마다 고칠 점. 화면처럼 칸이 나뉜 곳에서 쓴다. 없으면 빈 배열.
+  problems: PriorityFormProblem[];
   // 고칠 곳이 있으면 적은 내용을 그대로 두고 표시만 붙인 양식 줄. 없으면 null.
   retryLines: string[] | null;
 }
@@ -294,12 +305,15 @@ const checkLines = ({
   });
 };
 
-interface BuildFormInput {
-  fields: readonly PriorityField[];
+interface CheckedForm {
   checked: CheckedLine[];
   unread: string[];
   // 비어 있으면 안 되는데 빈 칸과, 그 칸에 붙일 안내.
   missing: Map<PriorityField, string>;
+}
+
+interface BuildFormInput extends CheckedForm {
+  fields: readonly PriorityField[];
 }
 
 const withMark = ({
@@ -309,6 +323,30 @@ const withMark = ({
   text: string;
   problem: string;
 }): string => `${text} ${FORM_MARK} ${problem}`;
+
+const listProblems = ({
+  checked,
+  unread,
+  missing,
+}: CheckedForm): PriorityFormProblem[] => {
+  const written = checked.flatMap(({ field, raw, problem }) => {
+    if (problem === null) {
+      return [];
+    }
+    return [{ field, raw, message: problem }];
+  });
+  const blank = [...missing].map(([field, message]) => ({
+    field,
+    raw: '',
+    message,
+  }));
+  const unknown = unread.map((raw) => ({
+    field: null,
+    raw,
+    message: UNREAD_PROBLEM,
+  }));
+  return [...written, ...blank, ...unknown];
+};
 
 const buildForm = ({
   fields,
@@ -322,12 +360,9 @@ const buildForm = ({
       cells[field] = [...(cells[field] ?? []), value];
     }
   }
-  const hasProblem =
-    unread.length > 0 ||
-    missing.size > 0 ||
-    checked.some(({ problem }) => problem !== null);
-  if (!hasProblem) {
-    return { cells, retryLines: null };
+  const problems = listProblems({ checked, unread, missing });
+  if (problems.length === 0) {
+    return { cells, problems, retryLines: null };
   }
   const retryLines = fields.flatMap((field) => {
     const written = checked
@@ -346,9 +381,9 @@ const buildForm = ({
     return [...written, withMark({ text: `${field}:`, problem: guide })];
   });
   const unreadLines = unread.map((text) =>
-    withMark({ text, problem: '어느 칸인지 앞에 적어 주세요' }),
+    withMark({ text, problem: UNREAD_PROBLEM }),
   );
-  return { cells, retryLines: [...retryLines, ...unreadLines] };
+  return { cells, problems, retryLines: [...retryLines, ...unreadLines] };
 };
 
 const findMissing = ({
@@ -379,10 +414,12 @@ export const parseDecisionForm = ({
     decidedRaw === undefined
       ? null
       : parseDecidedOn({ text: decidedRaw, today, latest: today });
+  // 미래 날짜는 거절된다. 그 날을 기준으로 삼으면 멀쩡한 확인·기한까지 틀렸다고 나온다.
+  const isUsable = parsedDecidedOn !== null && parsedDecidedOn <= today;
   const dates = {
     today,
     writtenOn: today,
-    decidedOn: parsedDecidedOn ?? today,
+    decidedOn: isUsable ? parsedDecidedOn : today,
   };
   const checked = checkLines({
     collected,
