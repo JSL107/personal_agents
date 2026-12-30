@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { PrismaClient } from '@prisma/client';
 
+import { describeDatabase } from '../../common/testing/describe-database.helper';
 import { stubOf } from '../../common/testing/stub.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import { WorkGroupDecisionSaveStatus } from '../domain/port/work-group-decision.repository.port';
@@ -11,10 +12,6 @@ import {
   WorkGroupDecisionChoice,
 } from '../domain/work-group-decision';
 import { WorkGroupDecisionPrismaRepository } from './work-group-decision.prisma.repository';
-
-const describeDatabase = process.env.WORK_CONTEXT_TEST_DATABASE_URL
-  ? describe
-  : describe.skip;
 
 describeDatabase('같은 일 결정의 실제 DB 경합', () => {
   const databaseUrl =

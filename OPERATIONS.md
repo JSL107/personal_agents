@@ -459,6 +459,19 @@ pnpm mutate src/<경로>/<파일>.ts               # 파일 하나 변이 검사
 
 > **DB 변경**: `prisma/schema.prisma` 수정 → `pnpm db:push`(synchronize, Prisma Client 자동 재생성) → 앱 재시작.
 
+> **DB 테스트**: 실제 DB 가 필요한 spec 은 `WORK_CONTEXT_TEST_DATABASE_URL` 이 없으면 로컬에서 건너뛴다(CI 에서는 실패한다). 돌리려면 이대리가 쓰는 DB(5434)와 분리된 시험용 DB 를 띄운다. 호스트는 `127.0.0.1`, DB 이름은 `work_context_test` 만 허용한다.
+>
+> ```bash
+> docker run -d --rm --name idaeri-test-db -p 127.0.0.1:55440:5432 \
+>   -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=work_context_test pgvector/pgvector:pg16
+> export TEST_DB=postgresql://test:test@127.0.0.1:55440/work_context_test
+> # DB 가 뜨는 데 몇 초 걸린다. 접속 오류가 나면 잠시 뒤 다시 실행한다.
+> echo 'CREATE EXTENSION IF NOT EXISTS vector;' | DATABASE_URL=$TEST_DB pnpm exec prisma db execute --stdin --schema prisma/schema.prisma
+> DATABASE_URL=$TEST_DB pnpm exec prisma db push --skip-generate
+> WORK_CONTEXT_TEST_DATABASE_URL=$TEST_DB pnpm test
+> docker rm -f idaeri-test-db
+> ```
+
 > **변이 검사**: 고친 파일 하나에 수동으로 돌려, 테스트가 못 잡는 코드 변형을 찾는다(CI 미포함). 결과는 `reports/mutation/mutation.html`. 한 번에 하나만 돌린다.
 
 > **백테스트**: 과거 주가를 재생해 규칙의 성적을 계산한다. LLM 없이 결정론으로 돌고 DB 에 쓰지 않는다. 거래정지는 반영하지 않는다. 슬리피지는 기본 0 이고 `--slippage <%>` 로 체결가를 불리하게 밀어 "얼마부터 결론이 무너지나" 를 잴 수 있다(운영 재현이 아니라 민감도 측정). 또 수집 시작 전에 상장폐지된 종목은 표본에 없어 생존 편향이 남는다(성적이 실제보다 좋게 나올 수 있다). 구간이 길면 `NODE_OPTIONS=--max-old-space-size=4096` 을 앞에 붙인다.

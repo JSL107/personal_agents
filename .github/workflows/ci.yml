@@ -19,6 +19,22 @@ jobs:
     # shortcut: ubuntu-26.04 러너에서 ai-weekly-metrics self-check 가 종료 코드 3으로 깨진다(2026-11-12, 원인 미확인).
     # 원인을 찾아 고치면 ubuntu-latest 로 되돌린다.
     runs-on: ubuntu-24.04
+    # 실제 DB 가 필요한 spec 용. 스키마에 vector 컬럼이 있어 docker-compose.yml 과 같은 이미지를 쓴다.
+    # DB 이름은 spec 의 안전장치가 허용하는 work_context_test 여야 한다.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: work_context_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test -d work_context_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,6 +101,14 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # vector 확장이 먼저 있어야 db push 가 vector 컬럼 테이블을 만들 수 있다.
+      - name: Prepare test database
+        run: |
+          echo 'CREATE EXTENSION IF NOT EXISTS vector;' | pnpm exec prisma db execute --stdin --schema prisma/schema.prisma
+          pnpm exec prisma db push --skip-generate
+        env:
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/work_context_test
+
       # tree-sitter 네이티브 애드온은 jest 의 파일별 모듈 샌드박스에서 한 워커 프로세스에 2번째로
       # 로드될 때 네이티브 상태가 깨져 parse() 가 rootNode=undefined 를 반환한다(node-tree-sitter +
       # jest 멀티컨텍스트 이슈). 워커가 여러 tree-sitter spec 을 한 프로세스에 처리하면 2번째가 실패
@@ -94,6 +118,9 @@ jobs:
       # 로컬 `pnpm test` 와 CI 가 같은 설정을 공유. 코드는 정상이라 무변경. 근본 원인 규명: #84.
       - name: Test
         run: pnpm test
+        env:
+          # 이 값이 빠지면 DB spec 이 건너뛰지 않고 실패한다(describe-database.helper.ts).
+          WORK_CONTEXT_TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/work_context_test
 
       - name: Test Claude calendar hook
         run: python3 -B -m unittest discover -s scripts/claude-calendar-hook
