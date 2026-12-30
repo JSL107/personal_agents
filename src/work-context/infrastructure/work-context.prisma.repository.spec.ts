@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { PrismaClient } from '@prisma/client';
 
+import { describeDatabase } from '../../common/testing/describe-database.helper';
 import { CreatePreviewUsecase } from '../../preview-gate/application/create-preview.usecase';
 import { PREVIEW_KIND } from '../../preview-gate/domain/preview-action.type';
 import { PreviewActionPrismaRepository } from '../../preview-gate/infrastructure/preview-action.prisma.repository';
@@ -27,10 +28,6 @@ import {
 import { WorkContextPreviewApplier } from './work-context.preview-applier';
 import { WorkContextPrismaRepository } from './work-context.prisma.repository';
 import { WorkContextPrismaUnitOfWork } from './work-context.prisma.unit-of-work';
-
-const describeDatabase = process.env.WORK_CONTEXT_TEST_DATABASE_URL
-  ? describe
-  : describe.skip;
 
 describeDatabase('업무 맥락 노트의 승인 저장', () => {
   const databaseUrl =
