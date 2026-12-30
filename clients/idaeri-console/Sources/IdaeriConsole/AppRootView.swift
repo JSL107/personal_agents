@@ -22,12 +22,14 @@ struct AppRootView: View {
     @State private var tab: ConsoleTab = .calendar
     @State private var workContextHasChanges = false
     @State private var workContextIsSaving = false
+    @State private var priorityIsEditing = false
     @State private var pendingTab: ConsoleTab?
     @State private var showDiscardConfirmation = false
 
     private var tabSelection: Binding<ConsoleTab> {
         Binding(get: { tab }, set: { selected in
             if tab == .workContext && workContextIsSaving { return }
+            if tab == .priority && priorityIsEditing { return }
             if tab == .workContext && selected != tab && workContextHasChanges {
                 pendingTab = selected
                 showDiscardConfirmation = true
@@ -60,6 +62,8 @@ struct AppRootView: View {
                 ReportsView(client: client)
             case .workContext:
                 WorkContextView(client: client, hasChanges: $workContextHasChanges, isSaving: $workContextIsSaving)
+            case .priority:
+                PriorityRecordsView(client: client, isEditing: $priorityIsEditing)
             case .agents:
                 AgentStatusView(
                     store: store,

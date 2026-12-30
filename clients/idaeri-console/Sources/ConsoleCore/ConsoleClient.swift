@@ -663,6 +663,41 @@ public actor ConsoleClient {
         return runRetryOutcome(status: http.statusCode, body: data)
     }
 
+    public func fetchPriorityRecords() async throws -> [PriorityRecord] {
+        try await sendPriority(URLRequest(url: priorityRecordsURL(baseURL)), as: PriorityRecordsEnvelope.self).data
+    }
+
+    /// 적은 줄로 확인 카드를 만든다. 저장은 `applyPriorityCard` 가 한다.
+    public func preparePriorityCard(command: String, number: Int?, lines: [PriorityLine]) async throws -> PriorityCard {
+        let request = try buildPriorityCardRequest(baseURL: baseURL, command: command, number: number, lines: lines)
+        return try await sendPriority(request, as: PriorityCardEnvelope.self).data
+    }
+
+    public func applyPriorityCard(previewId: String) async throws -> String {
+        let request = buildPriorityResolveRequest(baseURL: baseURL, previewId: previewId, action: "apply")
+        return try await sendPriority(request, as: PriorityMessageEnvelope.self).data.message
+    }
+
+    public func cancelPriorityCard(previewId: String) async throws {
+        let request = buildPriorityResolveRequest(baseURL: baseURL, previewId: previewId, action: "cancel")
+        _ = try await sendPriority(request, as: PriorityMessageEnvelope.self)
+    }
+
+    public func exportPriorityRecords(number: Int?) async throws -> String {
+        let request = buildPriorityExportRequest(baseURL: baseURL, number: number)
+        return try await sendPriority(request, as: PriorityExportEnvelope.self).data.markdown
+    }
+
+    /// 거절 까닭이 서버 문구에만 있어 상태코드로 뭉치지 않고 `PriorityRequestError` 로 던진다.
+    private func sendPriority<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
+        let (data, response) = try await session.data(for: authorized(request))
+        guard let http = response as? HTTPURLResponse else { throw ConsoleClientError.notHTTP }
+        guard (200..<300).contains(http.statusCode) else {
+            throw priorityRequestError(status: http.statusCode, body: data)
+        }
+        return try JSONDecoder().decode(type, from: data)
+    }
+
     private func sendExpectingSuccess(_ request: URLRequest) async throws {
         let (_, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
