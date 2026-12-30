@@ -14,12 +14,7 @@ struct ScheduleDetailView: View {
     @State private var detailLoadGeneration = 0
     @State private var editSession: ScheduleEditSession?
     @State private var showingNoteEditor = false
-    @State private var showingFollowUpEditor = false
     @State private var failure: String?
-    @State private var recipient = ""
-    @State private var topic = ""
-    @State private var trigger: FollowUpTrigger = .onDone
-    @State private var triggerAt = Date()
     @State private var note = ""
 
     var body: some View {
@@ -43,10 +38,6 @@ struct ScheduleDetailView: View {
                 showingNoteEditor.toggle()
             }
             if showingNoteEditor { noteEditor }
-            Button(showingFollowUpEditor ? "연락할 일 접기" : "＋ 연락할 일 추가") {
-                showingFollowUpEditor.toggle()
-            }
-            if showingFollowUpEditor { followUpEditor }
         }
         .task(id: item.id) { await load() }
         .sheet(item: $editSession) { session in
@@ -160,40 +151,6 @@ struct ScheduleDetailView: View {
         }
     }
 
-    private var followUpEditor: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text("연락할 일 추가").font(Typography.captionEmphasis)
-            TextField("받는 사람", text: $recipient).textFieldStyle(.roundedBorder)
-            overflowNotice(recipient, limit: ScheduleFieldLimit.recipient)
-            TextField("알릴 내용", text: $topic).textFieldStyle(.roundedBorder)
-            overflowNotice(topic, limit: ScheduleFieldLimit.topic)
-            Picker("언제", selection: $trigger) {
-                Text("완료할 때").tag(FollowUpTrigger.onDone)
-                Text("정해진 시각").tag(FollowUpTrigger.atTime)
-            }
-            if trigger == .atTime {
-                DatePicker("알릴 시각", selection: $triggerAt).datePickerStyle(.stepperField)
-            }
-            Button("연락할 일 추가") {
-                Task {
-                    await perform {
-                        _ = try await client.addFollowUp(scheduleId: item.id,
-                            recipient: recipient.trimmingCharacters(in: .whitespacesAndNewlines),
-                            topic: topic.trimmingCharacters(in: .whitespacesAndNewlines),
-                            trigger: trigger,
-                            triggerAt: trigger == .atTime ? Self.offsetDate(triggerAt) : nil)
-                        recipient = ""
-                        topic = ""
-                    }
-                }
-            }
-            .disabled(recipient.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || topic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || scheduleFieldOverflow(recipient, limit: ScheduleFieldLimit.recipient) > 0
-                || scheduleFieldOverflow(topic, limit: ScheduleFieldLimit.topic) > 0)
-        }
-    }
-
     @ViewBuilder
     private func overflowNotice(_ value: String, limit: Int) -> some View {
         let excess = scheduleFieldOverflow(value, limit: limit)
@@ -235,13 +192,6 @@ struct ScheduleDetailView: View {
             return "저장하지 못했습니다 (HTTP \(status))."
         }
         return "백엔드에 연결하지 못했습니다."
-    }
-
-    private static func offsetDate(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        formatter.timeZone = .current
-        return formatter.string(from: date)
     }
 }
 

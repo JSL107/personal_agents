@@ -37,8 +37,6 @@
     "eval:classifier": "ts-node scripts/nl-answer-eval.ts --classifier",
     "eval:nl-candidates": "ts-node scripts/nl-answer-candidates.ts",
     "console:check": "bash scripts/console-check.sh",
-    "console:install-hooks": "ts-node scripts/console-hooks.ts install",
-    "console:uninstall-hooks": "ts-node scripts/console-hooks.ts uninstall",
     "test": "jest --testPathIgnorePatterns '/node_modules/' 'src/code-graph' && jest --workerIdleMemoryLimit=80MB src/code-graph",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage --workerIdleMemoryLimit=80MB",

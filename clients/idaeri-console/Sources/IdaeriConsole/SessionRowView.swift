@@ -4,7 +4,6 @@ import SwiftUI
 /// 로컬 CLI 세션 한 줄. 소스 배지(cc/cx)·이름·cwd·활동 상태·경과를 보여준다. 읽기 전용.
 struct SessionRowView: View {
     let session: ConsoleSession
-    let onInject: () -> Void
 
     var body: some View {
         HStack(spacing: Spacing.sm) {
@@ -34,9 +33,6 @@ struct SessionRowView: View {
                 Text(session.isActive ? "활동 중" : "유휴")
                     .font(Typography.captionSmall)
                     .foregroundStyle(.secondary)
-                Button("작업 주입", action: onInject)
-                    .buttonStyle(.borderless)
-                    .font(Typography.captionSmall)
             }
         }
         .padding(.vertical, Spacing.xs)

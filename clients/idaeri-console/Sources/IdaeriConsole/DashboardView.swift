@@ -16,17 +16,11 @@ struct DashboardView: View {
     let baseURLLabel: String
     let onApprove: (String) -> Void
     let onReject: (String) -> Void
-    let onInject: (String, String) async throws -> InjectOutcome
     /// 실패 실행 재시도(원본 run id). 미리보기 렌더는 넘기지 않는다.
     var onRetryRun: (Int) -> Void = { _ in }
     /// "전체 보기" — 담당자 목록을 연다.
     let onShowAgents: () -> Void
 
-    @State private var injectTarget: ConsoleSession?
-    @State private var injectText = ""
-    @State private var injectNotice: String?
-    @State private var injectNoticeIsFailure = false
-    @State private var isInjecting = false
     @State private var selectedApproval: ConsoleApproval?
 
     /// "지금 담당자" 줄에 세우는 최대 인원. 참고한 관제판처럼 한 줄에 들어가는 수로 묶는다.
@@ -61,9 +55,6 @@ struct DashboardView: View {
         }
         .background(CozyPalette.canvas)
         .frame(minWidth: Layout.windowMinWidth, minHeight: Layout.contentMinHeight)
-        .sheet(item: $injectTarget) { target in
-            injectSheet(target: target)
-        }
         .sheet(item: $selectedApproval) { approval in
             ApprovalDetailSheet(
                 approval: approval,
@@ -399,11 +390,6 @@ struct DashboardView: View {
             }
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 sectionTitle("내 작업 세션")
-                if let injectNotice {
-                    Text(injectNotice)
-                        .font(Typography.caption)
-                        .foregroundStyle(injectNoticeIsFailure ? Color.red : Color.secondary)
-                }
                 ListPanel {
                     if store.sessions.isEmpty {
                         emptyRow("열린 세션이 없습니다")
@@ -412,13 +398,7 @@ struct DashboardView: View {
                             if index > 0 {
                                 Divider()
                             }
-                            SessionRowView(
-                                session: session,
-                                onInject: {
-                                    injectTarget = session
-                                    injectText = ""
-                                }
-                            )
+                            SessionRowView(session: session)
                             .padding(.horizontal, Spacing.md)
                             .padding(.vertical, Spacing.sm)
                         }
@@ -527,83 +507,6 @@ struct DashboardView: View {
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Spacing.md)
-    }
-
-    private func injectSheet(target: ConsoleSession) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            Text("\(target.name)에 작업 주입")
-                .font(Typography.sectionTitle)
-            Text(
-                target.isActive
-                    ? "현재 작업이 끝나면 다음 턴에 전달됩니다."
-                    : "다음에 이 세션을 이어 쓸 때 전달됩니다"
-            )
-            .font(Typography.caption)
-            .foregroundStyle(.secondary)
-
-            TextEditor(text: $injectText)
-                .font(Typography.editorBody)
-                .frame(minHeight: Layout.editorMinHeight)
-                .padding(Spacing.sm)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.3))
-                )
-
-            HStack {
-                Spacer()
-                Button("취소") {
-                    injectText = ""
-                    injectTarget = nil
-                }
-                .disabled(isInjecting)
-                Button {
-                    submitInject(target: target)
-                } label: {
-                    if isInjecting {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Text("주입")
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(
-                    injectText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        || isInjecting
-                )
-            }
-        }
-        .padding(Spacing.xl)
-        .frame(minWidth: Layout.sheetMinWidth)
-        .interactiveDismissDisabled(isInjecting)
-    }
-
-    private func submitInject(target: ConsoleSession) {
-        let text = injectText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            return
-        }
-        isInjecting = true
-        Task {
-            do {
-                let outcome = try await onInject(target.sessionId, text)
-                switch outcome {
-                case .queued:
-                    injectNotice = "큐잉됨 · 다음 턴 전달"
-                    injectNoticeIsFailure = false
-                case .failed(let reason):
-                    injectNotice = reason
-                    injectNoticeIsFailure = true
-                }
-            } catch {
-                injectNotice = "주입 요청 실패"
-                injectNoticeIsFailure = true
-            }
-            isInjecting = false
-            injectText = ""
-            injectTarget = nil
-        }
     }
 
     // MARK: - 빈 상태 안내

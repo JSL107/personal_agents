@@ -57,7 +57,6 @@ struct AppRootView: View {
                     baseURLLabel: baseURLLabel,
                     onApprove: approve,
                     onReject: reject,
-                    onInject: inject,
                     onRetryRun: retryRun,
                     onShowAgents: { showsAgents = true }
                 )
@@ -251,10 +250,6 @@ struct AppRootView: View {
                 await MainActor.run { store.failRetryingRun(id: id, notice: notice) }
             }
         }
-    }
-
-    func inject(sessionId: String, text: String) async throws -> InjectOutcome {
-        try await client.postInject(sessionId: sessionId, text: text)
     }
 
     /// pending 유지보수 루프 — 타임아웃 강등 + 완료건 정리. 뷰 lifetime 동안 5초 주기.

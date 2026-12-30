@@ -1,8 +1,6 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { validate } from 'class-validator';
 
 import { stubOf } from '../../common/testing/stub.helper';
-import { SessionInjectService } from '../../local-sessions/application/session-inject.service';
 import { ConsoleWriteService } from '../application/console-write.service';
 import { GenerateMascotChatterUsecase } from '../application/generate-mascot-chatter.usecase';
 import { ConsoleWriteController } from './console-write.controller';
@@ -18,7 +16,6 @@ function makeController() {
     cancelApproval: jest.fn().mockResolvedValue(undefined),
     retryRun: jest.fn().mockResolvedValue(undefined),
   };
-  const sessionInject = { inject: jest.fn() };
   const chatter = {
     execute: jest
       .fn()
@@ -27,10 +24,9 @@ function makeController() {
   };
   const controller = new ConsoleWriteController(
     stubOf<ConsoleWriteService>(service),
-    stubOf<SessionInjectService>(sessionInject),
     stubOf<GenerateMascotChatterUsecase>(chatter),
   );
-  return { controller, service, sessionInject, chatter };
+  return { controller, service, chatter };
 }
 
 describe('ConsoleWriteController', () => {
@@ -179,35 +175,5 @@ describe('ConsoleWriteController', () => {
     const result = await controller.cancel('p2');
     expect(service.cancelApproval).toHaveBeenCalledWith('p2');
     expect(result).toEqual({ ok: true });
-  });
-
-  it('inject 성공 시 202 바디 반환', () => {
-    const { controller, sessionInject } = makeController();
-    sessionInject.inject.mockReturnValue({ ok: true });
-    const result = controller.injectToSession('s1', { text: '고쳐' });
-    expect(sessionInject.inject).toHaveBeenCalledWith('s1', '고쳐');
-    expect(result).toEqual({ ok: true, deliver: 'next-stop' });
-  });
-
-  it('빈 지시는 BadRequestException', () => {
-    const { controller, sessionInject } = makeController();
-    sessionInject.inject.mockReturnValue({
-      ok: false,
-      reason: 'EMPTY_INSTRUCTION',
-    });
-    expect(() => controller.injectToSession('s1', { text: '  ' })).toThrow(
-      BadRequestException,
-    );
-  });
-
-  it('없는 세션은 NotFoundException', () => {
-    const { controller, sessionInject } = makeController();
-    sessionInject.inject.mockReturnValue({
-      ok: false,
-      reason: 'SESSION_NOT_FOUND',
-    });
-    expect(() => controller.injectToSession('nope', { text: '고쳐' })).toThrow(
-      NotFoundException,
-    );
   });
 });

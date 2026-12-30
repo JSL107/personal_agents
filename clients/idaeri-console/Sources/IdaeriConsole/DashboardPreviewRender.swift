@@ -61,7 +61,6 @@ func renderDashboardPreview(
                 baseURLLabel: "preview",
                 onApprove: { _ in },
                 onReject: { _ in },
-                onInject: { _, _ in .queued },
                 onShowAgents: {}
             )
         }

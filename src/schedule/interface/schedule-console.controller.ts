@@ -27,8 +27,7 @@ import {
   ScheduleEventRecord,
   ScheduleFollowUpRecord,
 } from '../domain/schedule.repository.type';
-import { FollowUpTrigger, ScheduleItemRecord } from '../domain/schedule.type';
-import { CreateFollowUpDto } from './dto/create-follow-up.dto';
+import { ScheduleItemRecord } from '../domain/schedule.type';
 import { CreateNoteDto } from './dto/create-note.dto';
 import { CreateScheduleDto } from './dto/create-schedule.dto';
 import { UpdateFollowUpDto } from './dto/update-follow-up.dto';
@@ -185,30 +184,6 @@ export class ScheduleConsoleController {
     }
     const visible = projectItemForLegacy(item);
     return this.categoryResolver.withCategory(visible);
-  }
-
-  @Post('schedules/:id/follow-ups')
-  @UseGuards(LoopbackOnlyGuard)
-  async addFollowUp(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CreateFollowUpDto,
-  ): Promise<ScheduleFollowUpRecord> {
-    const recipient = dto.recipient.trim();
-    const topic = dto.topic.trim();
-    if (!recipient || !topic) {
-      throw new BadRequestException('받는 사람과 알릴 내용을 입력하세요.');
-    }
-    if (dto.trigger === FollowUpTrigger.AT_TIME && !dto.triggerAt) {
-      throw new BadRequestException('알릴 시각을 입력하세요.');
-    }
-    return await this.followUp.add({
-      scheduleItemId: id,
-      slackUserId: this.requireOwner(),
-      recipient,
-      topic,
-      trigger: dto.trigger,
-      triggerAt: dto.triggerAt ? parseOffsetDate(dto.triggerAt) : null,
-    });
   }
 
   @Patch('follow-ups/:id')

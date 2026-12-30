@@ -12,7 +12,6 @@ import { PendingConsoleTurnStore } from './../src/console/application/pending-co
 import { PreconditionChainOrchestrator } from './../src/console/application/precondition-chain.orchestrator';
 import { SuggestNextWorkUsecase } from './../src/console/application/suggest-next-work.usecase';
 import { ConsoleWriteController } from './../src/console/interface/console-write.controller';
-import { SessionInjectService } from './../src/local-sessions/application/session-inject.service';
 import { ApplyPreviewUsecase } from './../src/preview-gate/application/apply-preview.usecase';
 import { CancelPreviewUsecase } from './../src/preview-gate/application/cancel-preview.usecase';
 import { ReplayFailedRunUsecase } from './../src/run-replay/application/replay-failed-run.usecase';
@@ -43,7 +42,6 @@ describe('POST /v1/console/runs/:id/retry (e2e)', () => {
         { provide: ApplyPreviewUsecase, useValue: {} },
         { provide: CancelPreviewUsecase, useValue: {} },
         { provide: PendingConsoleTurnStore, useValue: {} },
-        { provide: SessionInjectService, useValue: {} },
         { provide: SuggestNextWorkUsecase, useValue: {} },
         { provide: GenerateMascotChatterUsecase, useValue: {} },
       ],
