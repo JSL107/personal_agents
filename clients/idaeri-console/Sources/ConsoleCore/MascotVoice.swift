@@ -115,6 +115,11 @@ public func mascotAwaySince(
     return nil
 }
 
+/// 조회 시작 시각. 자리를 비우기 직전에 이미 알린 일을 복귀 요약에서 또 말하지 않도록 늦은 쪽을 쓴다.
+public func mascotTalkSince(awaySince: Date?, reportedUntil: Date) -> Date {
+    max(awaySince ?? reportedUntil, reportedUntil)
+}
+
 /// 응답은 요청 전에 끝난 실행만 소비한다. 서버는 요청을 받은 순간의 실행을 조회하므로, 모델 답을 기다리는
 /// 동안 도착한 종료 이벤트는 다음 알림으로 남겨야 한다.
 public func mascotUnreportedFinishedCount(currentCount: Int, countAtRequest: Int) -> Int {

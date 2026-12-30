@@ -734,6 +734,33 @@ describe('GenerateMascotChatterUsecase', () => {
     expect(modelRouter.route).not.toHaveBeenCalled();
   });
 
+  it('앱이 알린 것으로 치는 시각 이후와 직접 시킨 실행은 읽지 않는다', async () => {
+    const until = new Date('2026-12-30T03:00:00.250Z');
+    const at = (runId: number, offsetMs: number) => ({
+      ...FINISHED_RUN,
+      runId,
+      endedAt: new Date(until.getTime() + offsetMs),
+      summary: `실행${runId}`,
+    });
+    runs.findFinishedRunsSince.mockResolvedValue([
+      at(1, 0),
+      at(2, -1),
+      at(3, -2),
+    ]);
+
+    await usecase.execute({
+      declinedAgentTypes: [],
+      trigger: 'RETURN',
+      until,
+      excludeRunIds: ['3'],
+    });
+
+    const prompt = modelRouter.route.mock.calls[0][0].request.prompt as string;
+    expect(prompt).toContain('실행2');
+    expect(prompt).not.toContain('실행1');
+    expect(prompt).not.toContain('실행3');
+  });
+
   // #1073 — 할 일 재촉과 "~도 볼까?" 제안이 방해된다는 지적으로 말 걸기를 껐었다.
   it.each(['EVENTS', 'RETURN'] as const)(
     '%s에는 할 일과 제안 후보를 싣지 않는다',

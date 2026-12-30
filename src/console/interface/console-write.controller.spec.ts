@@ -74,6 +74,8 @@ describe('ConsoleWriteController', () => {
       declinedAgentTypes: ['PM'],
       trigger: 'IDLE',
       since: undefined,
+      until: undefined,
+      excludeRunIds: undefined,
     });
     expect(result).toEqual({ line: null, suggestion: null, asks: false });
   });
@@ -96,11 +98,15 @@ describe('ConsoleWriteController', () => {
     await controller.mascotChatter({
       trigger: 'RETURN',
       since,
+      until: '2026-10-21T03:00:00.250Z',
+      excludeRunIds: ['7'],
     });
     expect(chatter.execute).toHaveBeenCalledWith({
       declinedAgentTypes: [],
       trigger: 'RETURN',
       since: new Date(since),
+      until: new Date('2026-10-21T03:00:00.250Z'),
+      excludeRunIds: ['7'],
     });
 
     const invalidTrigger = Object.assign(new MascotChatterDto(), {

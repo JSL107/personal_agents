@@ -57,6 +57,8 @@ export interface GenerateMascotChatterInput {
   declinedAgentTypes: string[];
   trigger: MascotChatterTrigger;
   since?: Date;
+  until?: Date;
+  excludeRunIds?: string[];
 }
 
 interface ChatterContext {
@@ -327,7 +329,11 @@ export class GenerateMascotChatterUsecase {
         since,
         limit: FINISHED_RUN_LIMIT,
       });
+      const { until } = input;
+      const excluded = new Set(input.excludeRunIds);
       const noteworthy = finished
+        .filter((run) => !until || run.endedAt < until)
+        .filter((run) => !excluded.has(String(run.runId)))
         .filter(isNoteworthyRun)
         .filter(
           (run) =>

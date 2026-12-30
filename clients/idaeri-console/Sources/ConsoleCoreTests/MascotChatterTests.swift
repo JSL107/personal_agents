@@ -131,6 +131,18 @@ func runMascotChatterTests(_ runner: TestRunner) {
     runner.expectNil(awayStart(checked: nil, idle: 1), "앱을 막 켰으면 비운 것이 아니다")
     runner.expectEqual(awayStart(current: away, checked: 60, idle: 1000), away, "이미 적은 시각은 유지")
 
+    runner.suite("Mascot talk since")
+    let reported = officeNow.addingTimeInterval(-15 * 60)
+    runner.expectEqual(
+        mascotTalkSince(awaySince: officeNow.addingTimeInterval(-20 * 60), reportedUntil: reported), reported,
+        "비운 뒤 이미 알린 일은 복귀 요약에서 뺀다"
+    )
+    runner.expectEqual(
+        mascotTalkSince(awaySince: officeNow.addingTimeInterval(-600), reportedUntil: reported),
+        officeNow.addingTimeInterval(-600), "그 뒤로 비웠으면 비운 때부터"
+    )
+    runner.expectEqual(mascotTalkSince(awaySince: nil, reportedUntil: reported), reported, "끝난 일 알림은 직전 알림부터")
+
     runner.suite("Mascot long run")
     func run(finishedAt: String?) -> ConsoleRun {
         ConsoleRun(
@@ -145,13 +157,17 @@ func runMascotChatterTests(_ runner: TestRunner) {
     runner.suite("Mascot chatter request")
     let request = try! buildMascotChatterRequest(
         baseURL: URL(string: "http://127.0.0.1:3002")!, trigger: .returning,
-        since: Date(timeIntervalSince1970: 0), token: "secret"
+        since: Date(timeIntervalSince1970: 0), until: Date(timeIntervalSince1970: 1.25),
+        excludeRunIds: ["7"], token: "secret"
     )
     runner.expectEqual(request.httpMethod, "POST", "method")
     runner.expectEqual(request.url?.path, "/v1/console/mascot/chatter", "경로")
     runner.expectEqual(request.value(forHTTPHeaderField: "x-console-token"), "secret", "토큰")
-    let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
-    runner.expectEqual(body, ["trigger": "RETURN", "since": "1970-01-01T00:00:00Z"], "계기와 UTC 시작 시각")
+    let body = try! JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+    runner.expectEqual(body["trigger"] as? String, "RETURN", "계기")
+    runner.expectEqual(body["since"] as? String, "1970-01-01T00:00:00.000Z", "UTC 시작 시각")
+    runner.expectEqual(body["until"] as? String, "1970-01-01T00:00:01.250Z", "끝 시각은 밀리초까지")
+    runner.expectEqual(body["excludeRunIds"] as? [String], ["7"], "직접 시킨 실행 제외")
     let shown = buildMascotChatterShownRequest(
         baseURL: URL(string: "http://127.0.0.1:3002")!, chatterId: "chatter-1", token: "secret"
     )

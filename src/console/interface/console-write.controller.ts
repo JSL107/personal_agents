@@ -40,6 +40,8 @@ export class ConsoleWriteController {
       declinedAgentTypes: dto.declinedAgentTypes ?? [],
       trigger: dto.trigger ?? 'IDLE',
       since: dto.since ? new Date(dto.since) : undefined,
+      until: dto.until ? new Date(dto.until) : undefined,
+      excludeRunIds: dto.excludeRunIds,
     });
   }
 

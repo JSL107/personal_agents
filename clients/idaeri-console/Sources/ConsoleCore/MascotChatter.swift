@@ -102,11 +102,13 @@ struct MascotChatterEnvelope: Decodable {
 struct MascotChatterRequestBody: Encodable {
     let trigger: String
     let since: String
+    let until: String
+    let excludeRunIds: [String]
 }
 
-/// 말을 꺼낼 계기와 조회 시작 시각을 서버에 보낸다. loopback guard 와 token header 는 그대로 따른다.
+/// 말을 꺼낼 계기와 조회 범위(since 이상 until 미만)를 서버에 보낸다. loopback guard 와 token header 는 그대로 따른다.
 public func buildMascotChatterRequest(
-    baseURL: URL, trigger: MascotTalkTrigger, since: Date, token: String?
+    baseURL: URL, trigger: MascotTalkTrigger, since: Date, until: Date, excludeRunIds: [String], token: String?
 ) throws -> URLRequest {
     var request = URLRequest(url: baseURL.appendingPathComponent("v1/console/mascot/chatter"))
     request.httpMethod = "POST"
@@ -114,8 +116,12 @@ public func buildMascotChatterRequest(
     if let token {
         request.setValue(token, forHTTPHeaderField: "x-console-token")
     }
+    // 초 단위로 자르면 직전 범위의 끝과 겹쳐 같은 실행을 두 번 알린다.
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     request.httpBody = try JSONEncoder().encode(MascotChatterRequestBody(
-        trigger: trigger.rawValue, since: ISO8601DateFormatter().string(from: since)
+        trigger: trigger.rawValue, since: formatter.string(from: since), until: formatter.string(from: until),
+        excludeRunIds: excludeRunIds
     ))
     return request
 }

@@ -28,6 +28,8 @@ import SwiftUI
     private var awaySince: Date?
     private var longRunsFinished = 0
     private var talkRequestActive = false
+    /// 우사기에게 직접 시킨 실행. 답장이 결과를 알려 주므로 먼저 말 걸기에서 뺀다. 최근 것만 둔다.
+    private var mascotRunIds: [String] = []
     private var performanceIndex = 0
     /// 랩·돌 깎기를 하는 중인가. 현재 몸짓(`flourish`)과 따로 둔다 — 클릭 등으로 몸짓이 바뀌어도
     /// 노래는 계속 나오므로, 몸짓만 보고서는 공연이 끝났는지 알 수 없다.
@@ -854,17 +856,20 @@ import SwiftUI
         }
         lastTalkAttemptAt = now
         talkRequestActive = true
-        let since = trigger == .returning ? awaySince ?? talkReportedUntil : talkReportedUntil
+        let since = mascotTalkSince(awaySince: awaySince, reportedUntil: talkReportedUntil)
+        let excludeRunIds = mascotRunIds
         let countAtRequest = longRunsFinished
         Task { [weak self] in
             guard let self else { return }
-            let line = try? await self.client.postMascotChatter(trigger: trigger, since: since)
+            let line = try? await self.client.postMascotChatter(
+                trigger: trigger, since: since, until: now, excludeRunIds: excludeRunIds
+            )
             self.talkRequestActive = false
             let shown = self.presentTalk(line)
             guard !mascotShouldRetryTalk(reason: line?.reason, transportFailed: line == nil, shown: shown) else {
                 return
             }
-            // 요청을 보낸 시각까지만 알린 것으로 친다. 답을 기다리는 동안 끝난 일은 다음 알림의 몫이다.
+            // 서버도 이 시각(until) 전에 끝난 일만 읽었다. 답을 기다리는 동안 끝난 일은 다음 알림의 몫이다.
             self.talkReportedUntil = now
             self.longRunsFinished = mascotUnreportedFinishedCount(
                 currentCount: self.longRunsFinished, countAtRequest: countAtRequest
@@ -947,13 +952,25 @@ import SwiftUI
         })?.id
     }
 
+    /// 직접 시킨 지시에 묶인 실행을 기억한다. 이어서 처리한 실행(부모가 직접 시킨 실행)도 같은 답장에 담긴다.
+    private func rememberMascotRun(finished run: ConsoleRun? = nil) {
+        bindMascotCommandId()
+        let bound = store.pendingCommands.first(where: { $0.id == mascotCommandId })?.boundRunId
+        let chained = run.flatMap { run in
+            run.parentId.flatMap { $0 == bound || mascotRunIds.contains($0) ? run.id : nil }
+        }
+        for id in [bound, chained].compactMap({ $0 }) where !mascotRunIds.contains(id) {
+            mascotRunIds = Array((mascotRunIds + [id]).suffix(20))
+        }
+    }
+
     /// 보낸 지시가 실패했는지를 그 지시 한 건의 기록(`pendingCommands`)에서 읽는다.
     ///
     /// 답장은 여기서 읽지 않는다 — worker 가 도는 지시는 `run.finished` 가 먼저 와 기록이 `.done`
     /// 이 되고, 뒤이은 `command.answered` 는 phase 를 바꾸지 않는다(`ConsoleStore.markCommand`).
     /// 게다가 `.done` 기록은 5초 정리 루프가 지운다. 그래서 답장은 이벤트로 받는다(`receive`).
     private func refreshCommandResult() {
-        bindMascotCommandId()
+        rememberMascotRun()
         refreshThinking()
         guard let mascotCommandId,
               let command = store.pendingCommands.first(where: { $0.id == mascotCommandId }),
@@ -1157,9 +1174,11 @@ import SwiftUI
         if case let .commandAnswered(commandId, message) = event {
             showReply(commandId: commandId, message: message)
         }
-        // 답을 기다리는 지시의 실행은 답장이 알려 준다. 끝났다고 또 말하지 않는다.
-        if case let .runFinished(run) = event, !thinking, mascotIsLongRun(run) {
-            longRunsFinished += 1
+        if case let .runFinished(run) = event {
+            rememberMascotRun(finished: run)
+            if mascotIsLongRun(run), !mascotRunIds.contains(run.id) {
+                longRunsFinished += 1
+            }
         }
         if case let .runFinished(run) = event, run.status == "SUCCEEDED" {
             celebrateCompletion()

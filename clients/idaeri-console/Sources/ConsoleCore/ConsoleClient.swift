@@ -557,8 +557,12 @@ public actor ConsoleClient {
 
     /// 검증된 현재 제안만 전용 경로로 수락한다.
     /// `POST /v1/console/mascot/chatter` — 서버가 만든 한 마디를 공통 data 봉투에서 꺼낸다.
-    public func postMascotChatter(trigger: MascotTalkTrigger, since: Date) async throws -> MascotChatterLine {
-        let request = try buildMascotChatterRequest(baseURL: baseURL, trigger: trigger, since: since, token: token)
+    public func postMascotChatter(
+        trigger: MascotTalkTrigger, since: Date, until: Date, excludeRunIds: [String]
+    ) async throws -> MascotChatterLine {
+        let request = try buildMascotChatterRequest(
+            baseURL: baseURL, trigger: trigger, since: since, until: until, excludeRunIds: excludeRunIds, token: token
+        )
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw ConsoleClientError.notHTTP
