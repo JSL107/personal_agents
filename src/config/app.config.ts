@@ -1245,6 +1245,12 @@ export class EnvironmentVariables {
   @IsString()
   PR_REVIEW_REPO_READ_REPOS?: string;
 
+  // 위험 지도 코멘트 위에 PR 「한눈에 보기」(사용성·업무 규칙의 전/후)를 얹을 레포 (콤마 구분 "owner/repo").
+  // 미설정/빈 값 → 꺼짐(모델 호출도 하지 않는다). 게시하는 리뷰마다 모델 호출이 1회 늘어난다. 변경은 재시작 후 반영.
+  @IsOptional()
+  @IsString()
+  PR_REVIEW_GLANCE_REPOS?: string;
+
   // 연습 모드가 기본값 — `false` (string) 일 때만 실제 게시하고, 미설정을 포함한 그 외에는 GitHub 게시도 카드 저장도 없이 Slack 요약만 낸다.
   @IsOptional()
   @IsString()

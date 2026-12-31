@@ -5,6 +5,7 @@ import { GithubModule } from '../../github/github.module';
 import { ModelRouterModule } from '../../model-router/model-router.module';
 import { PrReviewPublishModule } from '../../pr-review-loop/pr-review-publish.module';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { PrGlanceGenerator } from './application/pr-glance.generator';
 import { ReviewPullRequestUsecase } from './application/review-pull-request.usecase';
 import { SaveReviewOutcomeUsecase } from './application/save-review-outcome.usecase';
 import { TargetRepoRulesLoader } from './application/target-repo-rules.loader';
@@ -28,6 +29,7 @@ import { RepoSnapshotAdapter } from './infrastructure/repo-snapshot.adapter';
     SaveReviewOutcomeUsecase,
     TargetRepoRulesLoader,
     ThreatModelLoader,
+    PrGlanceGenerator,
     {
       provide: PR_REVIEW_OUTCOME_REPOSITORY_PORT,
       useClass: PrReviewOutcomePrismaRepository,

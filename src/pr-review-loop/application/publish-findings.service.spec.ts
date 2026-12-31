@@ -1,4 +1,8 @@
 import { ReviewFinding } from '../../agent/code-reviewer/domain/code-reviewer.type';
+import {
+  PrGlance,
+  PrGlanceChange,
+} from '../../agent/code-reviewer/domain/pr-glance.type';
 import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { PullRequestDetail } from '../../github/domain/github.type';
 import {
@@ -1034,6 +1038,16 @@ describe('PublishFindingsService', () => {
 });
 
 describe('PublishFindingsService.upsertRiskMap', () => {
+  const GLANCE: PrGlance = {
+    change: PrGlanceChange.NONE,
+    noneReason: '문서만 바뀐다',
+    headline: '',
+    scenes: [],
+    rules: [],
+    stillNot: [],
+    questions: [],
+    mismatches: [],
+  };
   const OWNER = 'JSL107';
   const TAGGED = `${IDAERI_REVIEW_MARKER} · 위험 지도\n\n예전 본문\n${RISK_MAP_COMMENT_TAG}`;
   let github: jest.Mocked<
@@ -1096,6 +1110,36 @@ describe('PublishFindingsService.upsertRiskMap', () => {
       body: expect.stringContaining(RISK_MAP_COMMENT_TAG),
     });
     expect(github.updateIssueComment).not.toHaveBeenCalled();
+  });
+
+  it('한눈에 보기가 있으면 새 코멘트가 아니라 기존 위험 지도 위에 얹어 고친다', async () => {
+    github.listIssueComments.mockResolvedValue([
+      { id: 22, body: TAGGED, authorLogin: OWNER },
+    ]);
+
+    await service.upsertRiskMap(input({ glance: GLANCE }));
+
+    expect(github.addIssueComment).not.toHaveBeenCalled();
+    const [{ commentId, body }] = github.updateIssueComment.mock.calls[0];
+    expect(commentId).toBe(22);
+    expect(body.indexOf(GLANCE.noneReason)).toBeGreaterThan(0);
+    expect(body.indexOf(GLANCE.noneReason)).toBeLessThan(
+      body.indexOf('위험 점수'),
+    );
+  });
+
+  it('이번 회차에 한눈에 보기가 없으면 옛 커밋의 한눈에 보기를 남기지 않는다', async () => {
+    await service.upsertRiskMap(input({ glance: GLANCE }));
+    const [{ body }] = github.addIssueComment.mock.calls[0];
+    github.listIssueComments.mockResolvedValue([
+      { id: 22, body, authorLogin: OWNER },
+    ]);
+
+    await service.upsertRiskMap(input());
+
+    const [updated] = github.updateIssueComment.mock.calls[0];
+    expect(updated.body).toContain('위험 점수');
+    expect(updated.body).not.toContain(GLANCE.noneReason);
   });
 
   it('봇 계정이 쓴 위험 지도가 있으면 그 코멘트를 고쳐 쓴다', async () => {

@@ -2,6 +2,10 @@ import { Logger } from '@nestjs/common';
 
 import { ReviewPullRequestUsecase } from '../../agent/code-reviewer/application/review-pull-request.usecase';
 import { RepoSnapshotPort } from '../../agent/code-reviewer/domain/port/repo-snapshot.port';
+import {
+  PrGlance,
+  PrGlanceChange,
+} from '../../agent/code-reviewer/domain/pr-glance.type';
 import { AgentRunService } from '../../agent-run/application/agent-run.service';
 import { configStub, stubOf } from '../../common/testing/stub.helper';
 import { GithubClientPort } from '../../github/domain/port/github-client.port';
@@ -1487,6 +1491,37 @@ describe('SweepPrReviewsUsecase', () => {
         }),
       );
       expect(publishService.publish).not.toHaveBeenCalled();
+    });
+
+    it('리뷰가 만든 한눈에 보기를 위험 지도에 넘긴다', async () => {
+      noFindings();
+      const glance: PrGlance = {
+        change: PrGlanceChange.NONE,
+        noneReason: '문서만 바뀐다',
+        headline: '',
+        scenes: [],
+        rules: [],
+        stillNot: [],
+        questions: [],
+        mismatches: [],
+      };
+      const original = reviewUsecase.execute.getMockImplementation();
+      if (original === undefined) {
+        throw new Error('리뷰 mock 이 없다');
+      }
+      reviewUsecase.execute.mockImplementation(async (reviewInput) => ({
+        ...(await original(reviewInput)),
+        glance,
+      }));
+
+      await buildUsecase({
+        ...ENABLED,
+        PR_REVIEW_INLINE_DRYRUN: 'false',
+      }).execute();
+
+      expect(publishService.upsertRiskMap).toHaveBeenCalledWith(
+        expect.objectContaining({ glance }),
+      );
     });
 
     it('잘린 diff 를 본 리뷰면 모델 판단과 무관하게 본 바이트/전체 바이트를 붙인다', async () => {

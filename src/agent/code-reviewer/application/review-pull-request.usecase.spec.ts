@@ -27,10 +27,13 @@ import {
 } from '../domain/code-reviewer.type';
 import { CodeReviewerErrorCode } from '../domain/code-reviewer-error-code.enum';
 import { RepoSnapshotPort } from '../domain/port/repo-snapshot.port';
+import { PrGlance, PrGlanceChange } from '../domain/pr-glance.type';
 import { buildRepoSnapshotSection } from '../domain/prompt/code-reviewer-system.prompt';
 import { MIN_REASON_LENGTH } from '../domain/prompt/learned-conventions';
+import { PrGlanceGenerator } from './pr-glance.generator';
 import {
   buildReviewPrompt,
+  PR_GLANCE_GRACE_MS,
   ReviewPullRequestUsecase,
 } from './review-pull-request.usecase';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
@@ -1222,6 +1225,207 @@ describe('ReviewPullRequestUsecase', () => {
 
       expect(error).toHaveBeenCalledWith(expect.stringContaining('READ_LOCK'));
       error.mockRestore();
+    });
+
+    describe('한눈에 보기 (PR_REVIEW_GLANCE_REPOS)', () => {
+      const glance: PrGlance = {
+        change: PrGlanceChange.NONE,
+        noneReason: '문서만 바뀐다',
+        headline: '',
+        scenes: [],
+        rules: [],
+        stillNot: [],
+        questions: [],
+        mismatches: [],
+      };
+      const glanceText = JSON.stringify(glance);
+      const env: Record<string, string> = {
+        PR_REVIEW_GLANCE_REPOS: 'foo/bar',
+        PR_REVIEW_REPO_READ_REPOS: 'foo/bar',
+        PR_REVIEW_INLINE_REPOS: 'foo/bar',
+      };
+      const glanceCalls = () =>
+        modelRouter.route.mock.calls.filter(
+          ([call]) => call.noContractPreamble === true,
+        );
+      const routeWith = (generate: () => Promise<CompletionResponse>) =>
+        modelRouter.route.mockImplementation(async (call) => {
+          if (call.noContractPreamble === true) {
+            return await generate();
+          }
+          return okCompletion();
+        });
+      const completionOf = (text: string): CompletionResponse => ({
+        ...okCompletion(),
+        text,
+      });
+      const ledgerOutput: { value?: unknown } = {};
+      const buildGlanceUsecase = (overrides: Record<string, string> = {}) =>
+        new ReviewPullRequestUsecase(
+          stubOf<ModelRouterUsecase>(modelRouter),
+          stubOf<AgentRunService>({
+            execute: jest.fn(async (input) => {
+              const execution = await input.run({
+                agentRunId: 55,
+                updateInputSnapshot,
+              });
+              ledgerOutput.value = execution.output;
+              return { ...execution, agentRunId: 55 };
+            }),
+          }),
+          githubClient,
+          repoSnapshot,
+          undefined,
+          stubOf<ConfigService>({
+            get: (key: string) => ({ ...env, ...overrides })[key],
+          }),
+          stubOf<PublishFindingsService>({
+            publish: publishFindings,
+            upsertRiskMap,
+          }),
+          undefined,
+          undefined,
+          undefined,
+          new PrGlanceGenerator(stubOf<ModelRouterUsecase>(modelRouter)),
+        );
+      const reviewInput = {
+        prRef: 'foo/bar#34',
+        slackUserId: 'U1',
+        publish: true,
+        configuredRepoRead: true,
+      };
+      let warn: jest.SpyInstance;
+
+      beforeEach(() => {
+        ledgerOutput.value = undefined;
+        warn = jest
+          .spyOn(Logger.prototype, 'warn')
+          .mockImplementation(() => undefined);
+      });
+      afterEach(() => {
+        warn.mockRestore();
+        jest.useRealTimers();
+      });
+
+      it('같은 사본으로 별도 호출해 위험 지도에 넘기고 원장에 남긴다', async () => {
+        routeWith(async () => completionOf(glanceText));
+
+        const outcome = await buildGlanceUsecase().execute(reviewInput);
+
+        expect(glanceCalls()).toHaveLength(1);
+        expect(glanceCalls()[0][0]).toMatchObject({
+          noFallback: true,
+          request: { readableRoots: ['/var/snap'] },
+        });
+        expect(upsertRiskMap).toHaveBeenCalledWith(
+          expect.objectContaining({ glance }),
+        );
+        // 리뷰 결과 자체는 그대로다 — Slack·후속 워커가 받는 값이 바뀌지 않는다.
+        expect(outcome.result).toEqual(validReview);
+        expect(ledgerOutput.value).toEqual({
+          ...validReview,
+          glance: { status: 'GENERATED', glance },
+        });
+      });
+
+      it.each([
+        ['호출이 실패하면', () => Promise.reject(new Error('codex down'))],
+        ['응답이 JSON 이 아니면', async () => completionOf('형태가 틀림')],
+      ])('%s 리뷰·지적 게시·위험 지도는 그대로 나간다', async (_, generate) => {
+        routeWith(generate);
+
+        const outcome = await buildGlanceUsecase().execute(reviewInput);
+
+        expect(outcome.result).toEqual(validReview);
+        expect(outcome.publication?.kind).toBe('POSTED');
+        expect(publishFindings).toHaveBeenCalledTimes(1);
+        expect(upsertRiskMap).toHaveBeenCalledWith(
+          expect.objectContaining({
+            findings: validReview.findings,
+            glance: undefined,
+          }),
+        );
+        expect(ledgerOutput.value).toMatchObject({
+          glance: { status: 'FAILED' },
+        });
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('위험 지도만 게시'),
+        );
+        expect(dispose).toHaveBeenCalled();
+      });
+
+      it('끝나지 않으면 기한까지만 기다리고 게시한다', async () => {
+        jest.useFakeTimers();
+        routeWith(() => new Promise(() => undefined));
+
+        const pending = buildGlanceUsecase().execute(reviewInput);
+        await jest.advanceTimersByTimeAsync(PR_GLANCE_GRACE_MS + 60_000);
+        const outcome = await pending;
+
+        expect(outcome.glance).toBeUndefined();
+        expect(upsertRiskMap).toHaveBeenCalledTimes(1);
+        expect(dispose).toHaveBeenCalled();
+      });
+
+      it('리뷰가 사본 없이 후퇴해도 한눈에 보기가 끝날 때까지 사본을 지우지 않는다', async () => {
+        const disposedBefore: number[] = [];
+        const reviewCalls: number[] = [];
+        modelRouter.route.mockImplementation(async (call) => {
+          if (call.noContractPreamble === true) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            disposedBefore.push(dispose.mock.calls.length);
+            return completionOf(glanceText);
+          }
+          reviewCalls.push(1);
+          if (reviewCalls.length === 1) {
+            throw new Error('codex down');
+          }
+          return okCompletion();
+        });
+
+        const outcome = await buildGlanceUsecase().execute(reviewInput);
+
+        expect(outcome.repoRead).toBe(RepoReadStatus.FELL_BACK);
+        expect(outcome.glance).toEqual(glance);
+        expect(disposedBefore).toEqual([0]);
+        expect(dispose).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['비어 있으면', { PR_REVIEW_GLANCE_REPOS: '' }, {}],
+        ['다른 레포만 적혀 있으면', { PR_REVIEW_GLANCE_REPOS: 'org/x' }, {}],
+        ['게시 허용 목록 밖이면', { PR_REVIEW_INLINE_REPOS: 'org/x' }, {}],
+        ['연습 모드면', {}, { dryRun: true }],
+        ['게시하지 않는 리뷰면', {}, { publish: false }],
+        ['재생처럼 운영 진입점이 아니면', {}, { configuredRepoRead: false }],
+      ])(
+        '%s 모델을 더 부르지 않고 원장 출력도 그대로다',
+        async (_, envOverrides, inputOverrides) => {
+          routeWith(async () => completionOf(glanceText));
+
+          const outcome = await buildGlanceUsecase(envOverrides).execute({
+            ...reviewInput,
+            ...inputOverrides,
+          });
+
+          expect(modelRouter.route).toHaveBeenCalledTimes(1);
+          expect(outcome.glance).toBeUndefined();
+          expect(ledgerOutput.value).toEqual(validReview);
+        },
+      );
+
+      it('publish 를 넘기지 않는 스윕도 만든다', async () => {
+        routeWith(async () => completionOf(glanceText));
+
+        const outcome = await buildGlanceUsecase().execute({
+          ...reviewInput,
+          publish: undefined,
+          dryRun: false,
+          triggerType: TriggerType.PR_REVIEW_SWEEP,
+        });
+
+        expect(outcome.glance).toEqual(glance);
+      });
     });
 
     describe('configuredRepoRead · 머지 필수 지적 반박 검증', () => {

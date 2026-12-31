@@ -81,6 +81,11 @@ import {
   RepoSnapshotPort,
 } from '../domain/port/repo-snapshot.port';
 import {
+  PrGlance,
+  PrGlanceResult,
+  PrGlanceStatus,
+} from '../domain/pr-glance.type';
+import {
   ParsedPrReference,
   parsePrReference,
 } from '../domain/pr-reference.parser';
@@ -116,6 +121,7 @@ import {
   renderThreatModelBlock,
   ThreatModelSource,
 } from '../domain/threat-model';
+import { PrGlanceGenerator } from './pr-glance.generator';
 import { classifyRepoReadFailure } from './repo-read-fallback';
 import { TargetRepoRulesLoader } from './target-repo-rules.loader';
 import { ThreatModelLoader } from './threat-model.loader';
@@ -126,6 +132,8 @@ const SNAPSHOT_FETCH_ATTEMPTS = 2;
 // 레포 사본(tarball) 압축 기준 상한 — 넘는 레포는 사본 없이 종전대로 리뷰한다.
 // 이대리 레포가 압축 217MB(콘솔 PNG 에셋, 2026-10-28 실측)라 50MB 로는 측정 대상이 전부 빠졌다.
 export const REPO_SNAPSHOT_MAX_BYTES = 268_435_456;
+// 한눈에 보기는 리뷰와 동시에 돈다. 리뷰가 먼저 끝나면 이만큼만 더 기다린다 — 스윕은 이 뒤에 지적 카드를 단다.
+export const PR_GLANCE_GRACE_MS = 60_000;
 
 // 게시 단계에서 실제로 일어난 일. 사용자에게 게시 여부를 알릴 근거는 이것뿐이다 — 리뷰 모델은
 // 네트워크가 막힌 채 돌아 게시 결과를 알 수 없는데, 이게 없던 동안 "게시 미확인" 같은 문장을
@@ -148,6 +156,8 @@ export type ReviewPullRequestOutcome = AgentRunOutcome<PullRequestReview> & {
   // repoRead 를 켠 회차만 있다.
   repoRead?: RepoReadStatus;
   threatModel?: ThreatModelUsage;
+  // 한눈에 보기를 켠 레포에서 생성에 성공한 회차만 있다. 실패 사유는 원장 output.glance 에 남는다.
+  glance?: PrGlance;
 };
 // 이름 하나당 사용처를 실을 파일 수와 파일당 구간 수. 검색 결과는 관련도 순이다.
 const USAGE_FILES_PER_SYMBOL = 3;
@@ -164,6 +174,11 @@ export interface CompanionSpecBlock extends AssembledCompanionSpecs {
   changedFilesTruncated: boolean;
   treeTruncated: boolean;
   unreadPaths: string[];
+}
+
+interface SettleGlanceInput {
+  ref: ParsedPrReference;
+  task: Promise<PrGlanceResult> | undefined;
 }
 
 // 기한까지 안 끝나면 undefined. 늦게 끝난 쪽의 결과·실패는 버린다(race 가 처리기를 달아 둔다).
@@ -216,6 +231,10 @@ export class ReviewPullRequestUsecase {
     @Optional()
     @Inject(ThreatModelLoader)
     private readonly threatModelLoader?: ThreatModelLoader,
+    // 옵셔널 — 미주입이면 한눈에 보기 없이 리뷰한다(종전 동작).
+    @Optional()
+    @Inject(PrGlanceGenerator)
+    private readonly glanceGenerator?: PrGlanceGenerator,
   ) {}
 
   async execute({
@@ -252,6 +271,14 @@ export class ReviewPullRequestUsecase {
     let reviewedDiff: PullRequestDiff | undefined;
     let repoReadStatus: RepoReadStatus | undefined;
     const threatModelResult: { usage?: ThreatModelUsage } = {};
+    const glanceHolder: { result?: PrGlanceResult } = {};
+    const willPublish =
+      publish === true || triggerType === TriggerType.PR_REVIEW_SWEEP;
+    const wantsGlance =
+      configuredRepoRead === true &&
+      willPublish &&
+      dryRun !== true &&
+      this.isGlanceEnabled(ref.repo);
     const inputSnapshot = {
       prRef,
       repo: ref.repo,
@@ -337,6 +364,11 @@ export class ReviewPullRequestUsecase {
             });
           }
 
+          // 결함 리뷰와 별도 호출이다. 사본은 아래 finally 가 지우므로 그 안에서 함께 돌린다. 던지지 않는다.
+          const glanceTask = wantsGlance
+            ? this.glanceGenerator?.generate({ detail, diff, snapshotRoot })
+            : undefined;
+
           // 규약은 diff 뒤에 붙인다 — "이건 지적하지 말라" 류 지시는 diff 를 다 읽은 뒤
           // 마지막에 있는 편이 긴 컨텍스트에서 덜 묻힌다. 손으로 적은 규약과 기각에서
           // 학습한 규약을 나란히 두어 같은 무게로 읽히게 한다. 사본 안내는 그 앞에 둔다.
@@ -387,8 +419,12 @@ export class ReviewPullRequestUsecase {
               } else {
                 this.logger.warn(message);
               }
-              // 사본은 더 쓰지 않는다. finally 의 dispose 와 두 번 불려도 rm -rf force 라 안전하다.
-              if (repoSnapshot?.status === RepoReadStatus.USED) {
+              // 리뷰는 사본을 더 쓰지 않는다. finally 의 dispose 와 두 번 불려도 rm -rf force 라 안전하다.
+              // 한눈에 보기가 아직 읽고 있을 수 있으면 finally 에 맡긴다.
+              if (
+                repoSnapshot?.status === RepoReadStatus.USED &&
+                glanceTask === undefined
+              ) {
                 await repoSnapshot.snapshot.dispose();
               }
               repoReadStatus = RepoReadStatus.FELL_BACK;
@@ -429,10 +465,19 @@ export class ReviewPullRequestUsecase {
             threatModelBlock: threatModel.block,
           });
 
+          glanceHolder.result = await this.settleGlance({
+            ref,
+            task: glanceTask,
+          });
+          const reviewOutput = review as unknown as Record<string, unknown>;
+          const output =
+            glanceHolder.result === undefined
+              ? reviewOutput
+              : { ...reviewOutput, glance: glanceHolder.result };
           return {
             result: review,
             modelUsed: completion.modelUsed,
-            output: review as unknown as Record<string, unknown>,
+            output,
           };
         } finally {
           if (repoSnapshot?.status === RepoReadStatus.USED) {
@@ -451,6 +496,9 @@ export class ReviewPullRequestUsecase {
       ...(reviewedDetail === undefined
         ? {}
         : { prTitle: reviewedDetail.title }),
+      ...(glanceHolder.result?.status === PrGlanceStatus.GENERATED
+        ? { glance: glanceHolder.result.glance }
+        : {}),
     };
 
     if (
@@ -460,9 +508,7 @@ export class ReviewPullRequestUsecase {
       reviewedDiff !== undefined
     ) {
       // 스윕과 같은 목록을 쓴다 — 봇 목록에만 적힌 레포도 게시된다.
-      const allowlistRaw =
-        this.writers?.publishAllowlistRaw() ??
-        this.configService?.get<string>('PR_REVIEW_INLINE_REPOS');
+      const allowlistRaw = this.publishAllowlistRaw();
       try {
         const published = await this.publishFindingsService.publish({
           agentRunId: outcome.agentRunId,
@@ -485,6 +531,7 @@ export class ReviewPullRequestUsecase {
           detail: reviewedDetail,
           diff: reviewedDiff,
           findings: outcome.result.findings,
+          glance: outcome.glance,
           dryRun: dryRun === true,
           allowlistRaw,
         });
@@ -513,6 +560,41 @@ export class ReviewPullRequestUsecase {
     }
 
     return outcome;
+  }
+
+  private publishAllowlistRaw(): string | undefined {
+    const raw = this.writers?.publishAllowlistRaw();
+    return raw ?? this.configService?.get<string>('PR_REVIEW_INLINE_REPOS');
+  }
+
+  // 켠 레포라도 코멘트를 달 수 없으면(게시 허용 목록 밖) 모델을 부르지 않는다.
+  private isGlanceEnabled(repo: string): boolean {
+    const isConfigured = isRepoReadConfigured({
+      raw: this.configService?.get<string>('PR_REVIEW_GLANCE_REPOS'),
+      repo,
+    });
+    const isEnabled =
+      isConfigured && isRepoAllowed(repo, this.publishAllowlistRaw());
+    return isEnabled;
+  }
+
+  // 리뷰가 끝난 뒤 한눈에 보기를 기한까지만 기다린다. 늦게 온 결과는 버린다.
+  private async settleGlance({
+    ref,
+    task,
+  }: SettleGlanceInput): Promise<PrGlanceResult | undefined> {
+    if (task === undefined) {
+      return undefined;
+    }
+    const result = await withDeadline(task, Date.now() + PR_GLANCE_GRACE_MS);
+    if (result !== undefined) {
+      return result;
+    }
+    const reason = `리뷰가 끝난 뒤 ${PR_GLANCE_GRACE_MS}ms 안에 끝나지 않음`;
+    this.logger.warn(
+      `한눈에 보기 생략 (${ref.repo}#${ref.number}), 위험 지도만 게시: ${reason}`,
+    );
+    return { status: PrGlanceStatus.FAILED, reason };
   }
 
   // 상세와 diff 를 직접 받을 때 둘이 같은 커밋 기준인지 확인한다. 그 사이 push 가 들어오면 지적은
