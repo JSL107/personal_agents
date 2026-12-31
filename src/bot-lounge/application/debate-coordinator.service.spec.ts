@@ -86,7 +86,11 @@ const createHarness = () => {
     }),
   } as unknown as ConfigService;
   const finishExecute = jest.fn(async () => undefined);
-  const finish = { execute: finishExecute } as unknown as FinishDebateUsecase;
+  const reportByDm = jest.fn(async () => undefined);
+  const finish = {
+    execute: finishExecute,
+    reportByDm,
+  } as unknown as FinishDebateUsecase;
   const synthesizeExecute = jest.fn(async () => '공통 쟁점');
   const synthesize = {
     execute: synthesizeExecute,
@@ -136,6 +140,7 @@ const createHarness = () => {
     schedule,
     postMessage,
     finishExecute,
+    reportByDm,
     synthesizeExecute,
     start,
     startLegacy,
@@ -549,7 +554,35 @@ describe('DebateCoordinator', () => {
     expect(harness.pendingEffects.size).toBe(0);
   });
 
-  it('종료 보고는 20번까지만 시도한다', async () => {
+  it('발송한 뒤 정리만 실패하면 같은 글을 다시 보내거나 토론을 중단하지 않는다', async () => {
+    const harness = createHarness();
+    const complete = harness.repository.completeEffect as jest.Mock;
+    const completeNormally = complete.getMockImplementation();
+    complete.mockRejectedValue(new Error('정리 실패'));
+    const session = await harness.start();
+    await harness.recover(10);
+    expect(harness.postMessage).toHaveBeenCalledTimes(1);
+    expect(harness.sessions.get(session.debateId)?.status).toBe('RUNNING');
+
+    complete.mockImplementation(completeNormally);
+    await harness.coordinator.recoverPendingEffects();
+    expect(harness.postMessage).toHaveBeenCalledTimes(3);
+    expect(harness.pendingEffects.size).toBe(0);
+  });
+
+  it('마감 예약이 8번 실패해도 토론을 중단하고 종료 보고를 보낸다', async () => {
+    const harness = createHarness();
+    harness.schedule.mockRejectedValue(new Error('예약 장애'));
+    await harness.start();
+    await harness.recover(8);
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
+    expect(harness.finishExecute).toHaveBeenCalledWith(
+      expect.objectContaining({ finishReason: 'DELIVERY_FAILED' }),
+    );
+    expect(harness.pendingEffects.size).toBe(0);
+  });
+
+  it('종료 보고는 20번까지만 시도하고 마지막에 DM으로 보낸다', async () => {
     const harness = createHarness();
     const session = await harness.start();
     harness.finishExecute.mockRejectedValue(new Error('Slack 오류'));
@@ -559,6 +592,7 @@ describe('DebateCoordinator', () => {
     });
     await harness.recover(25);
     expect(harness.finishExecute).toHaveBeenCalledTimes(20);
+    expect(harness.reportByDm).toHaveBeenCalledTimes(1);
     expect(harness.pendingEffects.size).toBe(0);
   });
 

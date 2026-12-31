@@ -56,7 +56,7 @@ describe('FinishDebateUsecase', () => {
 
   it.each([
     [FinishReason.COLLAB_STEP_FAILED, '쓸 수 있는 결과를 하나도 받지 못해'],
-    [FinishReason.DELIVERY_FAILED, '발송이 반복해서 실패해'],
+    [FinishReason.DELIVERY_FAILED, '메시지 발송이나 마감 예약이 반복해서'],
   ])(
     '%s 로 멈춘 협업은 모델 없이 사유와 받은 답을 보고한다',
     async (finishReason, reason) => {
@@ -119,6 +119,27 @@ describe('FinishDebateUsecase', () => {
       text: expect.stringContaining('*토론 중단*'),
     });
     await expect(usecase.execute(session)).rejects.toThrow('Slack 오류');
+  });
+
+  it('DM 전용 보고는 스레드 없이 결과를 보내고, 실패하면 던진다', async () => {
+    const postMessage = jest
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(new Error('dm 실패'));
+    const usecase = new FinishDebateUsecase(
+      {
+        execute: jest.fn().mockRejectedValue(new Error('실패')),
+      } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+      { save },
+    );
+    const session = { ...makeSession(), mode: DebateMode.COLLAB };
+    await usecase.reportByDm(session);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    expect(postMessage.mock.calls[0][0]).toMatchObject({ target: 'UHUMAN' });
+    await expect(usecase.reportByDm(session)).rejects.toThrow('dm 실패');
   });
 
   it('토론은 파일로 저장하지 않는다', async () => {

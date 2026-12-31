@@ -94,6 +94,8 @@ const subjectParticle = (name: string): string => {
 @Injectable()
 export class DebateCoordinator {
   private readonly logger = new Logger(DebateCoordinator.name);
+  // 발송은 끝났고 보류 작업 정리만 남은 것.
+  private readonly deliveredEffectIds = new Set<string>();
 
   constructor(
     @Inject(DEBATE_SESSION_PORT) private readonly sessions: DebateSessionPort,
@@ -468,13 +470,38 @@ export class DebateCoordinator {
         if (!(await this.sessions.hasPendingEffect(effect.id))) {
           continue;
         }
-        await this.deliverEffect(effect);
-        await this.sessions.completeEffect(effect.id);
-      } catch (error) {
-        await this.handleDeliveryFailure({ effect, error });
+        if (await this.tryDeliver(effect)) {
+          await this.completeDelivered(effect.id);
+        }
       } finally {
         await this.sessions.releaseEffect({ effectId: effect.id, token });
       }
+    }
+  }
+
+  private async tryDeliver(effect: DebateEffect): Promise<boolean> {
+    if (this.deliveredEffectIds.has(effect.id)) {
+      return true;
+    }
+    try {
+      await this.deliverEffect(effect);
+      return true;
+    } catch (error) {
+      await this.handleDeliveryFailure({ effect, error });
+      return false;
+    }
+  }
+
+  // 정리 실패는 발송 실패로 세지 않는다. 다음 복구 때 발송은 건너뛰고 정리만 다시 한다.
+  private async completeDelivered(effectId: string): Promise<void> {
+    this.deliveredEffectIds.add(effectId);
+    try {
+      await this.sessions.completeEffect(effectId);
+      this.deliveredEffectIds.delete(effectId);
+    } catch (error) {
+      this.logger.warn(
+        `토론 보류 작업 정리 실패, 다시 정리 예정: ${effectId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -498,11 +525,26 @@ export class DebateCoordinator {
     this.logger.error(
       `토론 보류 작업 포기(${attempts}회 실패): ${effect.id}: ${reason}`,
     );
-    if (!isFinish) {
+    if (isFinish) {
+      await this.reportFinishByDm(effect.debateId);
+    } else {
       await this.abortForDeliveryFailure(effect.debateId);
     }
     // 중단을 저장한 뒤에 지운다. 먼저 지우면 그 사이에 죽었을 때 토론이 끝나지 않은 채 남는다.
     await this.sessions.completeEffect(effect.id);
+  }
+
+  private async reportFinishByDm(debateId: string): Promise<void> {
+    try {
+      const session = await this.sessions.findById(debateId);
+      if (session) {
+        await this.finish.reportByDm(session);
+      }
+    } catch (error) {
+      this.logger.error(
+        `토론 종료 보고 DM 실패: ${debateId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async abortForDeliveryFailure(debateId: string): Promise<void> {

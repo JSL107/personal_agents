@@ -72,7 +72,7 @@ const NO_OPENING_NOTICE =
   '*토론 정리*\n\n참가자가 아무도 첫 입장을 내지 않아 쟁점 정리와 반박 없이 토론을 마칩니다.\n각 봇의 예약 작업과 호출 형식을 확인해 주세요.';
 
 const DELIVERY_FAILED_REASON =
-  '메시지 발송이 반복해서 실패해 여기서 멈췄습니다. Slack 상태와 서버 로그를 확인해 주세요.';
+  '메시지 발송이나 마감 예약이 반복해서 실패해 여기서 멈췄습니다. Slack 상태와 서버 로그를 확인해 주세요.';
 const COLLAB_STEP_FAILED_REASON =
   '한 단계에서 쓸 수 있는 결과를 하나도 받지 못해 여기서 멈췄습니다. 각 봇의 예약 작업과 호출 형식을 확인해 주세요.';
 
@@ -94,13 +94,8 @@ export class FinishDebateUsecase {
     // 스레드 게시가 실패하면 던져서 보류 큐가 다시 시도하게 한다. DM 은 그 뒤에 보내고 실패해도
     // 던지지 않는다 — 던지면 재시도가 이미 올라간 스레드 요약을 한 번 더 게시한다.
     const isPosted = await this.postToThread({ session, text });
-    const fileNotice = await this.saveResultFile({ session, report: text });
     try {
-      await this.slack.postMessage({
-        kind: 'bot-lounge',
-        target: session.starterUserId,
-        text: `${text}${fileNotice}`,
-      });
+      await this.sendDm({ session, text });
     } catch (error) {
       if (!isPosted) {
         throw error;
@@ -109,6 +104,27 @@ export class FinishDebateUsecase {
         `토론 요약 DM 실패(스레드에는 게시됨): ${session.debateId}: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
+  }
+
+  // 스레드 게시를 포기할 때 쓴다. 채널만 막혔다면 결과가 사라지지 않고 DM 으로 간다.
+  async reportByDm(session: DebateSession): Promise<void> {
+    const text = await this.buildReport(session);
+    await this.sendDm({ session, text });
+  }
+
+  private async sendDm({
+    session,
+    text,
+  }: {
+    session: DebateSession;
+    text: string;
+  }): Promise<void> {
+    const fileNotice = await this.saveResultFile({ session, report: text });
+    await this.slack.postMessage({
+      kind: 'bot-lounge',
+      target: session.starterUserId,
+      text: `${text}${fileNotice}`,
+    });
   }
 
   // 발송 실패로 멈춘 토론은 채널이 막혔을 수 있어, 스레드에 못 올려도 DM 으로는 알린다.
