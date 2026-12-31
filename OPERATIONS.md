@@ -68,6 +68,8 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 | `PR_REVIEW_EXTRA_LEARNING_REPOS` | 기각에서 배운 규약을 자기 레포 말고도 실을 레포(콤마 구분 owner/repo). 비우면 자기 레포만 |
 | `PR_REVIEW_REPO_READ_REPOS` | 리뷰 모델이 PR head 시점 레포 사본(비밀 파일 제외)을 읽기 전용으로 열어 diff 밖 호출부·설정까지 확인한다 |
 
+리뷰를 게시하는 모든 레포에서 위험 지도 코멘트 맨 위에 「한눈에 보기」(쓰는 사람의 경험과 업무 규칙이 어떻게 바뀌는지 전/후 그림)를 얹는다. 따로 켜는 스위치는 없다. 게시하는 리뷰마다 모델을 1회 더 부르고, 실패하면 위험 지도만 단다(결과·실패 사유는 원장 `output.glance`).
+
 레포 사본 읽기는 스윕뿐 아니라 `/review-pr`·멘션·콘솔·webhook·재실행 리뷰에도 똑같이 적용된다. 사본으로 리뷰한 회차는 이렇게 이어진다.
 
 - 머지 필수(MUST_FIX) 지적을 사본으로 한 번 더 반박 검증한다. 실제로 일어날 수 없거나 원인을 잘못 짚은 지적은 게시 전에 뺀다(뺀 지적과 근거는 원장 `output.mustFixVerification`).

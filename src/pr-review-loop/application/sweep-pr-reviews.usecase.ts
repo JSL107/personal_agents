@@ -548,6 +548,7 @@ export class SweepPrReviewsUsecase implements OnApplicationBootstrap {
         detail,
         diff,
         findings: outcome.result.findings,
+        glance: outcome.glance,
         dryRun,
         allowlistRaw,
       });

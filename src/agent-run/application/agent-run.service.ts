@@ -121,6 +121,8 @@ export interface AgentRunExecutionResult<T> {
   // output 은 JSON 직렬화 가능한 임의 데이터 — domain 객체 그대로 전달 가능.
   // Prisma 저장 경계에서만 InputJsonValue 로 cast.
   output: unknown;
+  // 계약 검수를 output 이 아닌 이 값으로 한다. output 에 산출물이 아닌 기록을 덧붙일 때만 준다.
+  contractOutput?: unknown;
 }
 
 export interface AgentRunContext {
@@ -386,7 +388,10 @@ export class AgentRunService implements OnApplicationBootstrap {
       // 1단계는 관측 모드다: 위반이 있어도 SUCCEEDED 를 유지하고 기록만 남긴다.
       // 기존 산출물이 새 계약을 얼마나 지키는지 모르는 상태에서 반려를 걸면
       // 매일 도는 cron 이 무더기로 막히기 때문이다.
-      const evaluation = evaluateContract(agentType, execution.output);
+      const evaluation = evaluateContract(
+        agentType,
+        execution.contractOutput ?? execution.output,
+      );
       const contractViolations = evaluation.violations;
       if (contractViolations.length > 0) {
         this.logger.warn(

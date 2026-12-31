@@ -1,3 +1,4 @@
+import { PrGlance } from '../../agent/code-reviewer/domain/pr-glance.type';
 import { START_HERE_MAX } from '../../agent/code-reviewer/domain/risk-map';
 import {
   RiskMap,
@@ -5,6 +6,7 @@ import {
   RiskMapLevel,
 } from '../../agent/code-reviewer/domain/risk-map.type';
 import { IDAERI_REVIEW_MARKER } from './finding-comment.body';
+import { buildPrGlanceLines } from './pr-glance-comment.body';
 
 // 위험 지도 코멘트를 PR 당 하나로 유지하는 표식. 본문 끝에 숨겨 두고 이것으로 기존 코멘트를 찾는다.
 export const RISK_MAP_COMMENT_TAG = '<!-- idaeri-risk-map -->';
@@ -29,10 +31,34 @@ const findingCell = (file: RiskMapFile): string => {
   return `${file.findingCount}건${mustFix}`;
 };
 
+export interface BuildRiskMapCommentBodyInput {
+  map: RiskMap;
+  // 있으면 위험 지도 위에 얹는다.
+  glance?: PrGlance;
+}
+
+const buildHeadLines = (glance: PrGlance | undefined): string[] => {
+  if (glance === undefined) {
+    return [`${IDAERI_REVIEW_MARKER} · 위험 지도`];
+  }
+  return [
+    `${IDAERI_REVIEW_MARKER} · 한눈에 보기`,
+    '',
+    ...buildPrGlanceLines(glance),
+    '',
+    '---',
+    '',
+    '**위험 지도**',
+  ];
+};
+
 // 마커로 시작해 수확기의 자기 글 필터에 걸린다 — 결정론 점수라 👍/👎 학습 대상이 아니다.
-export const buildRiskMapCommentBody = (map: RiskMap): string => {
+export const buildRiskMapCommentBody = ({
+  map,
+  glance,
+}: BuildRiskMapCommentBodyInput): string => {
   const lines = [
-    `${IDAERI_REVIEW_MARKER} · 위험 지도`,
+    ...buildHeadLines(glance),
     '',
     `**${LEVEL_LABEL[map.level]}** · 위험 점수 ${map.score}/100`,
     ...map.levelReasons.map((reason) => `- ${reason}`),

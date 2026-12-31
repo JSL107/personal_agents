@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { ReviewFinding } from '../../agent/code-reviewer/domain/code-reviewer.type';
+import { PrGlance } from '../../agent/code-reviewer/domain/pr-glance.type';
 import { computeRiskMap } from '../../agent/code-reviewer/domain/risk-map';
 import { checkSnapshotDrift } from '../../github/application/check-snapshot-drift';
 import {
@@ -79,6 +80,8 @@ export interface UpsertRiskMapInput {
   detail: PullRequestDetail;
   diff: PullRequestDiff;
   findings: ReviewFinding[];
+  // 있으면 위험 지도 위에 얹는다. 본문을 통째로 다시 쓰므로, 없는 회차에는 옛 한눈에 보기도 사라진다.
+  glance?: PrGlance;
   dryRun: boolean;
   allowlistRaw: string | undefined;
 }
@@ -464,7 +467,10 @@ export class PublishFindingsService {
         );
         return;
       }
-      const body = buildRiskMapCommentBody(map);
+      const body = buildRiskMapCommentBody({
+        map,
+        glance: input.glance,
+      });
       const comments = await this.githubClient.listIssueComments({
         repo: input.repo,
         number: input.pullNumber,
