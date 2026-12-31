@@ -1,10 +1,12 @@
 import { getKstDateOf } from '../../common/util/kst-date.util';
 import {
+  CollabAnswerStatus,
   DebateFinishReason,
   DebateSession,
   DebateTurn,
   neutralizeMentions,
   PARTICIPANT_LABEL,
+  readCollabAnswerStatus,
 } from './bot-lounge';
 import { CollabResultFile } from './port/collab-result-file.port';
 
@@ -24,20 +26,23 @@ const toFileNamePart = (topic: string): string => {
   return name;
 };
 
-// dot 은 답을 "결과: 미완료 - …" 로 시작한다. 본문 중간의 "미완료" 와 "미완료 업무 3건" 같은
-// 명사구는 다른 일을 가리킬 수 있어, 바로 뒤에서 문장이 끊길 때만 상태로 본다.
-const INCOMPLETE_ANSWER =
-  /^\s*\**결과\**\s*:\s*\**\s*미완료(?:입니다)?\**[ \t]*(?:$|[\n\-–—:.,(])/;
+const INCOMPLETE_STATUSES = [
+  CollabAnswerStatus.NO_RESPONSE,
+  CollabAnswerStatus.FAILED,
+  CollabAnswerStatus.INCOMPLETE,
+];
 
-const isIncompleteTurn = (turn: DebateTurn): boolean => {
-  if (turn.noResponse) {
-    return true;
-  }
-  return INCOMPLETE_ANSWER.test(turn.text ?? '');
-};
+const isIncompleteTurn = (turn: DebateTurn): boolean =>
+  INCOMPLETE_STATUSES.includes(readCollabAnswerStatus(turn));
+
+const STOPPED_REASONS = [
+  DebateFinishReason.STOPPED_BY_HUMAN,
+  DebateFinishReason.COLLAB_STEP_FAILED,
+  DebateFinishReason.DELIVERY_FAILED,
+];
 
 const readStatus = (session: DebateSession): string => {
-  if (session.finishReason === DebateFinishReason.STOPPED_BY_HUMAN) {
+  if (session.finishReason && STOPPED_REASONS.includes(session.finishReason)) {
     return '중단';
   }
   if (session.turns.some(isIncompleteTurn)) {

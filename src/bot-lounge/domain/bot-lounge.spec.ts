@@ -539,7 +539,12 @@ describe('봇 라운지 도메인', () => {
     ].entries()) {
       const result = advanceDebate({
         session,
-        event: { kind: 'TIMEOUT', turnNo: index + 1 },
+        event: {
+          kind: 'RESPONSE',
+          turnNo: index + 1,
+          participant,
+          text: '답',
+        },
         now: 2_000 + index,
       });
       session = result.session;
@@ -580,7 +585,7 @@ describe('봇 라운지 도메인', () => {
         },
         {
           kind: StepKind.TASK,
-          participants: [Participant.DOT],
+          participants: [Participant.PICKLE, Participant.DOT],
           task: '초안 작성',
         },
         {
@@ -602,6 +607,16 @@ describe('봇 라운지 도메인', () => {
     }).session;
     session = advanceDebate({
       session,
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 2,
+        participant: Participant.PICKLE,
+        text: '초안',
+      },
+      now: 2_500,
+    }).session;
+    session = advanceDebate({
+      session,
       event: { kind: 'TIMEOUT', turnNo: 2 },
       now: 3_000,
     }).session;
@@ -612,6 +627,7 @@ describe('봇 라운지 도메인', () => {
     expect(call).toContain('> *피클 · 1단계*\n> 첫 줄\n> @사용자 둘째 줄');
     expect(call).toContain('> *dot · 2단계*\n> 무응답');
     expect(call).toContain('바깥 행동은 하지 말고');
+    expect(call).toContain('"결과: 미완료"');
     expect(call).toContain('마감:');
     expect(call).toContain('[협업 collab1#3]');
   });
@@ -914,22 +930,22 @@ describe('봇 라운지 도메인', () => {
     }).session;
     session = advanceDebate({
       session,
-      event: { kind: 'TIMEOUT', turnNo: 2 },
+      event: {
+        kind: 'RESPONSE',
+        turnNo: 2,
+        participant: Participant.DOT,
+        text: '최종 초안',
+      },
       now: 3_000,
     }).session;
     session = advanceDebate({
       session,
-      event: {
-        kind: 'RESPONSE',
-        turnNo: 3,
-        participant: Participant.DOT,
-        text: '최종 초안',
-      },
+      event: { kind: 'TIMEOUT', turnNo: 3 },
       now: 4_000,
     }).session;
 
     expect(buildFallbackCollabSummary(session).result).toBe(
-      '[1단계 피클] 메일 2건. 승인 필요: 회신 발송\n[3단계 dot] 최종 초안',
+      '[1단계 피클] 메일 2건. 승인 필요: 회신 발송\n[2단계 dot] 최종 초안',
     );
   });
 
@@ -1040,6 +1056,69 @@ describe('봇 라운지 도메인', () => {
     expect(prompt).toContain('승인 필요: 4단계 DUET 발송');
     expect(prompt).toContain('승인 필요: 1단계 PICKLE 발송');
     expect(prompt.length).toBeLessThan(12_000);
+  });
+
+  describe('협업 단계가 빈손일 때', () => {
+    const answer = ({
+      stepCount,
+      texts,
+    }: {
+      stepCount: number;
+      texts: string[];
+    }) =>
+      texts.reduce(
+        (session, text, index) =>
+          advanceDebate({
+            session,
+            event: {
+              kind: 'RESPONSE',
+              turnNo: index + 1,
+              participant: Participant.DOT,
+              text,
+            },
+            now: 2_000,
+          }).session,
+        createDebateSession({
+          debateId: 'c6',
+          channelId: 'C1',
+          rootTs: '1.1',
+          topic: '요청',
+          starterUserId: 'U1',
+          now: 1_000,
+          mode: DebateMode.COLLAB,
+          plan: Array.from({ length: stepCount }, () => ({
+            kind: StepKind.TASK,
+            participants: [Participant.DOT],
+            task: '작업',
+          })),
+          participants: [Participant.DOT],
+        }),
+      );
+
+    it.each([
+      [
+        '실패하면 다음 단계를 부르지 않는다',
+        2,
+        ['결과: 실패 - 없음'],
+        'COLLAB_STEP_FAILED',
+      ],
+      [
+        '한 단계뿐인데 실패하면 중단이다',
+        1,
+        ['결과: 실패'],
+        'COLLAB_STEP_FAILED',
+      ],
+      ['미완료면 다음 단계로 넘어간다', 2, ['결과: 미완료 - 일부'], null],
+      ['상태를 안 적으면 다음 단계로 넘어간다', 2, ['초안입니다'], null],
+      [
+        '마지막 단계만 실패하면 앞 결과를 정리한다',
+        2,
+        ['결과: 성공', '결과: 실패'],
+        'MAX_TURNS',
+      ],
+    ])('%s', (_name, stepCount, texts, finishReason) => {
+      expect(answer({ stepCount, texts }).finishReason).toBe(finishReason);
+    });
   });
 
   it('3막 토론 호출 머리말은 기존 봇 지시문의 "[토론 ID · n/N]" 모양을 지킨다', () => {

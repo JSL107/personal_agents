@@ -54,6 +54,73 @@ describe('FinishDebateUsecase', () => {
     expect(postMessage.mock.calls[1][0].text).toContain(notice);
   });
 
+  it.each([
+    [FinishReason.COLLAB_STEP_FAILED, '쓸 수 있는 결과를 하나도 받지 못해'],
+    [FinishReason.DELIVERY_FAILED, '발송이 반복해서 실패해'],
+  ])(
+    '%s 로 멈춘 협업은 모델 없이 사유와 받은 답을 보고한다',
+    async (finishReason, reason) => {
+      const postMessage = jest.fn().mockResolvedValue(undefined);
+      const execute = jest.fn();
+      const usecase = new FinishDebateUsecase(
+        { execute } as unknown as AgentRunService,
+        { route: jest.fn() } as unknown as ModelRouterUsecase,
+        { postMessage } as unknown as SlackService,
+        { save },
+      );
+      await usecase.execute({
+        ...makeSession(),
+        mode: DebateMode.COLLAB,
+        finishReason,
+        turns: [
+          {
+            turnNo: 1,
+            participant: Participant.PICKLE,
+            text: '결과: 성공 - 일정 두 건',
+            noResponse: false,
+          },
+          {
+            turnNo: 2,
+            participant: Participant.DOT,
+            text: null,
+            noResponse: true,
+          },
+        ],
+      });
+      expect(execute).not.toHaveBeenCalled();
+      const { text } = postMessage.mock.calls[0][0];
+      expect(text).toContain('*협업 중단*');
+      expect(text).toContain(reason);
+      expect(text).toContain('일정 두 건');
+      expect(text).toContain('1. 피클: 성공');
+      expect(text).toContain('2. dot: 무응답');
+    },
+  );
+
+  it('발송 실패로 멈추면 스레드가 막혀도 DM으로 알리고, DM도 막히면 다시 시도하게 던진다', async () => {
+    const postMessage = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('channel_not_found'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValue(new Error('Slack 오류'));
+    const usecase = new FinishDebateUsecase(
+      { execute: jest.fn() } as unknown as AgentRunService,
+      { route: jest.fn() } as unknown as ModelRouterUsecase,
+      { postMessage } as unknown as SlackService,
+      { save },
+    );
+    const session = {
+      ...makeSession(),
+      finishReason: FinishReason.DELIVERY_FAILED,
+    };
+    await usecase.execute(session);
+    expect(postMessage.mock.calls[1][0]).toMatchObject({
+      target: 'UHUMAN',
+      text: expect.stringContaining('*토론 중단*'),
+    });
+    await expect(usecase.execute(session)).rejects.toThrow('Slack 오류');
+  });
+
   it('토론은 파일로 저장하지 않는다', async () => {
     const postMessage = jest.fn().mockResolvedValue(undefined);
     const usecase = new FinishDebateUsecase(

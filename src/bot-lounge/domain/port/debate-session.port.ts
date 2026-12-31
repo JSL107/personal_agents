@@ -41,7 +41,8 @@ export interface DebateSessionPort {
   claimEffect(effectId: string): Promise<string | null>;
   hasPendingEffect(effectId: string): Promise<boolean>;
   completeEffect(effectId: string): Promise<void>;
-  deferEffect(effectId: string): Promise<void>;
+  /** 다음 시도를 미루고, 지금까지 실패한 횟수를 돌려준다. */
+  deferEffect(effectId: string): Promise<number>;
   releaseEffect(input: { effectId: string; token: string }): Promise<void>;
   acquireLock(debateId: string): Promise<string | null>;
   releaseLock({

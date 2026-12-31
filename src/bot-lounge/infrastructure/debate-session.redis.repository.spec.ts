@@ -73,4 +73,27 @@ describe('DebateSessionRedisRepository', () => {
     ]);
     expect(restored?.awaiting?.participants).toEqual([Participant.DOT]);
   });
+
+  it.each([
+    [1, 10_000],
+    [4, 80_000],
+    [8, 600_000],
+  ])('%d번째 실패는 %dms 뒤에 다시 시도한다', async (attempts, delay) => {
+    jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const zadd = jest.fn().mockResolvedValue(1);
+    const repository = new DebateSessionRedisRepository(
+      stubOf<Redis>({
+        incr: jest.fn().mockResolvedValue(attempts),
+        expire: jest.fn().mockResolvedValue(1),
+        zadd,
+      }),
+    );
+    await expect(repository.deferEffect('e1')).resolves.toBe(attempts);
+    expect(zadd).toHaveBeenCalledWith(
+      'bot-lounge:pending-effects',
+      1_000_000 + delay,
+      'e1',
+    );
+    jest.restoreAllMocks();
+  });
 });

@@ -9,6 +9,7 @@ import {
   buildPicklePersona,
   CollabStep,
   createDebateSession,
+  DebateFinishReason,
   DebateMode,
   DebatePersona,
   DebateSession,
@@ -73,6 +74,11 @@ interface TransitionInput {
   debateId: string;
   apply: (session: DebateSession) => TransitionResult | null;
 }
+
+// 재시도 간격은 10초에서 두 배씩 늘어 10분까지다. 8번째 시도는 약 20분, 20번째는 약 2시간 20분 뒤다.
+const MAX_DELIVERY_ATTEMPTS = 8;
+// 종료 보고는 사용자가 중단을 알 유일한 통로라 더 오래 시도한다.
+const MAX_FINISH_ATTEMPTS = 20;
 
 const subjectParticle = (name: string): string => {
   const last = name.charCodeAt(name.length - 1);
@@ -465,14 +471,58 @@ export class DebateCoordinator {
         await this.deliverEffect(effect);
         await this.sessions.completeEffect(effect.id);
       } catch (error) {
-        this.logger.warn(
-          `토론 보류 작업 재시도 예정: ${effect.id}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        await this.sessions.deferEffect(effect.id);
+        await this.handleDeliveryFailure({ effect, error });
       } finally {
         await this.sessions.releaseEffect({ effectId: effect.id, token });
       }
     }
+  }
+
+  private async handleDeliveryFailure({
+    effect,
+    error,
+  }: {
+    effect: DebateEffect;
+    error: unknown;
+  }): Promise<void> {
+    const reason = error instanceof Error ? error.message : String(error);
+    const attempts = await this.sessions.deferEffect(effect.id);
+    const isFinish = effect.kind === DebateEffectKind.FINISH;
+    const maxAttempts = isFinish ? MAX_FINISH_ATTEMPTS : MAX_DELIVERY_ATTEMPTS;
+    if (attempts < maxAttempts) {
+      this.logger.warn(
+        `토론 보류 작업 재시도 예정(${attempts}/${maxAttempts}): ${effect.id}: ${reason}`,
+      );
+      return;
+    }
+    this.logger.error(
+      `토론 보류 작업 포기(${attempts}회 실패): ${effect.id}: ${reason}`,
+    );
+    if (!isFinish) {
+      await this.abortForDeliveryFailure(effect.debateId);
+    }
+    // 중단을 저장한 뒤에 지운다. 먼저 지우면 그 사이에 죽었을 때 토론이 끝나지 않은 채 남는다.
+    await this.sessions.completeEffect(effect.id);
+  }
+
+  private async abortForDeliveryFailure(debateId: string): Promise<void> {
+    await this.transition({
+      debateId,
+      apply: (session) => {
+        // 이미 끝난 토론은 대기 중인 종료 보고가 그대로 나간다.
+        if (session.status === DebateStatus.FINISHED) {
+          return null;
+        }
+        const finished: DebateSession = {
+          ...session,
+          awaiting: null,
+          status: DebateStatus.FINISHED,
+          finishReason: DebateFinishReason.DELIVERY_FAILED,
+        };
+        const effects = this.nextEffects({ session: finished });
+        return { session: finished, effects };
+      },
+    });
   }
 
   // 종료된 토론의 FINISH 작업이 더는 보류 상태가 아니면 종료 보고가 이미 나간 것이다.

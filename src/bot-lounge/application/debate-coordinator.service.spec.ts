@@ -23,6 +23,7 @@ import { SynthesizeDebateUsecase } from './synthesize-debate.usecase';
 const createHarness = () => {
   const sessions = new Map<string, DebateSession>();
   const pendingEffects = new Map<string, DebateEffect>();
+  const attempts = new Map<string, number>();
   const save = jest.fn(
     async ({
       session,
@@ -47,7 +48,11 @@ const createHarness = () => {
     completeEffect: jest.fn(async (id: string) => {
       pendingEffects.delete(id);
     }),
-    deferEffect: jest.fn(async () => undefined),
+    deferEffect: jest.fn(async (id: string) => {
+      const next = (attempts.get(id) ?? 0) + 1;
+      attempts.set(id, next);
+      return next;
+    }),
     releaseEffect: jest.fn(async () => undefined),
     findById: jest.fn(async (debateId) => sessions.get(debateId) ?? null),
     findByRoot: jest.fn(async ({ channelId, rootTs }) => {
@@ -114,8 +119,16 @@ const createHarness = () => {
     };
     return session;
   };
+  const recover = async (times: number): Promise<void> => {
+    if (times === 0) {
+      return;
+    }
+    await coordinator.recoverPendingEffects();
+    await recover(times - 1);
+  };
   return {
     coordinator,
+    recover,
     sessions,
     pendingEffects,
     repository,
@@ -361,7 +374,60 @@ describe('DebateCoordinator', () => {
     expect(nextCall?.[0].text).toContain('참고 문서 요약');
   });
 
-  it('협업은 무응답 단계도 넘기고 계획의 마지막 단계 뒤 보고한다', async () => {
+  it('협업은 일부만 답한 단계도 넘기고 계획의 마지막 단계 뒤 보고한다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '회의 정리',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE, Participant.DOT],
+          task: '일정 조회',
+        },
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.DOT],
+          task: '안건 작성',
+        },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.PICKLE,
+      turnNo: 1,
+      text: '결과: 미완료 - 일정 한 건만 확인',
+    });
+    await harness.coordinator.timeout({
+      debateId: session.debateId,
+      turnNo: 1,
+    });
+    expect(
+      harness.sessions.get(session.debateId)?.awaiting?.participants,
+    ).toEqual([Participant.DOT]);
+    expect(harness.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
+    );
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.DOT,
+      turnNo: 2,
+      text: '안건 초안',
+    });
+    expect(harness.finishExecute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: DebateMode.COLLAB,
+        finishReason: 'MAX_TURNS',
+      }),
+    );
+  });
+
+  it('협업의 한 단계가 모두 무응답이면 다음 단계를 부르지 않고 끝낸다', async () => {
     const harness = createHarness();
     await harness.coordinator.start({
       channelId: 'CLOUNGE',
@@ -388,25 +454,15 @@ describe('DebateCoordinator', () => {
       debateId: session.debateId,
       turnNo: 1,
     });
-    expect(
-      harness.sessions.get(session.debateId)?.awaiting?.participants,
-    ).toEqual([Participant.DOT]);
-    expect(harness.postMessage).toHaveBeenCalledWith(
+
+    expect(harness.postMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringContaining('<@UDOT>') }),
     );
-    await harness.coordinator.receive({
-      debateId: session.debateId,
-      participant: Participant.DOT,
-      turnNo: 2,
-      text: '안건 초안',
-    });
     expect(harness.finishExecute).toHaveBeenCalledWith(
-      expect.objectContaining({
-        mode: DebateMode.COLLAB,
-        finishReason: 'MAX_TURNS',
-      }),
+      expect.objectContaining({ finishReason: 'COLLAB_STEP_FAILED' }),
     );
   });
+
   it.each([
     ['채널', 'C_OTHER', '123.456'],
     ['스레드', 'CLOUNGE', '999.000'],
@@ -441,6 +497,69 @@ describe('DebateCoordinator', () => {
     expect(harness.pendingEffects.size).toBe(0);
     expect(harness.postMessage.mock.calls[1][0].text).toContain('첫 입장');
     expect(harness.postMessage.mock.calls[2][0].text).toContain('<@UPICKLE>');
+  });
+
+  it('발송이 8번 실패하면 토론을 중단하고 밀린 호출 없이 종료 보고를 보낸다', async () => {
+    const harness = createHarness();
+    harness.postMessage.mockRejectedValue(new Error('channel_not_found'));
+    const session = await harness.start();
+    await harness.recover(6);
+    expect(harness.sessions.get(session.debateId)?.status).toBe('RUNNING');
+
+    await harness.coordinator.recoverPendingEffects();
+    expect(harness.finishExecute).toHaveBeenCalledWith(
+      expect.objectContaining({ finishReason: 'DELIVERY_FAILED' }),
+    );
+    expect(harness.postMessage).toHaveBeenCalledTimes(8);
+
+    await harness.coordinator.recoverPendingEffects();
+    expect(harness.postMessage).toHaveBeenCalledTimes(8);
+    expect(harness.pendingEffects.size).toBe(0);
+  });
+
+  it('마지막 답의 재게시가 계속 실패해도 정상 종료 보고는 보낸다', async () => {
+    const harness = createHarness();
+    await harness.coordinator.start({
+      channelId: 'CLOUNGE',
+      rootTs: '123.456',
+      topic: '일정 정리',
+      starterUserId: 'UHUMAN',
+      mode: DebateMode.COLLAB,
+      plan: [
+        {
+          kind: StepKind.TASK,
+          participants: [Participant.PICKLE],
+          task: '일정 조회',
+        },
+      ],
+    });
+    const session = [...harness.sessions.values()][0];
+    harness.postMessage.mockRejectedValue(new Error('Slack 오류'));
+    await harness.coordinator.receive({
+      debateId: session.debateId,
+      participant: Participant.PICKLE,
+      turnNo: 1,
+      text: '결과: 성공 - 일정 두 건',
+    });
+    await harness.recover(8);
+    expect(harness.finishExecute).toHaveBeenCalledTimes(1);
+    expect(harness.finishExecute).toHaveBeenCalledWith(
+      expect.objectContaining({ finishReason: 'MAX_TURNS' }),
+    );
+    expect(harness.pendingEffects.size).toBe(0);
+  });
+
+  it('종료 보고는 20번까지만 시도한다', async () => {
+    const harness = createHarness();
+    const session = await harness.start();
+    harness.finishExecute.mockRejectedValue(new Error('Slack 오류'));
+    await harness.coordinator.stop({
+      channelId: session.channelId,
+      rootTs: session.rootTs,
+    });
+    await harness.recover(25);
+    expect(harness.finishExecute).toHaveBeenCalledTimes(20);
+    expect(harness.pendingEffects.size).toBe(0);
   });
 
   it('종료 보고가 실패하면 완료 상태에서도 보류 작업을 재시도한다', async () => {

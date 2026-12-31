@@ -18,6 +18,7 @@ const SESSION_TTL_SECONDS = 24 * 60 * 60;
 const LOCK_TTL_MS = 15_000;
 const EFFECT_LOCK_TTL_MS = 5 * 60_000;
 const EFFECT_RETRY_MS = 10_000;
+const EFFECT_RETRY_MAX_MS = 10 * 60_000;
 const PENDING_EFFECTS_KEY = 'bot-lounge:pending-effects';
 const UNLOCK_SCRIPT =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
@@ -207,6 +208,7 @@ export class DebateSessionRedisRepository
     const result = await this.redis
       .multi()
       .del(`bot-lounge:effect:${effectId}`)
+      .del(`bot-lounge:effect-attempts:${effectId}`)
       .zrem(PENDING_EFFECTS_KEY, effectId)
       .exec();
     if (!result || result.some(([error]) => error !== null)) {
@@ -214,12 +216,16 @@ export class DebateSessionRedisRepository
     }
   }
 
-  async deferEffect(effectId: string): Promise<void> {
-    await this.redis.zadd(
-      PENDING_EFFECTS_KEY,
-      Date.now() + EFFECT_RETRY_MS,
-      effectId,
+  async deferEffect(effectId: string): Promise<number> {
+    const attemptsKey = `bot-lounge:effect-attempts:${effectId}`;
+    const attempts = await this.redis.incr(attemptsKey);
+    await this.redis.expire(attemptsKey, SESSION_TTL_SECONDS);
+    const delay = Math.min(
+      EFFECT_RETRY_MS * 2 ** (attempts - 1),
+      EFFECT_RETRY_MAX_MS,
     );
+    await this.redis.zadd(PENDING_EFFECTS_KEY, Date.now() + delay, effectId);
+    return attempts;
   }
 
   async releaseEffect(input: {
