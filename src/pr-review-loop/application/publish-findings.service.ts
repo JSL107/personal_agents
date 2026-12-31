@@ -470,6 +470,7 @@ export class PublishFindingsService {
       const body = buildRiskMapCommentBody({
         map,
         glance: input.glance,
+        prBody: input.detail.body,
       });
       const comments = await this.githubClient.listIssueComments({
         repo: input.repo,

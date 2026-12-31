@@ -155,8 +155,39 @@ const buildRuleLines = ({ rules }: PrGlance): string[] => {
   ];
 };
 
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+// 줄 머리에서 열고 닫힌 코드 블록만 센다. 문장 속 예시와, 더 긴 울타리로 감싸 글자로 보여 준 예시는 그림이 아니다.
+const CODE_BLOCK =
+  /^[ \t]*(?<fence>`{3,}|~{3,})(?<language>[^\n`]*)\n(?<code>[\s\S]*?)^[ \t]*\k<fence>[`~]*[ \t]*\r?$/gm;
+// 갈래 이름으로 따로 쓰인 것만 센다("이전", <b>이전</b>). "이전 커밋" 같은 구조도의 낱말은 세지 않는다.
+const BEFORE_LABEL = /[">]\s*이전\s*["<]/;
+const AFTER_LABEL = /[">]\s*이후\s*["<]/;
+
+// 못 알아보면 그림이 두 번 보일 뿐이지만, 잘못 알아보면 그림이 사라진다. 그래서 좁게 본다.
+const hasBeforeAfterPicture = (prBody: string): boolean => {
+  const blocks = prBody.replace(HTML_COMMENT, '').matchAll(CODE_BLOCK);
+  for (const { groups } of blocks) {
+    if (groups?.language.trim() !== 'mermaid') {
+      continue;
+    }
+    if (BEFORE_LABEL.test(groups.code) && AFTER_LABEL.test(groups.code)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export interface BuildPrGlanceLinesInput {
+  glance: PrGlance;
+  prBody: string;
+}
+
 // 위험 지도 코멘트 위에 얹을 「한눈에 보기」. 빈 항목은 제목째 뺀다. 근거(evidence)는 줄 번호를 믿을 수 없어 싣지 않는다.
-export const buildPrGlanceLines = (glance: PrGlance): string[] => {
+// PR 본문에 이미 전/후 그림이 있으면 본문에 없는 것(물음·본문과 다른 점)만 돌려준다. 더할 말이 없으면 빈 배열이다.
+export const buildPrGlanceLines = ({
+  glance,
+  prBody,
+}: BuildPrGlanceLinesInput): string[] => {
   const mismatches = buildListLines({
     title: '본문과 다른 점',
     items: glance.mismatches.map(
@@ -170,6 +201,17 @@ export const buildPrGlanceLines = (glance: PrGlance): string[] => {
       ...mismatches,
     ];
   }
+  const questions = buildListLines({
+    title: '리뷰어가 판단할 것',
+    items: glance.questions.map(toMarkdownText),
+  });
+  const additions = [...questions, ...mismatches];
+  if (hasBeforeAfterPicture(prBody)) {
+    if (additions.length === 0) {
+      return [];
+    }
+    return ['전/후 그림은 PR 본문에 있습니다.', ...additions];
+  }
   return [
     `**${toMarkdownText(glance.headline)}**`,
     ...glance.scenes.flatMap(buildSceneLines),
@@ -178,10 +220,6 @@ export const buildPrGlanceLines = (glance: PrGlance): string[] => {
       title: '여전히 안 되는 것',
       items: glance.stillNot.map(({ text }) => toMarkdownText(text)),
     }),
-    ...buildListLines({
-      title: '리뷰어가 판단할 것',
-      items: glance.questions.map(toMarkdownText),
-    }),
-    ...mismatches,
+    ...additions,
   ];
 };

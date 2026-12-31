@@ -42,7 +42,11 @@ const base: PrGlance = {
   mismatches: [{ claim: '5분', actual: '10분', evidence: 'a:3' }],
 };
 const bodyOf = (overrides: Partial<PrGlance> = {}) =>
-  buildRiskMapCommentBody({ map, glance: { ...base, ...overrides } });
+  buildRiskMapCommentBody({
+    map,
+    glance: { ...base, ...overrides },
+    prBody: '',
+  });
 
 describe('한눈에 보기를 얹은 위험 지도 코멘트', () => {
   it('정한 순서대로 싣고 첫 줄 마커와 끝 표식을 지킨다', () => {
@@ -151,5 +155,74 @@ describe('한눈에 보기를 얹은 위험 지도 코멘트', () => {
     expect(body.match(/%%\{/g)).toHaveLength(1);
     expect(body.match(/```/g)).toHaveLength(2);
     expect(situation).not.toContain('#quot;');
+  });
+});
+
+describe('PR 본문에 이미 전/후 그림이 있을 때', () => {
+  const picture = [
+    '## 이번 변경 한눈에',
+    '```mermaid',
+    'flowchart TB',
+    '  S["멈춤"] --> B(["<b>이전</b>"]) --> B1["화면을 연다"]',
+    '  S ==> A(["<b>이후</b>"]) ==> A1["알림을 받는다"]',
+    '```',
+  ].join('\n');
+  const bodyWith = (prBody: string, overrides: Partial<PrGlance> = {}) =>
+    buildRiskMapCommentBody({ map, glance: { ...base, ...overrides }, prBody });
+
+  it('본문에 없는 물음과 다른 점만 싣는다', () => {
+    const body = bodyWith(picture);
+
+    expect(body).toContain('**리뷰어가 판단할 것**');
+    expect(body).toContain('**본문과 다른 점**');
+    expect(body).toContain('**위험 지도**');
+    expect(body).not.toContain(base.headline);
+    expect(body).not.toMatch(/mermaid|달라지는 규칙|여전히 안 되는 것/);
+  });
+
+  it('더할 말이 없으면 위험 지도만 남긴다', () => {
+    const body = bodyWith(picture, { questions: [], mismatches: [] });
+
+    expect(body).toBe(buildRiskMapCommentBody({ map, prBody: picture }));
+  });
+
+  it('GitHub 웹에서 쓴 본문(CRLF)의 그림도 알아본다', () => {
+    expect(bodyWith(picture.replace(/\n/g, '\r\n'))).not.toContain('mermaid');
+  });
+
+  it('목록 안에 들여 쓴 그림도 알아본다', () => {
+    const nested = `- 변경\n${picture.replace(/^/gm, '    ')}`;
+
+    expect(bodyWith(nested)).not.toContain('mermaid');
+  });
+
+  it('봇이 변화 없음으로 봤으면 그 판정을 그대로 싣는다', () => {
+    const body = bodyWith(picture, {
+      change: PrGlanceChange.NONE,
+      noneReason: '문서만 바뀐다',
+    });
+
+    expect(body).toContain('**사용성·도메인 변화 없음** — 문서만 바뀐다');
+  });
+
+  it.each([
+    [
+      '구조도',
+      '```mermaid\nflowchart LR\n  A["이전 커밋"] --> B["이후 단계"]\n```',
+    ],
+    ['글로만 쓴 이전·이후', '| <b>이전</b> | <b>이후</b> |'],
+    [
+      '문장 속 예시 문법',
+      '그림은 ```mermaid B["이전"] --> A["이후"]``` 처럼 쓴다.',
+    ],
+    ['줄 머리의 예시 문법', '```mermaid B["이전"] --> A["이후"]``` 처럼 쓴다.'],
+    ['코드로 보여 준 예시 그림', `\`\`\`\`md\n${picture}\n\`\`\`\``],
+    ['주석 속 예시 그림', `<!-- ${picture} -->`],
+    [
+      '두 그림에 나뉜 이전·이후',
+      '```mermaid\nA["이전"]\n```\n\n```mermaid\nB["이후"]\n```',
+    ],
+  ])('%s만 있으면 봇이 그린다', (_, prBody) => {
+    expect(bodyWith(prBody)).toBe(bodyWith(''));
   });
 });

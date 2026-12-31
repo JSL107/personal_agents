@@ -35,16 +35,28 @@ export interface BuildRiskMapCommentBodyInput {
   map: RiskMap;
   // 있으면 위험 지도 위에 얹는다.
   glance?: PrGlance;
+  // 본문에 이미 있는 그림을 다시 싣지 않으려고 본다.
+  prBody: string;
 }
 
-const buildHeadLines = (glance: PrGlance | undefined): string[] => {
+interface BuildHeadLinesInput {
+  glance: PrGlance | undefined;
+  prBody: string;
+}
+
+const buildHeadLines = ({ glance, prBody }: BuildHeadLinesInput): string[] => {
+  const mapOnly = [`${IDAERI_REVIEW_MARKER} · 위험 지도`];
   if (glance === undefined) {
-    return [`${IDAERI_REVIEW_MARKER} · 위험 지도`];
+    return mapOnly;
+  }
+  const glanceLines = buildPrGlanceLines({ glance, prBody });
+  if (glanceLines.length === 0) {
+    return mapOnly;
   }
   return [
     `${IDAERI_REVIEW_MARKER} · 한눈에 보기`,
     '',
-    ...buildPrGlanceLines(glance),
+    ...glanceLines,
     '',
     '---',
     '',
@@ -56,9 +68,10 @@ const buildHeadLines = (glance: PrGlance | undefined): string[] => {
 export const buildRiskMapCommentBody = ({
   map,
   glance,
+  prBody,
 }: BuildRiskMapCommentBodyInput): string => {
   const lines = [
-    ...buildHeadLines(glance),
+    ...buildHeadLines({ glance, prBody }),
     '',
     `**${LEVEL_LABEL[map.level]}** · 위험 점수 ${map.score}/100`,
     ...map.levelReasons.map((reason) => `- ${reason}`),
