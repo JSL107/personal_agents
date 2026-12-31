@@ -1,7 +1,7 @@
 import { buildBacktestCalendar } from './backtest-calendar';
 
 describe('buildBacktestCalendar', () => {
-  it('추천일은 주말을 뺀 모든 평일이고 체결일은 봉이 있는 날뿐이다', () => {
+  it('봉이 없는 평일(휴장일)은 거래일에 넣지 않는다', () => {
     // 2026-08-15(토) 2026-08-16(일) 은 주말.
     // 2026-08-13(목) 2026-08-14(금) 2026-08-17(월) 에 봉이 있고
     // 2026-08-18(화) 에는 없다고 가정한다 (휴장).
@@ -13,12 +13,6 @@ describe('buildBacktestCalendar', () => {
       tradeDates,
     });
 
-    expect(calendar.recommendDates).toEqual([
-      '2026-08-13',
-      '2026-08-14',
-      '2026-08-17',
-      '2026-08-18',
-    ]);
     expect(calendar.tradeDates).toEqual([
       '2026-08-13',
       '2026-08-14',

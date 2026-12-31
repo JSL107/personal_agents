@@ -52,6 +52,8 @@ export const TUNE_SLIPPAGE_PERCENTS = [0, 0.1, 0.2] as const;
 export const TUNE_SEARCH_FROM = '2021-10-01';
 export const TUNE_WINDOW_MONTHS = 6;
 export const TUNE_ADOPTION_MARGIN_PERCENT = 0.5;
+/** 백테스트 재생 규칙을 바꾸면 올린다. 판정 키에 들어가, 옛 규칙으로 잰 판정을 재사용하지 않게 한다. */
+export const TUNE_REPLAY_RULE_VERSION = 'r2';
 
 /** 주간 축 순환의 기준 월요일. 이 주가 AXIS_ORDER 의 첫 축이다. */
 export const TUNE_ROTATION_ANCHOR = '2026-11-16';

@@ -31,6 +31,7 @@ import {
   ParameterSnapshot,
   ParamTuneMode,
   TUNE_GRID,
+  TUNE_REPLAY_RULE_VERSION,
   TUNE_SEARCH_FROM,
   TUNE_SLIPPAGE_PERCENTS,
   TUNE_WINDOW_MONTHS,
@@ -223,6 +224,7 @@ export class RunParamTuneUsecase {
       input.strategy,
       input.axis,
       windowEnd,
+      TUNE_REPLAY_RULE_VERSION,
       ...snapshot.map((entry) => entry.version),
       ...[...excluded].sort((left, right) => left - right),
     ].join('|');

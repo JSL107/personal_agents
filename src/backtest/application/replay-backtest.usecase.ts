@@ -268,15 +268,6 @@ const summarizeMargins = (
   };
 };
 
-const nextWeekdayText = (dateText: string): string => {
-  const cursor = utcMidnightOf(dateText);
-  cursor.setUTCDate(cursor.getUTCDate() + 1);
-  while (cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-  return dateTextOf(cursor);
-};
-
 @Injectable()
 export class ReplayBacktestUsecase {
   constructor(
@@ -326,7 +317,6 @@ export class ReplayBacktestUsecase {
     const tradeDateIndex = new Map(
       calendar.tradeDates.map((value, index) => [value, index]),
     );
-    const recommendDates = new Set(calendar.recommendDates);
 
     const ledger = new InMemoryPaperLedger(command.seedAmount);
     // 체결 규칙은 실전과 같은 한 벌을 쓰고, 원장만 메모리 구현으로 갈아끼운다.
@@ -350,79 +340,72 @@ export class ReplayBacktestUsecase {
       delistedProceeds: 0,
     };
 
-    const allDates = [
-      ...new Set([...calendar.recommendDates, ...calendar.tradeDates]),
-    ].sort();
-
-    for (const today of allDates) {
+    // 거래일만 돈다. 운영 추천 크론도 휴장일에는 판단을 건너뛴다(paper-recommend.autopilot-task).
+    for (const today of calendar.tradeDates) {
       // 하루 순서는 체결(시가) → 장중 손절(저가) → 밴드 판정(종가) → 추천이다. 운영에서
       // 장 시작 체결·장중 감시(5분)·장마감 평가·밴드가 19:30 추천보다 먼저 도는 것과 같고,
       // 밴드는 종가가 있는 거래일에만 판정한다.
-      if (tradeDateIndex.has(today)) {
-        await this.fillDueOrders({
-          today,
-          command,
-          barsByTicker,
-          tickerById,
-          tradeDateIndex,
-          ledger,
-          executeOrder,
-          fills,
-          expirations,
-          entryIndexByTicker,
-          state,
-        });
-        // 폐지 청산은 체결 뒤·밴드 앞이다. 그날 대기 주문이 먼저 처리돼야 이미 팔린 것을
-        // 두 번 팔지 않고, 폐지로 사라진 보유는 밴드 판정에 오르지 않는다.
-        await this.liquidateDelisted({
-          today,
-          command,
-          barsByTicker,
-          tickerById,
-          ledger,
-          executeOrder,
-          fills,
-          entryIndexByTicker,
-          state,
-        });
-        // 폐지 청산 뒤다 — 폐지로 이미 정리된 보유를 다시 팔지 않는다. 종가 밴드 앞이라
-        // 장중에 손절선을 뚫은 보유는 그날 안에 정리되고, 밴드는 살아남은 것만 본다.
-        await this.applyIntradayStop({
-          today,
-          command,
-          barsByTicker,
-          tickerById,
-          ledger,
-          executeOrder,
-          fills,
-          entryIndexByTicker,
-          state,
-        });
-        this.applyExitBand({
-          today,
-          command,
-          barsByTicker,
-          tickerById,
-          tradeDates: calendar.tradeDates,
-          ledger,
-          state,
-        });
-      }
-      if (recommendDates.has(today)) {
-        this.placeOrders({
-          today,
-          command,
-          barsByTicker,
-          tickerById,
-          tickers,
-          tradeDates: calendar.tradeDates,
-          tradeDateIndex,
-          ledger,
-          entryIndexByTicker,
-          state,
-          candidatesByAsOf: cache?.candidatesByAsOf,
-        });
-      }
+      await this.fillDueOrders({
+        today,
+        command,
+        barsByTicker,
+        tickerById,
+        tradeDateIndex,
+        ledger,
+        executeOrder,
+        fills,
+        expirations,
+        entryIndexByTicker,
+        state,
+      });
+      // 폐지 청산은 체결 뒤·밴드 앞이다. 그날 대기 주문이 먼저 처리돼야 이미 팔린 것을
+      // 두 번 팔지 않고, 폐지로 사라진 보유는 밴드 판정에 오르지 않는다.
+      await this.liquidateDelisted({
+        today,
+        command,
+        barsByTicker,
+        tickerById,
+        ledger,
+        executeOrder,
+        fills,
+        entryIndexByTicker,
+        state,
+      });
+      // 폐지 청산 뒤다 — 폐지로 이미 정리된 보유를 다시 팔지 않는다. 종가 밴드 앞이라
+      // 장중에 손절선을 뚫은 보유는 그날 안에 정리되고, 밴드는 살아남은 것만 본다.
+      await this.applyIntradayStop({
+        today,
+        command,
+        barsByTicker,
+        tickerById,
+        ledger,
+        executeOrder,
+        fills,
+        entryIndexByTicker,
+        state,
+      });
+      this.applyExitBand({
+        today,
+        command,
+        barsByTicker,
+        tickerById,
+        tradeDates: calendar.tradeDates,
+        ledger,
+        state,
+      });
+      this.placeOrders({
+        today,
+        command,
+        barsByTicker,
+        tickerById,
+        tickers,
+        tradeDates: calendar.tradeDates,
+        tradeDateIndex,
+        ledger,
+        entryIndexByTicker,
+        state,
+        candidatesByAsOf: cache?.candidatesByAsOf,
+      });
     }
 
     const benchmarkCloses =
@@ -826,10 +809,10 @@ export class ReplayBacktestUsecase {
     if (context.command.exitBand === null) {
       return;
     }
-    const targetTradeDate = nextWeekdayText(context.today);
+    const targetTradeDate = this.nextTradeDateAfter(context);
     // 체결될 거래일이 구간 안에 없으면 그 주문은 영원히 PENDING 으로 남는다. placeOrders 가
     // 같은 이유로 같은 가드를 쓴다.
-    if (!this.hasTradeDateAfter(context.tradeDates, context.today)) {
+    if (targetTradeDate === null) {
       return;
     }
     // 이미 대기 매도가 있는 종목은 건너뛴다. 보유는 체결 전까지 남아 있으므로 이 가드가
@@ -922,21 +905,14 @@ export class ReplayBacktestUsecase {
     state: ReplayState;
     candidatesByAsOf: Map<string, ScreenCandidate[]> | undefined;
   }): void {
-    const targetTradeDate = nextWeekdayText(context.today);
+    const targetTradeDate = this.nextTradeDateAfter(context);
     // 체결될 거래일이 구간 안에 없으면 그 주문은 영원히 PENDING 으로 남는다. 채점기는 이를
     // UNEXPECTED_ORDER_STATUS 이상으로 세고 주문 수도 부풀리므로 아예 만들지 않는다.
-    if (!this.hasTradeDateAfter(context.tradeDates, context.today)) {
+    if (targetTradeDate === null) {
       return;
     }
-    // 추천은 평일마다 돌지만 판단 근거는 마지막으로 마감된 거래일 종가다.
-    // 실전 크론이 19:30 에 최신 종가로 판단하는 것과 같다.
-    const asOf = this.latestTradeDateOnOrBefore(
-      context.tradeDates,
-      context.today,
-    );
-    if (asOf === null) {
-      return;
-    }
+    // 판단 근거는 그날 종가다. 실전 크론이 19:30 에 당일 종가로 판단하는 것과 같다.
+    const asOf = context.today;
     // 캐시가 있으면 같은 구간의 앞선 재생이 만든 후보를 그대로 쓴다. `screenStocks` 도
     // `constrainPaperRecommendation` 도 후보를 변형하지 않고 새 객체로 복사하므로,
     // 조합이 바뀌어도 이 배열은 같은 값으로 남는다. 단 변동성 추정량은 후보 자체를
@@ -1210,23 +1186,16 @@ export class ReplayBacktestUsecase {
   }
 
   // 체결은 봉이 있는 날에만 성사된다. tradeDates 는 구간(from~to)으로 이미 잘려 있으므로
-  // "today 뒤의 원소가 있는가" 가 곧 "구간 안에 체결될 날이 남았는가" 다. 평일 기준으로
+  // today 뒤의 첫 원소가 체결일이고, 없으면 구간 안에 체결될 날이 없는 것이다. 평일 기준으로
   // 판정하면 to 가 마지막 시세 뒤의 평일·휴장일일 때 체결되지 않는 주문을 만들게 된다.
-  private hasTradeDateAfter(tradeDates: string[], today: string): boolean {
-    return tradeDates.some((tradeDate) => tradeDate > today);
-  }
-
-  private latestTradeDateOnOrBefore(
-    tradeDates: string[],
-    target: string,
-  ): string | null {
-    let found: string | null = null;
-    for (const tradeDate of tradeDates) {
-      if (tradeDate <= target) {
-        found = tradeDate;
-      }
-    }
-    return found;
+  private nextTradeDateAfter({
+    tradeDates,
+    today,
+  }: {
+    tradeDates: string[];
+    today: string;
+  }): string | null {
+    return tradeDates.find((tradeDate) => tradeDate > today) ?? null;
   }
 
   private buildCandidates(

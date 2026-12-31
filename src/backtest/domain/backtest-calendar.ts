@@ -1,4 +1,3 @@
-import { utcMidnightOf } from '../../common/util/kst-date.util';
 export interface BuildBacktestCalendarInput {
   from: string;
   to: string;
@@ -7,9 +6,7 @@ export interface BuildBacktestCalendarInput {
 }
 
 export interface BacktestCalendar {
-  // 추천 크론이 평일마다 도는 것을 그대로 재현한다. 공휴일에도 추천은 생성된다.
-  recommendDates: string[];
-  // 체결은 봉이 있는 날에만 성사된다.
+  // 봉이 있는 날. 체결도 추천도 이날에만 한다 — 운영 추천 크론은 휴장일에 판단을 건너뛴다(#691).
   tradeDates: string[];
 }
 
@@ -21,11 +18,6 @@ const assertDateText = (value: string, label: string): void => {
       `${label}는 YYYY-MM-DD 형식이어야 합니다. 받은 값: ${value}`,
     );
   }
-};
-
-const isWeekend = (dateText: string): boolean => {
-  const day = utcMidnightOf(dateText).getUTCDay();
-  return day === 0 || day === 6;
 };
 
 // 문자열 비교(>=, <=, sort)를 쓰는 이유는 YYYY-MM-DD 가 사전순과 시간순이 일치하기 때문이다.
@@ -41,20 +33,9 @@ export const buildBacktestCalendar = (
     );
   }
 
-  const recommendDates: string[] = [];
-  const cursor = utcMidnightOf(input.from);
-  const last = utcMidnightOf(input.to);
-  while (cursor.getTime() <= last.getTime()) {
-    const dateText = cursor.toISOString().slice(0, 10);
-    if (!isWeekend(dateText)) {
-      recommendDates.push(dateText);
-    }
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-
   const tradeDates = [...new Set(input.tradeDates)]
     .filter((dateText) => dateText >= input.from && dateText <= input.to)
     .sort();
 
-  return { recommendDates, tradeDates };
+  return { tradeDates };
 };
