@@ -14,7 +14,6 @@ import {
   MissedRun,
   removeAllRepeatables,
 } from '../../common/queue/missed-repeatable-run';
-import { formatKstDateTime } from '../../common/util/kst-date.util';
 import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
 import {
   AUTOPILOT_TASK_CRON_NAME_PREFIX,
@@ -29,6 +28,11 @@ import {
   AutopilotJobData,
 } from '../domain/autopilot.type';
 import { PlaybookEntry, PlaybookLine } from '../domain/playbook.type';
+import {
+  formatMissedUsMonitor,
+  isUsMonitorTooLate,
+  US_MONITOR_TASK_ID,
+} from '../domain/us-monitor-window';
 import { resolveCronSchedule, toScheduleEnvId } from './autopilot-schedule';
 
 const LOW_FREQUENCY_RETRY_OPTIONS = {
@@ -51,12 +55,6 @@ const LINE_TARGET_ENV_KEYS: Record<
   review: 'AUTOPILOT_REVIEW_TARGET',
   harness: 'AUTOPILOT_HARNESS_TARGET',
 };
-
-// 미국장 감시는 장 마감 직후(뉴욕 16:30) 돌아 조금 늦어도 같은 종가를 본다. 다만 토스는 뉴욕 20시부터
-// 다음 거래일의 봉을 내려준다(2026-12-30 21:21 실측: 거래량 5,248주짜리 12-31 봉). 그 뒤에 돌면 그 봉을
-// 하루치로 저장하고 정작 놓친 날은 건너뛰므로, 30분 여유를 두고 예정 시각 뒤 3시간까지만 보충한다.
-const US_MONITOR_GROUP_KEY = 'stock-monitor-us';
-const US_MONITOR_CATCH_UP_WINDOW_MS = 3 * 60 * 60 * 1000;
 
 const NO_FALLBACK_LINES: ReadonlySet<PlaybookLine> = new Set(['harness']);
 
@@ -118,8 +116,11 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
     );
     const catchUps = await enqueueMissedRuns(this.queue, this.logger, {
       shouldCatchUp: ({ name, missedAt }) => {
-        if (name === US_MONITOR_GROUP_KEY) {
-          return Date.now() - missedAt <= US_MONITOR_CATCH_UP_WINDOW_MS;
+        if (name === US_MONITOR_TASK_ID) {
+          return !isUsMonitorTooLate({
+            scheduledAt: missedAt,
+            now: Date.now(),
+          });
         }
         return catchUpGroupKeys.has(name);
       },
@@ -196,14 +197,14 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
     // 꺼 둔 감시는 놓친 것이 아니다.
     const isEnabled =
       this.configService.get<string>('STOCK_MONITOR_ENABLED') === 'true';
-    if (name !== US_MONITOR_GROUP_KEY || !isEnabled) {
+    if (name !== US_MONITOR_TASK_ID || !isEnabled) {
       return;
     }
     this.notificationPublisher?.publishCronFailure({
       cronName: `${AUTOPILOT_TASK_CRON_NAME_PREFIX}${name}`,
       incidentKey: autopilotTaskIncidentKey(name),
       ownerSlackUserId: owner,
-      errorMessage: `앱이 꺼져 있어 ${formatKstDateTime(new Date(missedAt))} 회차를 놓쳤습니다.`,
+      errorMessage: formatMissedUsMonitor(missedAt),
     });
   }
 

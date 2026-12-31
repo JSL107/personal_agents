@@ -755,7 +755,9 @@ describe('AutopilotScheduler', () => {
         cronName: 'Autopilot task stock-monitor-us',
         incidentKey: 'task:stock-monitor-us',
         ownerSlackUserId: 'U1',
-        errorMessage: '앱이 꺼져 있어 2026-12-03 06:30 회차를 놓쳤습니다.',
+        errorMessage: expect.stringContaining(
+          '2026-12-03 06:30 회차를 놓쳤습니다.',
+        ),
       });
     });
   });
