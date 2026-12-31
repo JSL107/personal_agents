@@ -1,12 +1,7 @@
 import { Logger } from '@nestjs/common';
 
 import { EmbedderPort } from '../domain/port/embedder.port';
-
-// tsc(commonjs)가 import() 를 require 로 다운레벨하지 못하도록 Function 으로 감싼 진짜 ESM dynamic import.
-// @huggingface/transformers 는 ESM-only 라 require 로 로드하면 ERR_REQUIRE_ESM 발생.
-const importEsm = new Function('specifier', 'return import(specifier)') as (
-  specifier: string,
-) => Promise<unknown>;
+import { importEsm } from './esm-import.util';
 
 interface FeatureExtractionPipeline {
   (
@@ -43,19 +38,22 @@ export class LocalEmbedder implements EmbedderPort {
 
   private async loadPipeline(): Promise<FeatureExtractionPipeline> {
     if (!this.pipelinePromise) {
-      this.pipelinePromise = (async () => {
-        this.logger.log(`LocalEmbedder — 모델 로드 시작: ${this.modelId}`);
-        const mod = (await importEsm(
-          '@huggingface/transformers',
-        )) as TransformersModule;
-        const extractor = await mod.pipeline(
-          'feature-extraction',
-          this.modelId,
-        );
-        this.logger.log(`LocalEmbedder — 모델 로드 완료: ${this.modelId}`);
-        return extractor;
-      })();
+      // 실패한 로드를 남겨 두면 재시작 전까지 모든 호출이 같은 오류로 끝난다 — 비워서 다음 호출이 다시 시도하게 한다.
+      this.pipelinePromise = this.createPipeline().catch((error: unknown) => {
+        this.pipelinePromise = null;
+        throw error;
+      });
     }
     return await this.pipelinePromise;
+  }
+
+  private async createPipeline(): Promise<FeatureExtractionPipeline> {
+    this.logger.log(`LocalEmbedder — 모델 로드 시작: ${this.modelId}`);
+    const mod = (await importEsm(
+      '@huggingface/transformers',
+    )) as TransformersModule;
+    const extractor = await mod.pipeline('feature-extraction', this.modelId);
+    this.logger.log(`LocalEmbedder — 모델 로드 완료: ${this.modelId}`);
+    return extractor;
   }
 }
