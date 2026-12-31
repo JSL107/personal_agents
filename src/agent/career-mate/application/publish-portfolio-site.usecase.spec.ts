@@ -235,13 +235,35 @@ describe('PublishPortfolioSiteUsecase 계획과 적용', () => {
     });
   });
 
-  it('계획 뒤 사람이 초안을 공개하면 적용 전에 중단한다', async () => {
+  it.each([
+    ['초안을 공개하면', { published: true }],
+    ['초안을 지우고 같은 slug 로 새로 만들면', { id: 'p9' }],
+  ])('계획 뒤 사람이 %s 적용 전에 중단한다', async (_name, change) => {
     const fixture = createFixture();
     const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
-    fixture.sites[0].published = true;
+    Object.assign(fixture.sites[0], change);
     const result = await fixture.usecase.apply({ plan });
     expect(result.aborted).toMatch(/사이트 카드가 바뀌었습니다/);
     expect(fixture.client.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('적용 전 검사를 지난 뒤 공개된 초안도 쓰기 직전에 건너뛴다', async () => {
+    const fixture = createFixture();
+    const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
+    const result = await fixture.usecase.apply({
+      plan,
+      options: {
+        // snapshot 은 적용 전 검사와 첫 쓰기 사이에 불린다.
+        snapshot: async () => {
+          fixture.sites[0].published = true;
+        },
+      },
+    });
+    expect(fixture.client.updateProject).not.toHaveBeenCalled();
+    expect(result.updatedProjects).toEqual([]);
+    expect(result.failures).toEqual([
+      expect.objectContaining({ target: `project:${SLUG}` }),
+    ]);
   });
 
   it('plan은 DB와 사이트에 쓰지 않는다', async () => {

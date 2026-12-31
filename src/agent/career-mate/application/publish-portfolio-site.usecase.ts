@@ -648,6 +648,18 @@ export class PublishPortfolioSiteUsecase {
         body.featured = false;
       }
       try {
+        if (card.action === 'update') {
+          // 앞 카드를 쓰는 사이 사람이 이 초안을 공개하거나 고쳤을 수 있어 쓰기 직전에 다시 본다.
+          const latest = await this.siteClient.listProjects();
+          const site = latest.find((item) => item.slug === card.slug);
+          if (this.hasSiteDrifted({ card, site })) {
+            result.failures.push({
+              target: `project:${card.slug}`,
+              reason: '쓰기 직전에 사이트 카드가 바뀌어 건너뛰었습니다',
+            });
+            continue;
+          }
+        }
         const written =
           card.action === 'create'
             ? await this.siteClient.createProject(body)
