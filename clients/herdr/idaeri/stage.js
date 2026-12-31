@@ -40,14 +40,15 @@ const groupBy = (items, key) => {
 
 // 순서: 온 답 → 승인 → 실패 → 진행 → 내가 할 일 → 방금 완료. 같은 종류는 오래 기다린 쪽이 먼저, 한 사람은 한 번만 선다.
 // lingering: 무대에 섰다가 끝난 사람 [{ agentType, endedAt }], dismissed: 확인한 실패의 run id.
+// inbox: 나에게 볼일이 있는 것만 빠짐없이 준다. 무대의 3명 제한과 한 사람 한 줄 규칙을 쓰지 않는다.
 // snoozed: [나중에] 를 누른 할 일 { 문구: 다시 보일 시각 }, ask: 이대리에게 시킨 마지막 일.
-export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], dismissed = [], submitted = [], snoozed = {}, now }) => {
+export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], dismissed = [], submitted = [], snoozed = {}, inbox = false, now }) => {
   const people = new Map(snapshot.agents.map((agent) => [agent.agentType, agent]));
   const lastTitle = new Map();
   for (const run of activity?.recentRuns ?? []) if (!lastTitle.has(run.agentType)) lastTitle.set(run.agentType, run.title);
   const rows = [];
   const add = (row) => {
-    if (rows.some((other) => other.agentType === row.agentType)) return;
+    if (!inbox && rows.some((other) => other.agentType === row.agentType)) return;
     rows.push({ ...row, name: row.name ?? people.get(row.agentType)?.nickname ?? "이대리" });
   };
 
@@ -57,8 +58,8 @@ export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], 
 
   const approvals = snapshot.approvals.filter((approval) => !submitted.includes(approval.id));
   const byAge = [...approvals].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  for (const [agentType, cards] of groupBy(byAge, (card) => card.agentType ?? "ROUTER")) {
-    const [card] = cards;
+  for (const cards of groupBy(byAge, (card) => (inbox ? card.id : card.agentType ?? "ROUTER")).values()) {
+    const [card] = cards, agentType = card.agentType ?? "ROUTER";
     add({ kind: "approval", agentType, card, count: cards.length, label: card.failureReason ? "반영 실패" : "승인 기다림",
       time: ago(now - Date.parse(card.createdAt)), text: card.failureReason ?? firstLine(card.title) });
   }
@@ -80,7 +81,7 @@ export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], 
   const longRuns = snapshot.runs.filter((run) => now - Date.parse(run.startedAt) >= MIN_RUN_MS)
     .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
   const runGroups = groupBy(longRuns, (run) => run.agentType);
-  for (const [agentType, runs] of runGroups) {
+  for (const [agentType, runs] of inbox ? [] : runGroups) {
     add({ kind: "working", agentType, count: runs.length, label: "", time: ago(now - Date.parse(runs[0].startedAt)), text: people.get(agentType)?.bubble ?? "일하는 중" });
   }
   const review = todos.find((todo) => todo.kind === "PR_REVIEW");
@@ -91,7 +92,7 @@ export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], 
     if (now - endedAt < LINGER_MS) add({ kind: "done", agentType, label: "완료", time: "", text: lastTitle.get(agentType) ?? "" });
   }
 
-  const stage = rows.slice(0, MAX_ON_STAGE);
+  const stage = inbox ? rows : rows.slice(0, MAX_ON_STAGE);
   const busy = new Set(rows.map((row) => row.agentType));
   // 최근 활동은 이름별로 묶는다. 짧은 실행은 여기서만 보인다.
   const recent = new Map();

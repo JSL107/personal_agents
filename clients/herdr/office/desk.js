@@ -40,7 +40,7 @@ export const fetchGuests = async () => {
   const [snapshot, briefing] = await Promise.all([read("snapshot"), read("briefing").catch(() => null)]);
   const now = Date.now();
   const submitted = (shared("idaeri.submitted") ?? []).filter((item) => now - item.at < 30_000).map((item) => item.id);
-  const { stage } = buildStage({ snapshot, briefing, now, submitted });
+  const { stage } = buildStage({ snapshot, briefing, now, submitted, inbox: true });
   const before = new Map(guests().map((guest) => [guest.key, guest]));
   const next = stage.filter((row) => ["approval", "failed", "todo"].includes(row.kind)).map((row) => {
     const key = `guest-${row.kind}-${row.card?.id ?? row.runId ?? row.key}`;

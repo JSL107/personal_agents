@@ -55,4 +55,22 @@ assert.equal(view({ approvals: [card("p", null, 10)] }).stage[0].name, "이대�
 assert.equal(faceOf("PM"), "agent-16");
 // 콘솔 앱(Swift) 계산값과 같아야 한다
 assert.deepEqual(["INVEST", "SCHEDULE", "PO_EVAL", "CTO_STUDY"].map(faceOf), ["agent-10", "agent-2", "agent-13", "agent-15"]);
+// 결재함에는 볼일이 전부 온다: 3명 제한이 없고, 한 사람의 여러 건과 일하는 중인 사람의 할 일도 가리지 않는다
+const inbox = view({
+  agents: [agent("CODE_REVIEWER"), agent("B", { state: "FAILED", lastFinishedRunId: "9" })],
+  runs: [{ agentType: "CODE_REVIEWER", startedAt: at(60) }],
+  approvals: [card("p1", "A", 90), card("p2", "A", 60), card("p3", "CODE_REVIEWER", 30)],
+}, { briefing: reviewTodo, inbox: true });
+assert.deepEqual(inbox.stage.map((row) => row.card?.id ?? row.kind), ["p1", "p2", "p3", "failed", "todo"]);
+// 답을 받을 연결이 실패하면 지시를 보내지 않는다
+const { fileURLToPath } = await import("node:url");
+const { createServer } = await import("node:http");
+const { execFile } = await import("node:child_process");
+const asked = [];
+const server = createServer((request, response) => { asked.push(request.url); response.writeHead(503).end(); });
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const reply = await new Promise((resolve) => execFile(process.execPath, [fileURLToPath(new URL("ask.mjs", import.meta.url)), `http://127.0.0.1:${server.address().port}`, '{"commandId":"x"}'], (_error, stdout) => resolve(stdout)));
+server.close();
+assert.ok(JSON.parse(reply).error);
+assert.deepEqual(asked, ["/v1/console/stream"]);
 console.log("ok");

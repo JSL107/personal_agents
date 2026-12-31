@@ -7,6 +7,7 @@ const finish = (result) => { console.log(JSON.stringify(result)); process.exit(0
 try {
   // 답은 보낸 뒤에만 흘러오므로 스트림을 먼저 연다.
   const stream = await fetch(`${base}/v1/console/stream`, { signal: AbortSignal.timeout(570_000) });
+  if (!stream.ok) finish({ error: `답을 받을 연결을 열지 못해 보내지 않았어요 (서버 응답 ${stream.status})` });
   const sent = await fetch(`${base}/v1/console/command`, { method: "POST", headers: { "content-type": "application/json" }, body });
   if (!sent.ok) finish({ error: (await sent.json().catch(() => null))?.message ?? `서버 응답 ${sent.status}` });
   let buffer = "";
