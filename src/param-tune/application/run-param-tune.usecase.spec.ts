@@ -362,6 +362,8 @@ describe('RunParamTuneUsecase', () => {
         'SWING',
         'EXIT_TAKE_PROFIT_PERCENT',
         lastCompletedWindowEnd(TODAY),
+        // 백테스트 규칙 버전. 옛 규칙으로 잰 판정(버전 없는 키)은 재사용하지 않는다.
+        'r2',
         1,
         1,
         1,

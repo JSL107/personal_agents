@@ -386,7 +386,7 @@ export class ParamTuneRunPrismaRepository implements ParamTuneRunPort {
   async hasAppliedFromWindow(
     input: HasAppliedFromWindowInput,
   ): Promise<boolean> {
-    // verdictKey 는 strategy|axis|windowEnd|버전들|제외값 — 버전이 바뀌어도 같은 창이면 걸린다.
+    // verdictKey 는 strategy|axis|windowEnd|규칙 버전|버전들|제외값 — 버전이 바뀌어도 같은 창이면 걸린다.
     const found = await this.prisma.parameterTuneRun.findFirst({
       where: {
         strategy: input.strategy,
