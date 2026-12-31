@@ -7,7 +7,6 @@ import { CareerProfileRepositoryPort } from '../domain/port/career-profile.repos
 import {
   PortfolioSiteClientPort,
   PortfolioSiteProject,
-  PortfolioSiteSkillGroup,
 } from '../domain/port/portfolio-site.client.port';
 import {
   PortfolioSyncCardRepositoryPort,
@@ -43,7 +42,7 @@ const site = (
 ): PortfolioSiteProject => ({
   id: 'p1',
   slug: SLUG,
-  published: true,
+  published: false,
   sortOrder: 1,
   data: {
     slug: SLUG,
@@ -109,18 +108,7 @@ const createFixture = (options: FixtureOptions = {}) => {
         }
       }
     }),
-    createMany: jest.fn(async (items) => {
-      for (const item of items) {
-        rows.push({
-          ...item,
-          status: 'ACTIVE',
-          inheritPublished: false,
-          lastSentSortOrder: null,
-        });
-      }
-    }),
   };
-  const skillGroups: PortfolioSiteSkillGroup[] = [];
   const client: PortfolioSiteClientPort = {
     listProjects: jest.fn(async () =>
       sites.map((item) => ({ ...item, data: { ...item.data } })),
@@ -150,13 +138,6 @@ const createFixture = (options: FixtureOptions = {}) => {
       }
       return { ...found, data: { ...found.data } };
     }),
-    listSkillGroups: jest.fn(async () => skillGroups),
-    createSkillGroup: jest.fn(async (data) => {
-      const next = { id: 'g1', sortOrder: 1, data };
-      skillGroups.push(next);
-      return next;
-    }),
-    updateSkillGroup: jest.fn(async (id, data) => ({ id, sortOrder: 1, data })),
   };
   const modelRouter = stubOf<ModelRouterUsecase>({
     route: jest.fn(async ({ request }: { request: { prompt: string } }) => {
@@ -213,24 +194,76 @@ const createFixture = (options: FixtureOptions = {}) => {
 };
 
 describe('PublishPortfolioSiteUsecase 계획과 적용', () => {
-  it('채택 목록이 사이트와 정확히 맞으면 apply 때만 DB 행을 만든다', async () => {
-    const fixture = createFixture({ rows: [] });
-    const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
-    expect(plan.adoption?.mismatch).toBeUndefined();
-    expect(fixture.repository.createMany).not.toHaveBeenCalled();
-    await fixture.usecase.apply({ plan });
-    expect(fixture.repository.createMany).toHaveBeenCalledTimes(1);
-    expect(fixture.rows).toHaveLength(1);
+  it('새 저장소는 기존 카드 뒤에 비공개 초안으로 만들고 기록을 남긴다', async () => {
+    const byHuman = site({
+      id: 'human',
+      slug: 'human-card',
+      published: true,
+      sortOrder: 49,
+    });
+    const fixture = createFixture({ rows: [], sites: [byHuman] });
+    const result = await fixture.usecase.execute({ slackUserId: 'U1' });
+    expect(result.createdProjects).toEqual([SLUG]);
+    expect(fixture.client.createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        slug: SLUG,
+        published: false,
+        featured: false,
+        sortOrder: 50,
+      }),
+    );
+    expect(fixture.client.updateProject).not.toHaveBeenCalled();
+    expect(fixture.rows.map((item) => item.slug)).toEqual([SLUG]);
   });
 
-  it('채택 목록이 사이트와 다르면 적용 전에 중단한다', async () => {
-    const fixture = createFixture({ rows: [], sites: [] });
-    const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
-    expect(plan.adoption?.mismatch?.onlyInPlan).toEqual([SLUG]);
-    const result = await fixture.usecase.apply({ plan });
-    expect(result.aborted).toBeTruthy();
-    expect(fixture.repository.createMany).not.toHaveBeenCalled();
+  it.each([
+    ['기록 없는 비공개 카드', [], [site()]],
+    ['기록 없는 공개 카드', [], [site({ published: true })]],
+    ['이대리가 만들었지만 공개한 카드', [row()], [site({ published: true })]],
+    ['이대리가 만들었지만 사람이 지운 카드', [row()], []],
+  ])('%s에는 모델도 사이트도 부르지 않는다', async (_name, rows, sites) => {
+    const fixture = createFixture({ rows, sites });
+    const result = await fixture.usecase.execute({ slackUserId: 'U1' });
+    expect(fixture.modelRouter.route).not.toHaveBeenCalled();
     expect(fixture.client.createProject).not.toHaveBeenCalled();
+    expect(fixture.client.updateProject).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      notInPlan: [],
+      postCheckViolations: [],
+      failures: [],
+      aborted: null,
+    });
+  });
+
+  it.each([
+    ['초안을 공개하면', { published: true }],
+    ['초안을 지우고 같은 slug 로 새로 만들면', { id: 'p9' }],
+  ])('계획 뒤 사람이 %s 적용 전에 중단한다', async (_name, change) => {
+    const fixture = createFixture();
+    const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
+    Object.assign(fixture.sites[0], change);
+    const result = await fixture.usecase.apply({ plan });
+    expect(result.aborted).toMatch(/사이트 카드가 바뀌었습니다/);
+    expect(fixture.client.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('적용 전 검사를 지난 뒤 공개된 초안도 쓰기 직전에 건너뛴다', async () => {
+    const fixture = createFixture();
+    const plan = await fixture.usecase.plan({ slackUserId: 'U1' });
+    const result = await fixture.usecase.apply({
+      plan,
+      options: {
+        // snapshot 은 적용 전 검사와 첫 쓰기 사이에 불린다.
+        snapshot: async () => {
+          fixture.sites[0].published = true;
+        },
+      },
+    });
+    expect(fixture.client.updateProject).not.toHaveBeenCalled();
+    expect(result.updatedProjects).toEqual([]);
+    expect(result.failures).toEqual([
+      expect.objectContaining({ target: `project:${SLUG}` }),
+    ]);
   });
 
   it('plan은 DB와 사이트에 쓰지 않는다', async () => {
@@ -239,13 +272,6 @@ describe('PublishPortfolioSiteUsecase 계획과 적용', () => {
     expect(plan.cards).toHaveLength(1);
     expect(fixture.repository.upsertActive).not.toHaveBeenCalled();
     expect(fixture.client.updateProject).not.toHaveBeenCalled();
-  });
-  it('빈 테이블의 execute는 채택을 요구하고 쓰지 않는다', async () => {
-    const fixture = createFixture({ rows: [] });
-    const result = await fixture.usecase.execute({ slackUserId: 'U1' });
-    expect(result.adoptionRequired).toBe(true);
-    expect(fixture.client.updateProject).not.toHaveBeenCalled();
-    expect(fixture.repository.createMany).not.toHaveBeenCalled();
   });
   it('계획 뒤 DB가 바뀌면 fingerprint 불일치로 쓰지 않는다', async () => {
     const fixture = createFixture();
@@ -302,16 +328,6 @@ describe('PublishPortfolioSiteUsecase 계획과 적용', () => {
     ]) {
       expect(body).not.toHaveProperty(key);
     }
-  });
-  it('구성이 같아도 사이트에서 사라진 카드는 표지를 다시 지어 생성한다', async () => {
-    const fixture = createFixture();
-    await fixture.usecase.execute({ slackUserId: 'U1' });
-    fixture.sites.splice(0, fixture.sites.length);
-    const result = await fixture.usecase.execute({ slackUserId: 'U1' });
-    expect(result.createdProjects).toEqual([SLUG]);
-    expect(fixture.client.createProject).toHaveBeenCalledWith(
-      expect.objectContaining({ slug: SLUG, title: '새 제목' }),
-    );
   });
   it('성과 줄이 전부 빠지면 줄마다 제외 사유를 실어 한 번 더 요청한다', async () => {
     const fixture = createFixture({

@@ -8,7 +8,6 @@ describe('PortfolioSyncCardPrismaRepository', () => {
       findMany: jest.fn(),
       upsert: jest.fn(),
       updateMany: jest.fn(),
-      createMany: jest.fn(),
     };
     const repository = new PortfolioSyncCardPrismaRepository(
       stubOf<PrismaService>({
@@ -17,36 +16,6 @@ describe('PortfolioSyncCardPrismaRepository', () => {
     );
     return { repository, portfolioSyncCard };
   };
-
-  it('채택 행을 한 번의 createMany 로 ACTIVE 상태로 저장한다', async () => {
-    const { repository, portfolioSyncCard } = createRepository();
-    await repository.createMany([
-      {
-        slug: 'alpha-pr-1',
-        siteProjectId: 'site-1',
-        repo: 'owner/alpha',
-        topicIndex: 1,
-        memberPrs: [],
-        coverOf: null,
-      },
-      {
-        slug: 'beta-pr-2',
-        siteProjectId: 'site-2',
-        repo: 'owner/beta',
-        topicIndex: 1,
-        memberPrs: [],
-        coverOf: null,
-      },
-    ]);
-
-    expect(portfolioSyncCard.createMany).toHaveBeenCalledTimes(1);
-    expect(portfolioSyncCard.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({ slug: 'alpha-pr-1', status: 'ACTIVE' }),
-        expect.objectContaining({ slug: 'beta-pr-2', status: 'ACTIVE' }),
-      ],
-    });
-  });
 
   it('sortOrder 를 보내지 않은 갱신은 마지막 봇 값을 건드리지 않는다', async () => {
     const { repository, portfolioSyncCard } = createRepository();

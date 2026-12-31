@@ -52,7 +52,6 @@ const card = (
   coverHash: '',
   regenerate: false,
   coverPassed: false,
-  coverWasPublic: false,
   sortOrderSent: null,
   sortOrderOwned: null,
   body,

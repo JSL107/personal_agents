@@ -148,69 +148,33 @@ export const baseFingerprint = (rows: PortfolioSyncCardRow[]): string => {
   return fingerprint;
 };
 
-export interface SiteProjectForAdoption {
+interface SiteCardState {
   id: string;
-  slug: string;
-  title: string;
+  published: boolean;
 }
 
-export interface CardForAdoption {
-  slug: string;
-  repo: string;
+interface CardRecord {
+  siteProjectId: string | null;
 }
 
-export interface AdoptionPlan {
-  rows: {
-    slug: string;
-    siteProjectId: string;
-    repo: string;
-    topicIndex: number;
-    memberPrs: string[];
-    coverOf: null;
-  }[];
-  table: { slug: string; siteProjectId: string; title: string }[];
-  mismatch?: { onlyInPlan: string[]; onlyOnSite: string[] };
-}
-
-export const planAdoption = ({
-  cards,
-  siteProjects,
+// 이대리가 써도 되는 카드인가. 기록(row)은 이대리가 만든 카드에만 생긴다.
+// - 기록이 없으면 사이트에도 없을 때만 새로 만든다. 있으면 사람이 만든 카드다.
+// - 기록이 있으면 같은 카드가 아직 비공개 초안일 때만 고친다. 공개했거나 지운 뒤에는 사람의 결정을 따른다.
+export const isManagedCard = ({
+  site,
+  row,
 }: {
-  cards: CardForAdoption[];
-  siteProjects: SiteProjectForAdoption[];
-}): AdoptionPlan => {
-  const siteBySlug = new Map(
-    siteProjects.map((project) => [project.slug, project]),
-  );
-  const plannedSlugs = new Set(cards.map((card) => card.slug));
-  const onlyInPlan = cards
-    .map((card) => card.slug)
-    .filter((slug) => !siteBySlug.has(slug))
-    .sort();
-  const onlyOnSite = siteProjects
-    .map((project) => project.slug)
-    .filter((slug) => !plannedSlugs.has(slug))
-    .sort();
-  if (onlyInPlan.length > 0 || onlyOnSite.length > 0) {
-    return { rows: [], table: [], mismatch: { onlyInPlan, onlyOnSite } };
+  site: SiteCardState | undefined;
+  row: CardRecord | undefined;
+}): boolean => {
+  if (!row) {
+    return !site;
   }
-  const rows = cards.map((card) => ({
-    slug: card.slug,
-    siteProjectId: (siteBySlug.get(card.slug) as SiteProjectForAdoption).id,
-    repo: card.repo.trim().toLowerCase(),
-    topicIndex: 1,
-    memberPrs: [],
-    coverOf: null,
-  }));
-  const table = cards.map((card) => {
-    const project = siteBySlug.get(card.slug) as SiteProjectForAdoption;
-    return {
-      slug: card.slug,
-      siteProjectId: project.id,
-      title: project.title,
-    };
-  });
-  return { rows, table };
+  if (!site || site.id !== row.siteProjectId) {
+    return false;
+  }
+  const isDraft = !site.published;
+  return isDraft;
 };
 
 export const mergeGithubLink = ({

@@ -19,22 +19,18 @@ const context = { ownerSlackUserId: 'U1', firedAtKst: '2026-08-18' };
 const RESULT: PublishPortfolioSiteResult = {
   createdProjects: [],
   updatedProjects: [],
-  createdSkillGroups: [],
-  updatedSkillGroups: [],
   skippedTitles: [],
   unnamedKeys: [],
   failures: [],
   missingAfterPublish: [],
   agentRunId: 1,
   regenerated: [],
-  overwrittenPublic: [],
   coverFailed: [],
   blankedFields: [],
   postCheckViolations: [],
   notInPlan: [],
   unknownTechTerms: [],
   planViolations: [],
-  adoptionRequired: false,
   aborted: null,
 };
 

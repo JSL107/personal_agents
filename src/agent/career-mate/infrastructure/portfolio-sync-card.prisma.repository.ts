@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
-  PortfolioSyncCardAdoptionRow,
   PortfolioSyncCardRepositoryPort,
   PortfolioSyncCardRow,
   PortfolioSyncCardStatus,
@@ -66,18 +65,6 @@ export class PortfolioSyncCardPrismaRepository implements PortfolioSyncCardRepos
     await this.prisma.portfolioSyncCard.updateMany({
       where: { slug: { in: slugs } },
       data: { coverOf: null },
-    });
-  }
-
-  async createMany(rows: PortfolioSyncCardAdoptionRow[]): Promise<void> {
-    if (rows.length === 0) {
-      return;
-    }
-    await this.prisma.portfolioSyncCard.createMany({
-      data: rows.map((row) => ({
-        ...row,
-        status: 'ACTIVE',
-      })),
     });
   }
 }
