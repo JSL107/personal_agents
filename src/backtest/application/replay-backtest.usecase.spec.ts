@@ -14,7 +14,7 @@ import {
 const BAR_COUNT = 240;
 
 // 실제 DailyPrice 에는 휴장일 행이 없으므로 합성 봉도 평일만 만든다.
-// 주말이 섞이면 재생 달력의 두 축(추천=평일 / 체결=거래일)이 검증되지 않는다.
+// 주말이 섞이면 휴장일에 추천·체결하지 않는지 검증되지 않는다.
 const weekdayDates = (count: number): Date[] => {
   const dates: Date[] = [];
   const cursor = new Date(Date.UTC(2026, 0, 1));
@@ -467,9 +467,9 @@ describe('ReplayBacktestUsecase', () => {
     expect(result.metrics.maximumWeightPercent).toBeGreaterThan(30);
   });
 
-  // 휴장일에도 추천은 돌지만 상위 종목은 이미 대기 주문이다. 그 자리를 다음 순위로 채우지
-  // 않으면 연휴 뒤 정원을 넘겨 한꺼번에 체결되는 실전 현상이 백테스트에 나타나지 않는다.
-  it('휴장일에 대기 주문이 쌓이면 다음 순위까지 주문해 개장일 동시 체결을 재현한다', async () => {
+  // 운영 추천 크론은 휴장일에 판단을 건너뛴다(#691). 재생이 휴장일에도 추천하면 상위 종목이
+  // 이미 대기 중이라 다음 순위까지 주문하고, 개장일에 정원을 넘겨 한꺼번에 체결된다.
+  it('휴장일에는 추천하지 않아 개장일에 정원을 넘겨 체결하지 않는다', async () => {
     const usecase = new ReplayBacktestUsecase(
       repositoryOf(manyTickerBars([219]), MANY_TICKERS),
     );
@@ -480,10 +480,8 @@ describe('ReplayBacktestUsecase', () => {
       to: dateText(TRADE_DATES[222]),
     });
 
-    expect(result.metrics.maximumFillsInOneDay).toBeGreaterThan(
-      command.maximumPositions,
-    );
-    expect(result.metrics.burstFillDayCount).toBeGreaterThan(0);
+    expect(result.metrics.maximumFillsInOneDay).toBe(command.maximumPositions);
+    expect(result.metrics.burstFillDayCount).toBe(0);
   });
 
   // 백테스트 원장은 채점기가 그대로 먹는 형태로 쌓인다. 규칙 버전이 빠지거나 엉뚱한 값이면
