@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 
 import { LLM_CLI_TIMEOUT_MS } from '../../common/llm/llm-timeout.constant';
 import { redactPii } from '../../common/util/pii-redaction.util';
+import { isRecord } from '../../common/util/type-guard.util';
 import { ClaudeAuthSuspectException } from '../domain/cli-provider.exception';
 import {
   CompletionRequest,
@@ -26,6 +27,7 @@ const CLAUDE_EXECUTABLE = 'claude';
 // 공유 상수 — worker lockDuration(common/queue/worker-options.constant.ts) 도 이 값을 참조한다.
 const CLAUDE_DEFAULT_TIMEOUT_MS = LLM_CLI_TIMEOUT_MS;
 const STREAM_TAIL_LIMIT = 2000;
+const EXIT_REASON_LIMIT = 300;
 
 // Claude Max 구독 기반의 claude CLI 를 print 모드(`-p`)로 호출하는 어댑터.
 // Code Reviewer / BE 에이전트가 사용하는 경로 (기획서 §13). Claude Max 구독 쿼터로 동작.
@@ -131,19 +133,89 @@ const CLAUDE_AUTH_STDERR_KEYWORDS = [
   'expired',
 ];
 
+// stdout JSON 의 result 에 오는 인증·한도 문구 (CLI 2.1.358 실측·바이너리 문구 기준). stderr 에는 프롬프트
+// 본문이 섞일 수 있어 이 넓은 목록을 쓰지 않는다. 예: 무효 토큰은 "Failed to authenticate. API Error: 401 ..."
+// 로 와서 위 stderr 키워드에는 하나도 걸리지 않는다.
+const CLAUDE_AUTH_REASON_KEYWORDS = [
+  ...CLAUDE_AUTH_STDERR_KEYWORDS,
+  'authenticat',
+  'login',
+  'api key',
+  'revoked',
+  'usage limit',
+  'spend limit',
+  '-hour limit',
+  'weekly limit',
+  'hit your',
+  'out of usage',
+  'out of extra usage',
+  'credit balance',
+  'organization has been disabled',
+  'not have access to claude',
+];
+
+// 서버 혼잡으로 인한 일시 제한 — CLI 가 사용자 한도가 아니라고 직접 밝히는 문구다.
+const CLAUDE_SERVER_THROTTLE_PHRASE = 'not your usage limit';
+
+const isAuthReason = (exitReason: string): boolean => {
+  const lowered = exitReason.toLowerCase();
+  if (lowered.includes(CLAUDE_SERVER_THROTTLE_PHRASE)) {
+    return false;
+  }
+  const hasAuthKeyword = CLAUDE_AUTH_REASON_KEYWORDS.some((keyword) =>
+    lowered.includes(keyword),
+  );
+  return hasAuthKeyword;
+};
+
+// 파싱 오류 문구에는 stdout 일부가 실리므로 버리고 null 만 돌려준다.
+const parseJsonOrNull = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+// exit≠0 일 때 stdout JSON 에서 실패 사유만 꺼낸다. is_error 가 아니면 result 는 모델 응답 본문이라
+// 사유로 쓰지 않는다. 읽을 사유가 없으면 null — 호출부는 stderr 만으로 판정한다.
+export const readClaudeExitReason = (stdout: string): string | null => {
+  const parsed = parseJsonOrNull(stdout);
+  if (!isRecord(parsed) || parsed.is_error !== true) {
+    return null;
+  }
+  if (typeof parsed.result !== 'string') {
+    return null;
+  }
+  // 길이는 싣는 쪽(toShownReason)에서 자른다 — 여기서 자르면 뒤쪽 인증 문구를 판정이 놓친다.
+  const reason = redactPii(parsed.result).replace(/\s+/g, ' ').trim();
+  if (reason.length === 0) {
+    return null;
+  }
+  return reason;
+};
+
+const toShownReason = (exitReason: string): string =>
+  exitReason.slice(0, EXIT_REASON_LIMIT);
+
 export const isClaudeAuthSuspect = ({
   code,
   stderrTail,
+  exitReason = null,
 }: {
   code: number | null;
   stderrTail: string;
+  exitReason?: string | null;
 }): boolean => {
   if (code !== 1) {
     return false;
   }
+  if (exitReason !== null && isAuthReason(exitReason)) {
+    return true;
+  }
   const trimmed = stderrTail.trim();
   if (trimmed.length === 0) {
-    return true;
+    return exitReason === null;
   }
   const lowered = trimmed.toLowerCase();
   return CLAUDE_AUTH_STDERR_KEYWORDS.some((keyword) =>
@@ -154,15 +226,24 @@ export const isClaudeAuthSuspect = ({
 export const buildClaudeExitErrorMessage = ({
   code,
   stderrTail,
+  exitReason = null,
 }: {
   code: number | null;
   stderrTail: string;
+  exitReason?: string | null;
 }): string => {
   // 문구에는 가린 꼬리를 싣고, 인증 판별은 원문으로 한다(마스킹 표식에 판별 키워드가 없다).
   const tail = redactPii(stderrTail).trim();
-  if (isClaudeAuthSuspect({ code, stderrTail })) {
+  if (isClaudeAuthSuspect({ code, stderrTail, exitReason })) {
+    // 사유는 안내문 앞에 둔다 — ModelRouterUsecase 가 Slack 에 첫 줄 120자만 싣는다.
+    const reason =
+      exitReason === null ? '.' : `: ${toShownReason(exitReason)} —`;
     const suffix = tail.length > 0 ? ` stderr=${tail}` : ' (no stderr)';
-    return `claude CLI 인증 만료 / 쿼터 소진 의심 (exit=${code}). \`claude\` 를 한 번 대화형으로 실행해 재인증 또는 쿼터 reset 을 확인해주세요.${suffix}`;
+    return `claude CLI 인증 만료 / 쿼터 소진 의심 (exit=${code})${reason} \`claude\` 를 한 번 대화형으로 실행해 재인증 또는 쿼터 reset 을 확인해주세요.${suffix}`;
+  }
+  if (exitReason !== null) {
+    const suffix = tail.length > 0 ? ` stderr=${tail}` : '';
+    return `claude CLI 비정상 종료 (exit=${code}): ${toShownReason(exitReason)}${suffix}`;
   }
   return `claude CLI 비정상 종료 (exit=${code}): ${tail || '(no stderr)'}`;
 };
@@ -326,18 +407,28 @@ export class ClaudeCliProvider implements ModelProviderPort {
         }
         // 로그·예외 문구에는 가린 꼬리만 싣는다 — stderr 에 프롬프트 본문이 섞여 오고 이 문구가
         // 로그·원장·호출 기록으로 퍼진다. 인증 판별은 원문으로 한다.
-        const authSuspect = isClaudeAuthSuspect({ code, stderrTail });
+        const exitReason = readClaudeExitReason(stdoutChunks.join(''));
+        const authSuspect = isClaudeAuthSuspect({
+          code,
+          stderrTail,
+          exitReason,
+        });
         const safeTail = redactPii(stderrTail);
-        const message = buildClaudeExitErrorMessage({ code, stderrTail });
+        const message = buildClaudeExitErrorMessage({
+          code,
+          stderrTail,
+          exitReason,
+        });
+        const reasonLog = `reason=${toShownReason(exitReason ?? '(none)')}`;
         if (authSuspect) {
           this.logger.error(
-            `claude CLI exit=${code} AUTH_SUSPECT stderr=${safeTail.slice(-200) || '(empty)'}`,
+            `claude CLI exit=${code} AUTH_SUSPECT ${reasonLog} stderr=${safeTail.slice(-200) || '(empty)'}`,
           );
           reject(new ClaudeAuthSuspectException(message));
           return;
         }
         this.logger.error(
-          `claude CLI exit=${code} stderr=${safeTail.slice(-200)}`,
+          `claude CLI exit=${code} ${reasonLog} stderr=${safeTail.slice(-200)}`,
         );
         reject(new Error(message));
       });

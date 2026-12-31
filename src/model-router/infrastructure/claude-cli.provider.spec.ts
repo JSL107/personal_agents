@@ -1,3 +1,8 @@
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+
+import { Logger } from '@nestjs/common';
+
 import { ClaudeAuthSuspectException } from '../domain/cli-provider.exception';
 import {
   buildClaudeAdditionalEnv,
@@ -7,7 +12,15 @@ import {
   ClaudeCliProvider,
   isClaudeAuthSuspect,
   parseClaudeJsonOutput,
+  readClaudeExitReason,
 } from './claude-cli.provider';
+
+jest.mock('node:child_process', () => ({
+  ...jest.requireActual<typeof import('node:child_process')>(
+    'node:child_process',
+  ),
+  spawn: jest.fn(),
+}));
 
 describe('ClaudeCliProvider image rejection', () => {
   it('이미지 요청은 CLI 호출 전에 명시적으로 거부한다', async () => {
@@ -189,6 +202,161 @@ describe('buildClaudeExitErrorMessage — 사용자 향 안내', () => {
     });
     expect(message).toBe(
       'claude CLI 비정상 종료 (exit=2): prompt: GH=[REDACTED:github_pat]',
+    );
+  });
+});
+
+const errorJson = (result: unknown): string =>
+  JSON.stringify({ type: 'result', is_error: true, result });
+
+describe('readClaudeExitReason — exit≠0 stdout 에서 사유만 꺼내기', () => {
+  it('is_error 응답의 result 를 한 줄로 돌려준다', () => {
+    expect(
+      readClaudeExitReason(errorJson('Not logged in ·\n Please run /login')),
+    ).toBe('Not logged in · Please run /login');
+  });
+
+  it.each([
+    ['빈 stdout', ''],
+    ['깨진 JSON', '{"is_error":true,"result":"Not lo'],
+    ['객체가 아닌 JSON', '[1]'],
+    ['result 가 문자열이 아님', errorJson({ text: 'x' })],
+    ['빈 result', errorJson('  ')],
+    ['모델 응답 본문', JSON.stringify({ is_error: false, result: '본문' })],
+  ])('%s 이면 null', (_label, stdout) => {
+    expect(readClaudeExitReason(stdout)).toBeNull();
+  });
+
+  it('토큰을 가린다', () => {
+    const reason = readClaudeExitReason(errorJson(`key ghp_${'a'.repeat(36)}`));
+    expect(reason).toBe('key [REDACTED:github_pat]');
+  });
+});
+
+describe('isClaudeAuthSuspect — stdout 사유 반영', () => {
+  it.each([
+    'Not logged in · Please run /login',
+    'Failed to authenticate. API Error: 401 OAuth access token is invalid.',
+    'Failed to authenticate: OAuth session expired and could not be refreshed',
+    'Invalid API key · Fix external API key',
+    "You've hit your session limit · resets 3am",
+    'Credit balance is too low',
+    '5-hour limit reached · resets 3am',
+    "You're out of usage credits.",
+  ])('인증·한도 사유면 의심: %s', (exitReason) => {
+    expect(isClaudeAuthSuspect({ code: 1, stderrTail: '', exitReason })).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    "There's an issue with the selected model (x). It may not exist or you may not have access to it.",
+    'API Error: 500 Internal server error',
+    'Prompt is too long',
+    'Context limit reached',
+    'API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited',
+  ])('다른 원인이 분명하면 의심 아님: %s', (exitReason) => {
+    expect(isClaudeAuthSuspect({ code: 1, stderrTail: '', exitReason })).toBe(
+      false,
+    );
+  });
+
+  it('사유가 다른 원인이어도 stderr 의 인증 키워드는 계속 의심한다', () => {
+    expect(
+      isClaudeAuthSuspect({
+        code: 1,
+        stderrTail: 'Please run /login',
+        exitReason: 'API Error: Connection error',
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('ClaudeCliProvider — CLI 가 exit=1 로 끝날 때', () => {
+  const completeWithExit = async ({
+    stdout,
+    stderr = '',
+  }: {
+    stdout: string;
+    stderr?: string;
+  }): Promise<unknown> => {
+    const child = Object.assign(new EventEmitter(), {
+      pid: undefined,
+      stdin: Object.assign(new EventEmitter(), {
+        write: jest.fn(),
+        end: jest.fn(),
+      }),
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+    });
+    jest.mocked(spawn).mockImplementation(() => {
+      setImmediate(() => {
+        child.stdout.emit('data', Buffer.from(stdout));
+        child.stderr.emit('data', Buffer.from(stderr));
+        child.emit('close', 1);
+      });
+      return child as unknown as ReturnType<typeof spawn>;
+    });
+    const provider = new ClaudeCliProvider({
+      get: () => undefined,
+    } as unknown as ConstructorParameters<typeof ClaudeCliProvider>[0]);
+    return await provider
+      .complete({ prompt: 'x' })
+      .catch((error: unknown) => error);
+  };
+
+  let errorLog: jest.SpyInstance;
+  beforeEach(() => {
+    errorLog = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+  });
+  afterEach(() => {
+    errorLog.mockRestore();
+  });
+
+  it('미로그인은 인증 의심으로 던지고, 사유가 Slack 에 실리는 첫 120자 안에 있다', async () => {
+    const error = await completeWithExit({
+      stdout: errorJson('Not logged in · Please run /login'),
+    });
+    expect(error).toBeInstanceOf(ClaudeAuthSuspectException);
+    expect((error as Error).message.slice(0, 120)).toContain(
+      'Not logged in · Please run /login',
+    );
+  });
+
+  it('모델 이름 오류는 일반 실패로 던지고 사유를 싣는다', async () => {
+    const error = await completeWithExit({
+      stdout: errorJson("There's an issue with the selected model (x)."),
+    });
+    expect(error).not.toBeInstanceOf(ClaudeAuthSuspectException);
+    expect((error as Error).message).toBe(
+      "claude CLI 비정상 종료 (exit=1): There's an issue with the selected model (x).",
+    );
+  });
+
+  it('인증 문구가 300자 뒤에 있어도 인증 의심으로 던지고, 문구와 로그에는 300자까지만 싣는다', async () => {
+    const error = await completeWithExit({
+      stdout: errorJson(
+        `${'가'.repeat(290)} ghp_${'a'.repeat(36)} Please run /login`,
+      ),
+    });
+    expect(error).toBeInstanceOf(ClaudeAuthSuspectException);
+    const exposed = [
+      (error as Error).message,
+      errorLog.mock.calls.flat().join(' '),
+    ];
+    exposed.forEach((text) => {
+      expect(text).toContain('가'.repeat(290));
+      expect(text).not.toContain('ghp_');
+      expect(text).not.toContain('Please run /login');
+    });
+  });
+
+  it('읽을 사유가 없으면 인증 의심을 유지하고 stdout 원문은 싣지 않는다', async () => {
+    const error = await completeWithExit({ stdout: '깨진 응답 본문' });
+    expect(error).toBeInstanceOf(ClaudeAuthSuspectException);
+    expect((error as Error).message).not.toContain('깨진 응답 본문');
+    expect(errorLog.mock.calls.flat().join(' ')).not.toContain(
+      '깨진 응답 본문',
     );
   });
 });
