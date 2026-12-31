@@ -1227,7 +1227,7 @@ describe('ReviewPullRequestUsecase', () => {
       error.mockRestore();
     });
 
-    describe('한눈에 보기 (PR_REVIEW_GLANCE_REPOS)', () => {
+    describe('한눈에 보기', () => {
       const glance: PrGlance = {
         change: PrGlanceChange.NONE,
         noneReason: '문서만 바뀐다',
@@ -1240,7 +1240,6 @@ describe('ReviewPullRequestUsecase', () => {
       };
       const glanceText = JSON.stringify(glance);
       const env: Record<string, string> = {
-        PR_REVIEW_GLANCE_REPOS: 'foo/bar',
         PR_REVIEW_REPO_READ_REPOS: 'foo/bar',
         PR_REVIEW_INLINE_REPOS: 'foo/bar',
       };
@@ -1392,8 +1391,6 @@ describe('ReviewPullRequestUsecase', () => {
       });
 
       it.each([
-        ['비어 있으면', { PR_REVIEW_GLANCE_REPOS: '' }, {}],
-        ['다른 레포만 적혀 있으면', { PR_REVIEW_GLANCE_REPOS: 'org/x' }, {}],
         ['게시 허용 목록 밖이면', { PR_REVIEW_INLINE_REPOS: 'org/x' }, {}],
         ['연습 모드면', {}, { dryRun: true }],
         ['게시하지 않는 리뷰면', {}, { publish: false }],
@@ -1413,6 +1410,17 @@ describe('ReviewPullRequestUsecase', () => {
           expect(ledgerOutput.value).toEqual(validReview);
         },
       );
+
+      it('사본을 열지 않는 레포도 게시 허용 목록에 있으면 diff 만으로 만든다', async () => {
+        routeWith(async () => completionOf(glanceText));
+
+        const outcome = await buildGlanceUsecase({
+          PR_REVIEW_REPO_READ_REPOS: '',
+        }).execute(reviewInput);
+
+        expect(outcome.glance).toEqual(glance);
+        expect(glanceCalls()[0][0].request.readableRoots).toBeUndefined();
+      });
 
       it('publish 를 넘기지 않는 스윕도 만든다', async () => {
         routeWith(async () => completionOf(glanceText));

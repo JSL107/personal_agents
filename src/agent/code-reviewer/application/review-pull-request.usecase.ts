@@ -156,7 +156,7 @@ export type ReviewPullRequestOutcome = AgentRunOutcome<PullRequestReview> & {
   // repoRead 를 켠 회차만 있다.
   repoRead?: RepoReadStatus;
   threatModel?: ThreatModelUsage;
-  // 한눈에 보기를 켠 레포에서 생성에 성공한 회차만 있다. 실패 사유는 원장 output.glance 에 남는다.
+  // 게시할 회차에서 한눈에 보기 생성에 성공했을 때만 있다. 실패 사유는 원장 output.glance 에 남는다.
   glance?: PrGlance;
 };
 // 이름 하나당 사용처를 실을 파일 수와 파일당 구간 수. 검색 결과는 관련도 순이다.
@@ -274,11 +274,12 @@ export class ReviewPullRequestUsecase {
     const glanceHolder: { result?: PrGlanceResult } = {};
     const willPublish =
       publish === true || triggerType === TriggerType.PR_REVIEW_SWEEP;
+    // 코멘트를 달 회차에만 만든다 — 연습 모드·게시 허용 목록 밖·재생에서는 모델을 부르지 않는다.
     const wantsGlance =
       configuredRepoRead === true &&
       willPublish &&
       dryRun !== true &&
-      this.isGlanceEnabled(ref.repo);
+      isRepoAllowed(ref.repo, this.publishAllowlistRaw());
     const inputSnapshot = {
       prRef,
       repo: ref.repo,
@@ -565,17 +566,6 @@ export class ReviewPullRequestUsecase {
   private publishAllowlistRaw(): string | undefined {
     const raw = this.writers?.publishAllowlistRaw();
     return raw ?? this.configService?.get<string>('PR_REVIEW_INLINE_REPOS');
-  }
-
-  // 켠 레포라도 코멘트를 달 수 없으면(게시 허용 목록 밖) 모델을 부르지 않는다.
-  private isGlanceEnabled(repo: string): boolean {
-    const isConfigured = isRepoReadConfigured({
-      raw: this.configService?.get<string>('PR_REVIEW_GLANCE_REPOS'),
-      repo,
-    });
-    const isEnabled =
-      isConfigured && isRepoAllowed(repo, this.publishAllowlistRaw());
-    return isEnabled;
   }
 
   // 리뷰가 끝난 뒤 한눈에 보기를 기한까지만 기다린다. 늦게 온 결과는 버린다.
