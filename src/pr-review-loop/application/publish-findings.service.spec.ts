@@ -1128,6 +1128,25 @@ describe('PublishFindingsService.upsertRiskMap', () => {
     );
   });
 
+  it('PR 본문에 전/후 그림이 있으면 본문에 없는 물음만 얹는다', async () => {
+    const detail = {
+      ...input().detail,
+      body: '```mermaid\nB["이전"] --> A["이후"]\n```',
+    };
+    const glance = {
+      ...GLANCE,
+      change: PrGlanceChange.CHANGED,
+      headline: '알림으로 안다',
+      questions: ['직접 돌아와야 할까요?'],
+    };
+
+    await service.upsertRiskMap(input({ detail, glance }));
+
+    const [{ body }] = github.addIssueComment.mock.calls[0];
+    expect(body).toContain('직접 돌아와야 할까요?');
+    expect(body).not.toContain('알림으로 안다');
+  });
+
   it('이번 회차에 한눈에 보기가 없으면 옛 커밋의 한눈에 보기를 남기지 않는다', async () => {
     await service.upsertRiskMap(input({ glance: GLANCE }));
     const [{ body }] = github.addIssueComment.mock.calls[0];

@@ -30,14 +30,14 @@ const baseMap: RiskMap = {
 
 describe('buildRiskMapCommentBody', () => {
   it('마커로 시작하고 숨은 표식으로 끝난다', () => {
-    const body = buildRiskMapCommentBody({ map: baseMap });
+    const body = buildRiskMapCommentBody({ map: baseMap, prBody: '' });
 
     expect(body.startsWith(`${IDAERI_REVIEW_MARKER} · 위험 지도`)).toBe(true);
     expect(body.endsWith(RISK_MAP_COMMENT_TAG)).toBe(true);
   });
 
   it('등급·점수·사유와 파일 표를 싣는다', () => {
-    const body = buildRiskMapCommentBody({ map: baseMap });
+    const body = buildRiskMapCommentBody({ map: baseMap, prBody: '' });
 
     expect(body).toContain('**👀 가볍게 확인** · 위험 점수 31/100');
     expect(body).toContain('- DB 스키마·마이그레이션 변경');
@@ -49,6 +49,7 @@ describe('buildRiskMapCommentBody', () => {
 
   it('표를 깨는 문자가 든 경로는 걷어낸다', () => {
     const body = buildRiskMapCommentBody({
+      prBody: '',
       map: {
         ...baseMap,
         startHere: [
@@ -63,6 +64,7 @@ describe('buildRiskMapCommentBody', () => {
 
   it('목록이 비면 표를 빼고, 못 본 범위는 인용으로 적는다', () => {
     const body = buildRiskMapCommentBody({
+      prBody: '',
       map: {
         ...baseMap,
         startHere: [],
@@ -79,6 +81,7 @@ describe('buildRiskMapCommentBody', () => {
 
   it('상한 밖 파일은 점수가 낮은 파일과 따로 안내한다', () => {
     const body = buildRiskMapCommentBody({
+      prBody: '',
       map: {
         ...baseMap,
         lowCount: 2,
