@@ -37,6 +37,8 @@ export interface ReelPublishPayload {
   coverOffsetMs?: number;
   segmentFields?: SegmentField[];
   story?: StoryVideo;
+  // 승인 전에 사람이 직접 볼 것(사실 검증 단계가 적는다). 카드 안내용이라 게시 동작에는 쓰지 않는다.
+  ownerChecks?: string[];
 }
 export interface ClaimReelInput {
   reelKey: string;

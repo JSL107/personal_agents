@@ -291,6 +291,15 @@ const formatPreview = (reel: ReelPublishPayload): string => {
       `스토리: ${escapeSlackMrkdwn(reel.story.videoPath)}`,
     );
   }
+  // 캡션이 길어도 승인 전에 눈에 띄게 캡션보다 앞에 둔다.
+  if (reel.ownerChecks && reel.ownerChecks.length > 0) {
+    lines.push(
+      '',
+      '👀 *승인 전에 직접 확인할 것*',
+      ...reel.ownerChecks.map((check) => `• ${escapeSlackMrkdwn(check)}`),
+      '',
+    );
+  }
   lines.push(
     '✅ 적용을 누르면 바로 공개됩니다.',
     '',

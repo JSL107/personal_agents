@@ -78,6 +78,7 @@ describe('ReelsPublishOfferAutopilotTask', () => {
     caption = '하루 캡션',
     segments = ['ai', 'dev'],
     withStory = true,
+    ownerChecks = undefined as string[] | undefined,
   } = {}) => {
     const directory = join(root, DAY, 'daily');
     await mkdir(directory, { recursive: true });
@@ -93,7 +94,10 @@ describe('ReelsPublishOfferAutopilotTask', () => {
         title: '이제 평가를 의심해요 · 버그를 먼저 찾아 줘요',
         duration: 58.4,
         cover_offset_ms: 58_150,
-        segments: segments.map((field) => ({ field })),
+        segments: segments.map((field) => ({
+          field,
+          segment: { owner_checks: ownerChecks },
+        })),
       }),
     );
   };
@@ -161,6 +165,22 @@ describe('ReelsPublishOfferAutopilotTask', () => {
     expect(result.guardKeySuffix).toMatch(
       new RegExp(`^card:${DAY}/daily:[0-9a-f]{12}$`),
     );
+  });
+
+  it('확인할 것이 있으면 캡션보다 앞에 싣고, 없으면 그 칸을 뺀다', async () => {
+    await addDaily({ segments: ['ai'], ownerChecks: ['A & B 입장 확인'] });
+    const text = (await makeTask().run(CONTEXT)).previews?.[0].previewText;
+
+    expect(text).toContain(
+      '👀 *승인 전에 직접 확인할 것*\n• A &amp; B 입장 확인\n',
+    );
+    expect(text?.indexOf('직접 확인할 것')).toBeLessThan(
+      text?.indexOf('하루 캡션') ?? -1,
+    );
+
+    await addDaily({ segments: ['ai'] });
+    const plain = (await makeTask().run(CONTEXT)).previews?.[0].previewText;
+    expect(plain).not.toContain('직접 확인할 것');
   });
 
   it('카드는 그날 KST 자정에 만료된다', async () => {

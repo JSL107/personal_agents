@@ -22,6 +22,8 @@ const REEL_SCRIPT_PATTERN = {
   cover_offset_ms: P.optional(P.number.int()),
   segments: P.array({
     field: P.union(InstagramPostField.AI, InstagramPostField.DEV),
+    // 2026-12-31 전에 만든 대본에는 owner_checks 가 없다.
+    segment: P.optional({ owner_checks: P.optional(P.array(P.string)) }),
   }),
 };
 
@@ -74,6 +76,9 @@ export const scanReadyReels = async ({
     }
 
     const story = await readStory({ reelDir, reelKey });
+    const ownerChecks = script.segments.flatMap(
+      ({ segment }) => segment?.owner_checks ?? [],
+    );
     result.ready.push({
       reelKey,
       field: InstagramPostField.DAILY,
@@ -88,6 +93,7 @@ export const scanReadyReels = async ({
         ? { coverOffsetMs: script.cover_offset_ms }
         : {}),
       ...(story ? { story } : {}),
+      ...(ownerChecks.length > 0 ? { ownerChecks } : {}),
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
