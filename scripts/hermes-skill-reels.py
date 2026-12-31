@@ -638,9 +638,17 @@ owner_checks: 대본은 원문과 맞지만 이 원문만으로는 확인할 수
 def owner_checks(verdict: dict) -> list[str]:
     """승인 카드에 실을 확인 항목. 참고용이라 모양이 어긋난 항목은 대본을 떨어뜨리지 않고 버리거나 줄인다."""
     items = verdict.get("owner_checks")
-    texts = [" ".join(item.split()) for item in items if isinstance(item, str)] if isinstance(items, list) else []
-    return [text if len(text) <= OWNER_CHECK_CHARS else text[:OWNER_CHECK_CHARS - 1] + "…"
-            for text in texts if text][:OWNER_CHECK_MAX]
+    if not isinstance(items, list):
+        return []
+    checks = []
+    for item in items:
+        text = " ".join(item.split()) if isinstance(item, str) else ""
+        if not text:
+            continue
+        if len(text) > OWNER_CHECK_CHARS:
+            text = text[:OWNER_CHECK_CHARS - 1] + "…"
+        checks.append(text)
+    return checks[:OWNER_CHECK_MAX]
 
 
 def write_segment(field: str, row: dict, one_line: str, feedback: str = "",

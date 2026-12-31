@@ -147,6 +147,29 @@ describe('scanReadyReels', () => {
     expect(reel.ownerChecks).toEqual(['원 보도 확인']);
   });
 
+  it('두 꼭지에 모두 확인 항목이 있으면 꼭지 순서대로 합친다', async () => {
+    await writeReel({
+      scriptBody: {
+        ...script,
+        segments: [
+          {
+            field: 'ai',
+            segment: { owner_checks: ['원 보도 확인', '당사자 입장 확인'] },
+          },
+          { field: 'dev', segment: { owner_checks: ['지원 버전 확인'] } },
+        ],
+      },
+    });
+
+    const [reel] = (await scanReadyReels({ outRoot, day })).ready;
+
+    expect(reel.ownerChecks).toEqual([
+      '원 보도 확인',
+      '당사자 입장 확인',
+      '지원 버전 확인',
+    ]);
+  });
+
   it('done.json 이 없으면 경고 없이 빈 결과', async () => {
     await writeReel({ withDone: false });
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
