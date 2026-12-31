@@ -15,6 +15,14 @@ const createFixture = (siteUrl: string | undefined) => {
   };
 };
 
+// 알림 임계(4회) 직전까지 조용한지 확인하고, 임계에 닿은 회차의 결과를 돌려준다.
+const runUntilAlert = async (task: PortfolioWarmupAutopilotTask) => {
+  for (let count = 1; count < 4; count += 1) {
+    await expect(task.run(context)).resolves.toEqual({ skip: true });
+  }
+  return task.run(context);
+};
+
 const mockFetch = (impl: jest.Mock): jest.Mock => {
   global.fetch = stubOf<typeof fetch>(impl);
   return impl;
@@ -66,36 +74,38 @@ describe('PortfolioWarmupAutopilotTask', () => {
     await expect(task.run(context)).resolves.toEqual({ skip: true });
   });
 
-  it('연속 2회 실패하면 사유를 담아 알린다', async () => {
+  it('연속 4회 실패하면 사유를 담아 알린다', async () => {
     const { task } = createFixture(SITE_URL);
     mockFetch(jest.fn().mockResolvedValue(new Response('', { status: 502 })));
 
-    await task.run(context);
-    const result = await task.run(context);
+    const result = await runUntilAlert(task);
 
     expect(result.skip).toBe(false);
-    expect(result.summaryText).toContain('2회 연속 실패');
+    expect(result.summaryText).toContain('4회 연속 실패');
     expect(result.summaryText).toContain('HTTP 502');
     expect(result.summaryText).toContain(SITE_URL);
   });
 
-  it('실패 사유에 retry-after 와 응답 본문 앞부분을 싣는다 (막은 층을 알리기 위해)', async () => {
+  it('실패 사유에 막은 층을 알리는 헤더와 응답 본문 앞부분을 싣는다', async () => {
     const { task } = createFixture(SITE_URL);
     mockFetch(
       jest.fn().mockImplementation(
         async () =>
           new Response('Too Many Requests\n  rate limited', {
             status: 429,
-            headers: { 'retry-after': '60' },
+            headers: {
+              'retry-after': '60',
+              'x-render-routing': 'blocked',
+              'x-unrelated': 'ignored',
+            },
           }),
       ),
     );
 
-    await task.run(context);
-    const result = await task.run(context);
+    const result = await runUntilAlert(task);
 
     expect(result.summaryText).toContain(
-      'HTTP 429 · retry-after=60 · Too Many Requests rate limited',
+      'HTTP 429 · retry-after=60 · x-render-routing=blocked · Too Many Requests rate limited',
     );
   });
 
@@ -105,26 +115,29 @@ describe('PortfolioWarmupAutopilotTask', () => {
       jest.fn().mockRejectedValue(new Error('The operation timed out')),
     );
 
-    await task.run(context);
-    const result = await task.run(context);
+    const result = await runUntilAlert(task);
 
     expect(result.summaryText).toContain('The operation timed out');
   });
 
   it('실패 뒤 성공하면 연속 카운터가 초기화된다', async () => {
     const { task } = createFixture(SITE_URL);
+    const failure = () => new Response('', { status: 503 });
     const fetchMock = mockFetch(
       jest
         .fn()
-        .mockResolvedValueOnce(new Response('', { status: 503 }))
+        .mockResolvedValueOnce(failure())
+        .mockResolvedValueOnce(failure())
+        .mockResolvedValueOnce(failure())
         .mockResolvedValueOnce({ ok: true })
-        .mockResolvedValueOnce(new Response('', { status: 503 })),
+        .mockResolvedValueOnce(failure()),
     );
 
-    await task.run(context);
-    await task.run(context);
+    for (let count = 0; count < 4; count += 1) {
+      await task.run(context);
+    }
     // 카운터가 초기화됐으므로 이 실패는 다시 "1회째" — 알리지 않아야 한다.
     await expect(task.run(context)).resolves.toEqual({ skip: true });
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 });
