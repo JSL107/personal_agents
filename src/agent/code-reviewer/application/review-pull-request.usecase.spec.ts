@@ -1258,7 +1258,7 @@ describe('ReviewPullRequestUsecase', () => {
         ...okCompletion(),
         text,
       });
-      const ledgerOutput: { value?: unknown } = {};
+      const ledgerOutput: { value?: unknown; contract?: unknown } = {};
       const buildGlanceUsecase = (overrides: Record<string, string> = {}) =>
         new ReviewPullRequestUsecase(
           stubOf<ModelRouterUsecase>(modelRouter),
@@ -1269,6 +1269,7 @@ describe('ReviewPullRequestUsecase', () => {
                 updateInputSnapshot,
               });
               ledgerOutput.value = execution.output;
+              ledgerOutput.contract = execution.contractOutput;
               return { ...execution, agentRunId: 55 };
             }),
           }),
@@ -1325,6 +1326,7 @@ describe('ReviewPullRequestUsecase', () => {
           ...validReview,
           glance: { status: 'GENERATED', glance },
         });
+        expect(ledgerOutput.contract).toEqual(validReview);
       });
 
       it.each([

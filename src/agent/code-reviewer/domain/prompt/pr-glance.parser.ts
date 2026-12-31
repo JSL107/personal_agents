@@ -120,8 +120,8 @@ const readRecords = (value: unknown): Record<string, unknown>[] => {
   return value;
 };
 
-const parseSteps = (value: unknown): PrGlanceStep[] =>
-  readRecords(value)
+const parseSteps = (value: unknown): PrGlanceStep[] => {
+  const steps = readRecords(value)
     .map((step) => ({
       emoji: readEmoji(step.emoji),
       text: readText({ value: step.text, max: LABEL_MAX_CHARS }),
@@ -129,6 +129,8 @@ const parseSteps = (value: unknown): PrGlanceStep[] =>
     }))
     .filter(({ text }) => text.length > 0)
     .slice(0, PR_GLANCE_MAX_STEPS);
+  return steps;
+};
 
 const parseScene = (scene: Record<string, unknown>): PrGlanceScene => {
   const steps = parseSteps(scene.before);

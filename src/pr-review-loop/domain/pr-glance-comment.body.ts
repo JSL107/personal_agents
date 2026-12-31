@@ -19,8 +19,8 @@ const toEntity = (character: string): string => `&#${character.charCodeAt(0)};`;
 
 // 모델이 쓴 글을 마크다운 안에서 글자로만 보이게 한다. HTML·표식·표·강조·코드 구분자는 문자 참조로 바꾸고,
 // 멘션·이슈 번호·주소는 폭 없는 공백을 끼워 GitHub 이 알림이나 링크로 만들지 못하게 한다.
-const toMarkdownText = (text: string): string =>
-  text
+const toMarkdownText = (text: string): string => {
+  const escaped = text
     .replace(/[&<>\\`*_~[\]|#]/g, toEntity)
     // GitHub 은 문자 참조를 푼 뒤에 $…$ 를 수식으로 바꾼다(변환 API 로 확인).
     .replace(/\$/g, '＄')
@@ -28,6 +28,8 @@ const toMarkdownText = (text: string): string =>
     .replace(/@/g, '@&#8203;')
     .replace(/:\/\//g, ':&#8203;//')
     .replace(/www\./gi, (match) => `${match.slice(0, 3)}&#8203;.`);
+  return escaped;
+};
 
 // mermaid 문법으로 읽힐 문자는 모양이 같은 전각 문자로 바꾼다. 문자 참조(#quot;)는 mermaid 가 다시 해석한다.
 const MERMAID_LOOKALIKES: Record<string, string> = {

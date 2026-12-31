@@ -479,6 +479,8 @@ export class ReviewPullRequestUsecase {
             result: review,
             modelUsed: completion.modelUsed,
             output,
+            // 한눈에 보기의 근거가 리뷰 지적의 근거로 세어지지 않게 한다.
+            contractOutput: review,
           };
         } finally {
           if (repoSnapshot?.status === RepoReadStatus.USED) {

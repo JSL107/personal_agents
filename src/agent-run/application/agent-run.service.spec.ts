@@ -150,6 +150,37 @@ describe('AgentRunService', () => {
     );
   });
 
+  it('contractOutput 이 있으면 그것만 검수하고 저장은 output 그대로 한다', async () => {
+    const review = {
+      summary: '요약',
+      findings: [{ file: '', message: '근거 없는 지적' }],
+      approvalRecommendation: 'comment',
+    };
+    // 곁들인 기록의 근거가 리뷰의 근거로 세어지면 안 된다.
+    const output = { ...review, glance: { evidence: 'src/a.ts:12' } };
+
+    await service.execute({
+      agentType: AgentType.CODE_REVIEWER,
+      triggerType: TriggerType.PR_REVIEW_SWEEP,
+      inputSnapshot: {},
+      run: async () => ({
+        result: review,
+        modelUsed: 'mock',
+        output,
+        contractOutput: review,
+      }),
+    });
+
+    expect(repository.finish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        output,
+        contractViolations: [
+          { rule: 'noEvidence', detail: AgentType.CODE_REVIEWER },
+        ],
+      }),
+    );
+  });
+
   it('evidence 입력은 각각 recordEvidence 로 저장된다', async () => {
     // Given
     const evidence = [
