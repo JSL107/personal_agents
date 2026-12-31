@@ -138,6 +138,27 @@ describe('parseClaudeJsonOutput', () => {
     expect(() => parseClaudeJsonOutput(raw)).toThrow(/is_error/);
   });
 
+  it('is_error=true 이면 가린 사유만 300자까지 싣고 다른 필드는 싣지 않는다', () => {
+    const raw = JSON.stringify({
+      is_error: true,
+      result: `key ghp_${'a'.repeat(36)} ${'가'.repeat(400)}`,
+      session_id: 'other-field',
+    });
+    const shown = `key [REDACTED:github_pat] ${'가'.repeat(400)}`.slice(0, 300);
+
+    expect(() => parseClaudeJsonOutput(raw)).toThrow(
+      new Error(`claude CLI 가 is_error=true 로 응답: ${shown}`),
+    );
+  });
+
+  it('is_error=true 인데 읽을 사유가 없으면 원문 대신 사유 없음으로 적는다', () => {
+    const raw = JSON.stringify({ is_error: true, session_id: 'other-field' });
+
+    expect(() => parseClaudeJsonOutput(raw)).toThrow(
+      new Error('claude CLI 가 is_error=true 로 응답: (사유 없음)'),
+    );
+  });
+
   it('JSON 이 아니면 예외를 던진다', () => {
     expect(() => parseClaudeJsonOutput('not json')).toThrow();
   });

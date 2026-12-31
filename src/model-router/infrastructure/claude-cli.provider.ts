@@ -258,7 +258,8 @@ export const parseClaudeJsonOutput = (
   };
 
   if (parsed.is_error === true) {
-    throw new Error(`claude CLI 가 is_error=true 로 응답: ${raw.slice(-500)}`);
+    const reason = toShownReason(readClaudeExitReason(raw) ?? '(사유 없음)');
+    throw new Error(`claude CLI 가 is_error=true 로 응답: ${reason}`);
   }
 
   const text = typeof parsed.result === 'string' ? parsed.result : '';
