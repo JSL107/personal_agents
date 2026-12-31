@@ -122,6 +122,9 @@ jobs:
           # 이 값이 빠지면 DB spec 이 건너뛰지 않고 실패한다(describe-database.helper.ts).
           WORK_CONTEXT_TEST_DATABASE_URL: postgresql://test:test@127.0.0.1:5432/work_context_test
 
+      - name: Test Herdr office
+        run: pnpm test:herdr
+
       - name: Test Claude calendar hook
         run: python3 -B -m unittest discover -s scripts/claude-calendar-hook
 
