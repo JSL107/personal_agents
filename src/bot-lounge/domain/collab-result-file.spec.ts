@@ -62,9 +62,13 @@ describe('buildCollabResultFile', () => {
     expect(Buffer.byteLength(fileName)).toBeLessThan(255);
   });
 
-  it('사람이 멈춘 협업은 중단으로 적는다', () => {
+  it.each([
+    DebateFinishReason.STOPPED_BY_HUMAN,
+    DebateFinishReason.COLLAB_STEP_FAILED,
+    DebateFinishReason.DELIVERY_FAILED,
+  ])('%s 로 멈춘 협업은 중단으로 적는다', (finishReason) => {
     const session = makeSession('회의');
-    session.finishReason = DebateFinishReason.STOPPED_BY_HUMAN;
+    session.finishReason = finishReason;
     const { content } = buildCollabResultFile({ session, report: '' });
     expect(content).toContain('상태: 중단');
   });
@@ -74,6 +78,8 @@ describe('buildCollabResultFile', () => {
     ['*결과:* 미완료\n- 자료가 없습니다.', '일부 미완료'],
     ['결과: 미완료', '일부 미완료'],
     ['결과: 미완료입니다. 자료가 없습니다.', '일부 미완료'],
+    ['결과: 실패 - 자료에 접근하지 못했습니다.', '일부 미완료'],
+    ['결과: 성공 - 실패 사례 3건을 정리했습니다.', '완료'],
     ['결과: 미완료 업무 3건을 정리했습니다.', '완료'],
     ['결과: 완료 - 미완료 업무 3건을 정리했습니다.', '완료'],
     ['미완료 업무 3건을 정리했습니다.', '완료'],
