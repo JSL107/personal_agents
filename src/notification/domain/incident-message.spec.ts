@@ -144,4 +144,33 @@ describe('incident messages', () => {
     ).toBe('Hermes 게이트웨이가 멈춰 있어요. 다시 시작해야 해요');
     expect(describeIncidentCause('weird')).toBeNull();
   });
+
+  // claude CLI 2.1.358 에 들어 있는 문구.
+  it.each([
+    "You've hit your session limit",
+    "You've hit your limit",
+    "You've hit your channel's monthly spend limit.",
+    'usage limit reached',
+    '5-hour limit reached',
+    "You're out of extra usage",
+    'Your organization is out of usage credits.',
+    'Credit balance is too low',
+    'Credit balance too low',
+  ])('claude 한도 문구를 사용량 한도로 분류한다: %s', (reason) => {
+    expect(
+      describeIncidentCause(
+        `claude CLI 인증 만료 / 쿼터 소진 의심 (exit=1): ${reason} —`,
+      ),
+    ).toBe('사용량 한도에 걸렸어요');
+  });
+
+  it.each([
+    'Server is temporarily limiting requests (not your usage limit)',
+    'Context limit reached',
+  ])(
+    '사용자 한도가 아닌 제한은 사용량 한도로 분류하지 않는다: %s',
+    (reason) => {
+      expect(describeIncidentCause(reason)).toBeNull();
+    },
+  );
 });
