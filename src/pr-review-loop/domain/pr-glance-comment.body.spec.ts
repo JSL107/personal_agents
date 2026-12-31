@@ -190,6 +190,12 @@ describe('PR 본문에 이미 전/후 그림이 있을 때', () => {
     expect(bodyWith(picture.replace(/\n/g, '\r\n'))).not.toContain('mermaid');
   });
 
+  it('목록 안에 들여 쓴 그림도 알아본다', () => {
+    const nested = `- 변경\n${picture.replace(/^/gm, '    ')}`;
+
+    expect(bodyWith(nested)).not.toContain('mermaid');
+  });
+
   it('봇이 변화 없음으로 봤으면 그 판정을 그대로 싣는다', () => {
     const body = bodyWith(picture, {
       change: PrGlanceChange.NONE,
@@ -205,6 +211,12 @@ describe('PR 본문에 이미 전/후 그림이 있을 때', () => {
       '```mermaid\nflowchart LR\n  A["이전 커밋"] --> B["이후 단계"]\n```',
     ],
     ['글로만 쓴 이전·이후', '| <b>이전</b> | <b>이후</b> |'],
+    [
+      '문장 속 예시 문법',
+      '그림은 ```mermaid B["이전"] --> A["이후"]``` 처럼 쓴다.',
+    ],
+    ['줄 머리의 예시 문법', '```mermaid B["이전"] --> A["이후"]``` 처럼 쓴다.'],
+    ['코드로 보여 준 예시 그림', `\`\`\`\`md\n${picture}\n\`\`\`\``],
     ['주석 속 예시 그림', `<!-- ${picture} -->`],
     [
       '두 그림에 나뉜 이전·이후',

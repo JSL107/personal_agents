@@ -156,18 +156,25 @@ const buildRuleLines = ({ rules }: PrGlance): string[] => {
 };
 
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
-const MERMAID_BLOCK = /```mermaid[\s\S]*?```/g;
+// 줄 머리에서 열고 닫힌 코드 블록만 센다. 문장 속 예시와, 더 긴 울타리로 감싸 글자로 보여 준 예시는 그림이 아니다.
+const CODE_BLOCK =
+  /^[ \t]*(?<fence>`{3,}|~{3,})(?<language>[^\n`]*)\n(?<code>[\s\S]*?)^[ \t]*\k<fence>[`~]*[ \t]*\r?$/gm;
 // 갈래 이름으로 따로 쓰인 것만 센다("이전", <b>이전</b>). "이전 커밋" 같은 구조도의 낱말은 세지 않는다.
 const BEFORE_LABEL = /[">]\s*이전\s*["<]/;
 const AFTER_LABEL = /[">]\s*이후\s*["<]/;
 
 // 못 알아보면 그림이 두 번 보일 뿐이지만, 잘못 알아보면 그림이 사라진다. 그래서 좁게 본다.
 const hasBeforeAfterPicture = (prBody: string): boolean => {
-  const blocks = prBody.replace(HTML_COMMENT, '').match(MERMAID_BLOCK) ?? [];
-  const found = blocks.some(
-    (block) => BEFORE_LABEL.test(block) && AFTER_LABEL.test(block),
-  );
-  return found;
+  const blocks = prBody.replace(HTML_COMMENT, '').matchAll(CODE_BLOCK);
+  for (const { groups } of blocks) {
+    if (groups?.language.trim() !== 'mermaid') {
+      continue;
+    }
+    if (BEFORE_LABEL.test(groups.code) && AFTER_LABEL.test(groups.code)) {
+      return true;
+    }
+  }
+  return false;
 };
 
 export interface BuildPrGlanceLinesInput {
