@@ -31,6 +31,7 @@ describe('parseReelPublishPayload', () => {
         videoSha256: 'a'.repeat(64),
         videoBytes: 9,
       },
+      ownerChecks: ['원 보도를 확인해 주세요'],
     };
     expect(parseReelPublishPayload(daily)).toEqual(daily);
   });

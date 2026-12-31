@@ -29,6 +29,7 @@ const REEL_PUBLISH_PAYLOAD_PATTERN = {
     videoSha256: P.string.regex(SHA256_PATTERN),
     videoBytes: P.number.int().gt(0),
   }),
+  ownerChecks: P.optional(P.array(P.string)),
 };
 
 export const parseReelPublishPayload = (

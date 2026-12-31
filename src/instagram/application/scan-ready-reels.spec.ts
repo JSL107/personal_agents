@@ -131,6 +131,22 @@ describe('scanReadyReels', () => {
     expect(reel).not.toHaveProperty('coverOffsetMs');
   });
 
+  it('꼭지마다 적힌 확인 항목을 모으고, 없는 꼭지는 건너뛴다', async () => {
+    await writeReel({
+      scriptBody: {
+        ...script,
+        segments: [
+          { field: 'ai', segment: { owner_checks: ['원 보도 확인'] } },
+          { field: 'dev', segment: {} },
+        ],
+      },
+    });
+
+    const [reel] = (await scanReadyReels({ outRoot, day })).ready;
+
+    expect(reel.ownerChecks).toEqual(['원 보도 확인']);
+  });
+
   it('done.json 이 없으면 경고 없이 빈 결과', async () => {
     await writeReel({ withDone: false });
     const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
