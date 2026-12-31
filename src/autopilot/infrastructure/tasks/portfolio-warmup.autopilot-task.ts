@@ -14,19 +14,32 @@ import {
 const PROBE_TIMEOUT_MS = 60_000;
 
 // 1회 실패로 알리지 않는 이유 — 깨우는 첫 요청은 원래 느리고, 사이트 재배포 중에는 한 회차가
-// 비어 있을 수 있다. 연속 2회(=20분) 실패면 사람이 열어도 안 열리는 상태다.
-const FAILURE_ALERT_THRESHOLD = 2;
+// 비어 있을 수 있다. 연속 4회(5분 주기로 20분) 실패면 사람이 열어도 안 열리는 상태다.
+const FAILURE_ALERT_THRESHOLD = 4;
 
 const FAILURE_BODY_PREVIEW_CHARS = 120;
 
 // 상태 코드만으로는 어느 층(Vercel·Cloudflare·Render·앱)이 막았는지 모른다 — 2026-09-27 429 알림이
 // 하루 가까이 이어졌는데 "HTTP 429" 한 줄뿐이라 원인을 좁힐 수 없었다. 응답 본문 앞부분과
 // retry-after 를 함께 실어 알림만 보고도 막은 쪽을 짐작하게 한다.
+// 2026-12 의 429 는 본문이 "Too Many Requests" 뿐이라 그래도 못 가렸다. 어느 층이 답했는지 드러나는
+// 헤더도 있는 것만 싣는다.
+const FAILURE_HEADER_NAMES = [
+  'retry-after',
+  'server',
+  'x-render-routing',
+  'x-render-origin-server',
+  'cf-ray',
+  'x-vercel-error',
+] as const;
+
 async function describeFailedResponse(response: Response): Promise<string> {
   const parts = [`HTTP ${response.status}`];
-  const retryAfter = response.headers.get('retry-after');
-  if (retryAfter) {
-    parts.push(`retry-after=${retryAfter}`);
+  for (const name of FAILURE_HEADER_NAMES) {
+    const value = response.headers.get(name);
+    if (value) {
+      parts.push(`${name}=${value}`);
+    }
   }
   const preview = (await readFirstChunk(response)).replace(/\s+/g, ' ').trim();
   if (preview.length > 0) {
@@ -70,9 +83,9 @@ export class PortfolioWarmupAutopilotTask implements AutopilotTask {
   readonly id = 'portfolio-warmup';
   private readonly logger = new Logger(PortfolioWarmupAutopilotTask.name);
   // 연속 실패 카운터는 프로세스 로컬이다 — 재시작하면 0으로 돌아간다. 그래도 알림이 사라지지는
-  // 않는다: 워밍업이 10분 간격이라 장애가 지속되면 20분 뒤 임계값에 다시 도달하고, 늦어질 뿐이다.
+  // 않는다: 워밍업이 5분 간격이라 장애가 지속되면 20분 뒤 임계값에 다시 도달하고, 늦어질 뿐이다.
   // 분산 유실도 없다 — autopilot-cron 큐는 동시 2개까지 돌지만(worker-options.constant.ts) 이 task 는
-  // 공개 health 한 번이라 10분 주기보다 훨씬 짧게 끝나 회차끼리 겹치지 않고, 이 provider 는 스코프 없는
+  // 공개 health 한 번(상한 60초)이라 5분 주기보다 훨씬 짧게 끝나 회차끼리 겹치지 않고, 이 provider 는 스코프 없는
   // 싱글톤이라 회차 간 인스턴스가 유지된다. 영속화하려면 상태 저장소가
   // 필요한데 autopilot task 중 선례가 없어, 재시작이 20분보다 짧은 주기로 반복되는 환경이
   // 실제로 생기면 그때 Redis 로 옮긴다.

@@ -197,14 +197,14 @@ NestJS 11 + DDD/Hexagonal · Prisma 6 + PostgreSQL · Redis/BullMQ · Slack Bolt
 | 🗂️ 매일 19:00 | AI CLI 환경 스냅샷 내보내기 (sync repo 설정 시) |
 | 🗂️ 매일 10:00 | 다른 PC의 AI CLI 환경 스냅샷 감지·승인 카드 생성 (sync repo 설정 시) |
 
-**상시 스윕** — 뒷정리·폴링이라 평소엔 조용하다. 처리한 게 0건이면 침묵하고, 1건이라도 있으면 보고한다. 다만 PR 리뷰 스윕·Preview Gate 정리·좀비 run 정리는 **콘솔 경로**라 Slack 에는 나가지 않고 발송 원장에만 남는다. Slack 으로 알리는 것은 워밍업뿐이며, 그것도 연속 실패가 임계(2회)에 닿을 때만이다.
+**상시 스윕** — 뒷정리·폴링이라 평소엔 조용하다. 처리한 게 0건이면 침묵하고, 1건이라도 있으면 보고한다. 다만 PR 리뷰 스윕·Preview Gate 정리·좀비 run 정리는 **콘솔 경로**라 Slack 에는 나가지 않고 발송 원장에만 남는다. Slack 으로 알리는 것은 워밍업뿐이며, 그것도 연속 실패가 임계(4회, 약 20분)에 닿을 때만이다.
 
 | 주기 | 동작 |
 |---|---|
 | 3분마다 | PR 리뷰 스윕 (지적 게시 · 채택/기각 수확) |
 | 10분마다 | Preview Gate 만료 카드 정리 |
 | 매시 50분 | 좀비 run 정리 |
-| 08~23시 10분마다 | 포트폴리오 사이트 워밍업 |
+| 08~23시 5분마다 | 포트폴리오 사이트 워밍업 |
 
 > 스케줄·타임존은 `AUTOPILOT_<ID>_SCHEDULE` / `_TIMEZONE` 으로 덮어쓴다. 여기서 `<ID>` 는 **그룹명이 아니라 그룹의 첫 항목 id** 다(morning 그룹은 `SECRETARIAT`, noon 그룹은 `PO_SHADOW`, evening 그룹은 `WORK_REVIEWER`).
 
@@ -333,14 +333,14 @@ Hermes 가 매일 08:40 AI 꼭지와 개발 꼭지를 한 편(약 1분)으로 �
 | `VACATION_HIRE_DATE` · `VACATION_FIRST_YEAR_ADVANCE_DAYS` · `VACATION_YEARLY_GRANTED_DAYS` | ❌ | 휴가 계산 입사일(YYYY-MM-DD)과 1년차 선지급 일수(1~11). 선지급을 설정하면 1년차 부여가 그 값으로 고정되고 2년차 15일은 그대로 — 없으면 한 달에 1일씩 계산. `VACATION_YEARLY_GRANTED_DAYS`(예: `2027:20`)는 회사가 통보한 그 해 총 연차(이월 포함)로, 설정한 해는 입사일 대신 1/1~12/31 기준으로 계산한다. 처음 설정한 해부터는 해마다 새 값을 추가해야 하고, 값이 없는 해는 부여·잔여를 "미입력"으로 표시한다 |
 | `CAREER_LOG_NOTION_PAGE_ID` · `CAREER_*_NOTION_PAGE_ID` | ⭕ | careerLog · 이력서/포트폴리오 Notion 적재 대상 |
 | `BLOG_PUBLISH_REPO` · `BLOG_PUBLISH_BRANCH` · `BLOG_MASK_FORBIDDEN_TERMS` · `BLOG_NOTION_STATUS_DRAFT_VALUE` · `BLOG_NOTION_STATUS_HOLD_VALUE` · `BLOG_GITHUB_PUBLISH_ENABLED` | ⭕ | `/blog-publish` 대상 저장소·브랜치·익명화 금지어·Notion 초안/보류 상태값과 저녁 GitHub 발행 승인 카드 스위치. 금지어 목록이 비면 발행 차단. 보류 상태값 기본은 `보류` — 편집 단계가 발행 부적합으로 판정한 초안이 여기로 옮겨져 큐를 막지 않는다 |
-| `PORTFOLIO_SITE_URL` | ⭕ | 포트폴리오 사이트 주소. autopilot 이 08~23시 10분마다 `/backend/health` 를 불러 무료 플랜에서 잠든 API 를 깨운다. 비우면 워밍업 슬롯이 꺼진다 |
+| `PORTFOLIO_SITE_URL` | ⭕ | 포트폴리오 사이트 주소. autopilot 이 08~23시 5분마다 `/backend/health` 를 불러 무료 플랜에서 잠든 API 를 깨운다. 비우면 워밍업 슬롯이 꺼진다 |
 | `AUTOPILOT_SCHEDULE_REMINDER_SCHEDULE` · `_TIMEZONE` | ⭕ | 업무 알림 발화 주기 override(기본 `*/5 * * * *`, Asia/Seoul) |
 | `AUTOPILOT_SCHEDULE_COLLECT_NOTION_SCHEDULE` · `_TIMEZONE` | ⭕ | 업무 자동 수집 주기 override(기본 `*/30 9-19 * * 1-5`, Asia/Seoul) |
 | `SCHEDULE_NOTION_ASSIGNEE_PROPERTY` · `SCHEDULE_NOTION_ASSIGNEE_VALUE` | ⭕ | Notion 자동 수집 대상 담당자 속성명·완전 일치 값(쉼표로 여러 이름). 둘 중 하나가 비면 수집 꺼짐 |
 | `SCHEDULE_NOTION_STATUS_PROPERTY` · `SCHEDULE_NOTION_DONE_VALUES` · `SCHEDULE_NOTION_DROPPED_VALUES` · `SCHEDULE_NOTION_DUE_PROPERTY` | ⭕ | 상태 속성명 목록(쉼표 구분, 기본 `상태` — 값이 있는 첫 칸 하나가 판정하므로 `진행단계` 를 `상태` 앞에)·완료·그만둔 상태값 목록(쉼표 구분)·날짜 속성. 일반 속성명은 마감일로 취급한다. `기존속성명;DB_ID=PROPERTY_ID` 형식은 다른 DB의 마감일을 유지하면서 지정한 DB의 날짜 속성(이름 없는 칸 포함)도 property ID 로 읽어 마감일로 저장한다. 미설정 값은 필터링/날짜 설정을 생략 |
 | `SCHEDULE_NOTION_ACTIVE_VALUES` | ⭕ | 아침 「시작 안 한 일」에서 제목을 펼칠 노션 상태값(쉼표 구분, 기본 `진행 중,진행중,테스트`). 나머지는 「시작 전 백로그 N건」 한 줄 |
 | `SCHEDULE_WORK_GITHUB_OWNERS` | ⭕ | 캘린더에서 업무로 분류할 GitHub 저장소 owner(쉼표 구분). 미설정 시 GitHub 일정은 개인으로 표시 |
-| `AUTOPILOT_PORTFOLIO_WARMUP_SCHEDULE` · `_TIMEZONE` | ⭕ | 워밍업 발화 시각 override(기본 `*/10 8-23 * * *`, Asia/Seoul). 24시간으로 넓히면 Render 무료 플랜 월 시간 한도를 넘는다 |
+| `AUTOPILOT_PORTFOLIO_WARMUP_SCHEDULE` · `_TIMEZONE` | ⭕ | 워밍업 발화 시각 override(기본 `*/5 8-23 * * *`, Asia/Seoul). 24시간으로 넓히면 Render 무료 플랜 월 시간 한도를 넘는다 |
 | `PORTFOLIO_AUTOMATION_TOKEN` | ⭕ | 포트폴리오 사이트 발행용 자동화 토큰(사이트 쪽 `AUTOMATION_TOKEN` 과 같은 값). 비우면 발행 슬롯이 꺼진다 |
 | `PORTFOLIO_ANONYMIZED_OWNERS` | ⭕ | 공개 포트폴리오에 저장소 이름을 남기지 않을 GitHub owner 목록(쉼표 구분). 해당 성과는 slug 가 `company-<해시>-pr-<번호>` 가 되고 PR 링크를 싣지 않는다. 비우면 익명화하지 않는다 |
 | `AUTOPILOT_PORTFOLIO_PUBLISH_SCHEDULE` · `_TIMEZONE` | ⭕ | 발행 발화 시각 override(기본 `0 23 * * *`, Asia/Seoul) |
