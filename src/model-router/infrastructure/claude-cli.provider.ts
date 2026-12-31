@@ -187,16 +187,16 @@ export const readClaudeExitReason = (stdout: string): string | null => {
   if (typeof parsed.result !== 'string') {
     return null;
   }
-  // 자르기 전에 가린다 — 먼저 자르면 토막 난 토큰이 마스킹 패턴을 빠져나간다.
-  const reason = redactPii(parsed.result)
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, EXIT_REASON_LIMIT);
+  // 길이는 싣는 쪽(toShownReason)에서 자른다 — 여기서 자르면 뒤쪽 인증 문구를 판정이 놓친다.
+  const reason = redactPii(parsed.result).replace(/\s+/g, ' ').trim();
   if (reason.length === 0) {
     return null;
   }
   return reason;
 };
+
+const toShownReason = (exitReason: string): string =>
+  exitReason.slice(0, EXIT_REASON_LIMIT);
 
 export const isClaudeAuthSuspect = ({
   code,
@@ -236,13 +236,14 @@ export const buildClaudeExitErrorMessage = ({
   const tail = redactPii(stderrTail).trim();
   if (isClaudeAuthSuspect({ code, stderrTail, exitReason })) {
     // 사유는 안내문 앞에 둔다 — ModelRouterUsecase 가 Slack 에 첫 줄 120자만 싣는다.
-    const reason = exitReason === null ? '.' : `: ${exitReason} —`;
+    const reason =
+      exitReason === null ? '.' : `: ${toShownReason(exitReason)} —`;
     const suffix = tail.length > 0 ? ` stderr=${tail}` : ' (no stderr)';
     return `claude CLI 인증 만료 / 쿼터 소진 의심 (exit=${code})${reason} \`claude\` 를 한 번 대화형으로 실행해 재인증 또는 쿼터 reset 을 확인해주세요.${suffix}`;
   }
   if (exitReason !== null) {
     const suffix = tail.length > 0 ? ` stderr=${tail}` : '';
-    return `claude CLI 비정상 종료 (exit=${code}): ${exitReason}${suffix}`;
+    return `claude CLI 비정상 종료 (exit=${code}): ${toShownReason(exitReason)}${suffix}`;
   }
   return `claude CLI 비정상 종료 (exit=${code}): ${tail || '(no stderr)'}`;
 };
@@ -418,7 +419,7 @@ export class ClaudeCliProvider implements ModelProviderPort {
           stderrTail,
           exitReason,
         });
-        const reasonLog = `reason=${exitReason ?? '(none)'}`;
+        const reasonLog = `reason=${toShownReason(exitReason ?? '(none)')}`;
         if (authSuspect) {
           this.logger.error(
             `claude CLI exit=${code} AUTH_SUSPECT ${reasonLog} stderr=${safeTail.slice(-200) || '(empty)'}`,

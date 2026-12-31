@@ -227,14 +227,9 @@ describe('readClaudeExitReason — exit≠0 stdout 에서 사유만 꺼내기', 
     expect(readClaudeExitReason(stdout)).toBeNull();
   });
 
-  it('토큰을 가린 뒤 길이를 제한한다 (경계에 걸친 토큰도 새지 않는다)', () => {
-    const reason = readClaudeExitReason(
-      errorJson(
-        `${'가'.repeat(280)} ghp_${'a'.repeat(36)} ${'나'.repeat(500)}`,
-      ),
-    );
-    expect(reason).not.toContain('ghp_');
-    expect(reason?.length).toBeLessThanOrEqual(300);
+  it('토큰을 가린다', () => {
+    const reason = readClaudeExitReason(errorJson(`key ghp_${'a'.repeat(36)}`));
+    expect(reason).toBe('key [REDACTED:github_pat]');
   });
 });
 
@@ -336,6 +331,24 @@ describe('ClaudeCliProvider — CLI 가 exit=1 로 끝날 때', () => {
     expect((error as Error).message).toBe(
       "claude CLI 비정상 종료 (exit=1): There's an issue with the selected model (x).",
     );
+  });
+
+  it('인증 문구가 300자 뒤에 있어도 인증 의심으로 던지고, 문구와 로그에는 300자까지만 싣는다', async () => {
+    const error = await completeWithExit({
+      stdout: errorJson(
+        `${'가'.repeat(290)} ghp_${'a'.repeat(36)} Please run /login`,
+      ),
+    });
+    expect(error).toBeInstanceOf(ClaudeAuthSuspectException);
+    const exposed = [
+      (error as Error).message,
+      errorLog.mock.calls.flat().join(' '),
+    ];
+    exposed.forEach((text) => {
+      expect(text).toContain('가'.repeat(290));
+      expect(text).not.toContain('ghp_');
+      expect(text).not.toContain('Please run /login');
+    });
   });
 
   it('읽을 사유가 없으면 인증 의심을 유지하고 stdout 원문은 싣지 않는다', async () => {
