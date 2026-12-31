@@ -4,11 +4,10 @@ import { PortfolioSyncPlan } from './portfolio-sync-card.type';
 import { parsePortfolioSyncPlan } from './portfolio-sync-plan.parse';
 
 const validPlan: PortfolioSyncPlan = {
-  version: 1,
+  version: 2,
   createdAt: '2026-11-04T00:00:00.000Z',
   baseFingerprint: 'fingerprint',
   agentRunId: 42,
-  adoption: null,
   cards: [
     {
       slug: 'example-project',
@@ -22,14 +21,10 @@ const validPlan: PortfolioSyncPlan = {
       coverHash: 'hash',
       regenerate: true,
       coverPassed: true,
-      coverWasPublic: false,
       sortOrderSent: 1,
       sortOrderOwned: 1,
       body: {},
     },
-  ],
-  skillGroups: [
-    { title: 'Tools', skills: ['Git'], order: 1, highlighted: false },
   ],
   report: {
     skippedTitles: [],
@@ -50,7 +45,7 @@ describe('parsePortfolioSyncPlan', () => {
   });
 
   it.each([
-    ['version', { ...validPlan, version: 2 }],
+    ['version', { ...validPlan, version: 1 }],
     [
       'cards[0].memberPrs[0]',
       { ...validPlan, cards: [{ ...validPlan.cards[0], memberPrs: [1] }] },

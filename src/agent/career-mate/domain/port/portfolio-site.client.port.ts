@@ -10,12 +10,6 @@ export interface PortfolioSiteProject {
   data: Record<string, unknown>;
 }
 
-export interface PortfolioSiteSkillGroup {
-  id: string;
-  sortOrder: number;
-  data: Record<string, unknown>;
-}
-
 // Portfolio OS (`/me/*`) 쓰기 어댑터. 자동화 토큰 헤더로 인증한다.
 //
 // 발행 결과 검증도 이 인증 경로(listProjects)로 한다. 공개 페이지(`/public/portfolios/:handle`)로는
@@ -28,12 +22,4 @@ export interface PortfolioSiteClientPort {
     id: string,
     data: Record<string, unknown>,
   ): Promise<PortfolioSiteProject>;
-  listSkillGroups(): Promise<PortfolioSiteSkillGroup[]>;
-  createSkillGroup(
-    data: Record<string, unknown>,
-  ): Promise<PortfolioSiteSkillGroup>;
-  updateSkillGroup(
-    id: string,
-    data: Record<string, unknown>,
-  ): Promise<PortfolioSiteSkillGroup>;
 }

@@ -8,8 +8,8 @@ import {
   buildProcessLines,
   computeCoverHash,
   decideSortOrder,
+  isManagedCard,
   mergeGithubLink,
-  planAdoption,
   shouldRegenerateCover,
 } from './portfolio-sync-plan';
 import { ProjectGroup } from './project-group';
@@ -133,28 +133,40 @@ describe('portfolio sync 계획 함수', () => {
     expect(lines.join(' ')).not.toContain('example-backendconfig');
   });
 
-  it('채택은 slug 집합이 같을 때만 행을 만들고 기존 표지 해시는 비운다', () => {
-    const cards = [{ slug: 'a', repo: 'Example/A' }];
-    const sites = [{ id: '42', slug: 'a', title: '기존 표지' }];
-    expect(planAdoption({ cards, siteProjects: sites })).toEqual({
-      rows: [
-        {
-          slug: 'a',
-          siteProjectId: '42',
-          repo: 'example/a',
-          topicIndex: 1,
-          memberPrs: [],
-          coverOf: null,
-        },
-      ],
-      table: [{ slug: 'a', siteProjectId: '42', title: '기존 표지' }],
-    });
-    expect(
-      planAdoption({
-        cards,
-        siteProjects: [{ id: '43', slug: 'b', title: '다름' }],
-      }).mismatch,
-    ).toEqual({ onlyInPlan: ['a'], onlyOnSite: ['b'] });
+  it.each([
+    ['사이트에도 기록에도 없으면 새로 만든다', undefined, undefined, true],
+    [
+      '기록 없이 사이트에만 있으면 사람이 만든 카드다',
+      { id: 'p1', published: false },
+      undefined,
+      false,
+    ],
+    [
+      '이대리가 만든 비공개 초안은 고친다',
+      { id: 'p1', published: false },
+      { siteProjectId: 'p1' },
+      true,
+    ],
+    [
+      '공개한 뒤에는 건드리지 않는다',
+      { id: 'p1', published: true },
+      { siteProjectId: 'p1' },
+      false,
+    ],
+    [
+      '사람이 지운 초안은 다시 만들지 않는다',
+      undefined,
+      { siteProjectId: 'p1' },
+      false,
+    ],
+    [
+      '지우고 같은 slug 로 새로 만든 카드도 사람 것이다',
+      { id: 'p9', published: false },
+      { siteProjectId: 'p1' },
+      false,
+    ],
+  ])('%s', (_name, site, row, expected) => {
+    expect(isManagedCard({ site, row })).toBe(expected);
   });
 
   it('기존 링크의 사용자 소유 키를 보존하며 github만 바꾼다', () => {

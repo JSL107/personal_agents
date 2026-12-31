@@ -119,10 +119,6 @@ const validateCard = ({
   requireBoolean({ value: card.anonymized, field: `${field}.anonymized` });
   requireBoolean({ value: card.regenerate, field: `${field}.regenerate` });
   requireBoolean({ value: card.coverPassed, field: `${field}.coverPassed` });
-  requireBoolean({
-    value: card.coverWasPublic,
-    field: `${field}.coverWasPublic`,
-  });
   if (card.action !== 'create' && card.action !== 'update') {
     invalidPlan(`${field}.action`);
   }
@@ -157,73 +153,6 @@ const validateCard = ({
   }
 };
 
-const validateSkillGroup = ({
-  value,
-  index,
-}: {
-  value: unknown;
-  index: number;
-}): void => {
-  const field = `skillGroups[${index}]`;
-  const group = requireRecord({ value, field });
-  requireString({ value: group.title, field: `${field}.title` });
-  requireStringArray({ value: group.skills, field: `${field}.skills` });
-  requireNumber({ value: group.order, field: `${field}.order` });
-  requireBoolean({ value: group.highlighted, field: `${field}.highlighted` });
-};
-
-const validateAdoption = (value: unknown): void => {
-  if (value === null) {
-    return;
-  }
-  const adoption = requireRecord({ value, field: 'adoption' });
-  if (!Array.isArray(adoption.rows)) {
-    invalidPlan('adoption.rows');
-  }
-  const rows = adoption.rows as unknown[];
-  for (const [index, value] of rows.entries()) {
-    const field = `adoption.rows[${index}]`;
-    const row = requireRecord({ value, field });
-    requireString({ value: row.slug, field: `${field}.slug` });
-    requireNullableString({
-      value: row.siteProjectId,
-      field: `${field}.siteProjectId`,
-    });
-    requireString({ value: row.repo, field: `${field}.repo` });
-    requireNumber({ value: row.topicIndex, field: `${field}.topicIndex` });
-    requireStringArray({ value: row.memberPrs, field: `${field}.memberPrs` });
-    requireNullableString({ value: row.coverOf, field: `${field}.coverOf` });
-  }
-  if (!Array.isArray(adoption.table)) {
-    invalidPlan('adoption.table');
-  }
-  const table = adoption.table as unknown[];
-  for (const [index, value] of table.entries()) {
-    const field = `adoption.table[${index}]`;
-    const row = requireRecord({ value, field });
-    requireString({ value: row.slug, field: `${field}.slug` });
-    requireString({
-      value: row.siteProjectId,
-      field: `${field}.siteProjectId`,
-    });
-    requireString({ value: row.title, field: `${field}.title` });
-  }
-  if (adoption.mismatch !== undefined) {
-    const mismatch = requireRecord({
-      value: adoption.mismatch,
-      field: 'adoption.mismatch',
-    });
-    requireStringArray({
-      value: mismatch.onlyInPlan,
-      field: 'adoption.mismatch.onlyInPlan',
-    });
-    requireStringArray({
-      value: mismatch.onlyOnSite,
-      field: 'adoption.mismatch.onlyOnSite',
-    });
-  }
-};
-
 const REPORT_FIELDS = [
   'skippedTitles',
   'unnamedKeys',
@@ -237,7 +166,7 @@ const REPORT_FIELDS = [
 
 export const parsePortfolioSyncPlan = (raw: unknown): PortfolioSyncPlan => {
   const plan = requireRecord({ value: raw, field: 'plan' });
-  if (plan.version !== 1) {
+  if (plan.version !== 2) {
     invalidPlan('version');
   }
   requireString({ value: plan.baseFingerprint, field: 'baseFingerprint' });
@@ -250,17 +179,9 @@ export const parsePortfolioSyncPlan = (raw: unknown): PortfolioSyncPlan => {
   for (const [index, card] of cards.entries()) {
     validateCard({ value: card, index });
   }
-  if (!Array.isArray(plan.skillGroups)) {
-    invalidPlan('skillGroups');
-  }
-  const skillGroups = plan.skillGroups as unknown[];
-  for (const [index, group] of skillGroups.entries()) {
-    validateSkillGroup({ value: group, index });
-  }
   const report = requireRecord({ value: plan.report, field: 'report' });
   for (const field of REPORT_FIELDS) {
     requireStringArray({ value: report[field], field: `report.${field}` });
   }
-  validateAdoption(plan.adoption);
   return plan as unknown as PortfolioSyncPlan;
 };

@@ -79,14 +79,6 @@ describe('PortfolioSiteApiClient', () => {
     );
   });
 
-  it('스킬 그룹 목록도 같은 계약으로 끊는다 (유니크 제약이 없어 중복이 쌓인다)', async () => {
-    mockFetch(jest.fn().mockResolvedValue(jsonResponse({ skillGroups: null })));
-
-    await expect(createClient().listSkillGroups()).rejects.toThrow(
-      /skillGroups 배열 없음/,
-    );
-  });
-
   it('목록 원소 하나라도 형태가 어긋나면 전체 목록 로드를 중단한다', async () => {
     mockFetch(
       jest.fn().mockResolvedValue(

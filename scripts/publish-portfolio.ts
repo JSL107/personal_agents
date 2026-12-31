@@ -80,18 +80,6 @@ const printPlan = (plan: PortfolioSyncPlan): void => {
     `포트폴리오 발행 계획 (${plan.cards.length}장, ${plan.createdAt})`,
     `기준 fingerprint: ${plan.baseFingerprint}`,
   ];
-  if (plan.adoption) {
-    lines.push('채택 대조표:');
-    for (const row of plan.adoption.table) {
-      lines.push(`  ${row.slug} | ${row.siteProjectId} | ${row.title}`);
-    }
-    if (plan.adoption.mismatch) {
-      lines.push(
-        `  ⚠️ 계획에만 있음: ${plan.adoption.mismatch.onlyInPlan.join(', ') || '없음'}`,
-        `  ⚠️ 사이트에만 있음: ${plan.adoption.mismatch.onlyOnSite.join(', ') || '없음'}`,
-      );
-    }
-  }
   for (const card of plan.cards) {
     const body = card.body;
     const process = Array.isArray(body.process) ? body.process : [];
@@ -121,17 +109,12 @@ const printResult = (result: PublishPortfolioSiteResult): void => {
     `포트폴리오 사이트 발행 (run #${result.agentRunId})`,
     formatList({ label: '신규', values: result.createdProjects }),
     formatList({ label: '갱신', values: result.updatedProjects }),
-    formatList({ label: '새 스킬 그룹', values: result.createdSkillGroups }),
     formatList({ label: '건너뜀(근거 PR 없음)', values: result.skippedTitles }),
     formatList({
       label: '⚠️ 이름을 받지 못해 빠진 저장소',
       values: result.unnamedKeys,
     }),
     formatList({ label: '표지 새로 씀', values: result.regenerated }),
-    formatList({
-      label: '⚠️ 공개 표지 덮음',
-      values: result.overwrittenPublic,
-    }),
     formatList({ label: '⚠️ 표지 생성 실패', values: result.coverFailed }),
     formatList({
       label: '⚠️ 계획에 없는 이대리 카드',
@@ -149,9 +132,6 @@ const printResult = (result: PublishPortfolioSiteResult): void => {
       label: '⚠️ 재조회에 없음',
       values: result.missingAfterPublish,
     }),
-    result.adoptionRequired
-      ? '⚠️ 채택 전 — CLI --dry-run/--apply 로 첫 채택 필요'
-      : null,
     result.aborted ? `⚠️ 중단: ${result.aborted}` : null,
   ].filter((line): line is string => line !== null);
   console.log(lines.join('\n'));
@@ -167,9 +147,9 @@ const hasFailure = (result: PublishPortfolioSiteResult): boolean => {
     result.postCheckViolations.length > 0 ||
     result.notInPlan.length > 0 ||
     result.planViolations.length > 0;
-  // 채택 전이면 아무것도 쓰지 않았다 — 성공 종료로 두면 자동화가 미발행을 정상으로 읽는다.
-  const isUnpublished = result.adoptionRequired || result.aborted !== null;
-  return hasReportedFailure || isUnpublished;
+  // 중단이면 다 쓰지 못했다 — 성공 종료로 두면 자동화가 미발행을 정상으로 읽는다.
+  const isFailed = hasReportedFailure || result.aborted !== null;
+  return isFailed;
 };
 
 type CliMode =
@@ -238,9 +218,6 @@ const main = async (): Promise<void> => {
         'utf8',
       );
       printPlan(plan);
-      if (plan.adoption?.mismatch) {
-        process.exitCode = 1;
-      }
       return;
     }
     if (mode.kind === 'apply') {

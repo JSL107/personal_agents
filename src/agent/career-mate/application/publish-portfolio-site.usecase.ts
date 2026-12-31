@@ -31,7 +31,6 @@ import {
   validateCover,
 } from '../domain/portfolio-cover.validate';
 import {
-  buildPortfolioSitePayload,
   groupAccomplishments,
   maskRepoTokens,
 } from '../domain/portfolio-site-payload';
@@ -45,8 +44,8 @@ import {
   buildProcessLines,
   computeCoverHash,
   decideSortOrder,
+  isManagedCard,
   mergeGithubLink,
-  planAdoption,
   shouldRegenerateCover,
 } from '../domain/portfolio-sync-plan';
 import { postCheckPortfolioSync } from '../domain/portfolio-sync-postcheck';
@@ -70,22 +69,18 @@ export interface PublishPortfolioSiteFailure {
 export interface PublishPortfolioSiteResult {
   createdProjects: string[];
   updatedProjects: string[];
-  createdSkillGroups: string[];
-  updatedSkillGroups: string[];
   skippedTitles: string[];
   failures: PublishPortfolioSiteFailure[];
   missingAfterPublish: string[];
   unnamedKeys: string[];
   agentRunId: number;
   regenerated: string[];
-  overwrittenPublic: string[];
   coverFailed: string[];
   blankedFields: { slug: string; fields: string[] }[];
   postCheckViolations: { slug: string; rule: number; detail: string }[];
   notInPlan: string[];
   unknownTechTerms: string[];
   planViolations: string[];
-  adoptionRequired: boolean;
   aborted: string | null;
 }
 const LOCK = 'portfolio-publish:lock';
@@ -120,22 +115,18 @@ const linksOf = (value: unknown): Record<string, unknown> => {
 const emptyResult = (agentRunId = 0): PublishPortfolioSiteResult => ({
   createdProjects: [],
   updatedProjects: [],
-  createdSkillGroups: [],
-  updatedSkillGroups: [],
   skippedTitles: [],
   failures: [],
   missingAfterPublish: [],
   unnamedKeys: [],
   agentRunId,
   regenerated: [],
-  overwrittenPublic: [],
   coverFailed: [],
   blankedFields: [],
   postCheckViolations: [],
   notInPlan: [],
   unknownTechTerms: [],
   planViolations: [],
-  adoptionRequired: false,
   aborted: null,
 });
 const ALLOWED_BODY_KEYS = new Set([
@@ -189,10 +180,6 @@ export class PublishPortfolioSiteUsecase {
     input: PublishPortfolioSiteInput,
   ): Promise<PublishPortfolioSiteResult> {
     return this.withLock(async (startedAt) => {
-      const cards = await this.cards.findAll();
-      if (cards.length === 0) {
-        return { ...emptyResult(), adoptionRequired: true };
-      }
       const plan = await this.planInternal(input);
       return this.applyInternal({ plan, options: {}, startedAt });
     });
@@ -252,6 +239,20 @@ export class PublishPortfolioSiteUsecase {
     );
     const siteBySlug = new Map(sites.map((site) => [site.slug, site]));
     const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
+    const managedGroups = groups.filter((group) =>
+      isManagedCard({
+        site: siteBySlug.get(group.key),
+        row: rowBySlug.get(group.key),
+      }),
+    );
+    // 초안은 손대지 않는 카드들 뒤에 세운다 — 공개하는 순간 기존 배치 사이로 끼어들지 않게.
+    const managedSlugs = new Set(managedGroups.map((group) => group.key));
+    const sortOrderBase = Math.max(
+      0,
+      ...sites
+        .filter((site) => !managedSlugs.has(site.slug))
+        .map((site) => site.sortOrder),
+    );
     const report: PortfolioSyncPlan['report'] = {
       skippedTitles,
       unnamedKeys: [],
@@ -263,8 +264,8 @@ export class PublishPortfolioSiteUsecase {
       sortOrderKeptByHuman: [],
     };
     const cardResults = await Promise.all(
-      groups.map((group, index) => {
-        const order = index + 1;
+      managedGroups.map((group, index) => {
+        const order = sortOrderBase + index + 1;
         const site = siteBySlug.get(group.key);
         const row = rowBySlug.get(group.key) ?? null;
         return this.planCard({ group, order, site, row });
@@ -293,7 +294,7 @@ export class PublishPortfolioSiteUsecase {
       .filter(
         (row) =>
           row.status === 'ACTIVE' &&
-          !planned.some((card) => card.slug === row.slug),
+          !groups.some((group) => group.key === row.slug),
       )
       .map((row) => row.slug);
     if (prompts.length) {
@@ -405,34 +406,15 @@ export class PublishPortfolioSiteUsecase {
         }
       }
     }
-    const adoption =
-      rows.length === 0
-        ? planAdoption({
-            cards: planned,
-            siteProjects: sites.map((site) => ({
-              id: site.id,
-              slug: site.slug,
-              title: stringValue(site.data.title),
-            })),
-          })
-        : null;
-    const skillGroups = buildPortfolioSitePayload({
-      profile,
-      groups: [],
-      namings: [],
-      skippedTitles: [],
-    }).skillGroups;
     const createdAt = new Date().toISOString();
     const fingerprint = baseFingerprint(rows);
     const unknownTechTerms = [...new Set(report.unknownTechTerms)].sort();
     return {
-      version: 1,
+      version: 2,
       createdAt,
       baseFingerprint: fingerprint,
       agentRunId: latest.agentRunId ?? 0,
-      adoption,
       cards: planned,
-      skillGroups,
       report: {
         ...report,
         unknownTechTerms,
@@ -474,9 +456,7 @@ export class PublishPortfolioSiteUsecase {
   }): Promise<PlannedCardResult> {
     const memberPrs = buildMemberPrs(group.accomplishments);
     const coverHash = computeCoverHash(memberPrs);
-    // 사이트에서 카드가 사라졌으면 구성이 같아도 표지를 다시 짓는다 — create 는 표지가 있어야 하고,
-    // 없으면 apply 가 그 카드를 매 회차 조용히 건너뛰어 영영 복구되지 않는다.
-    const regenerate = !site || shouldRegenerateCover({ row, coverHash });
+    const regenerate = shouldRegenerateCover({ row, coverHash });
     const processLines = buildProcessLines(group);
     const normalized = normalizeTechStack(
       group.accomplishments.map((item) => item.techTags),
@@ -536,7 +516,6 @@ export class PublishPortfolioSiteUsecase {
       coverHash,
       regenerate,
       coverPassed: false,
-      coverWasPublic: site?.published ?? false,
       sortOrderSent: sortOrder.sortOrderSent,
       sortOrderOwned: sortOrder.sortOrderOwned,
       body,
@@ -586,7 +565,8 @@ export class PublishPortfolioSiteUsecase {
     if (!baseline) {
       return Boolean(site);
     }
-    if (!site || site.id !== baseline.id) {
+    // 계획 뒤에 사람이 공개했으면 그 순간부터 사람의 카드다.
+    if (!site || site.id !== baseline.id || site.published) {
       return true;
     }
     if ('sortOrder' in card.body && site.sortOrder !== baseline.sortOrder) {
@@ -598,25 +578,6 @@ export class PublishPortfolioSiteUsecase {
       return currentLinks !== baselineLinks;
     }
     return false;
-  }
-  private hasAdoptionDrifted({
-    plan,
-    before,
-    currentSites,
-  }: {
-    plan: PortfolioSyncPlan;
-    before: PortfolioSiteProject[];
-    currentSites: Map<string, PortfolioSiteProject>;
-  }): boolean {
-    if (!plan.adoption) {
-      return false;
-    }
-    if (before.length !== plan.adoption.table.length) {
-      return true;
-    }
-    return plan.adoption.table.some(
-      (entry) => currentSites.get(entry.slug)?.id !== entry.siteProjectId,
-    );
   }
   private async applyInternal({
     plan,
@@ -638,13 +599,9 @@ export class PublishPortfolioSiteUsecase {
       .map((card) => card.slug);
     const rows = await this.cards.findAll();
     const isStalePlan =
-      plan.version !== 1 || plan.baseFingerprint !== baseFingerprint(rows);
+      plan.version !== 2 || plan.baseFingerprint !== baseFingerprint(rows);
     if (isStalePlan) {
       result.aborted = '계획 이후 싱크 상태가 바뀌었습니다';
-      return result;
-    }
-    if (plan.adoption?.mismatch) {
-      result.aborted = '채택 대상이 사이트 목록과 일치하지 않습니다';
       return result;
     }
     const before = await this.siteClient.listProjects();
@@ -653,12 +610,7 @@ export class PublishPortfolioSiteUsecase {
       const site = currentSites.get(card.slug);
       return this.hasSiteDrifted({ card, site });
     });
-    const adoptionChanged = this.hasAdoptionDrifted({
-      plan,
-      before,
-      currentSites,
-    });
-    if (changed || adoptionChanged) {
+    if (changed) {
       result.aborted = '계획 이후 사이트 카드가 바뀌었습니다';
       return result;
     }
@@ -668,14 +620,6 @@ export class PublishPortfolioSiteUsecase {
     if (isNearLockExpiry(startedAt)) {
       result.aborted = '잠금 만료 전에 남은 쓰기를 중단했습니다';
       return result;
-    }
-    if (plan.adoption) {
-      const currentRows = await this.cards.findAll();
-      if (currentRows.length !== 0) {
-        result.aborted = '채택 전 싱크 상태가 생겼습니다';
-        return result;
-      }
-      await this.cards.createMany(plan.adoption.rows);
     }
     const rowBySlug = new Map(rows.map((row) => [row.slug, row]));
     const orderedCards = [...plan.cards].sort(
@@ -730,9 +674,6 @@ export class PublishPortfolioSiteUsecase {
         ).push(card.slug);
         if (card.coverPassed) {
           result.regenerated.push(card.slug);
-          if (card.coverWasPublic) {
-            result.overwrittenPublic.push(card.slug);
-          }
         }
         const fields = ['keyContributions', 'result'].filter(
           (key) => !card.coverPassed && key in body,
@@ -748,34 +689,6 @@ export class PublishPortfolioSiteUsecase {
       }
     }
     try {
-      const skillGroups = await this.siteClient.listSkillGroups();
-      for (const group of plan.skillGroups) {
-        if (isNearLockExpiry(startedAt)) {
-          result.aborted = '잠금 만료 전에 남은 쓰기를 중단했습니다';
-          break;
-        }
-        try {
-          const found = skillGroups.find(
-            (item) => item.data.title === group.title,
-          );
-          if (found) {
-            await this.siteClient.updateSkillGroup(found.id, { ...group });
-            result.updatedSkillGroups.push(group.title);
-          } else {
-            await this.siteClient.createSkillGroup({ ...group });
-            result.createdSkillGroups.push(group.title);
-          }
-        } catch (error) {
-          result.failures.push({
-            target: `skill-group:${group.title}`,
-            reason: message(error),
-          });
-        }
-      }
-    } catch (error) {
-      result.failures.push({ target: 'skill-groups', reason: message(error) });
-    }
-    try {
       const after = await this.siteClient.listProjects();
       const afterSlugs = new Set(after.map((item) => item.slug));
       result.missingAfterPublish = [
@@ -786,7 +699,8 @@ export class PublishPortfolioSiteUsecase {
         projects: after,
         before,
         cards: plan.cards,
-        rows: await this.cards.findAll(),
+        // 이번에 다룬 카드만 검사한다. 사람이 공개해 고친 카드까지 우리 규칙으로 재면 매일 경고가 뜬다.
+        rows: [],
         planViolations: plan.report.planViolations,
       });
       const invalid = result.postCheckViolations

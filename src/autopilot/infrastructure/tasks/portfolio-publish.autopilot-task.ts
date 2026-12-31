@@ -19,6 +19,7 @@ import {
 //
 // 저녁 회고(19:40)가 프로필을 갱신하고, 그 승인 카드가 눌릴 여유를 둔 뒤 발행한다.
 // 승인이 안 눌린 날은 이전 프로필을 다시 발행하는데, slug 멱등이라 중복이 생기지 않는다.
+// 새 저장소의 카드만 만들고, 사람이 만들었거나 공개한 카드는 건드리지 않는다(isManagedCard).
 // 설계: docs/superpowers/plans/2026-08-18-portfolio-site-automation.md §4-C.
 // 발행이 통째로 실패한 회차의 요약 머리. 콘솔 원장에만 남는 보고라, 다음 날 아침 한 통이
 // 이 머리로 실패를 알아보고 "장애" 로 올린다(morning-briefing.autopilot-task.ts) — 문구를 바꾸면 함께 바뀐다.
@@ -129,16 +130,13 @@ export class PortfolioPublishAutopilotTask implements AutopilotTask {
       ).length ?? 0;
     const worthReporting =
       result.regenerated.length > 0 ||
-      result.overwrittenPublic.length > 0 ||
       result.coverFailed.length > 0 ||
       result.blankedFields.length > 0 ||
       result.postCheckViolations.length > 0 ||
       result.notInPlan.length > 0 ||
       result.planViolations.length > 0 ||
-      result.adoptionRequired ||
       result.aborted !== null ||
       result.createdProjects.length > 0 ||
-      result.createdSkillGroups.length > 0 ||
       result.failures.length > 0 ||
       result.skippedTitles.length > 0 ||
       result.unnamedKeys.length > 0 ||
@@ -157,9 +155,7 @@ export class PortfolioPublishAutopilotTask implements AutopilotTask {
 
     const summaryLines = ['📁 *포트폴리오 사이트 발행*'];
     if (result.regenerated.length) {
-      summaryLines.push(
-        `• 표지 새로 씀 ${result.regenerated.length}건(공개 카드 ${result.overwrittenPublic.length}건 덮음)`,
-      );
+      summaryLines.push(`• 초안 표지 새로 씀 ${result.regenerated.length}건`);
     }
     if (result.postCheckViolations.length) {
       summaryLines.push(
@@ -168,9 +164,6 @@ export class PortfolioPublishAutopilotTask implements AutopilotTask {
     }
     if (result.coverFailed.length) {
       summaryLines.push(`• ⚠️ 표지 생성 실패 ${result.coverFailed.length}건`);
-    }
-    if (result.adoptionRequired) {
-      summaryLines.push('• ⚠️ 채택 전 — CLI --dry-run/--apply 로 첫 채택 필요');
     }
     if (result.notInPlan.length) {
       summaryLines.push(
@@ -195,9 +188,6 @@ export class PortfolioPublishAutopilotTask implements AutopilotTask {
       summaryLines.push(
         `• 새 프로젝트 ${result.createdProjects.length}건 (비공개 초안, 편집기에서 게시하면 공개)`,
       );
-    }
-    if (result.createdSkillGroups.length > 0) {
-      summaryLines.push(`• 새 스킬 그룹 ${result.createdSkillGroups.length}건`);
     }
     if (result.skippedTitles.length > 0) {
       summaryLines.push(
@@ -260,9 +250,6 @@ export class PortfolioPublishAutopilotTask implements AutopilotTask {
     const lines: string[] = [];
     if (result.regenerated.length) {
       lines.push(`표지 새로 씀: ${result.regenerated.join(', ')}`);
-    }
-    if (result.overwrittenPublic.length) {
-      lines.push(`공개 카드: ${result.overwrittenPublic.join(', ')}`);
     }
     if (result.coverFailed.length) {
       lines.push(`표지 실패: ${result.coverFailed.join(', ')}`);

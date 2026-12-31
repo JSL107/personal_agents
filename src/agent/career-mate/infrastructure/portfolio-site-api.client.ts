@@ -7,7 +7,6 @@ import { CareerMateErrorCode } from '../domain/career-mate-error-code.enum';
 import {
   PortfolioSiteClientPort,
   PortfolioSiteProject,
-  PortfolioSiteSkillGroup,
 } from '../domain/port/portfolio-site.client.port';
 
 // 사이트 API 는 Render 무료 플랜이라 잠들었을 때 첫 요청이 18.4초 걸린다(2026-08-18 실측).
@@ -19,10 +18,6 @@ const AUTOMATION_TOKEN_HEADER = 'x-automation-token';
 
 interface ProjectListResponse {
   projects?: unknown;
-}
-
-interface SkillGroupListResponse {
-  skillGroups?: unknown;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -46,21 +41,6 @@ const toProject = (value: unknown): PortfolioSiteProject | null => {
   };
 };
 
-const toSkillGroup = (value: unknown): PortfolioSiteSkillGroup | null => {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const { id, sortOrder, data } = value;
-  if (typeof id !== 'string') {
-    return null;
-  }
-  return {
-    id,
-    sortOrder: typeof sortOrder === 'number' ? sortOrder : 0,
-    data: isRecord(data) ? data : {},
-  };
-};
-
 @Injectable()
 export class PortfolioSiteApiClient implements PortfolioSiteClientPort {
   private readonly logger = new Logger(PortfolioSiteApiClient.name);
@@ -73,8 +53,7 @@ export class PortfolioSiteApiClient implements PortfolioSiteClientPort {
       '/me/projects',
     )) as ProjectListResponse | null;
     // 형식이 어긋나면 빈 목록으로 삼키지 않고 끊는다 — 비정상 200 이나 계약 변경을 "기존 항목
-    // 없음" 으로 오판하면 이미 있는 항목을 다시 만들려 든다. 프로젝트는 유니크 제약에 걸려
-    // 실패로 드러나지만, 스킬 그룹에는 그 제약이 없어 중복 그룹이 조용히 쌓인다.
+    // 없음" 으로 오판하면 이미 있는 항목을 다시 만들려 든다.
     if (!Array.isArray(body?.projects)) {
       throw this.contractViolation('GET /me/projects', 'projects 배열', body);
     }
@@ -105,54 +84,12 @@ export class PortfolioSiteApiClient implements PortfolioSiteClientPort {
     );
   }
 
-  async listSkillGroups(): Promise<PortfolioSiteSkillGroup[]> {
-    const body = (await this.request(
-      'GET',
-      '/me/skill-groups',
-    )) as SkillGroupListResponse | null;
-    if (!Array.isArray(body?.skillGroups)) {
-      throw this.contractViolation(
-        'GET /me/skill-groups',
-        'skillGroups 배열',
-        body,
-      );
-    }
-    return body.skillGroups
-      .map(toSkillGroup)
-      .filter((group): group is PortfolioSiteSkillGroup => group !== null);
-  }
-
-  async createSkillGroup(
-    data: Record<string, unknown>,
-  ): Promise<PortfolioSiteSkillGroup> {
-    return this.requireSkillGroup(
-      await this.request('POST', '/me/skill-groups', data),
-    );
-  }
-
-  async updateSkillGroup(
-    id: string,
-    data: Record<string, unknown>,
-  ): Promise<PortfolioSiteSkillGroup> {
-    return this.requireSkillGroup(
-      await this.request('PATCH', `/me/skill-groups/${id}`, data),
-    );
-  }
-
   private requireProject(body: unknown): PortfolioSiteProject {
     const project = toProject(body);
     if (!project) {
       throw this.contractViolation('프로젝트 응답', 'id·slug', body);
     }
     return project;
-  }
-
-  private requireSkillGroup(body: unknown): PortfolioSiteSkillGroup {
-    const group = toSkillGroup(body);
-    if (!group) {
-      throw this.contractViolation('스킬 그룹 응답', 'id', body);
-    }
-    return group;
   }
 
   // 사이트 응답이 계약과 어긋난 경우 — 조용히 기본값으로 흘리지 않고 호출자에게 끊어 올린다.
