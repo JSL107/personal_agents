@@ -1,13 +1,25 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 
 import {
   cancelCatchUpsDueSoon,
   enqueueMissedRuns,
+  MissedRun,
   removeAllRepeatables,
 } from '../../common/queue/missed-repeatable-run';
+import { formatKstDateTime } from '../../common/util/kst-date.util';
+import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
+import {
+  AUTOPILOT_TASK_CRON_NAME_PREFIX,
+  autopilotTaskIncidentKey,
+} from '../../notification/domain/notification.type';
 import {
   AUTOPILOT_PLAYBOOK,
   validatePlaybook,
@@ -40,6 +52,12 @@ const LINE_TARGET_ENV_KEYS: Record<
   harness: 'AUTOPILOT_HARNESS_TARGET',
 };
 
+// 미국장 감시는 장 마감 직후(뉴욕 16:30) 돌아 조금 늦어도 같은 종가를 본다. 다만 토스는 뉴욕 20시부터
+// 다음 거래일의 봉을 내려준다(2026-12-30 21:21 실측: 거래량 5,248주짜리 12-31 봉). 그 뒤에 돌면 그 봉을
+// 하루치로 저장하고 정작 놓친 날은 건너뛰므로, 30분 여유를 두고 예정 시각 뒤 3시간까지만 보충한다.
+const US_MONITOR_GROUP_KEY = 'stock-monitor-us';
+const US_MONITOR_CATCH_UP_WINDOW_MS = 3 * 60 * 60 * 1000;
+
 const NO_FALLBACK_LINES: ReadonlySet<PlaybookLine> = new Set(['harness']);
 
 const isFixedCronField = (field: string): boolean => {
@@ -59,6 +77,10 @@ export const isLowFrequencyCron = (pattern: string): boolean => {
   return isFixedCronField(dayOfMonth) || isFixedCronField(dayOfWeek);
 };
 
+interface MissedMonitorInput extends MissedRun {
+  owner: string;
+}
+
 // 부팅 시 플레이북의 CRON 항목을 digestGroup ?? id 로 묶어 그룹당 1 repeatable 로 등록.
 // 그룹 스케줄은 그룹 첫 항목의 env(AUTOPILOT_<firstId>_SCHEDULE/TIMEZONE)로 해석 — env 무변경.
 // EVENT 항목은 등록 skip(실행은 SP4). owner 미설정이면 전체 비활성.
@@ -69,6 +91,8 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
   constructor(
     @InjectQueue(AUTOPILOT_CRON_QUEUE) private readonly queue: Queue,
     private readonly configService: ConfigService,
+    @Optional()
+    private readonly notificationPublisher?: NotificationPublisher,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -86,14 +110,20 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
     const target = this.readTarget('AUTOPILOT_TARGET', owner);
     // 보충은 지금 플레이북에 있는 CRON 그룹만 — 빠진 그룹을 넣으면 consumer 가 「미등록 그룹」
     // 고장 알림을 낸다. 투자 라인은 장 시각에 묶인 작업(체결·손절·시세 점검)이라 늦게 돌리면
-    // 엉뚱한 시점의 값으로 처리한다. 하루 빠지는 편이 낫다.
+    // 엉뚱한 시점의 값으로 처리한다. 하루 빠지는 편이 낫다. 미국장 감시만 짧은 시간 안에서 예외다.
     const catchUpGroupKeys = new Set(
       AUTOPILOT_PLAYBOOK.filter(
         (entry) => entry.trigger.kind === 'CRON' && entry.line !== 'invest',
       ).map((entry) => entry.digestGroup ?? entry.id),
     );
     const catchUps = await enqueueMissedRuns(this.queue, this.logger, {
-      shouldCatchUp: (groupKey) => catchUpGroupKeys.has(groupKey),
+      shouldCatchUp: ({ name, missedAt }) => {
+        if (name === US_MONITOR_GROUP_KEY) {
+          return Date.now() - missedAt <= US_MONITOR_CATCH_UP_WINDOW_MS;
+        }
+        return catchUpGroupKeys.has(name);
+      },
+      onSkipped: (run) => this.notifyMissedUsMonitor({ ...run, owner }),
     });
     await removeAllRepeatables(this.queue);
 
@@ -155,6 +185,26 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
       );
     }
     await cancelCatchUpsDueSoon(this.queue, catchUps, this.logger);
+  }
+
+  // 하루 한 번뿐인 감시라 빠지면 그날 급락을 아무도 모른다. 다음 정상 회차가 사건을 닫는다.
+  private notifyMissedUsMonitor({
+    name,
+    missedAt,
+    owner,
+  }: MissedMonitorInput): void {
+    // 꺼 둔 감시는 놓친 것이 아니다.
+    const isEnabled =
+      this.configService.get<string>('STOCK_MONITOR_ENABLED') === 'true';
+    if (name !== US_MONITOR_GROUP_KEY || !isEnabled) {
+      return;
+    }
+    this.notificationPublisher?.publishCronFailure({
+      cronName: `${AUTOPILOT_TASK_CRON_NAME_PREFIX}${name}`,
+      incidentKey: autopilotTaskIncidentKey(name),
+      ownerSlackUserId: owner,
+      errorMessage: `앱이 꺼져 있어 ${formatKstDateTime(new Date(missedAt))} 회차를 놓쳤습니다.`,
+    });
   }
 
   /**

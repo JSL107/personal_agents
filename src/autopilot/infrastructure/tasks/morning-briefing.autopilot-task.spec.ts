@@ -66,6 +66,7 @@ interface DigestDeps {
   digestRepository?: Record<string, jest.Mock>;
   config?: Record<string, string>;
   deliveryRepository?: { findSince: jest.Mock };
+  collectionState?: { get: jest.Mock };
   buildMorningTodos?: {
     execute: jest.Mock;
     reconcileBeforeListing?: jest.Mock;
@@ -118,6 +119,9 @@ const buildTask = (
       }),
       ...deps.buildMorningTodos,
     } as never,
+    (deps.collectionState ?? {
+      get: jest.fn().mockResolvedValue(null),
+    }) as never,
   );
 
 const basePlan = {
@@ -131,6 +135,49 @@ const basePlan = {
 };
 
 describe('MorningBriefingAutopilotTask', () => {
+  describe('업무 수집 멈춤 감시', () => {
+    // 월요일 아침 → 직전 회차는 금요일(12-04) 19:30 KST.
+    const runWith = async (get: jest.Mock): Promise<string> => {
+      const task = buildTask(
+        { execute: jest.fn().mockRejectedValue(new Error('계획 장애')) },
+        { humanize: jest.fn() },
+        emptyStockRepository(),
+        listSchedulesUsecase(),
+        { collectionState: { get } },
+      );
+      const result = await task.run({
+        ownerSlackUserId: 'U1',
+        firedAtKst: '2026-12-07',
+      });
+      return result.summaryText ?? '';
+    };
+
+    it('금요일 저녁까지 성공했으면 월요일 아침에 알리지 않는다', async () => {
+      const text = await runWith(
+        jest.fn().mockResolvedValue(new Date('2026-12-04T10:30:00Z')),
+      );
+      expect(text).not.toContain('업무 수집 멈춤');
+    });
+
+    it('멈춘 출처만 싣고, 한 출처의 조회 실패가 다른 줄을 지우지 않는다', async () => {
+      const text = await runWith(
+        jest.fn(async (source: string) => {
+          if (source === 'SLACK_MENTION') {
+            throw new Error('db');
+          }
+          return source === 'NOTION_TASK'
+            ? new Date('2026-12-04T03:00:00Z')
+            : new Date('2026-12-04T10:30:00Z');
+        }),
+      );
+      expect(text).toContain(
+        'Notion 업무 수집 멈춤, 마지막 성공 2026-12-04 12:00',
+      );
+      expect(text).not.toContain('Slack 업무 수집 멈춤');
+      expect(text).not.toContain('GitHub 업무 수집 멈춤');
+    });
+  });
+
   describe('원장 결번 감시', () => {
     // 회차 2026-10-17(토) → 어제는 10-16. 오늘 0시(KST) = 2026-10-16T15:00Z.
     const context = { ownerSlackUserId: 'U1', firedAtKst: '2026-10-17' };

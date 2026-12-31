@@ -12,6 +12,7 @@ import { StockMonitorPrismaRepository } from '../../../agent/stock/infrastructur
 import { TriggerType } from '../../../agent-run/domain/agent-run.type';
 import {
   countKstDaysBetween,
+  formatKstDateTime,
   getKstDateOf,
   kstDayStartOf,
   utcMidnightOf,
@@ -43,6 +44,10 @@ import {
 import { BuildMorningTodosUsecase } from '../../../schedule/application/build-morning-todos.usecase';
 import { ListSchedulesUsecase } from '../../../schedule/application/list-schedules.usecase';
 import {
+  SCHEDULE_COLLECTION_STATE_REPOSITORY_PORT,
+  ScheduleCollectionStateRepositoryPort,
+} from '../../../schedule/domain/port/schedule-collection-state.repository.port';
+import {
   SLACK_DELIVERY_REPOSITORY,
   SlackDeliveryRepositoryPort,
 } from '../../../slack/domain/port/slack-delivery.repository.port';
@@ -72,6 +77,11 @@ import {
   DAILY_DIGEST_REPOSITORY_PORT,
   DailyDigestRepositoryPort,
 } from '../../domain/port/daily-digest.repository.port';
+import {
+  isScheduleCollectionStale,
+  SCHEDULE_COLLECTION_WATCHES,
+  ScheduleCollectionWatch,
+} from '../../domain/schedule-collection-watch';
 import {
   buildMorningScheduleSections,
   formatMorningDetail,
@@ -213,6 +223,10 @@ interface PlanSection {
   notice?: string | null;
 }
 
+interface StaleCollectionInput extends ScheduleCollectionWatch {
+  firedAtKst: string;
+}
+
 interface PostingSection {
   postings: StoredJobPosting[] | null;
   // 공고 수집이 멈춘 것 같으면 장애 줄 문구. 새 공고 0건과 수집 정지를 구분한다 — job-feed
@@ -253,6 +267,8 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
     @Inject(SLACK_DELIVERY_REPOSITORY)
     private readonly deliveryRepository: SlackDeliveryRepositoryPort,
     private readonly buildMorningTodos: BuildMorningTodosUsecase,
+    @Inject(SCHEDULE_COLLECTION_STATE_REPOSITORY_PORT)
+    private readonly collectionState: ScheduleCollectionStateRepositoryPort,
   ) {}
 
   async run({
@@ -278,6 +294,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       study,
       portfolio,
       ledgerGapIncidents,
+      staleCollectionIncidents,
       resolvedIncidents,
       schedules,
       tracking,
@@ -298,6 +315,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       }),
       this.loadPortfolio(now),
       this.loadLedgerGapIncidents(firedAtKst),
+      this.loadStaleCollectionIncidents(firedAtKst),
       this.loadResolvedIncidents(firedAtKst, now),
       this.loadScheduleLines(ownerSlackUserId, firedAtKst),
       this.loadTrackingLines(ownerSlackUserId),
@@ -320,6 +338,7 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
           ]
         : []),
       ...ledgerGapIncidents,
+      ...staleCollectionIncidents,
     ];
     const morningDelivered = await findMorningDelivered({
       deliveryRepository: this.deliveryRepository,
@@ -541,6 +560,48 @@ export class MorningBriefingAutopilotTask implements AutopilotTask {
       };
     } catch (error: unknown) {
       this.logger.warn(`${label} 원장 조회 실패 — 줄 생략: ${String(error)}`);
+      return null;
+    }
+  }
+
+  private async loadStaleCollectionIncidents(
+    firedAtKst: string,
+  ): Promise<MorningIncident[]> {
+    const incidents = await Promise.all(
+      SCHEDULE_COLLECTION_WATCHES.map((watch) =>
+        this.loadStaleCollectionIncident({ ...watch, firedAtKst }),
+      ),
+    );
+    const staleIncidents = incidents.flatMap((incident) => incident ?? []);
+    return staleIncidents;
+  }
+
+  private async loadStaleCollectionIncident({
+    source,
+    taskId,
+    label,
+    firedAtKst,
+  }: StaleCollectionInput): Promise<MorningIncident | null> {
+    try {
+      const lastFireBeforeToday = findLastFireBefore(
+        resolveTaskCronSchedule(taskId, (key) =>
+          this.configService.get<string>(key),
+        ),
+        getLedgerWatchTodayStart(firedAtKst),
+      );
+      const lastSucceededAt = await this.collectionState.get(source);
+      if (
+        lastSucceededAt === null ||
+        !isScheduleCollectionStale({ lastSucceededAt, lastFireBeforeToday })
+      ) {
+        return null;
+      }
+      return {
+        label: `${label} 멈춤, 마지막 성공 ${formatKstDateTime(lastSucceededAt)}`,
+        dayCount: null,
+      };
+    } catch (error: unknown) {
+      this.logger.warn(`${label} 상태 조회 실패 — 줄 생략: ${String(error)}`);
       return null;
     }
   }

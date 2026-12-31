@@ -50,9 +50,12 @@ describe('InstagramTokenCheckAutopilotTask', () => {
     });
   });
 
-  it('정상 토큰이 90일 남으면 skip 한다', async () => {
+  it('정상 토큰이 90일 남으면 이전 실패 사건을 닫도록 사유와 함께 skip 한다', async () => {
     const task = new InstagramTokenCheckAutopilotTask(buildGraph());
-    await expect(task.run()).resolves.toEqual({ skip: true });
+    await expect(task.run()).resolves.toEqual({
+      skip: true,
+      emptyReason: '인스타 토큰 정상',
+    });
   });
 
   it('토큰 재동의가 13일 남으면 D-13을 안내한다', async () => {

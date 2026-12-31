@@ -589,6 +589,38 @@ describe('ArtJobFeedCronConsumer', () => {
       );
     });
 
+    it('출처 안의 한 회사만 실패하면 출처는 해결로 두고 그 회사만 따로 알린다', async () => {
+      const greeting = fakeSource('greeting', '그리팅', [
+        {
+          received: 0,
+          listings: [],
+          parts: [
+            { name: 'vlast', error: 'HTTP 404' },
+            { name: 'enuma', error: null },
+          ],
+        },
+      ]);
+      const { consumer, notificationPublisher } = makeConsumer({
+        pages: [{ received: 1, listings: [CHARACTER('1')] }],
+        extraSources: [greeting],
+      });
+      await consumer.process(JOB as never);
+      expect(notificationPublisher.publishCronFailure).toHaveBeenCalledTimes(1);
+      expect(notificationPublisher.publishCronFailure).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cronName: 'Art Job Feed Cron (그리팅 vlast)',
+          incidentKey: 'cron:Art Job Feed Cron (그리팅 vlast)',
+          errorMessage: 'HTTP 404',
+        }),
+      );
+      const recovered = notificationPublisher.publishRecovery.mock.calls.map(
+        ([key]: [string]) => key,
+      );
+      expect(recovered).toContain('cron:Art Job Feed Cron (그리팅)');
+      expect(recovered).toContain('cron:Art Job Feed Cron (그리팅 enuma)');
+      expect(recovered).not.toContain('cron:Art Job Feed Cron (그리팅 vlast)');
+    });
+
     it('출처가 전부 실패하면 회차를 실패로 던진다', async () => {
       const jobkorea = fakeSource('jobkorea', '잡코리아', []);
       jobkorea.fetchLatest.mockRejectedValue(new Error('HTTP 500'));

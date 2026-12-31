@@ -30,6 +30,15 @@ export interface ArtJobListResult {
   // 사이트 구조 변경 신호라 둘을 구분해야 한다.
   received: number;
   listings: ArtJobListing[];
+  // 한 출처가 여러 곳을 따로 읽을 때(그리팅의 회사들) 곳별 결과. 일부만 실패하면 출처는 성공이라,
+  // 이 값이 없으면 그 실패를 아무도 모른다.
+  parts?: ArtJobSourcePart[];
+}
+
+export interface ArtJobSourcePart {
+  name: string;
+  // null = 성공.
+  error: string | null;
 }
 
 // 회사 사진은 쓰지 않는다 — 실측(2026-10-13)에서 사무실·로고 사진이라 게임 그림체를 보여주지 못했다.

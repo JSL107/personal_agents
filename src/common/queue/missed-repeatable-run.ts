@@ -9,6 +9,12 @@ export const MISSED_RUN_MIN_GAP_MS = 60 * 60_000;
 // 반복 작업 이름 → 보충으로 넣은 job id.
 export type CatchUpJobs = ReadonlyMap<string, string>;
 
+export interface MissedRun {
+  name: string;
+  // 예정 시각(epoch ms).
+  missedAt: number;
+}
+
 /**
  * 부팅 때 repeatable 을 지우기 **전에** 부른다. 앱이 꺼진 사이 지나간 회차를 보충 job 으로 넣는다.
  *
@@ -33,7 +39,9 @@ export const enqueueMissedRuns = async (
   queue: Queue,
   logger: Logger,
   options: {
-    shouldCatchUp?: (name: string) => boolean;
+    shouldCatchUp?: (run: MissedRun) => boolean;
+    // 보충하지 못한 놓친 회차(제외 대상이거나 대기 job 이 없음). 호출부가 알려야 할 작업만 골라 알린다.
+    onSkipped?: (run: MissedRun) => void;
     now?: number;
   } = {},
 ): Promise<CatchUpJobs> => {
@@ -44,8 +52,10 @@ export const enqueueMissedRuns = async (
     if (missedAt === undefined || missedAt >= now) {
       continue;
     }
-    if (options.shouldCatchUp && !options.shouldCatchUp(repeatable.name)) {
+    const run: MissedRun = { name: repeatable.name, missedAt };
+    if (options.shouldCatchUp && !options.shouldCatchUp(run)) {
       logger.log(`[${repeatable.name}] 놓친 회차 보충 제외 대상 — 건너뛴다`);
+      options.onSkipped?.(run);
       continue;
     }
     const pending = await queue.getJob(`repeat:${repeatable.key}:${missedAt}`);
@@ -53,6 +63,7 @@ export const enqueueMissedRuns = async (
       logger.warn(
         `[${repeatable.name}] 놓친 회차가 있으나 대기 job 을 못 찾아 보충하지 못했다 (예정 ${new Date(missedAt).toISOString()})`,
       );
+      options.onSkipped?.(run);
       continue;
     }
     const jobId = `catchup-${repeatable.name.replaceAll(':', '-')}-${missedAt}`;
