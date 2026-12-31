@@ -66,13 +66,12 @@ export const recoverErrands = () => {
   setShared("office.errands", errands().filter((item) => !item.endedAt || Date.now() - item.endedAt < 24 * KEEP_MS));
 };
 
-export const sendErrand = async ({ id, text, agentType }) => {
+export const sendErrand = async ({ id }) => {
   patchErrand(id, { status: "running" });
   let result;
   try {
     // Finder 에서 연 앱의 PATH 에는 nvm 의 node 가 없다. 셸 설정을 읽혀 찾고, 셸이 찍는 글은 버린다.
-    const body = JSON.stringify({ text, commandId: id, agentTypeHint: agentType });
-    const done = await exec("/bin/zsh", ["-lic", 'node "$@"', "office", `${appHome()}/mods/idaeri/ask.mjs`, BASE, body], { timeout: 600_000 });
+    const done = await exec("/bin/zsh", ["-lic", 'node "$@"', "office", `${appHome()}/mods/idaeri/ask.mjs`, BASE, `${appHome()}/shared.json`, id], { timeout: 600_000 });
     const line = done.stdout.trim().split("\n").pop();
     if (!line.startsWith("{")) throw new Error(done.stderr.trim().split("\n").pop() || "node 실행 실패");
     result = JSON.parse(line);

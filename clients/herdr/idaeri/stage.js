@@ -67,11 +67,14 @@ export const buildStage = ({ snapshot, activity, briefing, ask, lingering = [], 
   // 스냅샷은 60분 안의 실패만 안다. 브리핑은 오늘 실패하고 다시 돌지 않는 것까지 안다.
   const todos = briefing?.todos ?? [];
   const failures = new Map();
-  for (const target of todos.find((todo) => todo.kind === "FAILED_RUN")?.targets ?? []) {
+  const failedTargets = todos.find((todo) => todo.kind === "FAILED_RUN")?.targets ?? [];
+  // 새 실행이 기록되기 전에는 스냅샷이 아직 실패라고 말한다.
+  const retrying = new Set(failedTargets.filter((target) => target.retrying).map((target) => target.agentType));
+  for (const target of failedTargets) {
     if (target.agentType && !target.retrying) failures.set(target.agentType, { runId: String(target.runId), retryable: target.retryable });
   }
   for (const agent of snapshot.agents) {
-    if (agent.state === "FAILED" && !failures.has(agent.agentType)) failures.set(agent.agentType, { runId: agent.lastFinishedRunId, retryable: false });
+    if (agent.state === "FAILED" && !retrying.has(agent.agentType) && !failures.has(agent.agentType)) failures.set(agent.agentType, { runId: agent.lastFinishedRunId, retryable: false });
   }
   for (const [agentType, { runId }] of failures) if (dismissed.includes(runId)) failures.delete(agentType);
   for (const [agentType, failure] of failures) {

@@ -93,14 +93,13 @@ export default class Idaeri extends View {
   }
 
   send(cx) {
-    const { id, text, agentType } = lastAsk();
+    const { id } = lastAsk();
     patchAsk(id, { status: "running" });
-    const body = JSON.stringify({ text, commandId: id, ...(agentType ? { agentTypeHint: agentType } : {}) });
     cx.spawn(async (cx) => {
       let result;
       try {
         // Finder 에서 연 앱의 PATH 에는 nvm 의 node 가 없다. 셸 설정을 읽혀 찾고, 셸이 찍는 글은 버린다.
-        const done = await exec("/bin/zsh", ["-lic", 'node "$@"', "idaeri", `${appHome()}/mods/idaeri/ask.mjs`, base(), body], { timeout: 600_000 });
+        const done = await exec("/bin/zsh", ["-lic", 'node "$@"', "idaeri", `${appHome()}/mods/idaeri/ask.mjs`, base(), `${appHome()}/shared.json`, id], { timeout: 600_000 });
         const line = done.stdout.trim().split("\n").pop();
         if (!line.startsWith("{")) throw new Error(done.stderr.trim().split("\n").pop() || "node 실행 실패");
         result = JSON.parse(line);
