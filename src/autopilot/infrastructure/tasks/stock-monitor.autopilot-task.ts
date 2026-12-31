@@ -47,6 +47,11 @@ import {
   AutopilotTaskContext,
   AutopilotTaskResult,
 } from '../../domain/autopilot-task.port';
+import {
+  formatMissedUsMonitor,
+  isUsMonitorTooLate,
+  US_MONITOR_TASK_ID,
+} from '../../domain/us-monitor-window';
 
 // 판정에 필요한 최소 봉 수(당일 + 전일). 여유를 두고 5거래일을 받는다.
 const REQUIRED_BARS = 5;
@@ -204,6 +209,8 @@ export class StockMonitorAutopilotTask implements AutopilotTask {
       return { skip: true };
     }
 
+    this.assertWithinWindow(context.scheduledAt);
+
     // 동기화 결과를 execute 밖에서 잡아둔다. 감시가 실패해 예외로 빠져나가도 이미 감지된 매매를
     // 알릴 수 있어야 하기 때문이다(아래 catch).
     let detectedChanges: HoldingChange[] = [];
@@ -250,6 +257,17 @@ export class StockMonitorAutopilotTask implements AutopilotTask {
         skip: false,
         summaryText: `_⚠️ 주식 모니터링 실패: ${message.slice(0, 200)}. 다음 슬롯에 재시도됩니다._\n\n${changeText}`,
       };
+    }
+  }
+
+  // 부팅 때 시간을 확인하고 넣은 보충 회차도 큐에서 더 밀릴 수 있고, 정규 회차도 맥이 잠들면 늦게 돈다.
+  // 두 경로가 모두 지나는 실행 직전에 막는다. 던져야 실패 사건으로 알려진다.
+  private assertWithinWindow(scheduledAt?: number): void {
+    if (this.id !== US_MONITOR_TASK_ID || scheduledAt === undefined) {
+      return;
+    }
+    if (isUsMonitorTooLate({ scheduledAt, now: this.now().getTime() })) {
+      throw new Error(formatMissedUsMonitor(scheduledAt));
     }
   }
 

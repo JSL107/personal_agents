@@ -1,13 +1,24 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnApplicationBootstrap,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 
 import {
   cancelCatchUpsDueSoon,
   enqueueMissedRuns,
+  MissedRun,
   removeAllRepeatables,
 } from '../../common/queue/missed-repeatable-run';
+import { NotificationPublisher } from '../../notification/application/notification-publisher.service';
+import {
+  AUTOPILOT_TASK_CRON_NAME_PREFIX,
+  autopilotTaskIncidentKey,
+} from '../../notification/domain/notification.type';
 import {
   AUTOPILOT_PLAYBOOK,
   validatePlaybook,
@@ -17,6 +28,11 @@ import {
   AutopilotJobData,
 } from '../domain/autopilot.type';
 import { PlaybookEntry, PlaybookLine } from '../domain/playbook.type';
+import {
+  formatMissedUsMonitor,
+  isUsMonitorTooLate,
+  US_MONITOR_TASK_ID,
+} from '../domain/us-monitor-window';
 import { resolveCronSchedule, toScheduleEnvId } from './autopilot-schedule';
 
 const LOW_FREQUENCY_RETRY_OPTIONS = {
@@ -59,6 +75,10 @@ export const isLowFrequencyCron = (pattern: string): boolean => {
   return isFixedCronField(dayOfMonth) || isFixedCronField(dayOfWeek);
 };
 
+interface MissedMonitorInput extends MissedRun {
+  owner: string;
+}
+
 // 부팅 시 플레이북의 CRON 항목을 digestGroup ?? id 로 묶어 그룹당 1 repeatable 로 등록.
 // 그룹 스케줄은 그룹 첫 항목의 env(AUTOPILOT_<firstId>_SCHEDULE/TIMEZONE)로 해석 — env 무변경.
 // EVENT 항목은 등록 skip(실행은 SP4). owner 미설정이면 전체 비활성.
@@ -69,6 +89,8 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
   constructor(
     @InjectQueue(AUTOPILOT_CRON_QUEUE) private readonly queue: Queue,
     private readonly configService: ConfigService,
+    @Optional()
+    private readonly notificationPublisher?: NotificationPublisher,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -86,14 +108,23 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
     const target = this.readTarget('AUTOPILOT_TARGET', owner);
     // 보충은 지금 플레이북에 있는 CRON 그룹만 — 빠진 그룹을 넣으면 consumer 가 「미등록 그룹」
     // 고장 알림을 낸다. 투자 라인은 장 시각에 묶인 작업(체결·손절·시세 점검)이라 늦게 돌리면
-    // 엉뚱한 시점의 값으로 처리한다. 하루 빠지는 편이 낫다.
+    // 엉뚱한 시점의 값으로 처리한다. 하루 빠지는 편이 낫다. 미국장 감시만 짧은 시간 안에서 예외다.
     const catchUpGroupKeys = new Set(
       AUTOPILOT_PLAYBOOK.filter(
         (entry) => entry.trigger.kind === 'CRON' && entry.line !== 'invest',
       ).map((entry) => entry.digestGroup ?? entry.id),
     );
     const catchUps = await enqueueMissedRuns(this.queue, this.logger, {
-      shouldCatchUp: (groupKey) => catchUpGroupKeys.has(groupKey),
+      shouldCatchUp: ({ name, missedAt }) => {
+        if (name === US_MONITOR_TASK_ID) {
+          return !isUsMonitorTooLate({
+            scheduledAt: missedAt,
+            now: Date.now(),
+          });
+        }
+        return catchUpGroupKeys.has(name);
+      },
+      onSkipped: (run) => this.notifyMissedUsMonitor({ ...run, owner }),
     });
     await removeAllRepeatables(this.queue);
 
@@ -155,6 +186,26 @@ export class AutopilotScheduler implements OnApplicationBootstrap {
       );
     }
     await cancelCatchUpsDueSoon(this.queue, catchUps, this.logger);
+  }
+
+  // 하루 한 번뿐인 감시라 빠지면 그날 급락을 아무도 모른다. 다음 정상 회차가 사건을 닫는다.
+  private notifyMissedUsMonitor({
+    name,
+    missedAt,
+    owner,
+  }: MissedMonitorInput): void {
+    // 꺼 둔 감시는 놓친 것이 아니다.
+    const isEnabled =
+      this.configService.get<string>('STOCK_MONITOR_ENABLED') === 'true';
+    if (name !== US_MONITOR_TASK_ID || !isEnabled) {
+      return;
+    }
+    this.notificationPublisher?.publishCronFailure({
+      cronName: `${AUTOPILOT_TASK_CRON_NAME_PREFIX}${name}`,
+      incidentKey: autopilotTaskIncidentKey(name),
+      ownerSlackUserId: owner,
+      errorMessage: formatMissedUsMonitor(missedAt),
+    });
   }
 
   /**

@@ -1731,3 +1731,54 @@ describe('StockMonitorAutopilotTask', () => {
     );
   });
 });
+
+describe('미국장 감시가 예정보다 늦게 실행될 때', () => {
+  // 뉴욕 2026-07-23(목) 16:30 회차
+  const SCHEDULED_AT = new Date('2026-07-23T20:30:00.000Z').getTime();
+  const WINDOW_MS = 3 * 60 * 60 * 1000;
+
+  const runLate = async (delayMs: number) => {
+    const marketData = {
+      fetchDailyBars: jest
+        .fn()
+        .mockResolvedValue([bar('2026-07-22', 100), bar('2026-07-23', 100)]),
+    };
+    const repository = makeRepository();
+    const syncHoldings = makeSyncHoldings();
+    const task = makeTask(
+      marketData,
+      repository,
+      {
+        id: 'stock-monitor-us',
+        targetMarketCountry: 'US',
+        now: () => new Date(SCHEDULED_AT + delayMs),
+      },
+      'true',
+      syncHoldings,
+    );
+    const outcome = await task
+      .run({
+        ownerSlackUserId: 'U1',
+        firedAtKst: '2026-07-24',
+        scheduledAt: SCHEDULED_AT,
+      })
+      .catch((error: Error) => error);
+    return { outcome, marketData, repository };
+  };
+
+  it('3시간을 넘기면 시세를 읽거나 저장하지 않고 놓쳤다고 던진다', async () => {
+    const { outcome, marketData, repository } = await runLate(WINDOW_MS + 1);
+    expect(outcome).toBeInstanceOf(Error);
+    expect((outcome as Error).message).toContain(
+      '2026-07-24 05:30 회차를 놓쳤습니다.',
+    );
+    expect(marketData.fetchDailyBars).not.toHaveBeenCalled();
+    expect(repository.upsertDailyPrice).not.toHaveBeenCalled();
+  });
+
+  it('3시간까지는 그대로 감시한다', async () => {
+    const { outcome, marketData } = await runLate(WINDOW_MS);
+    expect(outcome).not.toBeInstanceOf(Error);
+    expect(marketData.fetchDailyBars).toHaveBeenCalled();
+  });
+});

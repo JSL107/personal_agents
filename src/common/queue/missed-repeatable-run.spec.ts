@@ -60,14 +60,20 @@ describe('enqueueMissedRuns', () => {
 
   it('제외 대상은 넣지 않는다', async () => {
     const queue = makeQueue([{ key: 'k1', name: 'paper', next: NOW - 1 }]);
+    const onSkipped = jest.fn();
 
     const catchUps = await enqueueMissedRuns(queue as never, makeLogger(), {
       now: NOW,
-      shouldCatchUp: (name) => name !== 'paper',
+      shouldCatchUp: ({ name }) => name !== 'paper',
+      onSkipped,
     });
 
     expect(queue.add).not.toHaveBeenCalled();
     expect(catchUps.size).toBe(0);
+    expect(onSkipped).toHaveBeenCalledWith({
+      name: 'paper',
+      missedAt: NOW - 1,
+    });
   });
 
   it('대기 job 을 못 찾으면 경고만 남기고 넣지 않는다', async () => {
@@ -75,10 +81,15 @@ describe('enqueueMissedRuns', () => {
     queue.getJob.mockResolvedValueOnce(undefined as never);
     const logger = makeLogger();
 
-    await enqueueMissedRuns(queue as never, logger, { now: NOW });
+    const onSkipped = jest.fn();
+    await enqueueMissedRuns(queue as never, logger, { now: NOW, onSkipped });
 
     expect(queue.add).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalled();
+    expect(onSkipped).toHaveBeenCalledWith({
+      name: 'daily',
+      missedAt: NOW - 1,
+    });
   });
 
   it('add 가 실패하면 그대로 던진다 — repeatable 을 지우기 전이라 다음 부팅이 다시 찾는다', async () => {

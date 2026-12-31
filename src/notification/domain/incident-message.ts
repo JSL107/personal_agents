@@ -22,6 +22,10 @@ const INCIDENT_CAUSES: { pattern: RegExp; cause: string }[] = [
   },
   { pattern: /timeout|timed out|ETIMEDOUT/i, cause: '응답 시간이 초과됐어요' },
   {
+    pattern: /회차를 놓쳤/,
+    cause: '앱이 꺼졌거나 맥이 잠들어 한 회차를 놓쳤어요',
+  },
+  {
     pattern: /ECONNREFUSED|ENOTFOUND|socket hang up/i,
     cause: '연결이 끊겼어요',
   },

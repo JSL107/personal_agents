@@ -61,7 +61,8 @@ export class InstagramTokenCheckAutopilotTask implements AutopilotTask {
       warnings.push(INSIGHTS_SCOPE_MISSING_TEXT);
     }
     if (warnings.length === 0) {
-      return { skip: true };
+      // emptyReason 이 있어야 이전 점검 실패 사건이 닫힌다. 위의 미설정 skip 은 확인한 것이 없어 닫지 않는다.
+      return { skip: true, emptyReason: '인스타 토큰 정상' };
     }
     return { skip: false, summaryText: warnings.join('\n') };
   }

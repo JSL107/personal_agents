@@ -11,6 +11,7 @@ import {
   ArtJobImage,
   ArtJobListing,
   ArtJobSourceName,
+  ArtJobSourcePart,
   ResolvedArtJobImage,
 } from '../../art-job-feed/domain/art-job-feed.type';
 import { findStyleTags } from '../../art-job-feed/domain/art-job-keyword';
@@ -88,6 +89,11 @@ const INCIDENT_KEY = cronIncidentKey(CRON_NAME);
 const sourceIncidentName = (source: ArtJobSourcePort): string => {
   return `${CRON_NAME} (${source.label})`;
 };
+// 출처 안의 한 곳(그리팅의 회사)만 실패하면 출처는 성공이다. 출처 사건에 섞으면 다른 회사의 성공이
+// 이 실패를 해결로 닫으므로 곳별로 사건을 따로 둔다.
+const partIncidentName = ({ source, part }: PartIncidentInput): string => {
+  return `${CRON_NAME} (${source.label} ${part.name})`;
+};
 // 한 슬롯(09시·18시) 안에서만 막으면 된다 — 다음 슬롯 전에 만료되도록 9시간 미만.
 const SLOT_GUARD_TTL_SECONDS = 6 * 60 * 60;
 const KST_SLOT_FORMAT = new Intl.DateTimeFormat('sv-SE', {
@@ -102,6 +108,21 @@ const KST_SLOT_FORMAT = new Intl.DateTimeFormat('sv-SE', {
 interface CollectedListings {
   received: number;
   listings: ArtJobListing[];
+}
+
+interface CollectedSource extends CollectedListings {
+  parts: ArtJobSourcePart[];
+}
+
+interface PartIncidentInput {
+  source: ArtJobSourcePort;
+  part: ArtJobSourcePart;
+}
+
+interface ReportPartsInput {
+  source: ArtJobSourcePort;
+  parts: ArtJobSourcePart[];
+  ownerSlackUserId: string | null;
 }
 
 // 출처별 목록을 한 줄로 엮는다 — 게시 상한(MAX_POSTINGS_PER_RUN)을 한 출처의 밀린 공고가 독차지하지 않게
@@ -352,8 +373,10 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
     for (const source of this.sources) {
       const incidentKey = cronIncidentKey(sourceIncidentName(source));
       try {
-        collectedBySource.push(await this.collect(source));
+        const { parts, ...collected } = await this.collect(source);
+        collectedBySource.push(collected);
         this.notificationPublisher?.publishRecovery(incidentKey);
+        this.reportParts({ source, parts, ownerSlackUserId });
       } catch (error) {
         failures.push(error);
         this.logger.error(`${CRON_NAME} ${source.label} 수집 실패`, error);
@@ -376,12 +399,33 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
     return { received, listings };
   }
 
-  private async collect(source: ArtJobSourcePort): Promise<CollectedListings> {
+  private reportParts({
+    source,
+    parts,
+    ownerSlackUserId,
+  }: ReportPartsInput): void {
+    for (const part of parts) {
+      const cronName = partIncidentName({ source, part });
+      const incidentKey = cronIncidentKey(cronName);
+      if (part.error === null) {
+        this.notificationPublisher?.publishRecovery(incidentKey);
+        continue;
+      }
+      this.notifyOwnerFailure(ownerSlackUserId, part.error, {
+        cronName,
+        incidentKey,
+      });
+    }
+  }
+
+  private async collect(source: ArtJobSourcePort): Promise<CollectedSource> {
     let received = 0;
+    const parts: ArtJobSourcePart[] = [];
     const bySourceId = new Map<string, ArtJobListing>();
     for (let page = 1; page <= MAX_LIST_PAGES_PER_RUN; page += 1) {
       const result = await source.fetchLatest(page);
       received += result.received;
+      parts.push(...(result.parts ?? []));
       // 행은 받았는데 파싱이 0 이면 그 쪽의 마크업이 바뀐 것이다. 목록 끝으로 오인해 멈추면 앞 쪽에서 모은
       // 공고 때문에 경보가 울리지 않아 뒤쪽 공고를 조용히 놓친다(#855 리뷰). 조용히 "새 공고 없음" 으로
       // 끝나면 몇 주가 지나도 아무도 모른다.
@@ -402,7 +446,7 @@ export class ArtJobFeedCronConsumer extends ObservedWorkerHost {
         break;
       }
     }
-    return { received, listings: [...bySourceId.values()] };
+    return { received, listings: [...bySourceId.values()], parts };
   }
 
   // 이미지 실패는 본문에 영향이 없다 — 이미 목록은 나갔고 스레드 그림만 빠진다.

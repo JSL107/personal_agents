@@ -264,7 +264,11 @@ export class AutopilotOrchestrator {
       // 설정 오류(미등록)는 위에서 여전히 fail-fast — 운영 변동만 격리한다.
       // T1_PREVIEW entry 는 preview 가 없으면(게이트 OFF) 자연히 텍스트 경로로 폴백한다.
       try {
-        const result = await task.run({ ownerSlackUserId, firedAtKst });
+        const result = await task.run({
+          ownerSlackUserId,
+          firedAtKst,
+          scheduledAt,
+        });
         if (!result.skip || result.emptyReason) {
           this.notificationPublisher?.publishRecovery(
             autopilotTaskIncidentKey(entry.taskId),

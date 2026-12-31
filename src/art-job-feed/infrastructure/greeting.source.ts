@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   ArtJobListResult,
   ArtJobSourceName,
+  ArtJobSourcePart,
 } from '../domain/art-job-feed.type';
 import { ArtJobSourcePort } from '../domain/port/art-job-feed.ports';
 import { fetchTextWithRetry } from './fetch-text-with-retry';
@@ -19,7 +20,6 @@ export const GREETING_COMPANIES: readonly GreetingCompany[] = [
   { key: 'vlast', url: 'https://vlast.career.greetinghr.com/' },
   { key: 'kstd-lezhin', url: 'https://kstd-lezhin.career.greetinghr.com/' },
   { key: 'enuma', url: 'https://enuma.career.greetinghr.com/' },
-  { key: 'ylab', url: 'https://ylab.career.greetinghr.com/' },
   { key: 'kakaoent', url: 'https://careers.kakaoent.com/' },
 ];
 
@@ -31,13 +31,14 @@ export class GreetingSource implements ArtJobSourcePort {
   private readonly companies: readonly GreetingCompany[] = GREETING_COMPANIES;
 
   // 회사 페이지 한 장에 공고가 전부 들어 있어 쪽 개념이 없다 — 1쪽에 전부, 2쪽부터 빈 결과.
-  // 한 회사가 그리팅을 떠나도 나머지는 보낸다. 전부 실패하면 구조 변경이라 던져 알림을 받는다.
+  // 한 회사가 그리팅을 떠나도 나머지는 보내고, 실패한 회사는 parts 로 넘겨 따로 알린다.
+  // 전부 실패하면 구조 변경이라 던져 출처 단위로 알림을 받는다.
   async fetchLatest(page: number): Promise<ArtJobListResult> {
     if (page > 1) {
       return { received: 0, listings: [] };
     }
     const results: ArtJobListResult[] = [];
-    const failures: string[] = [];
+    const parts: ArtJobSourcePart[] = [];
     for (const company of this.companies) {
       try {
         const html = await fetchTextWithRetry({
@@ -47,22 +48,23 @@ export class GreetingSource implements ArtJobSourcePort {
           headers: { 'User-Agent': USER_AGENT },
         });
         results.push(parseGreetingOpenings({ html, company, now: new Date() }));
+        parts.push({ name: company.key, error: null });
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        failures.push(reason);
+        parts.push({ name: company.key, error: reason });
         this.logger.warn(`그리팅 ${company.key} 수집 실패: ${reason}`);
       }
     }
     const allFailed =
-      this.companies.length > 0 && failures.length === this.companies.length;
+      parts.length > 0 && parts.every((part) => part.error !== null);
     if (allFailed) {
       throw new Error(
-        `그리팅 회사 ${failures.length}곳 전부 실패 — ${failures[0]}`,
+        `그리팅 회사 ${parts.length}곳 전부 실패 — ${parts[0].error}`,
       );
     }
     const received = results.reduce((sum, result) => sum + result.received, 0);
     const listings = results.flatMap((result) => result.listings);
-    return { received, listings };
+    return { received, listings, parts };
   }
 
   async fetchPostingBody(): Promise<string> {

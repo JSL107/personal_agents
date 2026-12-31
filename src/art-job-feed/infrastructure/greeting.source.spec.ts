@@ -48,6 +48,10 @@ describe('GreetingSource', () => {
     expect(result.listings.map((listing) => listing.sourceId)).toEqual([
       'gr-c1-7',
     ]);
+    expect(result.parts).toEqual([
+      { name: 'c0', error: expect.stringContaining('404') },
+      { name: 'c1', error: null },
+    ]);
   });
 
   it('회사가 전부 실패하면 던진다', async () => {

@@ -694,4 +694,71 @@ describe('AutopilotScheduler', () => {
       ],
     ).toBeLessThan(queue.removeRepeatableByKey.mock.invocationCallOrder[0]);
   });
+
+  describe('미국장 감시를 놓쳤을 때', () => {
+    // 뉴욕 2026-12-02(수) 16:30 회차
+    const MISSED_AT = new Date('2026-12-02T21:30:00Z').getTime();
+    const HOUR_MS = 60 * 60_000;
+
+    afterEach(() => jest.useRealTimers());
+
+    const bootAfter = async (delayMs: number, enabled = 'true') => {
+      jest.useFakeTimers().setSystemTime(MISSED_AT + delayMs);
+      const queue = {
+        ...makeQueue(),
+        getRepeatableJobs: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { key: 'u', name: 'stock-monitor-us', next: MISSED_AT },
+            { key: 'p', name: 'paper-order-fill', next: MISSED_AT },
+          ])
+          .mockResolvedValue([]),
+        getJob: jest.fn().mockResolvedValue({ data: {}, opts: {} }),
+      };
+      const config = {
+        get: jest.fn(
+          (key: string) =>
+            ({
+              AUTOPILOT_OWNER_SLACK_USER_ID: 'U1',
+              STOCK_MONITOR_ENABLED: enabled,
+            })[key],
+        ),
+      };
+      const publisher = { publishCronFailure: jest.fn() };
+      await new AutopilotScheduler(
+        queue as never,
+        config as never,
+        publisher as never,
+      ).onApplicationBootstrap();
+      const catchUpIds = queue.add.mock.calls
+        .map((call: unknown[]) => (call[2] as { jobId: string }).jobId)
+        .filter((jobId: string) => jobId.startsWith('catchup-'));
+      return { catchUpIds, publisher };
+    };
+
+    it('3시간 안에 켜지면 보충하고 알리지 않는다', async () => {
+      const { catchUpIds, publisher } = await bootAfter(3 * HOUR_MS);
+      expect(catchUpIds).toEqual([`catchup-stock-monitor-us-${MISSED_AT}`]);
+      expect(publisher.publishCronFailure).not.toHaveBeenCalled();
+    });
+
+    it('감시를 꺼 두었으면 놓쳐도 알리지 않는다', async () => {
+      const { publisher } = await bootAfter(4 * HOUR_MS, 'false');
+      expect(publisher.publishCronFailure).not.toHaveBeenCalled();
+    });
+
+    it('더 늦으면 다음 거래일 봉이 섞이므로 보충하지 않고 놓쳤다고 알린다', async () => {
+      const { catchUpIds, publisher } = await bootAfter(3 * HOUR_MS + 1);
+      expect(catchUpIds).toEqual([]);
+      expect(publisher.publishCronFailure).toHaveBeenCalledTimes(1);
+      expect(publisher.publishCronFailure).toHaveBeenCalledWith({
+        cronName: 'Autopilot task stock-monitor-us',
+        incidentKey: 'task:stock-monitor-us',
+        ownerSlackUserId: 'U1',
+        errorMessage: expect.stringContaining(
+          '2026-12-03 06:30 회차를 놓쳤습니다.',
+        ),
+      });
+    });
+  });
 });
